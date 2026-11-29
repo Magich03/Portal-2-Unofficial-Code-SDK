@@ -1,0 +1,29 @@
+Portal 2 SDK third-party components
+
+libjpeg-turbo 3.2.0
+Project: https://github.com/libjpeg-turbo/libjpeg-turbo
+Pinned source and download checksum: evidence/jpeg-source-provenance.json
+Full license terms and copyright notices:
+  src/third_party/libjpeg-turbo/LICENSE.md
+  src/third_party/libjpeg-turbo/README.ijg
+
+This software is based in part on the work of the Independent JPEG Group.
+
+Retain this notice and the listed license files in distributions containing
+this library. Existing Valve and other component notices also remain applicable.
+
+Valve Source SDK math-library source
+Revision: evidence/mathlib-source-provenance.json
+Copyright (c) Valve Corporation. All rights reserved.
+Required license and third-party notices are retained at:
+  src/third_party/valve-source-sdk-2013/LICENSE
+  src/third_party/valve-source-sdk-2013/thirdpartylegalnotices.txt
+The working math source is being adapted for Portal 2; this is not an official
+Valve SDK release. Include those full notices with distributions.
+
+ICBC v1.05 texture block encoder
+Project: https://github.com/castano/icbc
+Revision: f06e053377feaaa1fe6d433459f625622f8081d9
+Copyright (c) 2022 Ignacio Ignacio Castano <castano@gmail.com>
+MIT license: src/third_party/icbc/LICENSE (also included in icbc.h).
+Upstream sources are unmodified; retain the full license in distributions.

@@ -1,0 +1,6 @@
+LIBRARY NPClient
+EXPORTS
+    NP_GetSignature=_NP_GetSignature@4
+    NP_GetData=_NP_GetData@4
+    NP_StopDataTransmission=_NP_StopDataTransmission@0
+    NP_UnregisterWindowHandle=_NP_UnregisterWindowHandle@0

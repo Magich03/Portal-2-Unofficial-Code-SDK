@@ -1,0 +1,18 @@
+<!-- dmx encoding keyvalues2 1 format dmx 1 -->
+"FixtureRoot"
+{
+	"id" "elementid" "04030201-0605-0807-090a-0b0c0d0e0f10"
+	"bytes" "binary" 
+	"
+		00FF03
+	"
+	"message" "string" "spaces \"quotes\" \\ slash\nnewline"
+	"name" "string" "root name"
+	"number" "int" "123"
+	"numbers" "int_array" 
+	[
+		"-7",
+		"42"
+	]
+}
+

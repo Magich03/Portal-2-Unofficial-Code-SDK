@@ -1,0 +1,12 @@
+LIBRARY NPClient
+EXPORTS
+    NP_GetSignature=_NP_GetSignature@4
+    NP_GetData=_NP_GetData@4
+    NP_StopDataTransmission=_NP_StopDataTransmission@0
+    NP_UnregisterWindowHandle=_NP_UnregisterWindowHandle@0
+    NP_RegisterWindowHandle=_NP_RegisterWindowHandle@4
+    NP_QueryVersion=_NP_QueryVersion@4
+    NP_RequestData=_NP_RequestData@4
+    NP_RegisterProgramProfileID=_NP_RegisterProgramProfileID@4
+    NP_StopCursor=_NP_StopCursor@0
+    NP_StartDataTransmission=_NP_StartDataTransmission@0

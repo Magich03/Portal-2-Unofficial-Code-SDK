@@ -1,0 +1,17 @@
+cmake_minimum_required(VERSION 3.25)
+project(Portal2MathPrimitivesTests LANGUAGES CXX)
+include(CTest)
+get_filename_component(SDK_ROOT "${CMAKE_CURRENT_LIST_DIR}/../../.." ABSOLUTE)
+set(CMAKE_CXX_STANDARD 14)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+add_executable(fast_trig_test
+    "${SDK_ROOT}/src/mathlib/fast_trig.cpp"
+    "${SDK_ROOT}/tools/tests/fast_trig_test.cpp")
+if(MSVC)
+    target_compile_options(fast_trig_test PRIVATE /fp:strict /W4)
+    target_compile_definitions(fast_trig_test PRIVATE _CRT_SECURE_NO_WARNINGS)
+else()
+    target_compile_options(fast_trig_test PRIVATE -fno-fast-math -ffp-contract=off -Wall -Wextra)
+endif()
+add_test(NAME fast_trig_accuracy COMMAND fast_trig_test)

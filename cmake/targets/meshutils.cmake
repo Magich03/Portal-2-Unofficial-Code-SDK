@@ -1,0 +1,44 @@
+# Explicit migrated target inputs. Maintain here; VPC is not used by CMake.
+set(P2_MESHUTILS_SOURCES
+    "${PROJECT_SOURCE_DIR}/src/public/interpolatortypes.cpp"
+    "${PROJECT_SOURCE_DIR}/src/meshutils/atlas.cpp"
+    "${PROJECT_SOURCE_DIR}/src/meshutils/clipmesh.cpp"
+    "${PROJECT_SOURCE_DIR}/src/meshutils/convexhull.cpp"
+    "${PROJECT_SOURCE_DIR}/src/meshutils/mesh.cpp"
+    "${PROJECT_SOURCE_DIR}/src/meshutils/simplify.cpp"
+    "${PROJECT_SOURCE_DIR}/src/meshutils/uvparam.cpp"
+    "${PROJECT_SOURCE_DIR}/src/meshutils/vertexops.cpp"
+)
+set(P2_MESHUTILS_NO_PCH
+)
+set(P2_MESHUTILS_INCLUDES
+    "${PROJECT_SOURCE_DIR}/src/common"
+    "${PROJECT_SOURCE_DIR}/src/public"
+    "${PROJECT_SOURCE_DIR}/src/public/tier0"
+    "${PROJECT_SOURCE_DIR}/src/public/tier1"
+    "${PROJECT_SOURCE_DIR}/src/public/meshutils"
+)
+set(P2_MESHUTILS_DEFINITIONS
+    "RAD_TELEMETRY_DISABLED"
+    "WIN32"
+    "_WIN32"
+    "_LIB"
+    "_CRT_SECURE_NO_DEPRECATE"
+    "_CRT_NONSTDC_NO_DEPRECATE"
+    "_ALLOW_RUNTIME_LIBRARY_MISMATCH"
+    "_ALLOW_ITERATOR_DEBUG_LEVEL_MISMATCH"
+    "_ALLOW_MSC_VER_MISMATCH"
+    "COMPILER_MSVC32"
+    "COMPILER_MSVC"
+    "_DLL_EXT=.dll"
+    "LIBNAME=meshutils"
+    "BINK_VIDEO"
+    "AVI_VIDEO"
+    "WMV_VIDEO"
+    "DEV_BUILD"
+    "FRAME_POINTER_OMISSION_DISABLED"
+    "_EXTERNAL_DLL_EXT=.dll"
+    "SOURCE1=1"
+)
+set(P2_MESHUTILS_LIBRARIES
+)
