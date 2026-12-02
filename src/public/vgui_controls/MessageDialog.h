@@ -76,27 +76,13 @@ enum EDialogType
 	MD_LOAD_FAILED_WARNING,
 	MD_OPTION_CHANGE_FROM_X360_DASHBOARD,
 	MD_STORAGE_DEVICES_CORRUPT,
-	MD_CHECKING_STORAGE_DEVICE,
-
-	//=============================================================================
-	// HPE_BEGIN:
-	// [mhansen] Added some new messages.
-	//=============================================================================
-	MD_PROFILE_READ_FAILED,
-	MD_PROFILE_READ_FAILED_CRC,
-	MD_PROFILE_WRITE_FAILED,
-	MD_PROFILE_RESET,
-	MD_PROFILE_RESET_CONFIRM,
-	MD_QUIT_CONFIRMATION_TEAM_MENU,
-	//=============================================================================
-	// HPE_END
-	//=============================================================================
+	MD_CHECKING_STORAGE_DEVICE
 };
 
-#include "vgui_controls/Frame.h"
-#include "vgui_controls/Label.h"
-#include "vgui_controls/AnimatingImagePanel.h"
-#include "vgui_controls/ImagePanel.h"
+#include "vgui_controls/frame.h"
+#include "vgui_controls/label.h"
+#include "vgui_controls/animatingimagepanel.h"
+#include "vgui_controls/imagepanel.h"
 
 //-----------------------------------------------------------------------------
 // Purpose: Simple modal dialog box for Xbox 360 warnings and messages

@@ -5,7 +5,7 @@
 // $NoKeywords: $
 //=============================================================================//
 #include "cbase.h"
-#include "KeyValues.h"
+#include "keyvalues.h"
 #include "gamerules.h"
 #include "teamplay_gamerules.h"
 
@@ -277,18 +277,21 @@ void CTeamplayRules::ClientSettingsChanged( CBasePlayer *pPlayer )
 	const char *pszOldName = pPlayer->GetPlayerName();
 
 	// msg everyone if someone changes their name,  and it isn't the first time (changing no name to current name)
-	// Note, not using FStrEq so that this is case sensitive
-	if ( pszOldName[0] != 0 && Q_strcmp( pszOldName, pszName ) )
+	// Note, this is case sensitive
+	if ( Q_strcmp( pszOldName, pszName ) != 0 )
 	{
-		IGameEvent * event = gameeventmanager->CreateEvent( "player_changename" );
-		if ( event )
+		if ( pszOldName[0] != '\0' )
 		{
-			event->SetInt( "userid", pPlayer->GetUserID() );
-			event->SetString( "oldname", pszOldName );
-			event->SetString( "newname", pszName );
-			gameeventmanager->FireEvent( event );
+			IGameEvent * event = gameeventmanager->CreateEvent( "player_changename" );
+			if ( event )
+			{
+				event->SetInt( "userid", pPlayer->GetUserID() );
+				event->SetString( "oldname", pszOldName );
+				event->SetString( "newname", pszName );
+				gameeventmanager->FireEvent( event );
+			}
 		}
-		
+
 		pPlayer->SetPlayerName( pszName );
 	}
 }

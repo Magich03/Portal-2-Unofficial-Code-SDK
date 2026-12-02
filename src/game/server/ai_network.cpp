@@ -650,6 +650,12 @@ ConVar ai_nav_debug_experimental_pathing( "ai_nav_debug_experimental_pathing", "
 // find any that involve switchbacks, but on the other hand this avoids needing any additional
 // statekeeping to follow cycles. It does tend to hit the same node twice from different origins.
 // @TODO: replace 1/sqrt with hardware reciprocal square root
+struct AiNetwork_FindNode_linkpair
+{
+	CAI_Node *node; ///< destination node
+	float distFromStartSq;  ///< dot product
+	inline AiNetwork_FindNode_linkpair(CAI_Node *_node, float _dist) : node(_node), distFromStartSq(_dist) {};
+};
 CAI_Node *CAI_Network::FindNodeDistanceAwayFromStart( CAI_Node * RESTRICT pStartNode, const Vector &point, float minDistSq, float maxDistSq, const Hull_t hulltype, const Capability_t movetype, const IPathingNodeValidator &validator ) RESTRICT
 {
 	VPROF("CAI_Network::FindNodeDistanceAwayFromStart()");
@@ -679,14 +685,8 @@ CAI_Node *CAI_Network::FindNodeDistanceAwayFromStart( CAI_Node * RESTRICT pStart
 	// node links that go in the correct direction, sorted so that
 	// the correctiest ones are first
 	// this is an icky O(n^2) algorithm 
-	struct linkpair
-	{
-		CAI_Node *node; ///< destination node
-		float distFromStartSq;  ///< dot product
-		inline linkpair(CAI_Node *_node, float _dist) : node(_node), distFromStartSq(_dist) {};
-	};
 	const int maxlinks = pStartNode->NumLinks();
-	CUtlVector<linkpair> linkIds( 0, maxlinks );
+	CUtlVector<AiNetwork_FindNode_linkpair> linkIds( 0, maxlinks );
 	for ( int i = 0 ; i < maxlinks ; ++i )
 	{
 		// can this hull go through this link
@@ -708,7 +708,7 @@ CAI_Node *CAI_Network::FindNodeDistanceAwayFromStart( CAI_Node * RESTRICT pStart
 				// from origin
 				int j;
 				for ( j = 0 ; (j < linkIds.Count()) && (distToDestSq < linkIds[j].distFromStartSq) ; ++j );
-				linkIds.InsertBefore( j, linkpair( destNode, distToDestSq ) );
+				linkIds.InsertBefore( j, AiNetwork_FindNode_linkpair( destNode, distToDestSq ) );
 			}
 		}
 	}

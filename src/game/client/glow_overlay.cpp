@@ -105,7 +105,7 @@ CGlowOverlay::CGlowOverlay()
 	}
 
 #ifdef PORTAL
-	for (int i = 0; i != MAX_PORTAL_RECURSIVE_VIEWS; ++i)
+	for( int i = 0; i != MAX_PORTAL_RECURSIVE_VIEWS; ++i )
 	{
 		m_skyObstructionScaleBackups[i] = 1.0f;
 	}
@@ -124,7 +124,12 @@ bool CGlowOverlay::Update()
 	return true;
 }
 
-ConVar building_cubemaps( "building_cubemaps", "0" );
+void BuildingCubemapsChanged( IConVar *var, const char *pOldValue, float flOldValue )
+{
+	C_BaseEntity::UpdateVisibilityAllEntities();
+}
+
+ConVar building_cubemaps( "building_cubemaps", "0", FCVAR_CHEAT, "Indicates we're building cubemaps", BuildingCubemapsChanged );
 
 float CGlowOverlay::CalcGlowAspect()
 {
@@ -540,32 +545,35 @@ void CGlowOverlay::UpdateSkyOverlays( float zFar, bool bCacheFullSceneState )
 	}
 }
 
+
+
+
 #ifdef PORTAL
 
-void CGlowOverlay::BackupSkyOverlayData(int iBackupToSlot)
+void CGlowOverlay::BackupSkyOverlayData( int iBackupToSlot )
 {
 	unsigned short iNext;
-	for (unsigned short i = g_GlowOverlaySystem.m_GlowOverlays.Head(); i != g_GlowOverlaySystem.m_GlowOverlays.InvalidIndex(); i = iNext)
+	for( unsigned short i=g_GlowOverlaySystem.m_GlowOverlays.Head(); i != g_GlowOverlaySystem.m_GlowOverlays.InvalidIndex(); i = iNext )
 	{
-		iNext = g_GlowOverlaySystem.m_GlowOverlays.Next(i);
+		iNext = g_GlowOverlaySystem.m_GlowOverlays.Next( i );
 		CGlowOverlay *pOverlay = g_GlowOverlaySystem.m_GlowOverlays[i];
 
-		if (!pOverlay->m_bActivated || !pOverlay->m_bDirectional || !pOverlay->m_bInSky)
+		if( !pOverlay->m_bActivated || !pOverlay->m_bDirectional || !pOverlay->m_bInSky )
 			continue;
 
 		pOverlay->m_skyObstructionScaleBackups[iBackupToSlot] = pOverlay->m_skyObstructionScale;
 	}
 }
 
-void CGlowOverlay::RestoreSkyOverlayData(int iRestoreFromSlot)
+void CGlowOverlay::RestoreSkyOverlayData( int iRestoreFromSlot )
 {
 	unsigned short iNext;
-	for (unsigned short i = g_GlowOverlaySystem.m_GlowOverlays.Head(); i != g_GlowOverlaySystem.m_GlowOverlays.InvalidIndex(); i = iNext)
+	for( unsigned short i=g_GlowOverlaySystem.m_GlowOverlays.Head(); i != g_GlowOverlaySystem.m_GlowOverlays.InvalidIndex(); i = iNext )
 	{
-		iNext = g_GlowOverlaySystem.m_GlowOverlays.Next(i);
+		iNext = g_GlowOverlaySystem.m_GlowOverlays.Next( i );
 		CGlowOverlay *pOverlay = g_GlowOverlaySystem.m_GlowOverlays[i];
 
-		if (!pOverlay->m_bActivated || !pOverlay->m_bDirectional || !pOverlay->m_bInSky)
+		if( !pOverlay->m_bActivated || !pOverlay->m_bDirectional || !pOverlay->m_bInSky )
 			continue;
 
 		pOverlay->m_skyObstructionScale = pOverlay->m_skyObstructionScaleBackups[iRestoreFromSlot];
@@ -573,3 +581,4 @@ void CGlowOverlay::RestoreSkyOverlayData(int iRestoreFromSlot)
 }
 
 #endif //#ifdef PORTAL
+

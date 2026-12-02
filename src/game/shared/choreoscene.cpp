@@ -7,7 +7,7 @@
 //=============================================================================//
 
 
-#if defined(_WIN32) && !defined(_X360)
+#if defined(_WIN32) && !defined(_GAMECONSOLE)
 #include <windows.h>
 #endif
 
@@ -241,6 +241,7 @@ void CChoreoScene::Init( IChoreoEventCallback *callback )
 	m_flLastActiveTime = 0.0f;
 	m_flEarliestTime	= 0.0f;
 	m_flLatestTime		= 0.0f;
+	m_bRecalculateSceneTimes = true;
 	m_nActiveEvents = 0;
 
 	m_pIChoreoEventCallback = callback;
@@ -1069,7 +1070,7 @@ CChoreoEvent *CChoreoScene::ParseEvent( CChoreoActor *actor, CChoreoChannel *cha
 			
 			tagtype = CChoreoEvent::TypeForAbsoluteTagName( m_pTokenizer->CurrentToken() );
 
-			if ( tagtype == (CChoreoEvent::AbsTagType) -1 )
+			if ( tagtype == CChoreoEvent::INVALID )
 			{
 				m_pTokenizer->Error( "expecting valid tag type!!!" );
 			}
@@ -2254,7 +2255,7 @@ void CChoreoScene::FileSaveActor( CUtlBuffer& buf, int level, CChoreoActor *a )
 //-----------------------------------------------------------------------------
 float CChoreoScene::FindAdjustedStartTime( void )
 {
-	float earliest_time = 0.0f;
+	float earliest_time = -m_flSoundSystemLatency;
 
 	CChoreoEvent *e;
 
@@ -2286,7 +2287,7 @@ float CChoreoScene::FindAdjustedStartTime( void )
 //-----------------------------------------------------------------------------
 float CChoreoScene::FindAdjustedEndTime( void )
 {
-	float latest_time = 0.0f;
+	float latest_time = -m_flSoundSystemLatency;
 
 	CChoreoEvent *e;
 
@@ -2304,7 +2305,7 @@ float CChoreoScene::FindAdjustedEndTime( void )
 		//  current latency
 		if ( e->GetType() == CChoreoEvent::SPEAK )
 		{
-			endtime += m_flSoundSystemLatency;
+			endtime -= m_flSoundSystemLatency;
 		}
 
 		if ( endtime > latest_time )
@@ -2350,6 +2351,8 @@ void CChoreoScene::ResetSimulation( bool forward /*= true*/, float starttime /*=
 	// Find earliest adjusted start time
 	m_flEarliestTime	= FindAdjustedStartTime();
 	m_flLatestTime		= FindAdjustedEndTime();
+	m_bRecalculateSceneTimes = false;
+	m_flSoundSystemLatency = 0.0f;
 
 	m_flCurrentTime = forward ? m_flEarliestTime : m_flLatestTime;
 
@@ -2380,7 +2383,6 @@ bool CChoreoScene::CheckEventCompletion( void )
 	return bAllCompleted;
 }
 
-
 //-----------------------------------------------------------------------------
 // Returns true if the last speech event in the scene has triggered,
 // even if other scene events are still running or pending.
@@ -2389,14 +2391,14 @@ bool CChoreoScene::SpeechFinished( void ) const
 {
 	// look through all the events and find the latest end time
 	// for a speech event. (They aren't necessarily stored in order.)
-	float lastEndTime = -1;
+	float lastEndTime = -m_flSoundSystemLatency;
 
 	const int c = m_Events.Count();
 	for ( int i = 0 ; i < c ; ++i )
 	{
 		if ( m_Events[i]->GetType() == CChoreoEvent::SPEAK )
 		{
-			float endtime = m_Events[i]->GetEndTime();
+			float endtime = m_Events[i]->GetEndTime() - m_flSoundSystemLatency;
 			lastEndTime = MAX( lastEndTime, endtime );
 		}
 	}
@@ -2411,8 +2413,6 @@ bool CChoreoScene::SpeechFinished( void ) const
 	}
 }
 
-
-
 //-----------------------------------------------------------------------------
 // Purpose: 
 // Output : Returns true on success, false on failure.
@@ -2422,21 +2422,32 @@ bool CChoreoScene::SimulationFinished( void )
 	// Scenes linger for a little bit to allow things to settle
 	// check for events that are still active...
 
+	if ( m_bRecalculateSceneTimes )
+	{
+		m_flEarliestTime	= FindAdjustedStartTime();
+		m_flLatestTime		= FindAdjustedEndTime();
+		m_bRecalculateSceneTimes = false;
+	}
+
+	bool bResult = false;
 	if ( m_flCurrentTime > m_flLatestTime )
 	{
-		if ( m_nActiveEvents != 0 )
+		if ( m_nActiveEvents == 0 )
 		{
-			return false;
+			bResult = true;
 		}
-
-		return true;
 	}
 	if ( m_flCurrentTime < m_flEarliestTime )
 	{
-		return true;
+		if ( m_flEarliestTime >= m_flLatestTime )
+		{
+			// In this case, we consider the scene finished only when in reverse.
+			bResult = true;
+		}
 	}
 
-	return false;
+	//Msg( "%s(%d): Scene: %s - Simulation %s finished - curtime: %f - earliest time: %f - last time: %f\n", __FILE__, __LINE__, GetFilename(), bResult ? "IS" : "NOT", m_flCurrentTime, m_flEarliestTime, m_flLatestTime );
+	return bResult;
 }
 
 //-----------------------------------------------------------------------------
@@ -2469,6 +2480,15 @@ CChoreoEvent *CChoreoScene::FindPauseBetweenTimes( float starttime, float endtim
 
 int CChoreoScene::IsTimeInRange( float t, float starttime, float endtime )
 {
+	// If the sound system latency is negative (because we need to actually play the sounds late due to IO stream),
+	// starttime will be greater than endtime. So let's fix this:
+	if ( starttime > endtime )
+	{
+		float temp = starttime;
+		starttime = endtime;
+		endtime = temp;
+	}
+
 	if ( t > endtime )
 	{
 		return AFTER_RANGE;
@@ -2479,6 +2499,17 @@ int CChoreoScene::IsTimeInRange( float t, float starttime, float endtime )
 	}
 
 	return IN_RANGE;
+}
+
+ConVar choreo_spew_filter( "choreo_spew_filter", "", FCVAR_REPLICATED, "Spew choreo. Use a sub-string or * to display all events." );
+
+bool ShouldSpew( CChoreoEvent *e )
+{
+	if ( *choreo_spew_filter.GetString() == '*' )
+	{
+		return true;
+	}
+	return ( V_stristr( e->GetName(), choreo_spew_filter.GetString() ) != NULL );
 }
 
 int CChoreoScene::EventThink( CChoreoEvent *e, float frame_start_time, float frame_end_time, bool playing_forward, PROCESSING_TYPE& disposition )
@@ -2507,6 +2538,15 @@ int CChoreoScene::EventThink( CChoreoEvent *e, float frame_start_time, float fra
 	{
 	default:
 		break;
+	case CChoreoEvent::STOPPOINT:
+		// Let's make sure that we update the stop point with the latency.
+		if ( playing_forward )
+		{
+			starttime -= m_flSoundSystemLatency;
+			endtime -= m_flSoundSystemLatency;
+		}
+		break;
+
 	case CChoreoEvent::SPEAK:
 		// If it's a wav file, pre-queue the starting/endtime time by the sound system's
 		//  current latency
@@ -2514,7 +2554,7 @@ int CChoreoScene::EventThink( CChoreoEvent *e, float frame_start_time, float fra
 			if ( playing_forward )
 			{
 				starttime -= m_flSoundSystemLatency;
-
+				endtime -= m_flSoundSystemLatency;
 
 				// Search for pause condition in between the original time and the
 				//  adjusted start time, but make sure that the pause event hasn't already triggered...
@@ -2582,6 +2622,13 @@ int CChoreoScene::EventThink( CChoreoEvent *e, float frame_start_time, float fra
 	}
 	else
 	{
+		if ( e->HasStopped() )
+		{
+			// If the event has already stopped, there is no more to do.
+			// We don't want to restart the event again.
+			// It could happen if the time line changed due to significant changes in m_flSoundSystemLatency.
+			return iret;
+		}
 
 		// Is the event supposed to be active at this time
 		where_is_event = IsTimeInRange( frame_start_time, starttime, endtime );
@@ -2607,8 +2654,38 @@ int CChoreoScene::EventThink( CChoreoEvent *e, float frame_start_time, float fra
 				disposition = PROCESSING_TYPE_START;
 				iret = 1;
 			}
-
 		}
+		else if ( BEFORE_RANGE == where_is_event )
+		{
+			iret = 1;
+		}
+	}
+
+	if ( ShouldSpew( e ) )
+	{
+		const char * pDisposition = "";
+		switch ( disposition )
+		{
+		case PROCESSING_TYPE_START:
+		case PROCESSING_TYPE_START_RESUMECONDITION:
+			pDisposition = "Start";
+			break;
+
+		case PROCESSING_TYPE_CONTINUE:
+			pDisposition = "Continue";
+			break;
+
+		case PROCESSING_TYPE_IGNORE:
+			pDisposition = "Ignore";
+			break;
+
+		case PROCESSING_TYPE_STOP:
+			pDisposition = "Stop";
+			break;
+		}
+		Msg( "Scene: %s - Event: %s (%d) - %s - Frame start: %f - Start: %f - End: %f - ModStart: %f - ModEnd: %f\n",
+			GetFilename(), e->GetName(), e->GetType(), pDisposition,
+			frame_start_time, e->GetStartTime(), e->GetEndTime(), starttime, endtime );
 	}
 
 	return iret;
@@ -3045,10 +3122,20 @@ void CChoreoScene::ResumeSimulation( void )
 }
 
 // Sound system needs to have sounds pre-queued by this much time
-void CChoreoScene::SetSoundFileStartupLatency( float time )
+void CChoreoScene::SetSoundFileStartupLatency( float flTime )
 {
-	Assert( time >= 0 );
-	m_flSoundSystemLatency = time;
+	// Make the latency always worse, never better. It avoids issues when the latency moves back and forth making an unreliable timeline.
+	// However it also means that within a VCD, we can't catch up the latency.
+	if ( flTime < m_flSoundSystemLatency )
+	{
+		m_flSoundSystemLatency = flTime;
+		m_bRecalculateSceneTimes = true;
+	}
+}
+
+float CChoreoScene::GetSoundFileStartupLatency() const
+{
+	return m_flSoundSystemLatency;
 }
 
 //-----------------------------------------------------------------------------

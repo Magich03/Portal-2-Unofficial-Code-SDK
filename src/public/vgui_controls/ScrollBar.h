@@ -13,7 +13,7 @@
 #endif
 
 #include <vgui/vgui.h>
-#include <vgui_controls/Panel.h>
+#include <vgui_controls/panel.h>
 
 namespace vgui
 {
@@ -97,6 +97,10 @@ public:
 			"position" - final position of slider
 	*/
 
+	void			SetOverriddenButtons( Button *pB1, Button *pB2 ) { m_pOverriddenButtons[0] = pB1; m_pOverriddenButtons[1] = pB2; }
+
+	virtual void	ApplySettings( KeyValues *pInResourceData );
+
 protected:
 
 	virtual void PerformLayout();
@@ -113,12 +117,15 @@ protected:
 	virtual void UpdateButtonsForImages( void );
 	virtual void UpdateSliderImages( void );
 
+	Button		 *GetDepressedButton( int iIndex );
+
 private:
 	Button* _button[2];
 	ScrollBarSlider* _slider;
 	int     _buttonPressedScrollValue;
 	int		_scrollDelay; // used to control delays in scrolling
 	bool	_respond;
+	bool	m_bNoButtons;
 	CPanelAnimationVar( bool, m_bAutoHideButtons, "autohide_buttons", "0" );
 	CPanelAnimationVar( bool, m_bAutoHideSelf, "autohide_self", "0" );
 
@@ -126,6 +133,8 @@ private:
 	vgui::ImagePanel	*m_pLine;
 	vgui::ImagePanel	*m_pDownArrow;
 	vgui::ImagePanel	*m_pBox;
+
+	Button	*m_pOverriddenButtons[2];
 };
 
 }

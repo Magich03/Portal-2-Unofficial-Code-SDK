@@ -1,72 +1,51 @@
-# Portal 2 SDK migration
+# Portal 2 Unofficial SDK
 
-A source-built SDK for the existing Portal 2 engine, under development. The
-verified target is Windows x86. This is not a replacement engine or a completed
-source-only SDK. Existing gameplay fixes are preserved in the test mod.
+Source-built Portal 2 `client.dll` and `server.dll` for an isolated mod running on
+Steam's Windows Portal 2 engine. This project does not build or replace the engine.
 
-## Repository contents
+## Build
 
-This checkout contains the SDK source, build scripts, tests, and transitional library dependencies. Local game content, saves, generated builds, debug evidence, and the private Portal 2 reference snapshot are excluded. Optional targets that require that snapshot are skipped when it is absent. The repository is not yet a complete source-only SDK or a ready-to-run game distribution.
+Install Visual Studio 2022 or newer with **Desktop development with C++**, a Windows
+SDK, CMake 3.25 or newer, and Python 3. Run `Open-Portal2SDK.cmd`, select
+**Release | Win32**, and build the solution. The launcher selects the newest
+installed Visual Studio and generates the solution with CMake. Alternatively run
+`createportal2projects.bat` to generate it without opening Visual Studio.
 
-## Open in modern Visual Studio
-
-Use Visual Studio 2022 with **Desktop development with C++**, the **MSVC v143
-x86/x64 build tools**, a Windows SDK, and CMake 3.25 or newer. The full Visual
-Studio editor is needed to open the solution; Build Tools alone can compile it.
-
-Double-click `Open-Portal2SDK.cmd`. It generates and opens:
-
-`build/cmake/windows-x86/Portal2SDK.sln`
-
-`python tools/build.py --generate-only --fast-dev` generates the same modern solution without opening the editor. `tools/build.py` no longer invokes the historical VPC generator.
-
-Select **RelWithDebInfo | Win32**. The solution includes the game DLLs, source
-libraries, tests, and the native shader support target. Do not use the historical
-VPC-generated projects under `src`; the active build is the top-level CMake
-project. Visual Studio 2013 and its compiler are not required.
-
-Alternatively, open this folder in Visual Studio and select the `windows-x86`
-CMake preset. The preset selects Visual Studio 2022 and the Win32 ABI; its default toolset is v143.
-
-## Build from a terminal
-
-Run from this folder:
+Command-line build with Visual Studio 2026:
 
 ```powershell
-cmake --preset windows-x86
-cmake --build --preset game
-cmake --build --preset native-shaderlib
-cmake --build --preset native-shaders
+cmake --preset vs2026
+cmake --build --preset vs2026-release
 ```
 
-`cmake --build --preset windows-x86` builds the default targets, including tests.
-The native shader library and shader DLL are explicit targets. Their bytecode
-pipeline and rendering validation remain unfinished. They are not automatically deployed.
+Use the `vs2022` / `vs2022-release` presets for Visual Studio 2022. The source lists
+and dependencies are in `cmake/game-source`. The default solution contains the game
+DLLs and their required source libraries; it does not build tests, engine modules,
+or unrelated SDK tools.
 
-Game outputs are in `build/cmake/windows-x86/bin/RelWithDebInfo`; static libraries
-are in `build/cmake/windows-x86/lib/RelWithDebInfo`. A successful compile alone
-does not prove ABI compatibility. Verify fresh DLL/PDB timestamps, interface
-checks and regression tests before copying outputs into `game/portal2_native/bin`.
-Never replace DLLs in the Steam installation or original P2ASW directory.
+After linking, each DLL and PDB is copied to `game/portal2_native/bin`. Deployment
+checks SHA-256 hashes and reports missing or locked files as errors. Set
+`PORTAL2_INSTALL_DIR` if Steam's Portal 2 installation is not found automatically.
+The original installation is only read. F5 starts retail Portal 2 with this mod;
+close an existing game before launching another instance.
 
-## Remaining migration work
+## Dependencies and runtime boundary
 
-Five legacy archives remain: bitmap, dmxloader, mathlib, particles and vtf. ABI adapters and compatibility code also remain. The
-shader DLL builds from supplied Portal 2 sources and passes a separate-process
-loading/registration check. Bytecode generation and rendering are not yet
-validated. No additional platform is claimed to work.
+The game and 25 supporting static-library targets are built from source.
+`tier0`, `vstdlib`, and Steam API use runtime import libraries. The puzzle editor
+and ATI texture-compression archives remain binary dependencies because their
+implementation sources are unavailable here. They are not represented as
+source-built components.
 
-Run `python tools/audit_sdk_dependencies.py --require-clean` to check the
-source-only completion gate. It currently fails intentionally.
+The maintained client, server, and shared game sources come from the Portal 2
+engine workspace, with retail API boundaries retained or verified explicitly.
+Engine-only cascaded-shadow rendering is excluded because Steam's retail material
+system does not implement that API. Windows x86 Release is the validation target;
+other platform and Debug runtime compatibility are not claimed.
 
-See [migration evidence and history](docs/sdk-modernization.md),
-[supplied-source provenance](docs/portal2-reference-sources.md), and
-[test-mod details](README_NATIVE.md).
+Visual Studio 2026 Release clean rebuild passed. The updated DLLs loaded on the
+Steam retail engine and normal walking was confirmed in-game. The complete campaign
+has not been replayed after this source replacement.
 
-## Attribution and source notices
-
-This project retains P2ASW-derived code and the original source notices. The
-[original P2ASW README](docs/P2ASW-upstream-README.md) preserves its credits,
-usage guidelines and historical instructions; those old build instructions do
-not describe the active CMake build. Supplied reference files retain their
-copyright notices. This project is not affiliated with Valve.
+A fresh checkout requires locally supplied vendor prerequisites before configuring;
+see [local dependencies](docs/local-dependencies.md). These binaries are not published.

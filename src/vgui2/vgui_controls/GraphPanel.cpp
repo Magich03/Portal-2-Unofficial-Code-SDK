@@ -6,10 +6,10 @@
 
 #include <math.h>
 
-#include <vgui_controls/GraphPanel.h>
-#include <vgui/IScheme.h>
-#include <vgui/ISurface.h>
-#include <vgui/IVGui.h>
+#include <vgui_controls/graphpanel.h>
+#include <vgui/ischeme.h>
+#include <vgui/isurface.h>
+#include <vgui/ivgui.h>
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include <tier0/memdbgon.h>

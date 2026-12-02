@@ -3,7 +3,7 @@
 // Purpose: Mesh class UV parameterization operations.
 //
 //===========================================================================//
-#include "meshutils/mesh.h"
+#include "mesh.h"
 
 class CPackNode
 {

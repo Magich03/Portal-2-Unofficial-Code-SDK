@@ -9,16 +9,16 @@
 #include <math.h>
 #define PROTECTED_THINGS_DISABLE
 
-#include <vgui/IInput.h>
-#include <vgui/ISystem.h>
-#include <vgui/ISurface.h>
-#include <vgui/IScheme.h>
-#include <vgui/IVGui.h>
-#include <vgui/IPanel.h>
+#include <vgui/iinput.h>
+#include <vgui/isystem.h>
+#include <vgui/isurface.h>
+#include <vgui/ischeme.h>
+#include <vgui/ivgui.h>
+#include <vgui/ipanel.h>
 
-#include <vgui_controls/Tooltip.h>
-#include <vgui_controls/TextEntry.h>
-#include <vgui_controls/Controls.h>
+#include <vgui_controls/tooltip.h>
+#include <vgui_controls/textentry.h>
+#include <vgui_controls/controls.h>
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include <tier0/memdbgon.h>
@@ -330,6 +330,7 @@ void TextTooltip::PerformLayout()
 	s_TooltipWindow->SetMouseInputEnabled( false );
 	// force the tooltip window to apply scheme settings (and pick a font) before we size it and color it
 	surface()->SolveTraverse( s_TooltipWindow->GetVPanel(), true );
+
 	// get cursor position
 	int cursorX, cursorY;
 	input()->GetCursorPos(cursorX, cursorY);

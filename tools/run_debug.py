@@ -9,6 +9,8 @@ Usage: python run_debug.py [--map MAP] [--timeout SECONDS] [-- extra game args]
 Report: build/logs/run-<timestamp>.txt (also printed).
 """
 import argparse
+import csv
+import subprocess
 import ctypes
 import ctypes.wintypes as wt
 import os
@@ -500,6 +502,10 @@ def main():
                     help='MODULE+RVA: report calls whose first stack argument is one of our objects')
     ap.add_argument('extra', nargs='*')
     a = ap.parse_args()
+    processes = subprocess.run(['tasklist.exe', '/FI', 'IMAGENAME eq portal2.exe', '/FO', 'CSV', '/NH'],
+                               capture_output=True, text=True, errors='replace', check=True)
+    if any(row and row[0].lower() == 'portal2.exe' for row in csv.reader(processes.stdout.splitlines())):
+        raise SystemExit('Portal 2 is already running. Close it before launching another test.')
     if a.watch_clock:
         import pefile
         pe = pefile.PE(str(GAME / 'bin/tier0.dll'))
@@ -510,10 +516,10 @@ def main():
         if not (MOD / 'bin' / f'{name}.dll').is_file():
             raise SystemExit(f'missing mod {name}.dll')
     args = [str(GAME / 'portal2.exe'), '-game', 'portal2' if a.retail else str(MOD), '-insecure', '-novid', '-windowed', '-noborder', '-w', '1280',
-            '-h', '720', '-console'] + ([] if a.retail else ['-condebug']) + ([] if a.no_dev else ['-dev', '+developer', '1', '+con_notifytime', '0']) + a.extra
+            '-h', '720', '-console', '-nosteamcloud'] + ([] if a.retail else ['-condebug']) + ([] if a.no_dev else ['-dev', '+developer', '1', '+con_notifytime', '0']) + a.extra
     if a.map:
         args += ['+map', a.map]
-    cmdline = ' '.join(f'"{x}"' if ' ' in x else x for x in args)
+    cmdline = subprocess.list2cmdline(args)
     env = dict(os.environ)
     env['SteamAppId'] = '620'      # keeps steam_api from relaunching through Steam
     env['SteamGameId'] = '620'
@@ -528,6 +534,8 @@ def main():
     path = logs / f'{"retail" if a.retail else "run"}-{time.strftime("%Y%m%d-%H%M%S")}.txt'
     console = MOD / 'console.log'
     console_before = console.stat() if console.is_file() else None
+    print('Crash log:', path, flush=True)
+    k32.SetErrorMode(0x8003)
     with path.open('w', encoding='utf-8') as log:
         log.write(cmdline + '\n')
         dbg = Debugger(log)

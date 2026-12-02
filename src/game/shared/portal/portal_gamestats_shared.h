@@ -254,7 +254,7 @@ struct BaseStatData
 {
 	BaseStatData()
 	{
-		TimeSubmitted = 0; //GetSteamWorksSGameStatsUploader().GetTimeSinceEpoch();
+		TimeSubmitted = GetSteamWorksSGameStatsUploader().GetTimeSinceEpoch();
 		m_bUseGlobalData = true;
 	}
 	

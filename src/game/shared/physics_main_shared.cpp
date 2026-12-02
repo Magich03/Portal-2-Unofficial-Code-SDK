@@ -6,7 +6,7 @@
 //===========================================================================//
 
 #include "cbase.h"
-#include "engine/IEngineSound.h"
+#include "engine/ienginesound.h"
 #include "mempool.h"
 #include "movevars_shared.h"
 #include "utlrbtree.h"
@@ -20,7 +20,7 @@
 #include "tier1/callqueue.h"
 
 #ifdef PORTAL
-#include "portal_util_shared.h"
+	#include "portal_util_shared.h"
 #endif
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -979,7 +979,6 @@ touchlink_t *CBaseEntity::PhysicsMarkEntityAsTouched( CBaseEntity *other )
 	CPortalTouchScope scope;
 #endif
 
-
 	// check if the edict is already in the list
 	touchlink_t *root = ( touchlink_t * )GetDataObject( TOUCHLINK );
 	if ( root )
@@ -1188,47 +1187,6 @@ void CBaseEntity::UpdateWaterState()
 //-----------------------------------------------------------------------------
 bool CBaseEntity::PhysicsCheckWater( void )
 {
-	if (GetMoveParent())
-		return GetWaterLevel() > 1;
-
-	int cont = GetWaterType();
-
-	// If we're not in water + don't have a current, we're done
-	if ( ( cont & (MASK_WATER | MASK_CURRENT) ) != (MASK_WATER | MASK_CURRENT) )
-		return GetWaterLevel() > 1;
-
-	// Compute current direction
-	Vector v( 0, 0, 0 );
-	if ( cont & CONTENTS_CURRENT_0 )
-	{
-		v[0] += 1;
-	}
-	if ( cont & CONTENTS_CURRENT_90 )
-	{
-		v[1] += 1;
-	}
-	if ( cont & CONTENTS_CURRENT_180 )
-	{
-		v[0] -= 1;
-	}
-	if ( cont & CONTENTS_CURRENT_270 )
-	{
-		v[1] -= 1;
-	}
-	if ( cont & CONTENTS_CURRENT_UP )
-	{
-		v[2] += 1;
-	}
-	if ( cont & CONTENTS_CURRENT_DOWN )
-	{
-		v[2] -= 1;
-	}
-
-	// The deeper we are, the stronger the current.
-	Vector newBaseVelocity;
-	VectorMA (GetBaseVelocity(), 50.0*GetWaterLevel(), v, newBaseVelocity);
-	SetBaseVelocity( newBaseVelocity );
-	
 	return GetWaterLevel() > 1;
 }
 
@@ -1679,12 +1637,10 @@ void CBaseEntity::PhysicsToss( void )
 	// move origin
 	PhysicsPushEntity( move, &trace );
 
-#if !defined( CLIENT_DLL )
 	if ( VPhysicsGetObject() )
 	{
 		VPhysicsGetObject()->UpdateShadow( GetAbsOrigin(), vec3_angle, true, gpGlobals->frametime );
 	}
-#endif
 
 	PhysicsCheckVelocity();
 

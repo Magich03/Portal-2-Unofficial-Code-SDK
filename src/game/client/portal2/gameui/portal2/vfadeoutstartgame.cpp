@@ -1,4 +1,4 @@
-//========= Copyright ï¿½ 1996-2008, Valve Corporation, All rights reserved. ============//
+//========= Copyright © 1996-2008, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: Transition from the menu into the game, cannot be stopped
 //
@@ -6,8 +6,9 @@
 
 #include "vfadeoutstartgame.h"
 #include "vfooterpanel.h"
-#include "vgui/ISurface.h"
+#include "vgui/isurface.h"
 #include "transitionpanel.h"
+#include "inputsystem/iinputsystem.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -122,9 +123,21 @@ void CFadeOutStartGame::StartGame()
 		// fires only once
 		m_bStarted = true;
 
+		if ( g_pInputSystem->IsSteamControllerActive() )
+		{
+			if ( !V_stricmp( pReason, "coop_puzzlemaker_preview" ) || !V_stricmp( pReason, "sp_puzzlemaker_preview" ) )
+			{
+				g_pInputSystem->ActivateSteamControllerActionSetForSlot( STEAM_CONTROLLER_HANDLE_ALL_CONTROLLERS, GAME_ACTION_SET_PUZZLEMAKER );
+			}
+			else
+			{
+				g_pInputSystem->ActivateSteamControllerActionSetForSlot( STEAM_CONTROLLER_HANDLE_ALL_CONTROLLERS, GAME_ACTION_SET_FPSCONTROLS );
+			}
+		}
+
 		IMatchSession *pSession = g_pMatchFramework->GetMatchSession();
 		char const *szSessionMapName;
-		szSessionMapName = pSession ? pSession->GetSessionSettings()->GetString( "game/mission" ) : "";
+		szSessionMapName = pSession ? pSession->GetSessionSettings()->GetString( "game/map" ) : "";
 
 		if ( !IsGameConsole() && 
 			!m_LoadFilename.IsEmpty() && 

@@ -23,7 +23,7 @@
 #include "vphysics_interface.h"
 #include "mempool.h"
 #include "entitylist.h"
-#include "engine/IEngineSound.h"
+#include "engine/ienginesound.h"
 #include "datacache/imdlcache.h"
 #include "ispatialpartition.h"
 #include "tier0/vprof.h"
@@ -33,7 +33,7 @@
 #include "vphysicsupdateai.h"
 #include "pushentity.h"
 #include "igamemovement.h"
-
+#include "tier0/cache_hints.h"
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
@@ -96,9 +96,9 @@ static void PhysicsCheckSweep( CBaseEntity *pEntity, const Vector& vecAbsStart, 
 }
 
 CPhysicsPushedEntities s_PushedEntities;
-
+#ifndef TF_DLL
 CPhysicsPushedEntities *g_pPushedEntities = &s_PushedEntities;
-
+#endif
 
 //-----------------------------------------------------------------------------
 // Purpose: 
@@ -310,7 +310,7 @@ bool CPhysicsPushedEntities::SpeculativelyCheckPush( PhysicsPushedInfo_t &info, 
 			}
 		}
 		pBlocker->SetAbsOrigin( pushDestPosition );
-		//DevMsg(1, "Ignoring player blocking train!\n");
+		DevMsg(1, "Ignoring player blocking train!\n");
 		return true;
 	}
 	else
@@ -418,6 +418,38 @@ bool CPhysicsPushedEntities::SpeculativelyCheckLinearPush( const Vector &vecAbsP
 	return true;
 }
 
+void CPhysicsPushedEntities::UpdatePusherPhysicsEndOfTick()
+{
+	int nCount = m_rgUpdatedPushers.Count();
+	for ( int i = 0; i < nCount; i++ )
+	{
+		PhysicsPusherInfo_t &info = m_rgUpdatedPushers[i];
+		// Cause touch functions to be called
+		// FIXME: Need to make moved entities not touch triggers until we know we're ok
+		// FIXME: it'd be better for the engine to just have a touch method
+		info.m_pEntity->PhysicsTouchTriggers( &info.m_vecStartAbsOrigin );
+#if ( defined(_X360) || defined(_PS3) )
+		PREFETCH_128( info.m_pEntity->VPhysicsGetObject(), 0 );
+#endif
+	}
+	for ( int i = 0; i < m_rgUpdatedChildren.Count(); i++ )
+	{
+		m_rgUpdatedChildren[i]->PhysicsTouchTriggers();
+#if ( defined(_X360) || defined(_PS3) )
+		PREFETCH_128( m_rgUpdatedChildren[i]->VPhysicsGetObject(), 0 );
+#endif
+	}
+	for ( int i = 0; i < nCount; i++ )
+	{
+		m_rgUpdatedPushers[i].m_pEntity->UpdatePhysicsShadowToCurrentPosition( gpGlobals->frametime );
+	}
+	for ( int i = 0; i < m_rgUpdatedChildren.Count(); i++ )
+	{
+		m_rgUpdatedChildren[i]->UpdatePhysicsShadowToCurrentPosition( gpGlobals->frametime );
+	}
+	m_rgUpdatedPushers.RemoveAll();
+	m_rgUpdatedChildren.RemoveAll();
+}
 
 //-----------------------------------------------------------------------------
 // Causes all entities in the list to touch triggers from their prev position
@@ -425,18 +457,9 @@ bool CPhysicsPushedEntities::SpeculativelyCheckLinearPush( const Vector &vecAbsP
 void CPhysicsPushedEntities::FinishPushers()
 {
 	// We succeeded! Now that we know the final location of all entities,
-	// touch triggers + update physics objects + do other fixup
-	for ( int i = m_rgPusher.Count(); --i >= 0; )
-	{
-		PhysicsPusherInfo_t &info = m_rgPusher[i];
-
-		// Cause touch functions to be called
-		// FIXME: Need to make moved entities not touch triggers until we know we're ok
-		// FIXME: it'd be better for the engine to just have a touch method
-		info.m_pEntity->PhysicsTouchTriggers( &info.m_vecStartAbsOrigin );
-
-		info.m_pEntity->UpdatePhysicsShadowToCurrentPosition( gpGlobals->frametime );
-	}
+	// touch triggers + update physics objects + do other fixup.
+	// schedule this to happen all at once at the end of the tick
+	m_rgUpdatedPushers.AddVectorToTail( m_rgPusher );
 }
 
 
@@ -639,7 +662,6 @@ public:
 			return ITERATION_CONTINUE;
 
 		// Mark it as seen
-		pCheck->m_nPushEnumCount = s_nEnumCount;
 		m_pPushedEntities->AddEntity( pCheck );
 
 		return ITERATION_CONTINUE;
@@ -701,14 +723,11 @@ private:
 		if ( !pCheck->IsSolid() )
 			return NULL;
 
-		if ( pCheck->GetMoveType() == MOVETYPE_PUSH || 
-			 pCheck->GetMoveType() == MOVETYPE_NONE || 
-			 pCheck->GetMoveType() == MOVETYPE_VPHYSICS ||
-			 pCheck->GetMoveType() == MOVETYPE_NOCLIP )
-		{
+		int nMovetype = pCheck->GetMoveType();
+		if ( !IsPushableMoveType( nMovetype ) )
 			return NULL;
-		}
 
+		pCheck->m_nPushEnumCount = s_nEnumCount;
 		bool bCollide = false;
 		for ( int i = 0; i < m_collisionGroupCount; i++ )
 		{
@@ -774,7 +793,7 @@ void CPhysicsPushedEntities::GenerateBlockingEntityList()
 
 		Vector vecAbsMins, vecAbsMaxs;
 		pPusher->CollisionProp()->WorldSpaceAABB( &vecAbsMins, &vecAbsMaxs );
-		partition->EnumerateElementsInBox( PARTITION_ENGINE_NON_STATIC_EDICTS, vecAbsMins, vecAbsMaxs, false, &blockerEnum );
+		partition->EnumerateElementsInBox( PARTITION_ENGINE_PUSHABLE, vecAbsMins, vecAbsMaxs, false, &blockerEnum );
 
 		//Go back throught the generated list.
 	}
@@ -814,19 +833,18 @@ void CPhysicsPushedEntities::GenerateBlockingEntityListAddBox( const Vector &vec
 			}
 		}
 
-		partition->EnumerateElementsInBox( PARTITION_ENGINE_NON_STATIC_EDICTS, vecAbsMins, vecAbsMaxs, false, &blockerEnum );
+		partition->EnumerateElementsInBox( PARTITION_ENGINE_PUSHABLE, vecAbsMins, vecAbsMaxs, false, &blockerEnum );
 
 		//Go back throught the generated list.
 	}
 }
 
-
 //-----------------------------------------------------------------------------
 // Purpose: Gets a list of all entities hierarchically attached to the root 
 //-----------------------------------------------------------------------------
-void CPhysicsPushedEntities::SetupAllInHierarchy( CBaseEntity *pParent )
+void CPhysicsPushedEntities::SetupAllInHierarchy( CBaseEntity *pRoot )
 {
-	if (!pParent)
+	if (!pRoot)
 		return;
 
 	VPROF("CPhysicsPushedEntities::SetupAllInHierarchy");
@@ -836,13 +854,33 @@ void CPhysicsPushedEntities::SetupAllInHierarchy( CBaseEntity *pParent )
 	// NOTE: The root object at this point is actually at its final position.
 	// We'll fix that up later
 	int i = m_rgPusher.AddToTail();
-	m_rgPusher[i].m_pEntity = pParent;
-	m_rgPusher[i].m_vecStartAbsOrigin = pParent->GetAbsOrigin();
+	m_rgPusher[i].m_pEntity = pRoot;
+	int nRecurseIndex = 0;
+	CBaseEntity *pEntity = pRoot;
+#if ( defined(_X360) || defined(_PS3) )
+	PREFETCH_128( pRoot, CBaseEntity::GetOriginPrefetchOffset() );
+#endif
 
-	CBaseEntity *pChild;
-	for ( pChild = pParent->FirstMoveChild(); pChild != NULL; pChild = pChild->NextMovePeer() )
+	do
 	{
-		SetupAllInHierarchy( pChild );
+		for ( CBaseEntity *pChild = pEntity->FirstMoveChild(); pChild != NULL; pChild = pChild->NextMovePeer() )
+		{
+			i = m_rgPusher.AddToTail();
+			m_rgPusher[i].m_pEntity = pChild;
+#if ( defined(_X360) || defined(_PS3) )
+			PREFETCH_128( pChild, CBaseEntity::GetOriginPrefetchOffset() );
+			PREFETCH_128( pChild, 228 );
+#endif
+		}
+		nRecurseIndex++;
+		if ( nRecurseIndex >= m_rgPusher.Count() )
+			break;
+		pEntity = m_rgPusher[nRecurseIndex].m_pEntity;
+	} while ( true );
+
+	for ( i = 0; i < m_rgPusher.Count(); i++ )
+	{
+		m_rgPusher[i].m_vecStartAbsOrigin = m_rgPusher[i].m_pEntity->GetAbsOrigin();
 	}
 }
 
@@ -996,7 +1034,7 @@ void CBaseEntity::PhysicsDispatchThink( BASEPTR thinkFunc )
 
 	float thinkLimit = think_limit.GetFloat();
 	
-	float startTime = 0.0;
+	double startTime = 0.0;
 
 	if ( IsDormant() )
 	{
@@ -2162,15 +2200,17 @@ void Physics_RunThinkFunctions( bool simulating )
 		//DevMsg(1, "Count: %d\n", count );
 		for ( int i = 0; i < count; i++ )
 		{
-			if ( !list[i] )
-				continue;
 			// Always reset clock to real sv.time
 			gpGlobals->curtime = starttime;
 			Physics_SimulateEntity( list[i] );
 		}
 
+		// The pusher system queued up a bunch of physics updates.  Make them happen now.
+		g_pPushedEntities->UpdatePusherPhysicsEndOfTick();
+
 		stackfree( list );
 		UTIL_EnableRemoveImmediate();
+		physenv->CleanupDeleteList();
 	}
 
 	gpGlobals->curtime = starttime;

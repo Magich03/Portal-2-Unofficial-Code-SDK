@@ -10,8 +10,8 @@
 #pragma once
 
 #include "studio.h"
-#include "paint/paint_color_manager.h"
-#include "cegclientwrapper.h"
+#include "paint_color_manager.h"
+#include "CegClientWrapper.h"
 
 #define PORTAL_PUSHAWAY_THINK_INTERVAL		(1.0f / 20.0f)
 
@@ -197,8 +197,6 @@ struct BrushContact
 
 typedef CUtlVector<BrushContact> ContactVector;
 typedef CUtlVector<cplane_t> CollisionPlaneVector;
-
-#define CONTENTS_BRUSH_PAINT MASK_SOLID_BRUSHONLY
 void ComputeAABBContactsWithBrushEntity( ContactVector& contacts, const Vector& boxOrigin, const Vector& boxMin, const Vector& boxMax, CBaseEntity* pBrushEntity, int contentsMask = CONTENTS_BRUSH_PAINT );
 void ComputeAABBContactsWithBrushEntity( ContactVector& contacts, const cplane_t *pClipPlanes, int iClipPlaneCount, const Vector& boxOrigin, const Vector& boxMin, const Vector& boxMax, CBaseEntity* pBrushEntity, int contentsMask = CONTENTS_BRUSH_PAINT );
 

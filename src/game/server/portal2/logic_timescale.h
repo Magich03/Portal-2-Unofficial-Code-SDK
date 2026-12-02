@@ -1,36 +1,32 @@
-//===== Copyright ï¿½ 1996-2005, Valve Corporation, All rights reserved. ======//
+//========= Copyright © 1996-2008, Valve Corporation, All rights reserved. ====
 //
 // Purpose:
 //
-// $NoKeywords: $
-//===========================================================================//
+//=============================================================================
 
 #ifndef LOGIC_TIMESCALE_H
 #define LOGIC_TIMESCALE_H
-#ifdef _WIN32
 #pragma once
-#endif
-
-#include "baseentity.h"
 
 //-----------------------------------------------------------------------------
-// Purpose: Entity to manipulate time!
+// Purpose: Used to relay outputs/inputs from the player to the world and vice versa
 //-----------------------------------------------------------------------------
 class CLogicTimeScale : public CLogicalEntity
 {
-    DECLARE_CLASS( CLogicTimeScale, CLogicalEntity );
-    DECLARE_DATADESC();
+	DECLARE_CLASS( CLogicTimeScale, CLogicalEntity );
+	DECLARE_DATADESC();
 
 public:
-    CLogicTimeScale();
-    virtual ~CLogicTimeScale();
+	CLogicTimeScale();
+	~CLogicTimeScale();
 
-    void InputSetDesiredTimescale( inputdata_t &inputdata );
-    void InputSetTimescaleBlendTime( inputdata_t &inputdata );
+	void InputSetDesiredTimescale( inputdata_t &inputdata );
+	void InputSetTimescaleBlendTime( inputdata_t &inputdata );
 
 private:
-    float m_flBlendTime;
-    float m_flTimeScale;
+	float m_flBlendTime;
+	float m_flTimeScale;
 };
 
-#endif // LOGIC_TIMESCALE_H
+
+#endif	// LOGIC_TIMESCALE_H

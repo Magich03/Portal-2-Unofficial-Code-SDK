@@ -11,9 +11,9 @@
 #include "hl_movedata.h"
 #include "ipredictionsystem.h"
 #include "iservervehicle.h"
-#include "portal_player.h"
+#include "hl2_player.h"
 #include "vehicle_base.h"
-#include "GameStats.h"
+#include "gamestats.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -68,10 +68,8 @@ void CHLPlayerMove::SetupMove( CBasePlayer *player, CUserCmd *ucmd, IMoveHelper 
 	BaseClass::SetupMove( player, ucmd, pHelper, move );
 
 	// Convert to HL2 data.
-#ifdef DEBUG
-	CPortal_Player *pHLPlayer = static_cast<CPortal_Player*>(player);
+	CHL2_Player *pHLPlayer = static_cast<CHL2_Player*>( player );
 	Assert( pHLPlayer );
-#endif
 
 	CHLMoveData *pHLMove = static_cast<CHLMoveData*>( move );
 	Assert( pHLMove );
@@ -79,7 +77,7 @@ void CHLPlayerMove::SetupMove( CBasePlayer *player, CUserCmd *ucmd, IMoveHelper 
 	player->m_flForwardMove = ucmd->forwardmove;
 	player->m_flSideMove = ucmd->sidemove;
 
-	pHLMove->m_bIsSprinting = false;// pHLPlayer->IsSprinting();
+	pHLMove->m_bIsSprinting = pHLPlayer->IsSprinting();
 
 	if ( gpGlobals->frametime != 0 )
 	{
@@ -138,7 +136,9 @@ void CHLPlayerMove::FinishMove( CBasePlayer *player, CUserCmd *ucmd, CMoveData *
 				{
 					if ( bFlipped )
 					{
+						#if !defined( _GAMECONSOLE ) && !defined( NO_STEAM )
 						gamestats->Event_FlippedVehicle( player, driveable );
+						#endif
 					}
 					m_bVehicleFlipped = bFlipped;
 				}
@@ -155,7 +155,9 @@ void CHLPlayerMove::FinishMove( CBasePlayer *player, CUserCmd *ucmd, CMoveData *
 		}
 		if ( distance > 0 )
 		{
-			gamestats->Event_PlayerTraveled( player, distance, pVehicle ? true : false, !pVehicle && /*static_cast< CPortal_Player * >( player )->IsSprinting()*/ false );
+			#if !defined( _GAMECONSOLE ) && !defined( NO_STEAM )
+			gamestats->Event_PlayerTraveled( player, distance, pVehicle ? true : false, !pVehicle && static_cast< CHL2_Player * >( player )->IsSprinting() );
+			#endif
 		}
 	}
 
@@ -165,7 +167,9 @@ void CHLPlayerMove::FinishMove( CBasePlayer *player, CUserCmd *ucmd, CMoveData *
 		m_bInGodMode = bGodMode;
 		if ( bGodMode )
 		{
+			#if !defined( _GAMECONSOLE ) && !defined( NO_STEAM )
 			gamestats->Event_PlayerEnteredGodMode( player );
+			#endif
 		}
 	}
 	bool bNoClip = ( player->GetMoveType() == MOVETYPE_NOCLIP );
@@ -174,7 +178,9 @@ void CHLPlayerMove::FinishMove( CBasePlayer *player, CUserCmd *ucmd, CMoveData *
 		m_bInNoClip = bNoClip;
 		if ( bNoClip )
 		{
+			#if !defined( _GAMECONSOLE ) && !defined( NO_STEAM )
 			gamestats->Event_PlayerEnteredNoClip( player );
+			#endif
 		}
 	}
 }

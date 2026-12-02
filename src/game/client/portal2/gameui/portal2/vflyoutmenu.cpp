@@ -4,14 +4,14 @@
 //
 //=====================================================================================//
 
-#include "VFlyoutMenu.h"
-#include "VGenericPanelList.h"
-#include "VFooterPanel.h"
-#include "VHybridButton.h"
+#include "vflyoutmenu.h"
+#include "vgenericpanellist.h"
+#include "vfooterpanel.h"
+#include "vhybridbutton.h"
 
-#include "tier1/KeyValues.h"
-#include "vgui/ISurface.h"
-#include "vgui/IScheme.h"
+#include "tier1/keyvalues.h"
+#include "vgui/isurface.h"
+#include "vgui/ischeme.h"
 
 #include "filesystem.h"
 #include "fmtstr.h"
@@ -460,26 +460,14 @@ void FlyoutMenu::LoadControlSettings( const char *dialogResourceName, const char
 			if( !button )
 				continue;
 
-			// m_sNavLeftName etc. are private
-			// Hopefully this works instead...?
-			// I don't know if P2 even uses this code
-			if ( !button->GetNavLeftPanel() )
+			if ( button->m_sNavLeftName.IsEmpty() )
 			{
-				button->SetNavLeft(button->GetNavUpPanel());
+				button->m_sNavLeftName = button->m_sNavUpName;
 			}
-			if ( !button->GetNavRightPanel() )
+			if ( button->m_sNavRightName.IsEmpty() )
 			{
-				button->SetNavRight(button->GetNavDownPanel());
+				button->m_sNavRightName = button->m_sNavDownName;
 			}
-
-			//if ( button->m_sNavLeftName.IsEmpty() )
-			//{
-			//	button->m_sNavLeftName = button->m_sNavUpName;
-			//}
-			//if ( button->m_sNavRightName.IsEmpty() )
-			//{
-			//	button->m_sNavRightName = button->m_sNavDownName;
-			//}
 		}
 	}
 
@@ -655,6 +643,7 @@ void FlyoutMenu::OnKeyCodePressed( vgui::KeyCode code )
 	switch( basecode )
 	{
 	case KEY_XBUTTON_B:
+	case STEAMCONTROLLER_B:
 		if ( !s_NavLock )
 		{
 			s_NavLock = 2;

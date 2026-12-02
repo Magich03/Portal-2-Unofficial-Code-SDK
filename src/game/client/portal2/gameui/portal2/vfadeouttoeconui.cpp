@@ -6,8 +6,9 @@
 
 #include "vfadeouttoeconui.h"
 #include "vfooterpanel.h"
-#include "vgui/ISurface.h"
+#include "vgui/isurface.h"
 #include "transitionpanel.h"
+#include "inputsystem/iinputsystem.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -101,5 +102,6 @@ void CFadeOutToEconUI::StartEconUI()
 		// fires only once
 		m_bStarted = true;
 		engine->ExecuteClientCmd( "open_econui" );
+		g_pInputSystem->ActivateSteamControllerActionSetForSlot( STEAM_CONTROLLER_HANDLE_ALL_CONTROLLERS, GAME_ACTION_SET_PUZZLEMAKER );
 	}
 }

@@ -23,29 +23,7 @@
 #include "bitvec.h"
 #include "engine/iserverplugin.h"
 #include "tier1/bitbuf.h"
-
-// IVEngineClient doesn't have a HasPaintmap() function, so we need a macro.
-#ifdef GAME_DLL
-#define HASPAINTMAP engine->HasPaintmap()
-#endif
-
-//-----------------------------------------------------------------------------
-// Platform of a connected client
-//-----------------------------------------------------------------------------
-enum CrossPlayPlatform_t
-{
-	CROSSPLAYPLATFORM_UNKNOWN = 0,
-	CROSSPLAYPLATFORM_PC,
-	CROSSPLAYPLATFORM_X360,
-	CROSSPLAYPLATFORM_PS3,
-
-	CROSSPLAYPLATFORM_LAST = CROSSPLAYPLATFORM_PS3,
-};
-
-inline bool IsCrossPlayPlatformAConsole( CrossPlayPlatform_t platform )
-{
-	return (platform == CROSSPLAYPLATFORM_X360) || (platform == CROSSPLAYPLATFORM_PS3);
-}
+#include "iclient.h"
 
 //-----------------------------------------------------------------------------
 // forward declarations
@@ -77,7 +55,6 @@ class	INetChannelInfo;
 class	ISpatialPartition;
 class IScratchPad3D;
 class CStandardSendProxies;
-class IAchievementMgr;
 class CGamestatsData;
 class CSteamID;
 class ISPSharedMemory;
@@ -451,15 +428,13 @@ public:
 	// Tells the engine to allocate paint surfaces
 	virtual bool HasPaintmap() = 0;
 
-	// Paints a sphere on the surfaces of a brush model; the paint is a paint power index (PaintPowerType)
+	// Returns true if the surface paint colors changed
 	virtual bool SpherePaintSurface( const model_t *pModel, const Vector& vPosition, BYTE color, float flSphereRadius, float flPaintCoatPercent ) = 0;
 
-	// Returns the paint powers found inside a sphere on the surfaces of a brush model
 	virtual void SphereTracePaintSurface( const model_t *pModel, const Vector& vPosition, const Vector& vContactNormal, float flSphereRadius, CUtlVector<BYTE>& surfColor ) = 0;
-
 	virtual void RemoveAllPaint() = 0;
 	virtual void PaintAllSurfaces( BYTE color ) = 0;
-	virtual void RemovePaint( const model_t *pModel ) = 0;
+	virtual void RemovePaint( const model_t* pModel ) = 0;
 
 	// Send a client command keyvalues
 	// keyvalues are deleted inside the function
@@ -471,11 +446,11 @@ public:
 
 	virtual void SetNoClipEnabled( bool bEnabled ) = 0;
 
-	// Paintmap save/restore and client sync
-	virtual void GetPaintmapDataRLE( CUtlVector<uint32> &mapdata ) = 0;
-	virtual void LoadPaintmapDataRLE( const CUtlVector<uint32> &mapdata ) = 0;
-	virtual void SendPaintmapDataToClient( edict_t *pEdict ) = 0;
+	virtual void GetPaintmapDataRLE( CUtlVector<uint32> &data ) = 0;
+	virtual void LoadPaintmapDataRLE( const CUtlVector< uint32 > &data ) = 0;
+	virtual void SendPaintmapDataToClient( edict_t *pPlayerEdict ) = 0;
 
+	// Gets the accumulated latency for the sounds related to choreos.
 	virtual float GetLatencyForChoreoSounds() = 0;
 
 	virtual CrossPlayPlatform_t GetClientCrossPlayPlatform( int ent_num ) = 0;
@@ -568,10 +543,6 @@ public:
 	// Called once per frame even when no level is loaded...
 	virtual void			Think( bool finalTick ) = 0;
 
-#ifdef _XBOX
-	virtual void			GetTitleName( const char *pMapName, char* pTitleBuff, int titleBuffSize ) = 0;
-#endif
-
 	virtual void			PreSaveGameLoaded( char const *pSaveName, bool bCurrentlyInGame ) = 0;
 
 	// Returns true if the game DLL wants the server not to be made public.
@@ -601,9 +572,7 @@ public:
 
 	virtual void			ServerHibernationUpdate( bool bHibernating ) = 0;
 
-
 	virtual bool			ShouldPreferSteamAuth() = 0;
-
 };
 
 //-----------------------------------------------------------------------------

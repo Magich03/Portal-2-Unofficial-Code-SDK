@@ -1,4 +1,4 @@
-//========= Copyright ï¿½ 1996-2005, Valve Corporation, All rights reserved. ============//
+//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: 
 //
@@ -12,7 +12,7 @@
 #endif
 
 #include "networkvar.h"
-#include "engine/ICollideable.h"
+#include "engine/icollideable.h"
 #include "mathlib/vector.h"
 #include "ispatialpartition.h"
 
@@ -88,16 +88,15 @@ public:
 	virtual IClientUnknown*	GetIClientUnknown();
 	virtual int				GetCollisionGroup() const;
 	virtual void			WorldSpaceSurroundingBounds( Vector *pVecMins, Vector *pVecMaxs );
-	virtual unsigned int	GetRequiredTriggerFlags() const;
-	virtual IPhysicsObject	*GetVPhysicsObject() const;
-	bool					ShouldTouchTrigger( int triggerSolidFlags ) const;
+	virtual uint			GetRequiredTriggerFlags() const;
 	virtual const matrix3x4_t *GetRootParentToWorldTransform() const;
+	virtual IPhysicsObject	*GetVPhysicsObject() const;
 
 public:
 	// Spatial partition management
-	void			CreatePartitionHandle();
-	void			DestroyPartitionHandle();
-	unsigned short	GetPartitionHandle() const;
+	void						CreatePartitionHandle();
+	void						DestroyPartitionHandle();
+	SpatialPartitionHandle_t	GetPartitionHandle() const;
 
 	// Marks the spatial partition dirty
 	void			MarkPartitionHandleDirty();
@@ -234,6 +233,8 @@ private:
 
 	// Updates the spatial partition
 	void UpdateServerPartitionMask( );
+	uint ComputeServerPartitionMask( );
+	inline const Vector&	GetCollisionOrigin_Inline() const;
 
 	// Outer
 	CBaseEntity *GetOuter();
@@ -306,7 +307,7 @@ inline const CBaseEntity *CCollisionProperty::GetOuter() const
 //-----------------------------------------------------------------------------
 // Spatial partition
 //-----------------------------------------------------------------------------
-inline unsigned short CCollisionProperty::GetPartitionHandle() const
+inline SpatialPartitionHandle_t CCollisionProperty::GetPartitionHandle() const
 {
 	return m_Partition;
 }

@@ -537,8 +537,7 @@ inline RenderShaderHandle_t IRenderDevice::CreateShader( RenderShaderType_t nTyp
 
 inline RenderShaderHandle_t IRenderDevice::CreateShader( RenderShaderType_t nType, const void *pCompiledProgram, size_t nBufLen )
 {
-	Assert( nBufLen == ( int )nBufLen ); // make sure we're not trimming 4Gb+ sizes
-	CUtlBuffer tmpBuf( pCompiledProgram, ( int )nBufLen, CUtlBuffer::READ_ONLY );
+	CUtlBuffer tmpBuf( pCompiledProgram, nBufLen, CUtlBuffer::READ_ONLY );
 	return CreateShader( nType, tmpBuf, NULL );
 }
 

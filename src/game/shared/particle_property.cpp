@@ -69,7 +69,7 @@ CParticleProperty::~CParticleProperty()
 {
 	// We're being removed. Call StopEmission() on any particle system
 	// that has an unlimited number of particles to emit.
-	StopEmission( NULL, false, true, false, true );
+	StopEmission( NULL, false, true );
 }
 
 //-----------------------------------------------------------------------------
@@ -206,18 +206,26 @@ CNewParticleEffect *CParticleProperty::Create( const char *pszParticleName, Part
 //-----------------------------------------------------------------------------
 void CParticleProperty::AddControlPoint( CNewParticleEffect *pEffect, int iPoint, C_BaseEntity *pEntity, ParticleAttachment_t iAttachType, const char *pszAttachmentName, Vector vecOriginOffset, matrix3x4_t *matOffset )
 {
-	int iAttachment = -1;
-	if ( pszAttachmentName )
+	Assert( pEffect );
+	if ( pEffect )
 	{
-		iAttachment = GetParticleAttachment( pEntity, pszAttachmentName, pEffect->GetEffectName() );
-	}
-
-	for ( int i = 0; i < m_ParticleEffects.Count(); i++ )
-	{
-		if ( m_ParticleEffects[i].pParticleEffect == pEffect )
+		int iAttachment = -1;
+		if ( pszAttachmentName )
 		{
-			AddControlPoint( i, iPoint, pEntity, iAttachType, iAttachment, vecOriginOffset, matOffset );
+			iAttachment = GetParticleAttachment( pEntity, pszAttachmentName, pEffect->GetEffectName() );
 		}
+
+		for ( int i = 0; i < m_ParticleEffects.Count(); i++ )
+		{
+			if ( m_ParticleEffects[i].pParticleEffect == pEffect )
+			{
+				AddControlPoint( i, iPoint, pEntity, iAttachType, iAttachment, vecOriginOffset, matOffset );
+			}
+		}
+	}
+	else
+	{
+		DevWarning( "Attempted to add control point to NULL particle effect!\n" );
 	}
 }
 
@@ -623,9 +631,6 @@ void CParticleProperty::UpdateControlPoint( ParticleEffectList_t *pEffect, int i
 					DevWarning( "Attempted to attach particle effect %s to an unknown attachment on entity %s\n",
 						pEffect->pParticleEffect->m_pDef->GetName(), pAnimating ? pAnimating->GetClassname() : "(null)" );
 				}
-
-				// FIXME: what's the fallback? is it ok to kill the effect if we don't know where to attach it?
-				pEffect->pParticleEffect->StopEmission();
 			}
 			if ( !bValid )
 			{
@@ -669,6 +674,20 @@ void CParticleProperty::UpdateControlPoint( ParticleEffectList_t *pEffect, int i
 		}
 		break;
 
+	case PATTACH_OVERHEAD_FOLLOW:
+		{
+			Vector vecMins, vecMaxs = vec3_origin;
+			const model_t *mod = pPoint->hEntity->GetModel();
+			if ( mod )
+			{
+				modelinfo->GetModelBounds( mod, vecMins, vecMaxs );
+			}
+			vecOrigin = pPoint->hEntity->GetAbsOrigin() + pPoint->vecOriginOffset;
+			vecOrigin.z += vecMaxs.z;
+			pPoint->hEntity->GetVectors( &vecForward, &vecRight, &vecUp );
+		}
+		break;
+		
 	case PATTACH_CUSTOMORIGIN_FOLLOW:
 		{
 			matrix3x4_t mat;
@@ -683,7 +702,25 @@ void CParticleProperty::UpdateControlPoint( ParticleEffectList_t *pEffect, int i
 			return;
 		}
 		break;
-	}
+		
+	case PATTACH_ROOTBONE_FOLLOW:
+		{
+			C_BaseAnimating *pAnimating = pPoint->hEntity->GetBaseAnimating();
+
+			Assert( pAnimating );
+			if ( pAnimating )
+			{
+				matrix3x4_t rootBone;
+				if ( pAnimating->GetRootBone( rootBone ) )
+				{
+					MatrixVectors( rootBone, &vecForward, &vecRight, &vecUp );
+					MatrixPosition( rootBone, vecOrigin );
+				}
+			}
+		}
+		break;
+	}	
+	
 	pEffect->pParticleEffect->SetControlPointOrientation( pPoint->iControlPoint, vecForward, vecRight, vecUp );
 	pEffect->pParticleEffect->SetControlPointEntity( pPoint->iControlPoint, pPoint->hEntity );
 	pEffect->pParticleEffect->SetControlPoint( pPoint->iControlPoint, vecOrigin );

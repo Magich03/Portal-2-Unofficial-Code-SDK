@@ -58,7 +58,6 @@ public:
 	// If this is set, then the overlay is only visible if the ray to it hits the sky.
 	bool		m_bInSky;
 	float		m_skyObstructionScale;
-
 #ifdef PORTAL
 	float		m_skyObstructionScaleBackups[MAX_PORTAL_RECURSIVE_VIEWS]; //used in portal mod during stencil rendering to maintain obstructions while rendering recursive views
 #endif
@@ -82,8 +81,8 @@ public:
 	static void		UpdateSkyOverlays( float zFar, bool bCacheFullSceneState );
 
 #ifdef PORTAL
-	static void		BackupSkyOverlayData(int iBackupToSlot);
-	static void		RestoreSkyOverlayData(int iRestoreFromSlot);
+	static void		BackupSkyOverlayData( int iBackupToSlot );
+	static void		RestoreSkyOverlayData( int iRestoreFromSlot );
 #endif
 
 protected:

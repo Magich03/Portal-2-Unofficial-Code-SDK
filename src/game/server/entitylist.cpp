@@ -10,7 +10,7 @@
 #include "utlvector.h"
 #include "igamesystem.h"
 #include "collisionutils.h"
-#include "UtlSortVector.h"
+#include "utlsortvector.h"
 #include "tier0/vprof.h"
 #include "mapentities.h"
 #include "client.h"
@@ -223,6 +223,8 @@ public:
 				Assert(m_simThinkList[i].nextThinkTick>=0);
 				int entinfoIndex = m_simThinkList[i].entEntry;
 				const CEntInfo *pInfo = gEntList.GetEntInfoPtrByIndex( entinfoIndex );
+				if ( !pInfo->m_pEntity )
+					continue;
 				pList[out] = (CBaseEntity *)pInfo->m_pEntity;
 				Assert(m_simThinkList[i].nextThinkTick==0 || pList[out]->GetFirstThinkTick()==m_simThinkList[i].nextThinkTick);
 				Assert( gEntList.IsEntityPtr( pList[out] ) );
@@ -389,6 +391,20 @@ CGlobalEntityList::CGlobalEntityList()
 // removes the entity from the global list
 // only called from with the CBaseEntity destructor
 static bool g_fInCleanupDelete;
+
+void CGlobalEntityList::UpdateName( IHandleEntity *pHandleEnt, CBaseHandle hEnt )
+{
+	CEntInfo *pEntInfo = const_cast<CEntInfo *>( GetEntInfoPtr( hEnt ) );
+	IServerUnknown *pUnk = static_cast<IServerUnknown*>(LookupEntity( hEnt ));
+	CBaseEntity *pEnt = pUnk->GetBaseEntity();
+	pEntInfo->m_iClassName = MAKE_STRING( pEnt->GetClassname() );
+	pEntInfo->m_iName = pEnt->GetEntityName();
+}
+
+void CGlobalEntityList::UpdateName( IHandleEntity *pEnt )
+{
+	UpdateName( pEnt, pEnt->GetRefEHandle() );
+}
 
 
 // mark an entity as deleted
@@ -600,7 +616,7 @@ CBaseEntity *CGlobalEntityList::FindEntityByClassname( CBaseEntity *pStartEntity
 			continue;
 		}
 
-		if ( pEntity->ClassMatches(szName) )
+		if ( EntityNamesMatch( szName, pInfo->m_iClassName ) )
 			return pEntity;
 	}
 
@@ -714,7 +730,6 @@ CBaseEntity *CGlobalEntityList::FindEntityProcedural( const char *szName, CBaseE
 			}
 		}
 #endif // PORTAL2
-
 		else 
 		{
 			Warning( "Invalid entity search name %s\n", szName );
@@ -760,10 +775,10 @@ CBaseEntity *CGlobalEntityList::FindEntityByName( CBaseEntity *pStartEntity, con
 			continue;
 		}
 
-		if ( !ent->m_iName.Get() )
+		if ( pInfo->m_iName == NULL_STRING )
 			continue;
 
-		if ( ent->NameMatches( szName ) )
+		if ( EntityNamesMatch( szName, pInfo->m_iName ) )
 		{
 			if ( pFilter && !pFilter->ShouldFindEntity(ent) )
 				continue;
@@ -791,10 +806,10 @@ CBaseEntity *CGlobalEntityList::FindEntityByNameFast( CBaseEntity *pStartEntity,
 			continue;
 		}
 
-		if ( !ent->m_iName.Get() )
+		if ( pInfo->m_iName == NULL_STRING )
 			continue;
 
-		if ( ent->m_iName.Get() == iszName )
+		if ( pInfo->m_iName == iszName )
 		{
 			return ent;
 		}
@@ -1672,7 +1687,14 @@ public:
 	{
 		if ( pEntity->IsMarkedForDeletion() )
 			return;
+
+		Assert( !m_updateList.IsValidIndex( m_updateList.Find( pEntity ) ) );
 		m_updateList.AddToTail( pEntity );
+	}
+
+	void RemoveEntity( CBaseEntity *pEntity )
+	{
+		m_updateList.FindAndFastRemove( pEntity );
 	}
 
 private:
@@ -1684,6 +1706,11 @@ static CEntityTouchManager g_TouchManager;
 void EntityTouch_Add( CBaseEntity *pEntity )
 {
 	g_TouchManager.AddEntity( pEntity );
+}
+
+void EntityTouch_Remove( CBaseEntity *pEntity )
+{
+	g_TouchManager.RemoveEntity( pEntity );
 }
 
 
@@ -1873,36 +1900,41 @@ public:
 		const char *pLastClass = "";
 		int count = 0;
 		int edicts = 0;
+		int totalEdicts = 0;
 		for ( int i = 0; i < m_sortedList.Count(); i++ )
 		{
 			CBaseEntity *pEntity = m_sortedList[i];
 			if ( !pEntity )
 				continue;
 
-			if ( pEntity->edict() )
-				edicts++;
-
 			const char *pClassname = pEntity->GetClassname();
 			if ( !FStrEq( pClassname, pLastClass ) )
 			{
 				if ( count )
 				{
-					Msg("Class: %s (%d)\n", pLastClass, count );
+					Assert( !edicts || ( edicts == count ) ); // All ents of a given type have edicts, or none do
+					Msg( "(%4d) %s Class: %s\n", count, ( edicts ? "[edict]" : "       " ), pLastClass );
 				}
 
 				pLastClass = pClassname;
-				count = 1;
+				count = 0;
+				edicts = 0;
 			}
-			else
-				count++;
+
+			count++;
+			if ( pEntity->edict() )
+			{
+				edicts++;
+				totalEdicts++;
+			}
 		}
 		if ( pLastClass[0] != 0 && count )
 		{
-			Msg("Class: %s (%d)\n", pLastClass, count );
+			Msg( "(%4d) %s Class: %s\n", count, ( edicts ? "[EDICT]" : "       " ), pLastClass );
 		}
 		if ( m_sortedList.Count() )
 		{
-			Msg("Total %d entities (%d empty, %d edicts)\n", m_sortedList.Count(), m_emptyCount, edicts );
+			Msg( "Total %d entities (%d empty, %d edicts)\n", m_sortedList.Count(), m_emptyCount, totalEdicts );
 		}
 	}
 private:

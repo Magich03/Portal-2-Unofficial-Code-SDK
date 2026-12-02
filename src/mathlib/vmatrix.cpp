@@ -1,4 +1,4 @@
-//========= Copyright Valve Corporation, All rights reserved. ============//
+//========= Copyright (c) 1996-2005, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: 
 //
@@ -11,9 +11,9 @@
 #include "basetypes.h"
 #include "mathlib/vmatrix.h"
 #include "mathlib/mathlib.h"
-#include "mathlib/ssemath.h"
 #include <string.h>
 #include "mathlib/vector4d.h"
+#include "ssemath.h"
 #include "tier0/dbg.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -122,7 +122,7 @@ VMatrix SetupMatrixProjection(const Vector &vOrigin, const VPlane &thePlane)
 
 VMatrix SetupMatrixAxisRot(const Vector &vAxis, vec_t fDegrees)
 {
-	vec_t s, c, t;
+	vec_t s, c, t; // sin, cos, 1-cos
 	vec_t tx, ty, tz;
 	vec_t sx, sy, sz;
 	vec_t fRadians;
@@ -142,6 +142,43 @@ VMatrix SetupMatrixAxisRot(const Vector &vAxis, vec_t fDegrees)
 		tx*vAxis.y + sz, ty*vAxis.y + c,  ty*vAxis.z - sx, 0.0f,
 		tx*vAxis.z - sy, ty*vAxis.z + sx, tz*vAxis.z + c,  0.0f,
 		0.0f, 0.0f, 0.0f, 1.0f);
+}
+
+
+// Basically takes a cross product and then does the same thing as SetupMatrixAxisRot
+// above, but takes advantage of the fact that the sin angle is precomputed.
+VMatrix	SetupMatrixAxisToAxisRot(const Vector &vFromAxis, const Vector &vToAxis)
+{
+	Assert( vFromAxis.LengthSqr() == 1 ); // these axes
+	Assert( vToAxis.LengthSqr() == 1 ); // must be normal.
+
+	vec_t s, c, t; // sin(theta), cos(theta), 1-cos
+	vec_t tx, ty, tz;
+	vec_t sx, sy, sz;
+
+	Vector vAxis = vFromAxis.Cross(vToAxis);
+
+	s = vAxis.Length();
+	c = vFromAxis.Dot(vToAxis);
+	t = 1.0f - c;
+
+	if ( s > 0 )
+	{
+		vAxis *= 1.0/s;
+
+		tx = t * vAxis.x;	ty = t * vAxis.y;	tz = t * vAxis.z;
+		sx = s * vAxis.x;	sy = s * vAxis.y;	sz = s * vAxis.z;
+
+		return VMatrix(
+			tx*vAxis.x + c,  tx*vAxis.y - sz, tx*vAxis.z + sy, 0.0f,
+			tx*vAxis.y + sz, ty*vAxis.y + c,  ty*vAxis.z - sx, 0.0f,
+			tx*vAxis.z - sy, ty*vAxis.z + sx, tz*vAxis.z + c,  0.0f,
+			0.0f, 0.0f, 0.0f, 1.0f);
+	}
+	else
+	{
+		return SetupMatrixIdentity();
+	}	
 }
 
 VMatrix SetupMatrixAngles(const QAngle &vAngles)
@@ -305,7 +342,7 @@ bool MatrixInverseGeneral(const VMatrix& src, VMatrix& dst)
 	for(iRow=0; iRow < 4; iRow++)
 	{
 		// Find the row with the largest element in this column.
-		fLargest = 0.00001f;
+		fLargest = 1e-6f;
 		iLargest = -1;
 		for(iTest=iRow; iTest < 4; iTest++)
 		{
@@ -508,7 +545,7 @@ bool VMatrix::IsRotationMatrix() const
 		FloatMakePositive( v2.Dot(v3) ) < 0.01f;
 }
 
-static void SetupMatrixAnglesInternal( vec_t m[4][4], const QAngle & vAngles )
+void VMatrix::SetupMatrixOrgAngles( const Vector &origin, const QAngle &vAngles )
 {
 	float		sr, sp, sy, cr, cp, cy;
 
@@ -529,11 +566,6 @@ static void SetupMatrixAnglesInternal( vec_t m[4][4], const QAngle & vAngles )
 	m[0][3] = 0.f;
 	m[1][3] = 0.f;
 	m[2][3] = 0.f;
-}
-
-void VMatrix::SetupMatrixOrgAngles( const Vector &origin, const QAngle &vAngles )
-{
-	SetupMatrixAnglesInternal( m, vAngles );
 	
 	// Add translation
 	m[0][3] = origin.x;
@@ -544,9 +576,6 @@ void VMatrix::SetupMatrixOrgAngles( const Vector &origin, const QAngle &vAngles 
 	m[3][2] = 0.0f;
 	m[3][3] = 1.0f;
 }
-
-
-
 
 
 //-----------------------------------------------------------------------------
@@ -875,7 +904,28 @@ void Vector3DMultiplyTranspose( const VMatrix& src1, const Vector& src2, Vector&
 //-----------------------------------------------------------------------------
 // Transform a plane
 //-----------------------------------------------------------------------------
+void MatrixTransformPlane( const VMatrix &src, const cplane_t &inPlane, cplane_t &outPlane )
+{
+	// What we want to do is the following:
+	// 1) transform the normal into the new space.
+	// 2) Determine a point on the old plane given by plane dist * plane normal
+	// 3) Transform that point into the new space
+	// 4) Plane dist = DotProduct( new normal, new point )
 
+	// An optimized version, which works if the plane is orthogonal.
+	// 1) Transform the normal into the new space
+	// 2) Realize that transforming the old plane point into the new space
+	// is given by [ d * n'x + Tx, d * n'y + Ty, d * n'z + Tz ]
+	// where d = old plane dist, n' = transformed normal, Tn = translational component of transform
+	// 3) Compute the new plane dist using the dot product of the normal result of #2
+
+	// For a correct result, this should be an inverse-transpose matrix
+	// but that only matters if there are nonuniform scale or skew factors in this matrix.
+	Vector vTrans;
+	Vector3DMultiply( src, inPlane.normal, outPlane.normal );
+	outPlane.dist = inPlane.dist * DotProduct( outPlane.normal, outPlane.normal );
+	outPlane.dist += DotProduct( outPlane.normal, src.GetTranslation(vTrans) );
+}
 
 
 #ifndef VECTOR_NO_SLOW_OPERATIONS
@@ -923,7 +973,7 @@ void MatrixBuildTranslation( VMatrix& dst, const Vector &translation )
 //-----------------------------------------------------------------------------
 void MatrixBuildRotationAboutAxis( VMatrix &dst, const Vector &vAxisOfRot, float angleDegrees )
 {
-	MatrixBuildRotationAboutAxis( vAxisOfRot, angleDegrees, const_cast< matrix3x4_t &> ( dst.As3x4() ) );
+	MatrixBuildRotationAboutAxis( vAxisOfRot, angleDegrees, dst.As3x4() );
 	dst[3][0] = 0;
 	dst[3][1] = 0;
 	dst[3][2] = 0;
@@ -1139,8 +1189,7 @@ void CalculateSphereFromProjectionMatrix( const VMatrix &worldToVolume, Vector *
 }
 
 
-static inline void FrustumPlanesFromMatrixHelper( const VMatrix &shadowToWorld, const Vector &p1, const Vector &p2, const Vector &p3, 
-												 Vector &normal, float &dist )
+static inline void FrustumPlanesFromMatrixHelper( const VMatrix &shadowToWorld, const Vector &p1, const Vector &p2, const Vector &p3, VPlane &plane )
 {
 	Vector world1, world2, world3;
 	Vector3DMultiplyPositionProjective( shadowToWorld, p1, world1 );
@@ -1151,39 +1200,34 @@ static inline void FrustumPlanesFromMatrixHelper( const VMatrix &shadowToWorld, 
 	VectorSubtract( world2, world1, v1 );
 	VectorSubtract( world3, world1, v2 );
 
-	CrossProduct( v1, v2, normal );
-	VectorNormalize( normal );
-	dist = DotProduct( normal, world1 );	
+	CrossProduct( v1, v2, plane.m_Normal );
+	VectorNormalize( plane.m_Normal );
+	plane.m_Dist = DotProduct( plane.m_Normal, world1 );	
 }
 
 void FrustumPlanesFromMatrix( const VMatrix &clipToWorld, Frustum_t &frustum )
 {
-	Vector normal;
-	float dist;
+	VPlane planes[6];
 
 	FrustumPlanesFromMatrixHelper( clipToWorld, 
-		Vector( 0.0f, 0.0f, 0.0f ), Vector( 1.0f, 0.0f, 0.0f ), Vector( 0.0f, 1.0f, 0.0f ), normal, dist );
-	frustum.SetPlane( FRUSTUM_NEARZ, normal, dist );
+		Vector( 0.0f, 0.0f, 0.0f ), Vector( 1.0f, 0.0f, 0.0f ), Vector( 0.0f, 1.0f, 0.0f ), planes[FRUSTUM_NEARZ] );
+	
+	FrustumPlanesFromMatrixHelper( clipToWorld, 
+		Vector( 0.0f, 0.0f, 1.0f ), Vector( 0.0f, 1.0f, 1.0f ), Vector( 1.0f, 0.0f, 1.0f ), planes[FRUSTUM_FARZ] );
 
 	FrustumPlanesFromMatrixHelper( clipToWorld, 
-		Vector( 0.0f, 0.0f, 1.0f ), Vector( 0.0f, 1.0f, 1.0f ), Vector( 1.0f, 0.0f, 1.0f ), normal, dist );
-	frustum.SetPlane( FRUSTUM_FARZ, normal, dist );
+		Vector( 1.0f, 0.0f, 0.0f ), Vector( 1.0f, 1.0f, 1.0f ), Vector( 1.0f, 1.0f, 0.0f ), planes[FRUSTUM_RIGHT] );
 
 	FrustumPlanesFromMatrixHelper( clipToWorld, 
-		Vector( 1.0f, 0.0f, 0.0f ), Vector( 1.0f, 1.0f, 1.0f ), Vector( 1.0f, 1.0f, 0.0f ), normal, dist );
-	frustum.SetPlane( FRUSTUM_RIGHT, normal, dist );
+		Vector( 0.0f, 0.0f, 0.0f ), Vector( 0.0f, 1.0f, 1.0f ), Vector( 0.0f, 0.0f, 1.0f ), planes[FRUSTUM_LEFT] );
 
 	FrustumPlanesFromMatrixHelper( clipToWorld, 
-		Vector( 0.0f, 0.0f, 0.0f ), Vector( 0.0f, 1.0f, 1.0f ), Vector( 0.0f, 0.0f, 1.0f ), normal, dist );
-	frustum.SetPlane( FRUSTUM_LEFT, normal, dist );
+		Vector( 1.0f, 1.0f, 0.0f ), Vector( 1.0f, 1.0f, 1.0f ), Vector( 0.0f, 1.0f, 1.0f ), planes[FRUSTUM_TOP] );
 
 	FrustumPlanesFromMatrixHelper( clipToWorld, 
-		Vector( 1.0f, 1.0f, 0.0f ), Vector( 1.0f, 1.0f, 1.0f ), Vector( 0.0f, 1.0f, 1.0f ), normal, dist );
-	frustum.SetPlane( FRUSTUM_TOP, normal, dist );
-
-	FrustumPlanesFromMatrixHelper( clipToWorld, 
-		Vector( 1.0f, 0.0f, 0.0f ), Vector( 0.0f, 0.0f, 1.0f ), Vector( 1.0f, 0.0f, 1.0f ), normal, dist );
-	frustum.SetPlane( FRUSTUM_BOTTOM, normal, dist );
+		Vector( 1.0f, 0.0f, 0.0f ), Vector( 0.0f, 0.0f, 1.0f ), Vector( 1.0f, 0.0f, 1.0f ), planes[FRUSTUM_BOTTOM] );
+	
+	frustum.SetPlanes(planes);
 }
 
 void MatrixBuildOrtho( VMatrix& dst, double left, double top, double right, double bottom, double zNear, double zFar )
@@ -1219,29 +1263,19 @@ void MatrixBuildOrtho( VMatrix& dst, double left, double top, double right, doub
 				0.0f,						0.0f,						0.0f,								1.0f );
 }
 
-void MatrixBuildPerspectiveZRange( VMatrix& dst, double flZNear, double flZFar )
-{
-	dst.m[2][0] = 0.0f;
-	dst.m[2][1] = 0.0f;
-	dst.m[2][2] = flZFar / ( flZNear - flZFar );
-	dst.m[2][3] = flZNear * flZFar / ( flZNear - flZFar );
-}
-
 void MatrixBuildPerspectiveX( VMatrix& dst, double flFovX, double flAspect, double flZNear, double flZFar )
 {
-	float flWidthScale = 1.0f / tanf( flFovX * M_PI / 360.0f );
-	float flHeightScale = flAspect * flWidthScale;
-	dst.Init(   flWidthScale,				0.0f,							0.0f,										0.0f,
-				0.0f,						flHeightScale,					0.0f,										0.0f,
-				0.0f,						0.0f,							0.0f,										0.0f,
+	float flWidth = 2.0f * flZNear * tanf( flFovX * M_PI / 360.0f );
+	float flHeight = flWidth / flAspect;
+	dst.Init(   2.0f * flZNear / flWidth,						0.0f,							0.0f,										0.0f,
+				0.0f,  2.0f  * flZNear/ flHeight,							0.0f,										0.0f,
+				0.0f,						0.0f,  flZFar / ( flZNear - flZFar ),	 flZNear * flZFar / ( flZNear - flZFar ),
 				0.0f,						0.0f,						   -1.0f,										0.0f );
-
-	MatrixBuildPerspectiveZRange ( dst, flZNear, flZFar );
 }
 
 void MatrixBuildPerspectiveOffCenterX( VMatrix& dst, double flFovX, double flAspect, double flZNear, double flZFar, double bottom, double top, double left, double right )
 {
-	float flWidth = tanf( flFovX * M_PI / 360.0f );
+	float flWidth = 2.0f * flZNear * tanf( flFovX * M_PI / 360.0f );
 	float flHeight = flWidth / flAspect;
 
 	// bottom, top, left, right are 0..1 so convert to -<val>/2..<val>/2
@@ -1250,12 +1284,10 @@ void MatrixBuildPerspectiveOffCenterX( VMatrix& dst, double flFovX, double flAsp
 	float flBottom = -(flHeight/2.0f) * (1.0f - bottom) + bottom * (flHeight/2.0f);
 	float flTop    = -(flHeight/2.0f) * (1.0f - top)    + top    * (flHeight/2.0f);
 
-	dst.Init(   1.0f / (flRight-flLeft),        0.0f,                           (flLeft+flRight)/(flRight-flLeft),  0.0f,
-				0.0f,                           1.0f /(flTop-flBottom),         (flTop+flBottom)/(flTop-flBottom),  0.0f,
-				0.0f,                           0.0f,							0.0f,								0.0f,
-				0.0f,                           0.0f,                           -1.0f,								0.0f );
-
-	MatrixBuildPerspectiveZRange ( dst, flZNear, flZFar );
+	dst.Init(   (2.0f * flZNear) / (flRight-flLeft),                           0.0f, (flLeft+flRight)/(flRight-flLeft),                            0.0f,
+				0.0f,  2.0f*flZNear/(flTop-flBottom), (flTop+flBottom)/(flTop-flBottom),                            0.0f,
+				0.0f,                           0.0f,           flZFar/(flZNear-flZFar),  flZNear*flZFar/(flZNear-flZFar),
+				0.0f,                           0.0f,                             -1.0f,                            0.0f );
 }
 #endif // !_STATIC_LINKED || _SHARED_LIB
 

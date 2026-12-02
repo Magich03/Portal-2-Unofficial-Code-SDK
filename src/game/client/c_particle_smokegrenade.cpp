@@ -1,4 +1,4 @@
-//===== Copyright © 1996-2005, Valve Corporation, All rights reserved. ======//
+//===== Copyright (c) 1996-2005, Valve Corporation, All rights reserved. ======//
 //
 // Purpose: 
 //
@@ -8,12 +8,16 @@
 #include "cbase.h"
 #include "c_smoke_trail.h"
 #include "smoke_fog_overlay.h"
-#include "engine/IEngineTrace.h"
+#include "engine/ienginetrace.h"
 #include "view.h"
 #include "dlight.h"
 #include "iefx.h"
 #include "tier1/keyvalues.h"
 #include "toolframework_client.h"
+
+#if CSTRIKE_DLL
+#include "c_cs_player.h"
+#endif
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -374,6 +378,15 @@ void C_ParticleSmokeGrenade::Start(CParticleMgr *pParticleMgr, IPrototypeArgAcce
 
 	m_bStarted = true;
 	SetNextClientThink( CLIENT_THINK_ALWAYS );
+
+#if CSTRIKE_DLL
+	C_CSPlayer *pPlayer = C_CSPlayer::GetLocalCSPlayer();
+
+	if ( pPlayer )
+	{
+		 pPlayer->m_SmokeGrenades.AddToTail( this );
+	}
+#endif
 		 
 }
 
@@ -494,9 +507,9 @@ void C_ParticleSmokeGrenade::UpdateParticleAndFindTrade( int iParticle, float fT
 	int x, y, z;
 	GetParticleInfoXYZ(iParticle, x, y, z);
 
-	int xCountOffset = rand();
-	int yCountOffset = rand();
-	int zCountOffset = rand();
+	int xCountOffset = RandomInt( 0, VALVE_RAND_MAX );
+	int yCountOffset = RandomInt( 0, VALVE_RAND_MAX );
+	int zCountOffset = RandomInt( 0, VALVE_RAND_MAX );
 
 	bool bFound = false;
 	for(int xCount=0; xCount < 3 && !bFound; xCount++)
@@ -754,6 +767,15 @@ void C_ParticleSmokeGrenade::NotifyRemove()
 {
 	m_xCount = m_yCount = m_zCount = 0;
 
+#if CSTRIKE_DLL
+	C_CSPlayer *pPlayer = C_CSPlayer::GetLocalCSPlayer();
+
+	if ( pPlayer )
+	{
+		 pPlayer->m_SmokeGrenades.FindAndRemove( this );
+	}
+#endif
+
 }
 
 
@@ -834,7 +856,7 @@ void C_ParticleSmokeGrenade::FillVolume()
 						if(pParticle)
 						{
 							pParticle->m_Pos = vPos - m_SmokeBasePos; // store its position in local space
-							pParticle->m_ColorInterp = (unsigned char)((rand() * 255) / RAND_MAX);
+							pParticle->m_ColorInterp = (unsigned char)( (rand() * 255) / VALVE_RAND_MAX );
 							pParticle->m_RotationSpeed = FRand(-ROTATION_SPEED, ROTATION_SPEED); // Rotation speed.
 							pParticle->m_CurRotation = FRand(-6, 6);
 						}

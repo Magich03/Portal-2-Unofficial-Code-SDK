@@ -5,7 +5,7 @@
 // $NoKeywords: $
 //=============================================================================//
 #include "cbase.h"
-#include <KeyValues.h>
+#include <keyvalues.h>
 #include <tier0/mem.h>
 #include "filesystem.h"
 #include "utldict.h"
@@ -209,7 +209,6 @@ KeyValues* ReadEncryptedKVFile( IFileSystem *filesystem, const char *szFilenameW
 
 	if ( !pKV->LoadFromFile( filesystem, szFullName, pSearchPath ) ) // try to load the normal .txt file first
 	{
-#ifndef _XBOX
 		if ( pICEKey )
 		{
 			Q_snprintf(szFullName,sizeof(szFullName), "%s.ctx", szFilenameWithoutExtension); // fall back to the .ctx file
@@ -248,10 +247,6 @@ KeyValues* ReadEncryptedKVFile( IFileSystem *filesystem, const char *szFilenameW
 			pKV->deleteThis();
 			return NULL;
 		}
-#else
-		pKV->deleteThis();
-		return NULL;
-#endif
 	}
 
 	return pKV;
@@ -363,7 +358,7 @@ void FileWeaponInfo_t::Parse( KeyValues *pKeyValuesData, const char *szWeaponNam
 #ifdef CLIENT_DLL
 	if ( hud_fastswitch.GetInt() == 2 )
 #else
-	if ( IsX360() )
+	if ( IsGameConsole() )
 #endif
 	{
 		iSlot = pKeyValuesData->GetInt( "bucket_360", iSlot );

@@ -1,4 +1,4 @@
-//===== Copyright © 1996-2009, Valve Corporation, All rights reserved. ======//
+//========= Copyright (c) Valve Corporation, All rights reserved. ============//
 //
 // Purpose: 
 //
@@ -13,12 +13,13 @@
 #include "basecombatcharacter.h"
 #include "usercmd.h"
 #include "playerlocaldata.h"
-#include "PlayerState.h"
+#include "playerstate.h"
 #include "game/server/iplayerinfo.h"
 #include "hintsystem.h"
-#include "SoundEmitterSystem/isoundemittersystembase.h"
+#include "soundemittersystem/isoundemittersystembase.h"
 #include "simtimer.h"
 #include "vprof.h"
+#include "iclient.h"
 
 class CLogicPlayerProxy;
 
@@ -96,6 +97,7 @@ struct surfacedata_t;
 // !!!set this bit on guns and stuff that should never respawn.
 #define	SF_NORESPAWN	( 1 << 30 )
 
+
 //
 // generic player
 //
@@ -125,6 +127,7 @@ struct surfacedata_t;
 #define AUTOAIM_8DEGREES  0.1391731009601
 #define AUTOAIM_10DEGREES 0.1736481776669
 #define AUTOAIM_20DEGREES 0.3490658503989
+
 
 enum PlayerConnectedState
 {
@@ -269,6 +272,8 @@ public:
 	virtual void			InitHUD( void ) {}
 	virtual void			ShowViewPortPanel( const char * name, bool bShow = true, KeyValues *data = NULL );
 
+	virtual const char *	GetPlayerModelName( void );
+
 	virtual void			PlayerDeathThink( void );
 
 	virtual void			Jump( void );
@@ -382,7 +387,9 @@ public:
 	virtual void			PackDeadPlayerItems( void );
 	virtual void			RemoveAllItems( bool removeSuit );
 	bool					IsDead() const;
-
+#ifdef CSTRIKE_DLL
+	virtual bool			IsRunning( void ) const	{ return false; } // bot support under cstrike (AR)
+#endif
 
 	bool					HasPhysicsFlag( unsigned int flag ) { return (m_afPhysicsFlags & flag) != 0; }
 
@@ -431,7 +438,7 @@ public:
 	virtual void			DeathSound( const CTakeDamageInfo &info );
 	const Vector &			GetMovementCollisionNormal( void ) const;	// return the normal of the surface we last collided with
 	const Vector &			GetGroundNormal( void ) const;
-	
+
 	virtual					void SetFogController( CFogController *pFogController );
 
 	// return the entity used for soundscape radius checks
@@ -556,7 +563,7 @@ public:
 
 	virtual bool			ShouldAutoaim( void );
 	void					SetTargetInfo( Vector &vecSrc, float flDist );
-	
+
 	void					SetViewEntity( CBaseEntity *pEntity, bool bShouldDrawPlayer = true );
 	CBaseEntity				*GetViewEntity( void ) { return m_hViewEntity; }
 
@@ -619,13 +626,17 @@ public:
 
 	void					AddSplitScreenPlayer( CBasePlayer *pOther );
 	void					RemoveSplitScreenPlayer( CBasePlayer *pOther );
-	CUtlVector< CHandle< CBasePlayer > > &GetSplitScreenPlayers();
+	CUtlVector< CHandle< CBasePlayer > >& GetSplitScreenPlayers();
 	bool					HasAttachedSplitScreenPlayers() const;
-	
+
 	void					AddPictureInPicturePlayer( CBasePlayer *pOther );
 	void					RemovePictureInPicturePlayer( CBasePlayer *pOther );
 	CUtlVector< CHandle< CBasePlayer > >& GetSplitScreenAndPictureInPicturePlayers();
 	CUtlVector< CHandle< CBasePlayer > >& GetPictureInPicturePlayers( void );
+
+	void					SetCrossPlayPlatform( CrossPlayPlatform_t clientPlatform );
+	CrossPlayPlatform_t		GetCrossPlayPlatform( void ) const;
+
 
 	// Returns true if team was changed
 	virtual bool			EnsureSplitScreenTeam();
@@ -786,6 +797,13 @@ public:
 	// Here so that derived classes can use the expresser
 	virtual CAI_Expresser *GetExpresser() { return NULL; };
 
+#if !defined(NO_STEAM)
+	//----------------------------
+	// Steam handling
+	bool		GetSteamID( CSteamID *pID );
+	uint64		GetSteamIDAsUInt64( void );
+#endif
+
 	void				IncrementEFNoInterpParity();
 	int					GetEFNoInterpParity() const;
 
@@ -802,6 +820,7 @@ private:
 
 	int					DetermineSimulationTicks( void );
 	void				AdjustPlayerTimeBase( int simulation_ticks );
+	void				UpdateSplitScreenAndPictureInPicturePlayerList();
 
 public:
 	
@@ -898,7 +917,7 @@ protected:
 	Vector					m_vecAdditionalPVSOrigin; 
 	// Extra PVS origin if we are using a camera object
 	Vector					m_vecCameraPVSOrigin;
-	
+
 	bool					m_bDropEnabled;
 	bool					m_bDuckEnabled;
 	CNetworkHandle( CBaseEntity, m_hUseEntity );			// the player is currently controlling this entity because of +USE latched, NULL if no entity
@@ -918,7 +937,7 @@ protected:
 	bool	m_bPauseBonusProgress;
 	CNetworkVar( int, m_iBonusProgress );
 	CNetworkVar( int, m_iBonusChallenge );
-	
+
 	float m_flTimeLastTouchedGround;
 
 	int						m_lastDamageAmount;		// Last damage taken
@@ -953,7 +972,7 @@ protected:
 	int						m_nPoisonRestored;		// track poison damage restored
 	// NOTE: bits damage type appears to only be used for time-based damage
 	BYTE					m_rgbTimeBasedDamage[CDMG_TIMEBASED];
-	
+
 	// Player Physics Shadow
 	CNetworkVar( int, m_vphysicsCollisionState );
 
@@ -1122,6 +1141,7 @@ private:
 	friend class CPlayerMove;
 	friend class CPlayerClass;
 	friend class CASW_PlayerMove;
+	friend class CDOTAPlayerMove;
 	friend class CPaintPlayerMove;
 
 	// Player name
@@ -1146,8 +1166,13 @@ protected:
 	CNetworkVar( float,  m_flLaggedMovementValue );
 
 	// These are generated while running usercmds, then given to UpdateVPhysicsPosition after running all queued commands.
+#if defined( DEBUG_MOTION_CONTROLLERS )
+	CNetworkVector( m_vNewVPhysicsPosition );
+	CNetworkVector( m_vNewVPhysicsVelocity );
+#else
 	Vector m_vNewVPhysicsPosition;
 	Vector m_vNewVPhysicsVelocity;
+#endif
 	
 	Vector	m_vecVehicleViewOrigin;		// Used to store the calculated view of the player while riding in a vehicle
 	QAngle	m_vecVehicleViewAngles;		// Vehicle angles
@@ -1219,7 +1244,6 @@ private:
 	CUtlLinkedList< CPlayerSimInfo >  m_vecPlayerSimInfo;
 	CUtlLinkedList< CPlayerCmdInfo >  m_vecPlayerCmdInfo;
 
-	friend class CGameMovement;
 	friend class CMoveHelperServer;
 	Vector m_movementCollisionNormal;
 	Vector m_groundNormal;
@@ -1232,12 +1256,11 @@ private:
 	CUtlVector< CHandle< CBasePlayer > > m_hSplitScreenPlayers;
 	CUtlVector< CHandle< CBasePlayer > > m_hSplitScreenAndPipPlayers;
 	CUtlVector< CHandle< CBasePlayer > > m_hPipPlayers;
-	
+
+	CrossPlayPlatform_t m_ClientPlatform;
+
 public:
 	float GetAirTime( void );
-	
-private:
-	void UpdateSplitScreenAndPictureInPicturePlayerList();
 
 private:
 	float	GetAutoaimScore( const Vector &eyePosition, const Vector &viewDir, const Vector &vecTarget, CBaseEntity *pTarget, float fScale, CBaseCombatWeapon *pActiveWeapon );
@@ -1245,6 +1268,11 @@ private:
 
 public:
 	virtual unsigned int PlayerSolidMask( bool brushOnly = false ) const;	// returns the solid mask for the given player, so bots can have a more-restrictive set
+#if defined( DEBUG_MOTION_CONTROLLERS )
+	CNetworkVector( m_Debug_vPhysPosition );
+	CNetworkVector( m_Debug_vPhysVelocity );
+	CNetworkVector( m_Debug_LinearAccel );
+#endif
 };
 
 typedef CHandle<CBasePlayer> CBasePlayerHandle;
@@ -1289,6 +1317,16 @@ inline void CBasePlayer::SetCameraPVSOrigin( const Vector &vecOrigin )
 inline void CBasePlayer::SetMuzzleFlashTime( float flTime ) 
 { 
 	m_flFlashTime = flTime; 
+}
+
+inline void CBasePlayer::SetDropEnabled( bool bEnabled ) 
+{ 
+	m_bDropEnabled = bEnabled; 
+}
+
+inline void CBasePlayer::SetDuckEnabled( bool bEnabled ) 
+{ 
+	m_bDuckEnabled = bEnabled; 
 }
 
 // Bot accessors...
@@ -1375,16 +1413,6 @@ inline const CBasePlayer *ToBasePlayer( const CBaseEntity *pEntity )
 #else
 	return static_cast<const CBasePlayer *>( pEntity );
 #endif
-}
-
-inline void CBasePlayer::SetDropEnabled( bool bEnabled ) 
-{ 
-	m_bDropEnabled = bEnabled; 
-}
-
-inline void CBasePlayer::SetDuckEnabled( bool bEnabled ) 
-{ 
-	m_bDuckEnabled = bEnabled; 
 }
 
 

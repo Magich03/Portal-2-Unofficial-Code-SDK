@@ -15,30 +15,49 @@
 #include "inetgraphpanel.h"
 #include "idebugoverlaypanel.h"
 #include <vgui/isurface.h>
-#include <vgui/IVGui.h>
-#include <vgui/IInput.h>
+#include <vgui/ivgui.h>
+#include <vgui/iinput.h>
 #include "tier0/vprof.h"
 #include "iclientmode.h"
-#include <vgui_controls/Panel.h>
-#include <KeyValues.h>
-#include "FileSystem.h"
+#include <vgui_controls/panel.h>
+#include <keyvalues.h>
+#include "filesystem.h"
 #include "matsys_controls/matsyscontrols.h"
+
+#ifdef _PS3
+#include "ps3/ps3_core.h"
+#endif
 
 using namespace vgui;
 
+#ifndef _GAMECONSOLE
 void MP3Player_Create( vgui::VPANEL parent );
 void MP3Player_Destroy();
+#endif
 
-#include <vgui/IInputInternal.h>
+#include <vgui/iinputinternal.h>
 vgui::IInputInternal *g_InputInternal = NULL;
 
-#include <vgui_controls/Controls.h>
+#include <vgui_controls/controls.h>
+#include "portal2/gameui/portal2/steamoverlay/isteamoverlaymgr.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
 
 bool IsWidescreen( void );
+
+
+void ss_pipsplit_changed( IConVar *pConVar, const char *pOldString, float flOldValue )
+{
+	VGui_OnSplitScreenStateChanged();
+}
+static ConVar ss_pipsplit( "ss_pipsplit", "1", 0, "If enabled, use PIP instead of splitscreen. (Only works for 2 players)", ss_pipsplit_changed );
+static ConVar ss_pipscale( "ss_pipscale", "0.3f", 0, "Scale of the PIP aspect ratio to our resolution.", ss_pipsplit_changed );
+static ConVar ss_pip_right_offset( "ss_pip_right_offset", "25", 0, "PIP offset vector from the right of the screen", ss_pipsplit_changed );
+static ConVar ss_pip_bottom_offset( "ss_pip_bottom_offset", "25", 0, "PIP offset vector from the bottom of the screen", ss_pipsplit_changed );
+static ConVar ss_force_primary_fullscreen( "ss_force_primary_fullscreen", "0", 0, "If enabled, all splitscreen users will only see the first user's screen full screen", ss_pipsplit_changed );
+bool VGui_UsePipSplit();
 
 
 void ss_verticalsplit_changed( IConVar *pConVar, const char *pOldString, float flOldValue )
@@ -93,7 +112,7 @@ void ss_splitmode_changed( IConVar *pConVar, const char *pOldString, float flOld
 		}
 	}
 }
-static ConVar ss_splitmode( "ss_splitmode", "0", FCVAR_ARCHIVE, "Two player split screen mode (0 - recommended settings base on the width, 1 - horizontal, 2 - vertical (only allowed in widescreen)", ss_splitmode_changed );
+static ConVar ss_splitmode( "ss_splitmode", "0", FCVAR_ARCHIVE | FCVAR_ARCHIVE_GAMECONSOLE, "Two player split screen mode (0 - recommended settings base on the width, 1 - horizontal, 2 - vertical (only allowed in widescreen)", ss_splitmode_changed );
 static ConVar ss_enable( "ss_enable", "0", FCVAR_RELEASE, "Enables Split Screen support. Play Single Player now launches into split screen mode. NO ONLINE SUPPORT" );
 
 
@@ -290,13 +309,8 @@ void CSplitScreenLetterBox::SetNumSplitScreenPlayers( int nPlayers )
 
 bool IsWidescreen( void )
 {
-	CMatRenderContextPtr pRenderContext( g_pMaterialSystem );
-	int screenWidth, screenHeight;
-	g_pMaterialSystem->GetBackBufferDimensions( screenWidth, screenHeight );
-	float aspectRatio = ( float )screenWidth / ( float )screenHeight;
-	// Has to be nearly 16:10 or higher to be considered widescreen.  We do this elsewhere in the code.
-	bool bIsWidescreen = ( aspectRatio >= 1.59f ); 
-	return bIsWidescreen;
+	const AspectRatioInfo_t &aspectRatioInfo = materials->GetAspectRatioInfo();
+	return aspectRatioInfo.m_bIsWidescreen;
 }
 
 bool CSplitScreenLetterBox::GetSettings( bool *pbInsetHud, float *pflAspect, float *pFOV, float *pViewModelFOV )
@@ -306,7 +320,7 @@ bool CSplitScreenLetterBox::GetSettings( bool *pbInsetHud, float *pflAspect, flo
 	Assert( pFOV );
 	Assert( pViewModelFOV );
 	static bool bUsedDefaultsLastTime = false;
-	if ( !m_bValid || m_nSplitScreenPlayers == 1 )
+	if ( !m_bValid || m_nSplitScreenPlayers == 1 || VGui_UsePipSplit() || ss_force_primary_fullscreen.GetBool() )
 	{
 		if ( !bUsedDefaultsLastTime )
 		{
@@ -351,7 +365,6 @@ bool CSplitScreenLetterBox::GetSettings( bool *pbInsetHud, float *pflAspect, flo
 
 static CSplitScreenLetterBox g_LetterBox;
 
-#ifdef _X360
 CON_COMMAND( ss_reloadletterbox, "ss_reloadletterbox" )
 {
 	g_LetterBox.Init();
@@ -364,7 +377,6 @@ CON_COMMAND( ss_reloadletterbox, "ss_reloadletterbox" )
 		GetHud().OnSplitScreenStateChanged();
 	}
 }
-#endif
 
 static CHudTextureHandleProperty textureHandleConverter;
 
@@ -453,15 +465,23 @@ void VGui_CreateGlobalPanels( void )
 	netgraphpanel->Create( toolParent );
 	debugoverlaypanel->Create( gameToolParent );
 
-#ifndef _X360
+#ifndef _GAMECONSOLE
 	// Create mp3 player off of tool parent panel
 	MP3Player_Create( toolParent );
 #endif
+
+	// Create Steam overlay
+	if ( IsPS3() && g_pISteamOverlayMgr )
+		g_pISteamOverlayMgr->Create( enginevgui->GetPanel( PANEL_STEAMOVERLAY ) );
 }
 
 void VGui_Shutdown()
 {
-#ifndef _X360
+	// Destroy Steam overlay
+	if ( IsPS3() && g_pISteamOverlayMgr )
+		g_pISteamOverlayMgr->Destroy();
+
+#ifndef _GAMECONSOLE
 	MP3Player_Destroy();
 #endif
 
@@ -510,7 +530,7 @@ void VGui_PreRender()
 {
 	ASSERT_LOCAL_PLAYER_RESOLVABLE();
 	VPROF( "VGui_PreRender" );
-	
+
 	// 360 does not use these plaques
 #if !defined( PORTAL2 )
 	if ( IsPC() )
@@ -617,7 +637,30 @@ void VGUI_UpdateScreenSpaceBounds( int nNumSplits, int sx, int sy, int sw, int s
 		break;
 	case 2:
 		{
-			if ( ss_verticalsplit.GetBool() )
+			if ( ss_force_primary_fullscreen.GetBool() )
+			{
+				// fullscreen
+				VGUI_SetScreenSpaceBounds( validSlots[ 0 ], 0, 0, sw, sh );
+				VGUI_SetScreenSpaceBounds( validSlots[ 1 ], sw, sh, 1, 1 );
+			}
+			else if ( VGui_UsePipSplit() )
+			{
+				VGUI_SetScreenSpaceBounds( validSlots[ 0 ], sx, sy, sw, sh );
+				// scale with PIP resolution
+				float flPIPScale = ss_pipscale.GetFloat();
+				int pipWidth = sw * flPIPScale;
+				int pipHeight = sh * flPIPScale;
+				int x = sw - pipWidth - ss_pip_right_offset.GetInt();
+				int y = sh - pipHeight - ss_pip_bottom_offset.GetInt();
+				// round upper left corner down to the nearest multiple of 8 for X360 (resolve alignment requirements)
+				if ( IsX360() )
+				{
+					x &= (~7);
+					y &= (~7);
+				}
+				VGUI_SetScreenSpaceBounds( validSlots[ 1 ], x, y, pipWidth, pipHeight );
+			}
+			else if ( ss_verticalsplit.GetBool() )
 			{
 				sw /= 2;
 				// Stack two horiz, side by side
@@ -767,7 +810,8 @@ void VGui_OnScreenSizeChanged()
 	VGui_OnSplitScreenStateChanged();
 }
 
-static int g_nNumSplits = 1;
+static int g_nNumSplits = 1; //number of logical splits (local players + remote splits)
+static int g_nNumLocalSplits = 1; //number of local players sitting at this computer
 
 
 bool VGui_IsSplitScreen()
@@ -777,11 +821,16 @@ bool VGui_IsSplitScreen()
 
 bool VGui_IsSplitScreenPIP()
 {
-	// FIXME:
-	return VGui_IsSplitScreen(); //&& g_nNumLocalSplits == ss_pipsplit.GetInt();
+	return VGui_IsSplitScreen() && g_nNumLocalSplits == ss_pipsplit.GetInt();
+}
+
+bool VGui_UsePipSplit()
+{
+	return g_nNumLocalSplits <= ss_pipsplit.GetInt(); //ss_pipsplit 1 for remote splitscreen pip, ss_pipsplit 2 to use pip even with 2 local players
 }
 
 bool g_bSuppressConfigSystemLevelDueToPIPTransitions;
+
 void VGui_OnSplitScreenStateChanged()
 {
 	CUtlVector< Panel * > list;
@@ -789,6 +838,7 @@ void VGui_OnSplitScreenStateChanged()
 
 	g_SplitScreenPlayers.ClearAll();
 	g_nNumSplits = 0;
+	g_nNumLocalSplits = 0;
 	for ( int i = engine->FirstValidSplitScreenSlot();				
 		i != -1;												
 		i = engine->NextValidSplitScreenSlot( i ) )	
@@ -796,6 +846,7 @@ void VGui_OnSplitScreenStateChanged()
 		g_SplitScreenPlayers.Set( i );
 		g_RemoteSplitScreenPlayers[i] = NULL; //actual splitscreen players nuke networked splitscreen players
 		++g_nNumSplits;
+		++g_nNumLocalSplits;
 	}
 
 	if( cl_enable_remote_splitscreen.GetBool() )
@@ -834,6 +885,14 @@ void VGui_OnSplitScreenStateChanged()
 	float flDummy, flFOV, flViewModelFOV;
 	g_LetterBox.GetSettings( &bDummy, &flDummy, &flFOV, &flViewModelFOV );
 
+	// Set the client-side fov and viewmodelfov globally for both splitscreen players.
+	static ConVarRef cl_fov( "cl_fov" );
+	static ConVarRef cl_viewmodelfov( "cl_viewmodelfov" );
+
+	DevMsg( 1, "Setting cl_fov to %f and cl_viewmodelfov to %f\n", flFOV, flViewModelFOV );
+
+	cl_fov.SetValue( flFOV );
+	cl_viewmodelfov.SetValue( flViewModelFOV );
 
 	static SplitScreenConVarRef fov_desired( "fov_desired" );
 
@@ -851,7 +910,7 @@ void VGui_OnSplitScreenStateChanged()
 
 		surface()->SetAbsPosForContext( i, x, y );
 	}
-	
+
 	// This is a hack to prevent changing the current system level during PIP mode transitions. Otherwise, on the next frame mat queue mode will be disabled for 
 	// a frame and then re-enabled, which causes various known rendering problems and a noticeable hitch.
 	// I would have loved to plumb this down in a cleaner way, but this function is a convar change callback.
@@ -860,9 +919,8 @@ void VGui_OnSplitScreenStateChanged()
 		ConfigureCurrentSystemLevel( );
 	}
 
-	//ConfigureCurrentSystemLevel( );
-	
 	IterateRemoteSplitScreenViewSlots_Pop();
+	C_BaseEntity::UpdateVisibilityAllEntities();
 }
 
 void VGui_GetPanelBounds( int slot, int &x, int &y, int &w, int &h )
@@ -894,13 +952,17 @@ void VGui_GetEngineRenderBounds( int slot, int &x, int &y, int &w, int &h, int &
 
 	VGui_GetPanelBounds( slot, x, y, w, h );
 
-	bool bDummy;
-	float flDummy;
+	bool bDummy = false;
+	float flDummy = 0;
 	float flAspect = 1.0f;
 	if ( !g_LetterBox.GetSettings( &bDummy, &flAspect, &flDummy, &flDummy )  )
 	{
 		return;
 	}
+
+	// Need to convert from physical to pixel aspect ratio.  These aren't the same when using non-square pixels.
+	const AspectRatioInfo_t &aspectRatioInfo = materials->GetAspectRatioInfo();
+	flAspect *= aspectRatioInfo.m_flPhysicalToFrameBufferScalar;
 
 	// Figure out current aspect ratio
 	float flCurrentAspect = (float)w / (float)h;
@@ -970,7 +1032,7 @@ void VGui_GetHudBounds( int slot, int &x, int &y, int &w, int &h )
 		return;
 	}
 
-	int insetX, insetY;
+	int insetX = 0, insetY = 0;
 	VGui_GetEngineRenderBounds( slot, x, y, w, h, insetX, insetY );
 }
 

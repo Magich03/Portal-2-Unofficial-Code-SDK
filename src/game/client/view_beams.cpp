@@ -11,7 +11,7 @@
 #include "beam_shared.h"
 #include "ivieweffects.h"
 #include "beamdraw.h"
-#include "engine/IVDebugOverlay.h"
+#include "engine/ivdebugoverlay.h"
 #include "engine/ivmodelinfo.h"
 #include "view.h"
 #include "fx.h"
@@ -21,10 +21,6 @@
 #include "iviewrender.h"
 #include "view_shared.h"
 #include "viewrender.h"
-
-#ifdef PORTAL
-#include "prop_portal_shared.h"
-#endif
 
 ConVar r_DrawBeams( "r_DrawBeams", "1", FCVAR_CHEAT, "0=Off, 1=Normal, 2=Wireframe" );
 
@@ -145,23 +141,14 @@ private:
 	enum
 	{
 
-#ifndef _XBOX
 		// default max # of particles at one time
 		DEFAULT_PARTICLES	= 2048,
-#else
-		DEFAULT_PARTICLES   = 1024,
-#endif
 
 		// no fewer than this no matter what's on the command line
 		MIN_PARTICLES		= 512,	
 
-#ifndef _XBOX
 		// Maximum length of the free list.
 		BEAM_FREELIST_MAX	= 32
-#else
-		BEAM_FREELIST_MAX   = 4
-#endif
-
 	};
 
 	Beam_t					*m_pActiveBeams;
@@ -226,8 +213,7 @@ bool ComputeBeamEntPosition( C_BaseEntity *pEnt, int nAttachment, bool bInterpre
 
 	if ( !bInterpretAttachmentIndexAsHitboxIndex )
 	{
-		QAngle angles;
-		if ( pEnt->GetAttachment( nAttachment, pt, angles ) )
+		if ( pEnt->GetAttachment( nAttachment, pt ) )
 			return true;
 	}
 	else
@@ -691,7 +677,7 @@ void CViewRenderBeams::SetupBeam( Beam_t *pBeam, const BeamInfo_t &beamInfo )
 	pBeam->brightness		= beamInfo.m_flBrightness;
 	pBeam->speed			= beamInfo.m_flSpeed;
 	pBeam->life				= beamInfo.m_flLife;
-	pBeam->flags			= 0;
+	pBeam->flags			= beamInfo.m_nFlags;
 
 	VectorCopy( beamInfo.m_vecStart, pBeam->attachment[0] );
 	VectorCopy( beamInfo.m_vecEnd, pBeam->attachment[1] );
@@ -1982,16 +1968,18 @@ void CViewRenderBeams::DrawBeam( Beam_t *pbeam )
 		break;
 
 	case TE_BEAMPOINTS:
-		if (halosprite)
-		{	
-			DrawBeamWithHalo( pbeam, frame, rendermode, color, srcColor, sprite, halosprite, pbeam->m_flHDRColorScale );
-		}
-		else
 		{
-			DrawSegs( NOISE_DIVISIONS, pbeam->rgNoise, sprite, frame, rendermode, 
-				pbeam->attachment[0], pbeam->delta, pbeam->width, pbeam->endWidth, 
-				pbeam->amplitude, pbeam->freq, pbeam->speed, pbeam->segments, 
-				pbeam->flags, color, pbeam->fadeLength, pbeam->m_flHDRColorScale );
+			if (halosprite)
+			{	
+				DrawBeamWithHalo( pbeam, frame, rendermode, color, srcColor, sprite, halosprite, pbeam->m_flHDRColorScale );
+			}
+			else
+			{
+				DrawSegs( NOISE_DIVISIONS, pbeam->rgNoise, sprite, frame, rendermode, 
+					pbeam->attachment[0], pbeam->delta, pbeam->width, pbeam->endWidth, 
+					pbeam->amplitude, pbeam->freq, pbeam->speed, pbeam->segments, 
+					pbeam->flags, color, pbeam->fadeLength, pbeam->m_flHDRColorScale );
+			}
 		}
 		break;
 
@@ -2093,10 +2081,6 @@ bool CViewRenderBeams::RecomputeBeamEndpoints( Beam_t *pbeam )
 	return true;
 }
 
-#ifdef PORTAL
-bool bBeamDrawingThroughPortal = false;
-#endif
-
 #include "debugoverlay_shared.h"
 #ifdef VPROF_ENABLED
 ConVar cl_beam_test_traces( "cl_beam_test_traces", "0", FCVAR_DEVELOPMENTONLY, "Enable debug overlay on traces that determine where the client-side visible env_beam is drawn. Has no bearing on the server-side damage-causing part of the beam." );
@@ -2153,9 +2137,8 @@ void CViewRenderBeams::ClipBeam( C_Beam * RESTRICT pcbeam, Beam_t * RESTRICT pbe
 //-----------------------------------------------------------------------------
 void CViewRenderBeams::DrawBeam( C_Beam* pbeam, const RenderableInstance_t &instance, ITraceFilter *pEntityBeamTraceFilter )
 {
-
-	AssertMsg( pEntityBeamTraceFilter == NULL, "pEntityBeamTraceFilter is only meaningful in Portal!" );
-
+	if ( !r_DrawBeams.GetInt() )
+		return;
 
 	Beam_t beam;
 

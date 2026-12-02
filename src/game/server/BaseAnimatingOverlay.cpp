@@ -134,7 +134,7 @@ void CAnimationLayer::StudioFrameAdvance( float flInterval, CBaseAnimating *pOwn
 	{
 		if (m_bLooping)
 		{
-			m_flCycle -= (int)(m_flCycle);
+			m_flCycle = SubtractIntegerPart(m_flCycle);
 		}
 		else
 		{
@@ -147,7 +147,7 @@ void CAnimationLayer::StudioFrameAdvance( float flInterval, CBaseAnimating *pOwn
 
 		if (m_bLooping)
 		{
-			m_flCycle -= (int)(m_flCycle);
+			m_flCycle = SubtractIntegerPart(m_flCycle);
 		}
 		else
 		{
@@ -301,7 +301,7 @@ void CBaseAnimatingOverlay::StudioFrameAdvance ()
 				{
 					// give it at least one frame advance cycle to propagate 0.0 to client
 					pLayer->m_flWeight -= pLayer->m_flKillRate * flAdvance;
-					pLayer->m_flWeight = clamp( 	pLayer->m_flWeight, 0.0, 1.0 );
+					pLayer->m_flWeight = clamp( 	pLayer->m_flWeight.Get(), 0.0, 1.0 );
 				}
 				else
 				{

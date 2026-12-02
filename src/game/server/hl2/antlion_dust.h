@@ -23,7 +23,7 @@ public:
 	virtual void	Test( const Vector& current_origin, const QAngle& current_angles ) { };
 
 	CNetworkVector( m_vecOrigin );
-	CNetworkVar( QAngle, m_vecAngles );
+	CNetworkQAngle( m_vecAngles );
 	CNetworkVar( bool, m_bBlockedSpawner );
 };
 

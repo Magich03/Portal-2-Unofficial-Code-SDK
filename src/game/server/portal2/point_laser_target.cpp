@@ -1,516 +1,464 @@
-﻿//===== Copyright � 1996-2005, Valve Corporation, All rights reserved. ======//
+//===== Copyright (c) Valve Corporation, All rights reserved. =====//
 //
-//  Purpose: Laser beam targets for Portal 2, which include both
-//           the catcher and relays
-//          (IDA Pro + 2014 dev leak PDB = this file made from scratch)
+//  Purpose: a target that reacts to being touched by an env_portal_laser
 //
-//===========================================================================//
+//==========================================================================//
 
 #include "cbase.h"
 #include "point_laser_target.h"
-#include "mathlib/vector.h"
 #include "particle_parse.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
-// NOTE: fsqrt in IDA is the same as sqrt in the code repo!
+#define DEFAULT_POINT_LASER_CATCHER_MODEL_NAME "models/props/laser_catcher.mdl"
+#define DEFAULT_POINT_LASER_RELAY_MODEL_NAME "models/props/laser_receptacle.mdl"
 
-
-// Purpose: Completely restored. 7 in here
-BEGIN_DATADESC( CPortalLaserTarget ) // Line 21
-    DEFINE_THINKFUNC( DisableThink ),
-
-    DEFINE_FIELD( m_pCatcher, FIELD_CLASSPTR ),
-    DEFINE_FIELD( m_bPowered, FIELD_BOOLEAN ),
-
-    DEFINE_KEYFIELD( m_ModelName, FIELD_MODELNAME, "model" ),
-    DEFINE_KEYFIELD( m_bTerminalPoint, FIELD_BOOLEAN, "terminalpoint" ),
-
-    DEFINE_OUTPUT( m_OnPowered, "OnPowered" ),
-    DEFINE_OUTPUT( m_OnUnpowered, "OnUnpowered" ),
-END_DATADESC()
+#define LASER_RELAY_PARTICLES "laser_relay_powered"
 
 LINK_ENTITY_TO_CLASS( point_laser_target, CPortalLaserTarget );
 
-// Custom defines
-#define LASER_CATCHER_NAME "models/props/laser_catcher.mdl"
-#define LASER_CATCHER_CENTER_NAME "models/props/laser_catcher_center.mdl"
-#define LASER_RELAY_NAME "models/props/laser_receptacle.mdl"
+BEGIN_DATADESC( CPortalLaserTarget )
 
-#if 1
-Vector vLaserCatcherExtents( 11.0, 11.0, 11.0 );    // CLaserCatcher default extent
-#else
-Vector vLaserCatcherExtents( 16.0, 16.0, 16.0 );	// CLaserCatcher default extent
-#endif
-Vector vRelayExtents( 10.0, 10.0, 17.0 );           // CLaserRelay default extent
+DEFINE_FUNCTION( DisableThink ),
+DEFINE_FIELD( m_pCatcher,			FIELD_CLASSPTR ),
+DEFINE_FIELD( m_bPowered,			FIELD_BOOLEAN ),
+DEFINE_KEYFIELD( m_ModelName,		FIELD_MODELNAME, "model" ),
+
+DEFINE_KEYFIELD( m_bTerminalPoint,	FIELD_BOOLEAN, "terminalpoint" ),
+
+DEFINE_OUTPUT( m_OnPowered, "OnPowered" ),
+DEFINE_OUTPUT( m_OnUnpowered, "OnUnpowered" ),
+
+END_DATADESC()
+
+
+#define POINT_LASER_CATCHER_CENTER_MODEL_NAME "models/props/laser_catcher_center.mdl"
+
+#define LASER_CATCHER_CENTER_THICK 15.f
+#define LASER_CATCHER_CENTER_WIDTH 20.f
+
+static const Vector vLaserCatcherExtents( 11.f, 11.f, 11.f );
+static const Vector vRelayExtents( 10.f, 10.f, 17.f );
 
 //-----------------------------------------------------------------------------
-// Purpose: Functionally completely restored
+// Purpose: 
 //-----------------------------------------------------------------------------
-void CPortalLaserTarget::Spawn()
+void CPortalLaserTarget::Spawn( void )
 {
-    BaseClass::Spawn();
-    AddFlag( FL_OBJECT );
-    m_bPowered = false;
-    Vector vExtents;
+	BaseClass::Spawn();
+	AddFlag( FL_OBJECT );
+	m_bPowered = false;
 
-    if ( IsTerminalPoint() ) // Replaced with optimized function "IsTerminalPoint" (Line 54)
-    {
-#if 1
-		CLaserCatcher *pLaserCatcher = (CLaserCatcher *)GetParent(); // Line 56
-
-        if ( pLaserCatcher && !Q_strcmp( pLaserCatcher->GetCatcherModelName(), LASER_CATCHER_CENTER_NAME ) ) // Line 58
-        {
-            Vector vForward, vRight, vUp;
-            pLaserCatcher->GetVectors( &vForward, &vRight, &vUp ); // Line 61
-			
-			vExtents = ( ( vUp + vRight ) * 20.0 ) + ( vForward * 15.0 ); // Note: This is the correct logic that runs from lines 62-65, but there is no way to know how it is written
-
+	Vector vExtents;
+	if ( m_bTerminalPoint )
+	{
+		CLaserCatcher *pLaserCatcher = assert_cast< CLaserCatcher* >( GetParent() );
+		if ( pLaserCatcher && 
+			V_strcmp( pLaserCatcher->GetCatcherModelName(), POINT_LASER_CATCHER_CENTER_MODEL_NAME ) == 0 )
+		{
+			Vector vForward, vRight, vUp;
+			pLaserCatcher->GetVectors( &vForward, &vRight, &vUp );
+			vExtents = LASER_CATCHER_CENTER_THICK * vForward + LASER_CATCHER_CENTER_WIDTH * ( vRight + vUp );
 			vExtents.x = fabs( vExtents.x );
 			vExtents.y = fabs( vExtents.y );
 			vExtents.z = fabs( vExtents.z );
-        }
-        else
-#endif
-        {
-            vExtents = vLaserCatcherExtents; // Line 69
-        }
-    }
-    else
-    {
-        vExtents = vRelayExtents; // Line 74
-    }
-    // Non-solid, but env_portal_laser finds targets with UTIL_EntitiesAlongRay,
-    // which only sees entities in the partition.
-    AddEFlags( EFL_USE_PARTITION_WHEN_NOT_SOLID );
-    AddSolidFlags( FSOLID_NOT_SOLID );	// refreshes the partition mask
-    UTIL_SetSize( this, -vExtents, vExtents ); // Line 76
-} // Line 77
+		}
+		else
+		{
+			vExtents = vLaserCatcherExtents;
+		}
+	}
+	else
+	{
+		vExtents = vRelayExtents;
+	}
+	UTIL_SetSize( this, -vExtents, vExtents );
+}
 
 //-----------------------------------------------------------------------------
-// Purpose: Completely restored. env_portal_laser "attacks" the target, and fires an output
+// Purpose: 
 //-----------------------------------------------------------------------------
 int CPortalLaserTarget::OnTakeDamage( const CTakeDamageInfo &info )
 {
-    if ( IsPowered() ) // Replaced with optimized function "IsPowered" (Line 84)
-    {
-        // Continue thinking
-        SetNextThink( gpGlobals->curtime + 0.1 ); // Note: optimized to jump to line 103... (Line 87)
-        return 0; // Line 88
-    }
+	if ( m_bPowered )
+	{
+		// Push our turn-off logic into the future
+		SetNextThink( gpGlobals->curtime + 0.1f );
+		return 0;
+	}
 
-    if ( info.GetAttacker() && FClassnameIs( info.GetAttacker(), "env_portal_laser" ) ) // Both checks are on line 91
-    {
-        m_bPowered = true;
-        m_OnPowered.FireOutput( this, this );
+	if ( FClassnameIs( info.GetAttacker(), "env_portal_laser" ) )
+	{
+		m_bPowered = true;
+		m_OnPowered.FireOutput( this, this );
+		
+		// if this target is owned by a catcher then fire the catcher's OnPowered output
+		if ( m_pCatcher )
+		{
+			m_pCatcher->OnPowered();
+		}
 
-        // Fire catcher logic
-        if ( m_pCatcher ) // Line 97
-        {
-            m_pCatcher->OnPowered(); // CLaserCatcher::OnPowered() (Line 99)
-        }
+		SetThink( &CPortalLaserTarget::DisableThink );
+		SetNextThink( gpGlobals->curtime + 0.1f );
+	}
 
-        SetThink( &CPortalLaserTarget::DisableThink ); // Line 102
-        SetNextThink( gpGlobals->curtime + 0.1 ); // Line 103
-    }
-
-    return 0; // Line 106
-} // Line 107
-
-
-
+	return 0;
+}
 
 //-----------------------------------------------------------------------------
-// Purpose: Completely restored. Turns off the laser catcher
+// Purpose: 
 //-----------------------------------------------------------------------------
 void CPortalLaserTarget::DisableThink( void )
-{ // Line 116
-    m_bPowered = false;
-    m_OnUnpowered.FireOutput( this, this );
-    if ( m_pCatcher ) // Line 119
-    {
-        m_pCatcher->OnUnPowered(); // CLaserCatcher::OnUnPowered() (Line 121)
-    }
+{
+	// Send a "disabled" output
+	m_bPowered = false;
+	m_OnUnpowered.FireOutput( this, this );
 
-    SetThink( NULL ); // Line 124
-} // Line 125
+	// if this target is owned by a catcher then fire the catcher's OnUnPowered output
+	if ( m_pCatcher )
+	{
+		m_pCatcher->OnUnPowered();
+	}
 
+	SetThink( NULL );
+}
 
+//-----------------------------------------------------------------------------
+// Purpose: 
+//-----------------------------------------------------------------------------
+bool CPortalLaserTarget::IsPowered( void )
+{
+	if ( m_bPowered )
+	{
+		return true;
+	}
 
-
-
-
-
-
-
-
-
-
-
+	return false;
+}
 
 
 
 LINK_ENTITY_TO_CLASS( prop_laser_catcher, CLaserCatcher );
 
-BEGIN_DATADESC( CLaserCatcher ) // Completely restored (Line 144)
-    DEFINE_FIELD( m_pCatcherLaserTarget, FIELD_CLASSPTR ), // TODO: Confirm if this is the right macro
+BEGIN_DATADESC( CLaserCatcher )
 
-    DEFINE_THINKFUNC( AnimateThink ),
+DEFINE_FIELD( m_pCatcherLaserTarget,	FIELD_CLASSPTR ),
+DEFINE_THINKFUNC( AnimateThink ),
 
-    DEFINE_FIELD( m_IdleSequence, FIELD_INTEGER ),
-    DEFINE_FIELD( m_PowerOnSequence, FIELD_INTEGER ),
-    DEFINE_FIELD( m_iTargetAttachment, FIELD_INTEGER ),
+DEFINE_FIELD( m_IdleSequence, FIELD_INTEGER ),
+DEFINE_FIELD( m_PowerOnSequence, FIELD_INTEGER ),
+DEFINE_FIELD( m_iTargetAttachment,	FIELD_INTEGER ),
+DEFINE_FIELD( m_iPowerState,	FIELD_INTEGER ),
+DEFINE_KEYFIELD( m_bRusted, FIELD_BOOLEAN, "SkinType" ),
 
-    DEFINE_FIELD( m_iPowerState, FIELD_INTEGER ),
+DEFINE_OUTPUT( m_OnPowered, "OnPowered" ),
+DEFINE_OUTPUT( m_OnUnpowered, "OnUnpowered" ),
 
-    DEFINE_KEYFIELD( m_bRusted, FIELD_BOOLEAN, "SkinType" ),
-
-    DEFINE_OUTPUT( m_OnPowered, "OnPowered" ),
-    DEFINE_OUTPUT( m_OnUnpowered, "OnUnpowered" ),
 END_DATADESC()
 
 //-----------------------------------------------------------------------------
-// Purpose: Not done yet
+// Purpose: constructor
 //-----------------------------------------------------------------------------
-CLaserCatcher::CLaserCatcher()
-{ // Line 165
-    AddEffects( EF_MARKED_FOR_FAST_REFLECTION );
-}
-
-
-
-//-----------------------------------------------------------------------------
-// Purpose: Completely restored
-//-----------------------------------------------------------------------------
-void CLaserCatcher::Precache()
-{ // Line 175
-
-    PrecacheModel( GetCatcherModelName() ); // Line 177
-    PrecacheParticleSystem( "laser_relay_powered" ); // Line 178
-
-    PrecacheScriptSound( "prop_laser_catcher.poweron" ); // Line 180
-    PrecacheScriptSound( "prop_laser_catcher.poweroff" ); // Line 181
-    PrecacheScriptSound( "prop_laser_catcher.powerloop" ); // Line 182
-
-    BaseClass::Precache(); // Line 184
-}
-
-
-//-----------------------------------------------------------------------------
-// Purpose: Completely restored
-//-----------------------------------------------------------------------------
-void CLaserCatcher::Spawn()
-{ // Line 192
-    Precache(); // Line 193
-    BaseClass::Spawn(); // Line 194
-
-    // Check if there is a custom model
-    SetModel( GetCatcherModelName() ); // Line 197
-
-    AddEffects( EF_NOSHADOW | EF_NORECEIVESHADOW ); // Line 199
-    SetSolid( SOLID_VPHYSICS ); // Line 200
-    SetMoveType( MOVETYPE_VPHYSICS ); // Line 201
-
-    m_IdleSequence = LookupSequence( "idle" ); // Line 203
-    m_PowerOnSequence = LookupSequence( "spin" ); // Line 204
-    m_iTargetAttachment = LookupAttachment( "laser_target" ); // Line 205
-
-
-    // Start off
-    ResetSequence( m_PowerOnSequence ); // Line 209
-    SetPlaybackRate( 0.0 ); // Line 210
-
-    // Mark the model skin to use later
-    if ( m_bRusted ) // Line 213
-    {
-        m_iOnSkin = 3; // Line 215  (Rusted on)
-        m_iOffSkin = 2; // Line 216 (Rusted off)
-    }
-    else
-    {
-        m_iOnSkin = 1; // Line 220  (Clean on)
-        m_iOffSkin = 0; // Line 221 (Clean off)
-    }
-
-    // Default the skin to "off"
-    m_nSkin = m_iOffSkin; // Line 225
-
-    CreateHelperEntities(); // Line 227
-    CreateVPhysics(); // Line 228
-
-	SetFadeDistance( -1.0f, 0.0f ); // Line 230
-	SetGlobalFadeScale( 0.0f ); // Line 231
-
-} // Line 232
-
-//-----------------------------------------------------------------------------
-// Purpose: Completely restored (Unknown line placement, likely goes here...)
-//-----------------------------------------------------------------------------
-bool CLaserCatcher::CreateVPhysics()
+CLaserCatcher::CLaserCatcher( void )
+			 : m_bRusted( false )
 {
-    VPhysicsInitStatic();
-    return true;
+	// initialize default powered state
+	m_iPowerState = UNPOWERED;
+	AddEffects( EF_MARKED_FOR_FAST_REFLECTION );
 }
 
 //-----------------------------------------------------------------------------
-// Purpose: Completely restored
+// Purpose: 
 //-----------------------------------------------------------------------------
-void CLaserCatcher::Activate()
-{ // Line 247
-    BaseClass::Activate(); // Line 248
+void CLaserCatcher::Precache( void )
+{
 
-    SetThink( &CLaserCatcher::AnimateThink ); // Line 250
-    SetNextThink( gpGlobals->curtime + 0.1 ); // Line 251
-} // Line 252
+	PrecacheModel( GetCatcherModelName() );
+	PrecacheParticleSystem( LASER_RELAY_PARTICLES );
 
-//-----------------------------------------------------------------------------
-// Purpose: Completely restored
-//-----------------------------------------------------------------------------
-void CLaserCatcher::AnimateThink()
-{ // Line 258
-    if ( PoweringDown() ) // Line 259
-    {
-        SetPlaybackRate( SpinDown( GetPlaybackRate() ) ); // Line 261
-    }
-    if ( PoweringUp() ) // Line 263
-    {
-        SetPlaybackRate( SpinUp( GetPlaybackRate() ) ); // Line 265
-    }
+	PrecacheScriptSound( "prop_laser_catcher.poweron" );
+	PrecacheScriptSound( "prop_laser_catcher.poweroff" );
+	PrecacheScriptSound( "prop_laser_catcher.powerloop" );
 
-    // Continue the animation
-    StudioFrameAdvance(); // Line 269
-    DispatchAnimEvents( this ); // Line 270
-
-    SetNextThink( gpGlobals->curtime + 0.1 ); // Line 272
-} // Line 273
-
-//-----------------------------------------------------------------------------
-// Purpose: Completely restored
-//-----------------------------------------------------------------------------
-void CLaserCatcher::UpdateOnRemove()
-{ // Line 279
-    if ( m_pCatcherLaserTarget ) // Line 280
-    {
-        UTIL_Remove( m_pCatcherLaserTarget ); // Line 282
-    }
-
-
-    StopSound( "prop_laser_catcher.powerloop" ); // Line 286
-
-    StopParticleEffect( this, "laser_relay_powered" ); // Line 288
-
-    BaseClass::UpdateOnRemove(); // Line 290
+	BaseClass::Precache();
 }
 
 
 //-----------------------------------------------------------------------------
-// Purpose: Completely restored
+// Purpose: 
 //-----------------------------------------------------------------------------
-void CLaserCatcher::OnPowered()
-{ // Line 298
-    // Fire output
-    m_OnPowered.FireOutput( this, this ); // Line 300
+void CLaserCatcher::Spawn( void )
+{
+	Precache();
+	BaseClass::Spawn();
 
-    DispatchParticleEffect( "laser_relay_powered", PATTACH_POINT_FOLLOW, this, "particle_emitter" ); // Line 302
-    EmitSound( "prop_laser_catcher.poweron" ); // Line 303
-    EmitSound( "prop_laser_catcher.powerloop" ); // Line 304
+	
+	SetModel( GetCatcherModelName() );
+	
+	AddEffects( EF_NORECEIVESHADOW | EF_NOSHADOW );
+	SetSolid( SOLID_VPHYSICS );
+	SetMoveType( MOVETYPE_VPHYSICS );
 
-    StopSound( "prop_laser_catcher.poweroff" ); m_iPowerState = POWERING_UP; // Line 306
+	m_IdleSequence = LookupSequence( "idle" );
+	m_PowerOnSequence = LookupSequence( "spin");
+	m_iTargetAttachment = LookupAttachment( "laser_target" );
 
-    m_nSkin = m_iOnSkin; // Line 308
-} // Line 309
+	// the catcher must spawn with the playback rate set to zero
+	// and the animation set to the PowerOn sequence
+	ResetSequence( m_PowerOnSequence );
+	SetPlaybackRate( 0 );
 
+	//Set up the skins
+	if( m_bRusted )
+	{
+		m_iOnSkin = 3;
+		m_iOffSkin = 2;
+	}
+	else
+	{
+		m_iOnSkin = 1;
+		m_iOffSkin = 0;
+	}
 
-//-----------------------------------------------------------------------------
-// Purpose: Completely restored
-//-----------------------------------------------------------------------------
-void CLaserCatcher::OnUnPowered()
-{ // Line 316
-    // Fire output
-    m_OnUnpowered.FireOutput( this, this ); // Line 318
+	//Start in the off state
+	m_nSkin = m_iOffSkin;
 
-    StopParticleEffect( this, "laser_relay_powered" ); // Line 320
-    EmitSound( "prop_laser_catcher.poweroff" ); // Line 321
+	CreateHelperEntities();
+	CreateVPhysics();
 
-    StopSound( "prop_laser_catcher.powerloop" ); m_iPowerState = POWERING_DOWN; // Line 323
-
-    m_nSkin = m_iOffSkin; // Line 325
-} // Line 326
-
-//-----------------------------------------------------------------------------
-// Purpose: Unfinished
-//-----------------------------------------------------------------------------
-void CLaserCatcher::CreateHelperEntities()
-{ // Line 332
-    // Only do so if we don't have an existing target pair
-    if ( !m_pCatcherLaserTarget ) // Line 334
-    {
-        Vector vecOrigin;
-        GetAttachment( m_iTargetAttachment, vecOrigin, NULL, NULL, NULL ); // Line 337
-
-        m_pCatcherLaserTarget = (CPortalLaserTarget *)CreateEntityByName( "point_laser_target" ); // Line 339
-
-        m_pCatcherLaserTarget->SetAbsOrigin( vecOrigin ); // Line 341
-        m_pCatcherLaserTarget->SetAbsAngles( GetAbsAngles() ); // Line 342
-        m_pCatcherLaserTarget->KeyValue( "terminalpoint", IsTerminalPoint() ); // Replaced with optimized function "IsTerminalPoint" (Line 343)
-        m_pCatcherLaserTarget->SetParent( this ); // Line 344
-
-        // Ready to spawn
-        DispatchSpawn( m_pCatcherLaserTarget ); // Line 347
-		m_pCatcherLaserTarget->SetCatcher((CCatcher *)this);
-    }
-} // Line 350
-
+	SetFadeDistance( -1.0f, 0.0f );
+	SetGlobalFadeScale( 0.0f );
+}
 
 //-----------------------------------------------------------------------------
-// Purpose: Functionally completely restored
+// Purpose: 
+//-----------------------------------------------------------------------------
+bool CLaserCatcher::CreateVPhysics( void )
+{
+	VPhysicsInitStatic();
+	return true;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: 
+//-----------------------------------------------------------------------------
+void CLaserCatcher::Activate( void )
+{
+	BaseClass::Activate();
+
+	SetThink( &CLaserCatcher::AnimateThink );
+	SetNextThink( gpGlobals->curtime + 0.1f );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: 
+//-----------------------------------------------------------------------------
+void CLaserCatcher::AnimateThink( void )
+{
+	if ( PoweringDown() )
+	{
+		SetPlaybackRate( SpinDown( GetPlaybackRate() ) );
+	}
+	if ( PoweringUp() )
+	{
+		SetPlaybackRate( SpinUp( GetPlaybackRate() ) );
+	}
+
+	// Update animation
+	StudioFrameAdvance();
+	DispatchAnimEvents( this );
+
+	SetNextThink( gpGlobals->curtime + 0.1f );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: 
+//-----------------------------------------------------------------------------
+void CLaserCatcher::UpdateOnRemove( void )
+{
+	if ( m_pCatcherLaserTarget != NULL )
+	{
+		UTIL_Remove( m_pCatcherLaserTarget );
+	}
+
+	// shut down sounds
+	StopSound( "prop_laser_catcher.powerloop");
+
+	StopParticleEffect( this, LASER_RELAY_PARTICLES );
+
+	BaseClass::UpdateOnRemove();
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: 
+//-----------------------------------------------------------------------------
+void CLaserCatcher::OnPowered( void )
+{
+	m_OnPowered.FireOutput( this, this );
+
+	DispatchParticleEffect( LASER_RELAY_PARTICLES, PATTACH_POINT_FOLLOW, this, "particle_emitter" );
+
+	EmitSound( "prop_laser_catcher.poweron" );
+	EmitSound( "prop_laser_catcher.powerloop" );
+	StopSound( "prop_laser_catcher.poweroff");
+
+	m_iPowerState = POWERING_UP;
+
+	m_nSkin = m_iOnSkin;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: 
+//-----------------------------------------------------------------------------
+void CLaserCatcher::OnUnPowered( void )
+{
+	m_OnUnpowered.FireOutput( this, this );
+
+	StopParticleEffect( this, LASER_RELAY_PARTICLES );
+
+	EmitSound( "prop_laser_catcher.poweroff" );
+	StopSound( "prop_laser_catcher.powerloop");
+	
+	m_iPowerState = POWERING_DOWN;
+	
+	m_nSkin = m_iOffSkin;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: 
+//-----------------------------------------------------------------------------
+void CLaserCatcher::CreateHelperEntities( void )
+{
+	// create a laser target
+	if ( m_pCatcherLaserTarget == NULL )
+	{
+		Vector vecOrigin;
+		GetAttachment( m_iTargetAttachment, vecOrigin, NULL ); // laser target attachment origin
+
+		m_pCatcherLaserTarget = (CPortalLaserTarget *) CreateEntityByName( "point_laser_target" );
+		m_pCatcherLaserTarget->SetAbsOrigin( vecOrigin );
+		m_pCatcherLaserTarget->SetAbsAngles( GetAbsAngles() );
+		m_pCatcherLaserTarget->KeyValue( "terminalpoint", IsTerminalPoint() );
+		m_pCatcherLaserTarget->SetParent( this );
+		DispatchSpawn( m_pCatcherLaserTarget );
+
+		//tell the newly created target about the catcher that created it
+		m_pCatcherLaserTarget->SetCatcher( this );
+	}
+
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: return catcher model name
 //-----------------------------------------------------------------------------
 const char *CLaserCatcher::GetCatcherModelName()
-{ // Line 357
-    if ( !MAKE_STRING( m_ModelName.ToCStr() ) )
-		return LASER_CATCHER_NAME;
-    return m_ModelName.ToCStr();
-}
-
-
-
-
-
-//-----------------------------------------------------------------------------
-// Purpose: Completely restored
-//-----------------------------------------------------------------------------
-float CLaserCatcher::SpinDown( float flSpinRate )
-{ // Line 373
-
-
-
-    float flNewSpinRate = fabs( flSpinRate ) - 0.1; // Line 377
-    if ( flNewSpinRate <= 0.0 ) // Line 378
-    {
-        flNewSpinRate = 0.0; // Line 380
-        m_iPowerState = UNPOWERED; // Line 381
-    }
-
-    return flNewSpinRate; // Line 384
-} // Line 385
-
-//-----------------------------------------------------------------------------
-// Purpose: Completely restored
-//-----------------------------------------------------------------------------
-float CLaserCatcher::SpinUp( float flSpinRate )
-{ // Line 391
-
-
-
-    float flNewSpinRate = fabs( flSpinRate ) + 0.1; // Line 395
-    if ( flNewSpinRate >= 1.0 ) // Line 396
-    {
-        flNewSpinRate = 1.0f; // Line 398
-        m_iPowerState = POWERING_UP; // Line 399
-    }
-
-    return flNewSpinRate; // Line 402
-} // Line 403
-
-//-----------------------------------------------------------------------------
-// Purpose: Completely restored. Linux
-//-----------------------------------------------------------------------------
-bool CLaserCatcher::PoweringDown()
 {
-    return ( m_iPowerState == POWERING_DOWN ); // Line 410
-} // Line 411
-
-//-----------------------------------------------------------------------------
-// Purpose: Completely restored. Linux
-//-----------------------------------------------------------------------------
-bool CLaserCatcher::PoweringUp()
-{
-    return ( m_iPowerState == POWERING_UP ); // Line 418
-} // Line 419
-
-
-//-----------------------------------------------------------------------------
-// Purpose: Not done
-//-----------------------------------------------------------------------------
-void CLaserCatcher::OnRestore()
-{ // Line 426
-    BaseClass::OnRestore();
-
-    if ( m_pCatcherLaserTarget ) // Line 429
-    {
-        // Assign new catcher
-        m_pCatcherLaserTarget->SetCatcher( this ); // Line 432
-
-        // Check power state
-        if ( m_pCatcherLaserTarget->IsPowered() ) // Replaced with optimized function "IsPowered"
-        {
-            EmitSound( "prop_laser_catcher.powerloop" );
-            DispatchParticleEffect( "laser_relay_powered", PATTACH_POINT_FOLLOW, this, "particle_emitter", false, -1, NULL ); // Line 438
-        }
-    }
-
-} // Line 442
-
-
-LINK_ENTITY_TO_CLASS( prop_laser_relay, CLaserRelay );
-
-BEGIN_DATADESC( CLaserRelay ) // Completely restored (Line 447)
-
-    DEFINE_FIELD( m_pCatcherLaserTarget, FIELD_CLASSPTR ),
-
-END_DATADESC()
-
-const char *CLaserRelay::GetCatcherModelName() // Purpose: Functionally completely restored
-{
-    if ( !MAKE_STRING( m_ModelName.ToCStr() ) )
-		return LASER_RELAY_NAME;
-    return m_ModelName.ToCStr();
-}
-
-
-
-// The following have unknown line placements...
-
-//-----------------------------------------------------------------------------
-// Purpose: Completely restored. Retrieved from Linux dbg.
-//          There are no XREF's to this...
-//-----------------------------------------------------------------------------
-bool CPortalLaserTarget::IsPowered()
-{
-    return m_bPowered;
+	return ((m_ModelName.ToCStr() != NULL) && (m_ModelName.ToCStr()[0] != '\0')) ? STRING( m_ModelName ) : DEFAULT_POINT_LASER_CATCHER_MODEL_NAME;
 }
 
 //-----------------------------------------------------------------------------
-// Purpose: Completely restored. Optimized out and Spawn() func implies this
-//          Uses whatever the catcher entities set this to
-//-----------------------------------------------------------------------------
-bool CPortalLaserTarget::IsTerminalPoint()
-{
-    return m_bTerminalPoint;
-}
-
-//-----------------------------------------------------------------------------
-// Purpose: Nonexistent in every decompile, but reimplemented to do what is done on
-//          lines 347 & 432, as that is the only conceivable thing it can do (m_pCatcher is directly inaccessible)
-//-----------------------------------------------------------------------------
-void CPortalLaserTarget::SetCatcher( CCatcher *pCatcher ) // Custom var name
-{
-    m_pCatcher = pCatcher;
-}
-
-//-----------------------------------------------------------------------------
-// Purpose: Completely restored. Laser beam ends when it is hit
+// Purpose: the catcher is a terminal
 //-----------------------------------------------------------------------------
 bool CLaserCatcher::IsTerminalPoint()
 {
-    return true;
+	return true;
+}
+
+
+//-----------------------------------------------------------------------------
+// Purpose: 
+//-----------------------------------------------------------------------------
+float CLaserCatcher::SpinDown( float flSpinRate )
+{
+	//
+	// Adjust to new speed
+	//
+	float flNewSpinRate = fabs( flSpinRate ) - 0.1;
+	if ( flNewSpinRate <= 0 )
+	{
+		flNewSpinRate = 0;
+		m_iPowerState = UNPOWERED;
+	}
+
+	return flNewSpinRate;
 }
 
 //-----------------------------------------------------------------------------
-// Purpose: Completely restored. Laser beam does not end when it is hit
+// Purpose: 
+//-----------------------------------------------------------------------------
+float CLaserCatcher::SpinUp( float flSpinRate )
+{
+	//
+	// Adjust to new speed
+	//
+	float flNewSpinRate = fabs( flSpinRate ) + 0.1;
+	if ( flNewSpinRate >= 1 )
+	{
+		flNewSpinRate = 1;
+		m_iPowerState = POWERING_UP;
+	}
+
+	return flNewSpinRate;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: 
+//-----------------------------------------------------------------------------
+bool CLaserCatcher::PoweringDown( void )
+{
+	return ( m_iPowerState == POWERING_DOWN );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: 
+//-----------------------------------------------------------------------------
+bool CLaserCatcher::PoweringUp( void )
+{
+	return ( m_iPowerState == POWERING_UP );
+}
+
+
+//-----------------------------------------------------------------------------
+// Purpose: 
+//-----------------------------------------------------------------------------
+void CLaserCatcher::OnRestore( void )
+{
+	BaseClass::OnRestore();
+
+	if( m_pCatcherLaserTarget )
+	{
+		//relink the target with the catcher that created it
+		m_pCatcherLaserTarget->SetCatcher( this );
+		
+		// if the target is powered play the powered sound
+		if ( m_pCatcherLaserTarget->IsPowered() )
+		{
+			EmitSound( "prop_laser_catcher.powerloop" );
+			DispatchParticleEffect( LASER_RELAY_PARTICLES, PATTACH_POINT_FOLLOW, this, "particle_emitter" );
+		}
+	}
+
+}
+//-----------------------------------------------------------------------------
+//-----------------------------------------------------------------------------
+LINK_ENTITY_TO_CLASS( prop_laser_relay, CLaserRelay );
+
+BEGIN_DATADESC( CLaserRelay )
+END_DATADESC()
+
+//-----------------------------------------------------------------------------
+// Purpose: return catcher model name
+//-----------------------------------------------------------------------------
+const char *CLaserRelay::GetCatcherModelName()
+{
+	return ((m_ModelName.ToCStr() != NULL) && (m_ModelName.ToCStr()[0] != '\0')) ? STRING( m_ModelName ) : DEFAULT_POINT_LASER_RELAY_MODEL_NAME;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: the relay is not a terminal
 //-----------------------------------------------------------------------------
 bool CLaserRelay::IsTerminalPoint()
 {
-    return false;
+	return false;
 }

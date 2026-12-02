@@ -19,6 +19,7 @@
 #include "tier0/platform.h"
 
 #include "tier0/memalloc.h"
+#include "mathlib/mathlib.h"
 #include "tier0/memdbgon.h"
 
 #pragma warning (disable:4100)
@@ -29,8 +30,8 @@
 
 
 #ifdef UTLMEMORY_TRACK
-#define UTLMEMORY_TRACK_ALLOC()		MemAlloc_RegisterAllocation( "Sum of all UtlMemory", 0, m_nAllocationCount * sizeof(T), m_nAllocationCount * sizeof(T), 0 )
-#define UTLMEMORY_TRACK_FREE()		if ( !m_pMemory ) ; else MemAlloc_RegisterDeallocation( "Sum of all UtlMemory", 0, m_nAllocationCount * sizeof(T), m_nAllocationCount * sizeof(T), 0 )
+#define UTLMEMORY_TRACK_ALLOC()		MemAlloc_RegisterAllocation( "||Sum of all UtlMemory||", 0, m_nAllocationCount * sizeof(T), m_nAllocationCount * sizeof(T), 0 )
+#define UTLMEMORY_TRACK_FREE()		if ( !m_pMemory ) ; else MemAlloc_RegisterDeallocation( "||Sum of all UtlMemory||", 0, m_nAllocationCount * sizeof(T), m_nAllocationCount * sizeof(T), 0 )
 #else
 #define UTLMEMORY_TRACK_ALLOC()		((void)0)
 #define UTLMEMORY_TRACK_FREE()		((void)0)
@@ -136,7 +137,7 @@ protected:
 			const int MAX_GROW = 128;
 			if ( m_nGrowSize * sizeof(T) > MAX_GROW )
 			{
-				m_nGrowSize = MAX( 1, MAX_GROW / sizeof(T) );
+				m_nGrowSize = max( 1, MAX_GROW / sizeof(T) );
 			}
 		}
 #endif
@@ -437,6 +438,11 @@ template< class T, class I >
 CUtlMemory<T,I>::~CUtlMemory()
 {
 	Purge();
+
+#ifdef _DEBUG
+	m_pMemory = reinterpret_cast< T* >( 0xFEFEBAAD );
+	m_nAllocationCount = 0x7BADF00D;
+#endif
 }
 
 template< class T, class I >

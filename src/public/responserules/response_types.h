@@ -1,4 +1,4 @@
-//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
+//========= Copyright (c) 1996-2005, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: Core types for the response rules -- criteria, responses, rules, and matchers.
 //
@@ -35,8 +35,6 @@ namespace ResponseRulesCLI
 
 namespace ResponseRules 
 {
-	using ::DataMapAccess;
-	// using ::DataMapInit;
 	class CResponseSystem;
 
 #pragma pack(push,1)
@@ -144,7 +142,7 @@ namespace ResponseRules
 
 		responseparams_interval_t				predelay;		//21
 
-		ALIGN32 AI_ResponseFollowup *m_pFollowup;
+		AI_ResponseFollowup *m_pFollowup;
 
 	};
 #pragma pack(pop)
@@ -157,7 +155,7 @@ namespace ResponseRules
 		CriteriaSet();
 		CriteriaSet( const CriteriaSet& src );
 		CriteriaSet( const char *criteria, const char *value ) ;  // construct initialized with a key/value pair (convenience)
-		~CriteriaSet();
+		~CriteriaSet() {}
 
 		static CritSymbol_t	ComputeCriteriaSymbol( const char *criteria );
 		void		AppendCriteria( CritSymbol_t criteria, const char *value = "", float weight = 1.0f );

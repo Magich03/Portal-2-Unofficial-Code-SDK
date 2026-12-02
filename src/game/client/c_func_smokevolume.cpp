@@ -1,4 +1,4 @@
-//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
+//========= Copyright (c) 1996-2005, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: 
 //
@@ -7,7 +7,7 @@
 #include "cbase.h"
 #include "c_smoke_trail.h"
 #include "smoke_fog_overlay.h"
-#include "engine/IEngineTrace.h"
+#include "engine/ienginetrace.h"
 #include "view.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -408,9 +408,9 @@ void C_FuncSmokeVolume::Update( float fTimeDelta )
 			int x, y, z;
 			GetParticleInfoXYZ(i, x, y, z);
 
-			int xCountOffset = rand();
-			int yCountOffset = rand();
-			int zCountOffset = rand();
+			int xCountOffset = RandomInt( 0, VALVE_RAND_MAX );
+			int yCountOffset = RandomInt( 0, VALVE_RAND_MAX );
+			int zCountOffset = RandomInt( 0, VALVE_RAND_MAX );
 
 			bool bFound = false;
 			for(int xCount=0; xCount < 3 && !bFound; xCount++)
@@ -594,7 +594,7 @@ void C_FuncSmokeVolume::FillVolume()
 						if(pParticle)
 						{
 							pParticle->m_Pos = vPos;
-							pParticle->m_ColorInterp = (unsigned char)((rand() * 255) / RAND_MAX);
+							pParticle->m_ColorInterp = (unsigned char)( (rand() * 255) / VALVE_RAND_MAX );
 							pParticle->m_RotationFactor = FRand( -1.0f, 1.0f ); // Rotation factor.
 							pParticle->m_CurRotation = FRand( -m_RotationSpeed, m_RotationSpeed );
 						}

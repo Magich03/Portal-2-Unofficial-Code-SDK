@@ -21,8 +21,11 @@
 #include "vpuzzlemakerpublishprogress.h"
 #include "vpuzzlemakermychambers.h"
 #include "vingamemainmenu.h"
-#include <vgui/IInput.h>
+#include <vgui/iinput.h>
 #include "vgui_controls/checkbutton.h"
+#include "inputsystem/iinputsystem.h"
+#include "vgui/iinput.h"
+#include "input.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -92,10 +95,14 @@ CPuzzleMakerSaveDialog::CPuzzleMakerSaveDialog( Panel *pParent, const char *pPan
 						m_pPublishDescriptionLabel( NULL ),
 						m_pChamberImagePanel( NULL ),
 						m_nScreenshotID( -1 ),
-						m_eVisibility( k_ERemoteStoragePublishedFileVisibilityPublic )
+						m_eVisibility( k_ERemoteStoragePublishedFileVisibilityPublic ),
+						m_CallbackGamepadTextInputDismissed( this, &CPuzzleMakerSaveDialog::OnGamepadTextInputDismissed )
 {
 	V_memset( m_szScreenshotName, 0, sizeof( m_szScreenshotName ) );
 	GameUI().PreventEngineHideGameUI();
+
+	m_bDaisyWheelActive = false;
+	m_bDaisyWheelFinished = false;
 
 	SetDeleteSelfOnClose( true );
 	SetProportional( true );
@@ -116,7 +123,6 @@ CPuzzleMakerSaveDialog::~CPuzzleMakerSaveDialog()
 		surface()->DestroyTextureID( m_nScreenshotID );
 	}
 }
-
 
 void CPuzzleMakerSaveDialog::ApplySchemeSettings( IScheme *pScheme )
 {
@@ -196,13 +202,15 @@ void CPuzzleMakerSaveDialog::ApplySchemeSettings( IScheme *pScheme )
 	InitializeText();
 
 	UpdateFooter();
+
+	g_pInputSystem->ActivateSteamControllerActionSetForSlot( STEAM_CONTROLLER_HANDLE_ALL_CONTROLLERS, GAME_ACTION_SET_PUZZLEMAKER );
+
 }
 
 
 void CPuzzleMakerSaveDialog::Activate()
 {
 	BaseClass::Activate();
-
 	UpdateFooter();
 }
 
@@ -266,6 +274,12 @@ void CPuzzleMakerSaveDialog::UpdateFooter()
 			pFooter->SetButtonText( FB_ABUTTON, "#PORTAL2_PuzzleMaker_SavePuzzle" );
 		}
 		pFooter->SetButtonText( FB_BBUTTON, "#L4D360UI_Cancel" );
+		if ( g_pInputSystem->IsSteamControllerActive() )
+		{
+			pFooter->SetButtons( pFooter->GetButtons() | FB_YBUTTON );
+			pFooter->SetButtonText( FB_YBUTTON, "#PORTAL2_PuzzleMaker_EnterText" );
+			
+		}
 	}
 }
 
@@ -477,15 +491,32 @@ void CPuzzleMakerSaveDialog::OnCommand( char const *pszCommand )
 
 void CPuzzleMakerSaveDialog::OnKeyCodePressed( vgui::KeyCode code )
 {
+	if ( m_bDaisyWheelActive && IsSteamControllerCode( code ) )
+	{
+		// While Daisywheel is active, eat all input
+		if ( m_bDaisyWheelFinished )
+		{
+			m_bDaisyWheelActive = false;
+			m_bDaisyWheelFinished = false;
+		}
+		return;
+	}
+
 	int iUserSlot = GetJoystickForCode( code );
 	CBaseModPanel::GetSingleton().SetLastActiveUserId( iUserSlot );
 
 	switch( GetBaseButtonCode( code ) )
 	{
 	case KEY_XBUTTON_A:
+	case STEAMCONTROLLER_A:
 		SaveButtonPressed();
 		return;
+	case KEY_XBUTTON_Y:
+	case STEAMCONTROLLER_Y:
+		HandleControllerTextInput();
+		return;
 	case KEY_XBUTTON_B:
+	case STEAMCONTROLLER_B:
 		CBaseModPanel::GetSingleton().PlayUISound( UISOUND_BACK );
 
 		// These all happen from INSIDE the editor, so we just close all the way out
@@ -507,6 +538,67 @@ void CPuzzleMakerSaveDialog::OnKeyCodePressed( vgui::KeyCode code )
 	}
 
 	BaseClass::OnKeyCodePressed( code );
+
+	if ( g_pInputSystem->IsSteamControllerActive() )
+	{
+		::input->SetLastUsedInput( LASTINPUT_STEAMCONTROLLER );
+	}
+}
+
+void CPuzzleMakerSaveDialog::OnGamepadTextInputDismissed( GamepadTextInputDismissed_t *pCallback )
+{
+	if ( steamapicontext && steamapicontext->SteamUtils() )
+	{
+		if ( m_pChamberNameTextEntry->HasFocus() )
+		{
+			char pszGamePadText[MAX_TESTCHAMBER_NAME_LENGTH];
+			uint32 nTextLength = MAX_TESTCHAMBER_NAME_LENGTH;
+
+			if ( steamapicontext->SteamUtils()->GetEnteredGamepadTextInput( pszGamePadText, nTextLength ) )
+			{	
+				if ( V_strlen( pszGamePadText ) > 0 )
+				{
+					m_pChamberNameTextEntry->DeleteSelected();
+					m_pChamberNameTextEntry->InsertString( pszGamePadText );
+				}
+			}
+		}
+		else if ( m_pChamberDescriptionTextEntry->HasFocus() )
+		{
+			char pszGamePadText[MAX_TESTCHAMBER_DESCRIPTION_LENGTH];
+			uint32 nTextLength = MAX_TESTCHAMBER_DESCRIPTION_LENGTH;
+			if ( steamapicontext->SteamUtils()->GetEnteredGamepadTextInput( pszGamePadText, nTextLength ) )
+			{
+				if ( V_strlen( pszGamePadText ) > 0 )
+				{
+					m_pChamberDescriptionTextEntry->DeleteSelected();
+					m_pChamberDescriptionTextEntry->InsertString( pszGamePadText );
+				}
+			}
+		}
+	}
+	m_bDaisyWheelFinished = true;
+}
+
+void CPuzzleMakerSaveDialog::HandleControllerTextInput()
+{
+	if ( steamapicontext && steamapicontext->SteamUtils() )
+	{
+		if ( m_pChamberNameTextEntry->HasFocus() )
+		{
+			if ( !m_bDaisyWheelActive )
+			{
+				m_bDaisyWheelActive = steamapicontext->SteamUtils()->ShowGamepadTextInput(k_EGamepadTextInputModeNormal, k_EGamepadTextInputLineModeSingleLine, "Chamber Name", (uint32)MAX_TESTCHAMBER_NAME_LENGTH, "" );
+			}
+		}
+		else if ( m_pChamberDescriptionTextEntry->HasFocus() )
+		{
+			if ( !m_bDaisyWheelActive )
+			{
+				m_bDaisyWheelActive = steamapicontext->SteamUtils()->ShowGamepadTextInput(k_EGamepadTextInputModeNormal, k_EGamepadTextInputLineModeMultipleLines, "Chamber Description", (uint32)MAX_TESTCHAMBER_DESCRIPTION_LENGTH, "" );
+			}
+		}
+	}
 }
 
 
@@ -662,6 +754,8 @@ void CPuzzleMakerSaveDialog::SaveButtonPressed()
 
 void CPuzzleMakerSaveDialog::CloseUI()
 {
+	g_pInputSystem->ActivateSteamControllerActionSetForSlot( STEAM_CONTROLLER_HANDLE_ALL_CONTROLLERS, GAME_ACTION_SET_PUZZLEMAKER );
+
 	GameUI().AllowEngineHideGameUI();
 	engine->ExecuteClientCmd("gameui_hide");
 	CBaseModPanel::GetSingleton().CloseAllWindows();

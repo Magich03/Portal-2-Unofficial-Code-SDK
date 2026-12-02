@@ -7,51 +7,52 @@
 
 #undef fopen
 
-#include <tier0/platform.h> // For IS_WINDOWS_PC
 #ifdef IS_WINDOWS_PC
 #include <windows.h> // SRC only!!
 #endif
 
 #if defined( POSIX ) && !defined( _PS3 )
+#ifdef OSX
 #include <copyfile.h>
+#endif
 #define DeleteFile unlink
 #endif
 
-#include "OptionsSubMultiplayer.h"
-#include "MultiplayerAdvancedDialog.h"
+#include "optionssubmultiplayer.h"
+#include "multiplayeradvanceddialog.h"
 #include <stdio.h>
 
-#include <vgui_controls/Button.h>
-#include <vgui_controls/CheckButton.h>
-#include "tier1/KeyValues.h"
-#include <vgui_controls/Label.h>
-#include <vgui/ISystem.h>
-#include <vgui/ISurface.h>
-#include <vgui/Cursor.h>
-#include <vgui_controls/RadioButton.h>
-#include <vgui_controls/ComboBox.h>
-#include <vgui_controls/ImagePanel.h>
-#include <vgui_controls/FileOpenDialog.h>
-#include <vgui_controls/MessageBox.h>
-#include <vgui/IVgui.h>
-#include <vgui/ILocalize.h>
-#include <vgui/IPanel.h>
-#include <vgui_controls/MessageBox.h>
+#include <vgui_controls/button.h>
+#include <vgui_controls/checkbutton.h>
+#include "tier1/keyvalues.h"
+#include <vgui_controls/label.h>
+#include <vgui/isystem.h>
+#include <vgui/isurface.h>
+#include <vgui/cursor.h>
+#include <vgui_controls/radiobutton.h>
+#include <vgui_controls/combobox.h>
+#include <vgui_controls/imagepanel.h>
+#include <vgui_controls/fileopendialog.h>
+#include <vgui_controls/messagebox.h>
+#include <vgui/ivgui.h>
+#include <vgui/ilocalize.h>
+#include <vgui/ipanel.h>
+#include <vgui_controls/messagebox.h>
 
-#include "CvarTextEntry.h"
-#include "CvarToggleCheckButton.h"
-#include "CvarSlider.h"
-#include "LabeledCommandComboBox.h"
-#include "FileSystem.h"
-#include "EngineInterface.h"
-#include "BitmapImagePanel.h"
-#include "UtlBuffer.h"
-#include "ModInfo.h"
+#include "cvartextentry.h"
+#include "cvartogglecheckbutton.h"
+#include "cvarslider.h"
+#include "labeledcommandcombobox.h"
+#include "filesystem.h"
+#include "engineinterface.h"
+#include "bitmapimagepanel.h"
+#include "utlbuffer.h"
+#include "modinfo.h"
 #include "tier1/convar.h"
 
 
-#include "materialsystem/IMaterial.h"
-#include "materialsystem/IMesh.h"
+#include "materialsystem/imaterial.h"
+#include "materialsystem/imesh.h"
 #include "materialsystem/imaterialvar.h"
 
 // use the JPEGLIB_USE_STDIO define so that we can read in jpeg's from outside the game directory tree.  For Spray Import.
@@ -899,10 +900,12 @@ void COptionsSubMultiplayer::OnFileSelected(const char *fullpath)
 		if (!failed)
 		{
 			// copy vtf file to the final location.
-#ifdef OSX
+#ifdef WIN32
+			CopyFile(vtfPath, finalPath, true);
+#elif defined(OSX)
 			copyfile( vtfPath, finalPath, 0, 0 );
 #else
-			CopyFile(vtfPath, finalPath, true);
+			engine->CopyLocalFile( vtfPath, finalPath);
 #endif
 
 			// refresh the logo list so the new spray shows up.
@@ -957,17 +960,6 @@ struct ValveJpegErrorHandler_t
 //-----------------------------------------------------------------------------
 // Purpose: We'll override the default error handler so we can deal with errors without having to exit the engine
 //-----------------------------------------------------------------------------
-//-----------------------------------------------------------------------------
-// Purpose: Route libjpeg warnings to the console instead of the C runtime's
-//          stderr (the prebuilt jpeglib.lib uses the pre-2015 CRT FILE table).
-//-----------------------------------------------------------------------------
-static void ValveJpegOutputMessage( j_common_ptr cinfo )
-{
-	char buffer[ JMSG_LENGTH_MAX ];
-	( *cinfo->err->format_message )( cinfo, buffer );
-	Warning( "%s\n", buffer );
-}
-
 static void ValveJpegErrorHandler( j_common_ptr cinfo )
 {
 	ValveJpegErrorHandler_t *pError = reinterpret_cast< ValveJpegErrorHandler_t * >( cinfo->err );
@@ -1008,7 +1000,6 @@ ConversionErrorType COptionsSubMultiplayer::ConvertJPEGToTGA(const char *jpegpat
 	jpegInfo.err = jpeg_std_error(&jerr.m_Base);
 
 	jpegInfo.err->error_exit = &ValveJpegErrorHandler;
-	jpegInfo.err->output_message = &ValveJpegOutputMessage;
 
 	// create the decompress struct.
 	jpeg_create_decompress(&jpegInfo);

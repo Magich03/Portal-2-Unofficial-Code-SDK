@@ -10,7 +10,7 @@
 #include "beam_shared.h"
 #include "ndebugoverlay.h"
 #include "decals.h"
-#include "engine/IEngineSound.h"
+#include "engine/ienginesound.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"

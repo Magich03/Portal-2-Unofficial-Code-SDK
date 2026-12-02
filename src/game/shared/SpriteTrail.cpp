@@ -5,14 +5,14 @@
 //=============================================================================//
 
 #include "cbase.h"
-#include "SpriteTrail.h"
+#include "spritetrail.h"
 
 #ifdef CLIENT_DLL
 
 #include "clientsideeffects.h"
-#include "materialsystem/IMaterialSystem.h"
-#include "materialsystem/IMesh.h"
-#include "mathlib/VMatrix.h"
+#include "materialsystem/imaterialsystem.h"
+#include "materialsystem/imesh.h"
+#include "mathlib/vmatrix.h"
 #include "view.h"
 #include "beamdraw.h"
 #include "enginesprite.h"
@@ -78,7 +78,6 @@ BEGIN_DATADESC( CSpriteTrail )
 
 END_DATADESC()
 
-
 //-----------------------------------------------------------------------------
 // Networking
 //-----------------------------------------------------------------------------
@@ -105,7 +104,6 @@ BEGIN_NETWORK_TABLE( CSpriteTrail, DT_SpriteTrail )
 	RecvPropFloat( RECVINFO(m_flSkyboxScale)),
 #endif
 END_NETWORK_TABLE()
-
 
 LINK_ENTITY_TO_CLASS_ALIASED( env_spritetrail, SpriteTrail );
 

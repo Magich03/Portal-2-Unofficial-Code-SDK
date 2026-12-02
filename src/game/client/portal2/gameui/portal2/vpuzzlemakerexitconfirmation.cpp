@@ -9,10 +9,10 @@
 #if defined( PORTAL2_PUZZLEMAKER )
 
 #include "vpuzzlemakerexitconfirmation.h"
-#include "VFooterPanel.h"
-#include "vgui_controls/Label.h"
+#include "vfooterpanel.h"
+#include "vgui_controls/label.h"
 #include "vgui_controls/imagepanel.h"
-#include "vgui/ISurface.h"
+#include "vgui/isurface.h"
 #include "vpuzzlemakersavedialog.h"
 #include "vgenericconfirmation.h"
 #include "puzzlemaker/puzzlemaker.h"
@@ -103,6 +103,7 @@ void CPuzzleMakerExitConfirmation::OnKeyCodePressed( KeyCode keycode )
 	switch ( code )
 	{
 	case KEY_XBUTTON_A: //Save
+	case STEAMCONTROLLER_A:
 		{
 			//Save puzzle and return to test chamber menu
 			PuzzleMakerExitSave();
@@ -110,6 +111,7 @@ void CPuzzleMakerExitConfirmation::OnKeyCodePressed( KeyCode keycode )
 		break;
 
 	case KEY_XBUTTON_B: //Cancel
+	case STEAMCONTROLLER_B:
 		{
 			//Go back to escape menu
 			PuzzleMakerExitCancel();
@@ -117,6 +119,7 @@ void CPuzzleMakerExitConfirmation::OnKeyCodePressed( KeyCode keycode )
 		break;
 
 	case KEY_XBUTTON_X: //Discard
+	case STEAMCONTROLLER_X:
 		{
 			//Confirm loss of data
 			PuzzleMakerExitDiscard();
@@ -138,9 +141,12 @@ void CPuzzleMakerExitConfirmation::OnKeyCodeTyped( vgui::KeyCode code )
 	{
 	case KEY_SPACE:
 	case KEY_ENTER:
+	case STEAMCONTROLLER_A:
 		return OnKeyCodePressed( ButtonCodeToJoystickButtonCode( KEY_XBUTTON_A, CBaseModPanel::GetSingleton().GetLastActiveUserId() ) );
 
 	case KEY_ESCAPE:
+	case STEAMCONTROLLER_START:
+	case STEAMCONTROLLER_B:
 		return OnKeyCodePressed( ButtonCodeToJoystickButtonCode( KEY_XBUTTON_B, CBaseModPanel::GetSingleton().GetLastActiveUserId() ) );
 	}
 

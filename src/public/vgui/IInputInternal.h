@@ -11,7 +11,7 @@
 #pragma once
 #endif
 
-#include <vgui/IInput.h>
+#include <vgui/iinput.h>
 
 namespace vgui
 {
@@ -49,7 +49,6 @@ public:
 	virtual void InternalKeyTyped(wchar_t unichar) = 0;
 	virtual bool InternalKeyCodeReleased(KeyCode code) = 0;
 
-
 	// Creates/ destroys "input" contexts, which contains information
 	// about which controls have mouse + key focus, for example.
 	virtual HInputContext CreateInputContext() = 0;
@@ -69,12 +68,10 @@ public:
 	// Cursor position; this is the current position read from the input queue.
 	// We need to set it because client code may read this during Mouse Pressed
 	// events, etc.
-    virtual void UpdateCursorPosInternal( int x, int y ) = 0;
-
+	virtual void UpdateCursorPosInternal( int x, int y ) = 0;
 
 	// Called to handle explicit calls to CursorSetPos after input processing is complete
 	virtual void HandleExplicitSetCursor( ) = 0;
-
 
 	// Updates the internal key/mouse state associated with the current input context without sending messages
 	virtual void SetKeyCodeState( KeyCode code, bool bPressed ) = 0;

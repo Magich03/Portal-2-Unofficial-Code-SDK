@@ -14,6 +14,8 @@
 #include "clientmode_portal.h"
 #include "usermessages.h"
 #include "prediction.h"
+#include "portal2/vgui/portalclientscoreboard.h"
+#include "portal2/vgui/surveypanel.h"
 #include "hud_macros.h"
 #include "radialmenu.h"
 #include "glow_outline_effect.h"
@@ -22,10 +24,7 @@
 #include "radialmenu.h"
 #include "fmtstr.h"
 #include "ivieweffects.h"
-#if 0
-#include "portal2/vgui/portalclientscoreboard.h"
-#include "portal2/vgui/surveypanel.h"
-#endif
+
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
@@ -126,7 +125,6 @@ protected:
 
 IViewPortPanel* CHudViewport::CreatePanelByName( const char *szPanelName )
 {
-#if 0
 	IViewPortPanel* newpanel = NULL;
 
 	if ( Q_strcmp( PANEL_SCOREBOARD, szPanelName) == 0 )
@@ -144,7 +142,7 @@ IViewPortPanel* CHudViewport::CreatePanelByName( const char *szPanelName )
 		newpanel = new CHL2MPTextWindow( this );
 		return newpanel;
 	}*/
-#endif
+
 	return BaseClass::CreatePanelByName( szPanelName ); 
 }
 

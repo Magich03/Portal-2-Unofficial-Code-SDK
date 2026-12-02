@@ -4,22 +4,22 @@
 //
 //=====================================================================================//
 
-#include "VAttractScreen.h"
-#include "VSignInDialog.h"
-#include "EngineInterface.h"
+#include "vattractscreen.h"
+#include "vsignindialog.h"
+#include "engineinterface.h"
 #include "inputsystem/iinputsystem.h"
-#include "vgui_controls/Label.h"
+#include "vgui_controls/label.h"
 #include "vgui_controls/imagepanel.h"
-#include "VGenericConfirmation.h"
-#include "VFooterPanel.h"
-#include "vgui/ISurface.h"
-#include "vgui/ILocalize.h"
+#include "vgenericconfirmation.h"
+#include "vfooterpanel.h"
+#include "vgui/isurface.h"
+#include "vgui/ilocalize.h"
 #include "gameui_util.h"
 #include "vmainmenu.h"
 #include "tier0/icommandline.h"
 #include "filesystem.h"
 #include "bitmap/tgaloader.h"
-#include "filesystem/IXboxInstaller.h"
+#include "filesystem/ixboxinstaller.h"
 #ifdef _X360
 #include "xbox/xbox_launch.h"
 #elif defined(_PS3)
@@ -550,6 +550,8 @@ void CAttractScreen::OnKeyCodePressed( KeyCode code )
 	{
 	case KEY_XBUTTON_A:
 	case KEY_XBUTTON_START:
+	case STEAMCONTROLLER_A:
+	case STEAMCONTROLLER_START:
 		if ( s_eAttractMode == ATTRACT_GAMESTART )
 		{
 			CBaseModPanel::GetSingleton().PlayUISound( UISOUND_ACCEPT );
@@ -559,6 +561,7 @@ void CAttractScreen::OnKeyCodePressed( KeyCode code )
 
 #ifdef IMAGEVIEWER_ENABLED
 	case KEY_XBUTTON_BACK:
+	case STEAMCONTROLLER_SELECT:
 		if ( ui_imageviewer_dir.GetString()[0] )
 		{
 			// Enter image viewer mode
@@ -594,6 +597,8 @@ void CAttractScreen::OnKeyCodePressed( KeyCode code )
 
 	case KEY_XBUTTON_LEFT_SHOULDER:
 	case KEY_XBUTTON_RIGHT_SHOULDER:
+	case STEAMCONTROLLER_LEFT_BUMPER:
+	case STEAMCONTROLLER_RIGHT_BUMPER:
 		if ( g_arrImageViewerFiles.Count() )
 		{
 			g_ImageViewerReloadImageDir = ((GetBaseButtonCode( code ) == KEY_XBUTTON_RIGHT_SHOULDER)?1:-1);

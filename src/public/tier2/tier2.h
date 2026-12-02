@@ -88,6 +88,8 @@ public:
 //-----------------------------------------------------------------------------
 enum FadeMode_t
 {
+	// These map directly to cpu_level, and g_aFadeData contains settings for each given cpu_level.
+	// The exception is 'FADE_MODE_LEVEL', which refers to level-specific values in the map entity.
 	FADE_MODE_NONE = 0,
 	FADE_MODE_LOW,
 	FADE_MODE_MED,

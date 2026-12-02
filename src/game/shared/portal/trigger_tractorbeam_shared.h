@@ -17,10 +17,6 @@
 #include "utlvector.h"
 #include "igamesystem.h"
 
-#ifdef NO_TRACTOR_BEAM
-#error "THIS FILE SHOULDN'T BE INCLUDED IF WE AREN'T USING TRACTOR BEAMS"
-#endif
-
 class CTrigger_TractorBeam_Shared  //defined as a class to make intellisense more intelligent
 {
 public:
@@ -30,13 +26,13 @@ public:
 };
 
 
-struct TractorBeamInfo_t
+struct BeamInfo_t
 {
-	TractorBeamInfo_t() : m_hBeamHandle( NULL ), m_nLastFrameUpdate( 0 )
+	BeamInfo_t() : m_hBeamHandle( NULL ), m_nLastFrameUpdate( 0 )
 	{
 	}
 
-	TractorBeamInfo_t( const TractorBeamInfo_t& copy )
+	BeamInfo_t( const BeamInfo_t& copy )
 	{
 		m_hBeamHandle = copy.m_hBeamHandle;
 		m_nLastFrameUpdate = copy.m_nLastFrameUpdate;
@@ -101,7 +97,7 @@ struct EntityBeamHistory_t
 		m_beams.Purge();
 	}
 
-	CUtlVectorFixed< TractorBeamInfo_t, 6 > m_beams;
+	CUtlVectorFixed< BeamInfo_t, 6 > m_beams;
 };
 
 class CTractorBeam_Manager : public CAutoGameSystemPerFrame
@@ -174,4 +170,4 @@ private:
 
 extern CTractorBeam_Manager g_TractorBeamManager;
 
-#endif //TRIGGER_TRACTORBEAM_SHARED_H
+#endif //TRIGGRE_TRACTORBEAM_SHARED_H

@@ -29,6 +29,7 @@ struct studiohwdata_t;
 struct vcollide_t;
 struct virtualmodel_t;
 struct vertexFileHeader_t;
+class IDataCacheSection;
 
 namespace OptimizedModel
 {
@@ -57,6 +58,8 @@ enum
 //-----------------------------------------------------------------------------
 enum MDLCacheDataType_t
 {
+	MDLCACHE_NONE = -1,
+
 	// Callbacks to get called when data is loaded or unloaded for these:
 	MDLCACHE_STUDIOHDR = 0,
 	MDLCACHE_STUDIOHWDATA,
@@ -69,13 +72,10 @@ enum MDLCacheDataType_t
 	MDLCACHE_DECODEDANIMBLOCK
 };
 
-class IDataCacheSection;
-
 abstract_class IMDLCacheNotify
 {
 public:
-	virtual ~IMDLCacheNotify() {}
-
+    virtual ~IMDLCacheNotify() { };
 	// Called right after the data is loaded
 	virtual void OnDataLoaded( MDLCacheDataType_t type, MDLHandle_t handle ) = 0;
 

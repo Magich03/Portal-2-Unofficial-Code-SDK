@@ -7,7 +7,7 @@
 
 
 #include "cbase.h"
-#include "AI_Interest_Target.h"
+#include "ai_interest_target.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"

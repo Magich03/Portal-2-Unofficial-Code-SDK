@@ -8,7 +8,7 @@
 #include "cbase.h"
 #include "mapoverview.h"
 #include <vgui/isurface.h>
-#include <vgui/ILocalize.h>
+#include <vgui/ilocalize.h>
 #include <filesystem.h>
 #include <keyvalues.h>
 #include <convar.h>
@@ -21,7 +21,7 @@
 #include "view.h"
 
 #include "clientmode.h"
-#include <vgui_controls/AnimationController.h>
+#include <vgui_controls/animationcontroller.h>
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -206,6 +206,19 @@ void CMapOverview::InitTeamColorsAndIcons()
 	Q_memset( m_TeamColors, 0, sizeof(m_TeamColors) );
 	Q_memset( m_ObjectIcons, 0, sizeof(m_ObjectIcons) );
 
+	if ( vgui::surface() )
+	{
+		for ( int i = m_TextureIDs.First(); i != m_TextureIDs.InvalidIndex(); i = m_TextureIDs.Next( i ) )
+		{
+			int nID = m_TextureIDs.Element( i );
+
+			if ( nID != -1 )
+			{
+				vgui::surface()->DestroyTextureID( nID );
+			}
+		}
+	}
+
 	m_TextureIDs.RemoveAll();
 }
 
@@ -241,7 +254,8 @@ CMapOverview::~CMapOverview()
 		m_MapKeyValues->deleteThis();
 
 	SetMapOverView( GET_ACTIVE_SPLITSCREEN_SLOT(), NULL );
-	//TODO release Textures ? clear lists
+
+	InitTeamColorsAndIcons();
 }
 
 void CMapOverview::UpdatePlayers()

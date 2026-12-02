@@ -1,0 +1,71 @@
+set(P2_SOURCES
+    "${PROJECT_SOURCE_DIR}/src/tier2/beamsegdraw.cpp"
+    "${PROJECT_SOURCE_DIR}/src/common/debug_lib_check.cpp"
+    "${PROJECT_SOURCE_DIR}/src/tier2/defaultfilesystem.cpp"
+    "${PROJECT_SOURCE_DIR}/src/tier2/fileutils.cpp"
+    "${PROJECT_SOURCE_DIR}/src/tier2/interval.cpp"
+    "${PROJECT_SOURCE_DIR}/src/tier2/keybindings.cpp"
+    "${PROJECT_SOURCE_DIR}/src/public/map_utils.cpp"
+    "${PROJECT_SOURCE_DIR}/src/public/materialsystem/materialsystemutil.cpp"
+    "${PROJECT_SOURCE_DIR}/src/tier2/meshutils.cpp"
+    "${PROJECT_SOURCE_DIR}/src/tier2/p4helpers.cpp"
+    "${PROJECT_SOURCE_DIR}/src/tier2/renderutils.cpp"
+    "${PROJECT_SOURCE_DIR}/src/tier2/resourceprecacher.cpp"
+    "${PROJECT_SOURCE_DIR}/src/tier2/riff.cpp"
+    "${PROJECT_SOURCE_DIR}/src/tier2/schemaclassbinding.cpp"
+    "${PROJECT_SOURCE_DIR}/src/tier2/socketcreator.cpp"
+    "${PROJECT_SOURCE_DIR}/src/tier2/soundutils.cpp"
+    "${PROJECT_SOURCE_DIR}/src/tier2/tier2.cpp"
+    "${PROJECT_SOURCE_DIR}/src/tier2/tier2_logging.cpp"
+    "${PROJECT_SOURCE_DIR}/src/tier2/tokenreader.cpp"
+    "${PROJECT_SOURCE_DIR}/src/tier2/util_init.cpp"
+    "${PROJECT_SOURCE_DIR}/src/tier2/utlstreambuffer.cpp"
+    "${PROJECT_SOURCE_DIR}/src/tier2/vconfig.cpp"
+)
+set(P2_INCLUDES
+    "${PROJECT_SOURCE_DIR}/src/common"
+    "${PROJECT_SOURCE_DIR}/src/public"
+    "${PROJECT_SOURCE_DIR}/src/public/tier0"
+    "${PROJECT_SOURCE_DIR}/src/public/tier1"
+    "${PROJECT_SOURCE_DIR}/src/public/tier2"
+)
+set(P2_DEFINITIONS
+    "WIN32"
+    "_WIN32"
+    "NDEBUG"
+    "_LIB"
+    "_CRT_SECURE_NO_DEPRECATE"
+    "_CRT_NONSTDC_NO_DEPRECATE"
+    "COMPILER_MSVC32"
+    "COMPILER_MSVC"
+    "_DLL_EXT=.dll"
+    "LIBNAME=tier2"
+    "BINK_VIDEO"
+    "AVI_VIDEO"
+    "WMV_VIDEO"
+    "_EXTERNAL_DLL_EXT=.dll"
+    "VPCGAMECAPS=PORTAL2"
+    "PROJECTDIR=${PROJECT_SOURCE_DIR}/src/tier2"
+    "VPCGAME=portal2"
+    "SOURCE1=1"
+    "USE_SLOWTIME=1"
+)
+set(P2_LIBRARIES
+)
+set(P2_OPTIONS
+    "/W3"
+    "/MP2"
+    "/fp:fast"
+    "/GR"
+    "/arch:SSE2"
+    "/Gy"
+    "/Gw"
+    "/Zc:forScope"
+    "/wd4316"
+    "/GS-"
+    "/TP"
+)
+set(P2_NO_PCH
+    "${PROJECT_SOURCE_DIR}/src/common/debug_lib_check.cpp"
+)
+

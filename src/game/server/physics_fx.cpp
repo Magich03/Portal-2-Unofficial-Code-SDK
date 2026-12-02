@@ -157,7 +157,6 @@ void PhysicsSplash( IPhysicsFluidController *pFluid, IPhysicsObject *pObject, CB
 
 		bRippleOnly = true;
 	}
-	
 #ifdef PORTAL2
 	float size = RemapVal( speed, 0.35, 50, 2, 14 );
 #else

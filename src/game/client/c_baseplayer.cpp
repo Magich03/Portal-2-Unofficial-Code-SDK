@@ -17,7 +17,7 @@
 #include "iviewrender.h"
 #include "iclientmode.h"
 #include "in_buttons.h"
-#include "engine/IEngineSound.h"
+#include "engine/ienginesound.h"
 #include "c_soundscape.h"
 #include "usercmd.h"
 #include "c_playerresource.h"
@@ -28,7 +28,7 @@
 #include "tier0/vprof.h"
 #include "filesystem.h"
 #include "bitbuf.h"
-#include "KeyValues.h"
+#include "keyvalues.h"
 #include "particles_simple.h"
 #include "fx_water.h"
 #include "hltvcamera.h"
@@ -46,6 +46,7 @@
 #include "cellcoord.h"
 #include "vphysics/player_controller.h"
 #include "debugoverlay_shared.h"
+#include "iclient.h"
 
 #ifdef DEMOPOLISH_ENABLED
 #include "demo_polish/demo_polish.h"
@@ -77,6 +78,7 @@ bool CommentaryModeShouldSwallowInput( C_BasePlayer *pPlayer );
 
 extern ConVar default_fov;
 extern ConVar sensitivity;
+extern ConVar voice_all_icons;
 
 static C_BasePlayer *s_pLocalPlayer[ MAX_SPLITSCREEN_PLAYERS ];
 
@@ -97,7 +99,7 @@ ConVar	spec_freeze_traveltime( "spec_freeze_traveltime", "0.4", FCVAR_CHEAT | FC
 ConVar	spec_freeze_distance_min( "spec_freeze_distance_min", "96", FCVAR_CHEAT, "Minimum random distance from the target to stop when framing them in observer freeze cam." );
 ConVar	spec_freeze_distance_max( "spec_freeze_distance_max", "200", FCVAR_CHEAT, "Maximum random distance from the target to stop when framing them in observer freeze cam." );
 
-ConVar	cl_player_fullupdate_predicted_origin_fix("cl_player_fullupdate_predicted_origin_fix", "1");
+ConVar	cl_player_fullupdate_predicted_origin_fix( "cl_player_fullupdate_predicted_origin_fix", "1" );
 
 bool IsDemoPolishRecording();
 
@@ -236,14 +238,12 @@ END_RECV_TABLE()
 		RecvPropFloat	(RECVINFO(m_flFOVTime)),
 		RecvPropInt		(RECVINFO(m_iDefaultFOV)),
 		RecvPropEHandle (RECVINFO(m_hZoomOwner)),
-		
+
 		RecvPropInt( RECVINFO(m_afPhysicsFlags) ),
 
 		RecvPropEHandle( RECVINFO(m_hVehicle) ),
 		RecvPropEHandle( RECVINFO(m_hUseEntity) ),
 
-		RecvPropEHandle		( RECVINFO( m_hViewEntity ) ),		// L4D: send view entity to everyone for first-person spectating
-		RecvPropBool		( RECVINFO( m_bShouldDrawPlayerWhileUsingViewEntity ) ),
 		RecvPropEHandle		( RECVINFO( m_hGroundEntity ) ),
 
 		RecvPropInt		(RECVINFO(m_iHealth)),
@@ -274,6 +274,18 @@ END_RECV_TABLE()
 		RecvPropEHandle( RECVINFO( m_PlayerFog.m_hCtrl ) ),
 
 		RecvPropInt( RECVINFO( m_vphysicsCollisionState ) ),
+#if defined( DEBUG_MOTION_CONTROLLERS )
+		RecvPropVector( RECVINFO( m_Debug_vPhysPosition ) ),
+		RecvPropVector( RECVINFO( m_Debug_vPhysVelocity ) ),
+		RecvPropVector( RECVINFO( m_Debug_LinearAccel ) ),
+
+		RecvPropVector( RECVINFO( m_vNewVPhysicsPosition ) ),
+		RecvPropVector( RECVINFO( m_vNewVPhysicsVelocity ) ),
+#endif
+
+		RecvPropEHandle		( RECVINFO( m_hViewEntity ) ),		// L4D: send view entity to everyone for first-person spectating
+		RecvPropBool		( RECVINFO( m_bShouldDrawPlayerWhileUsingViewEntity ) ),
+
 
 	END_RECV_TABLE()
 
@@ -330,10 +342,19 @@ BEGIN_PREDICTION_DATA( C_BasePlayer )
 	DEFINE_PRED_FIELD( m_hZoomOwner, FIELD_EHANDLE, FTYPEDESC_INSENDTABLE ),
 	DEFINE_PRED_FIELD( m_flFOVTime, FIELD_FLOAT, 0 ),
 	DEFINE_PRED_FIELD( m_iFOVStart, FIELD_INTEGER, 0 ),
+
 	
 	DEFINE_FIELD( m_oldOrigin, FIELD_VECTOR ),
 	DEFINE_FIELD( m_bTouchedPhysObject, FIELD_BOOLEAN ),
 	DEFINE_FIELD( m_bPhysicsWasFrozen, FIELD_BOOLEAN ),
+#if defined( DEBUG_MOTION_CONTROLLERS )
+	DEFINE_PRED_FIELD( m_vNewVPhysicsPosition, FIELD_VECTOR, FTYPEDESC_INSENDTABLE ),
+	DEFINE_PRED_FIELD( m_vNewVPhysicsVelocity, FIELD_VECTOR, FTYPEDESC_INSENDTABLE ),
+#else
+	DEFINE_FIELD( m_vNewVPhysicsPosition, FIELD_VECTOR ),
+	DEFINE_FIELD( m_vNewVPhysicsVelocity, FIELD_VECTOR ),
+#endif
+	DEFINE_PRED_FIELD( m_afPhysicsFlags, FIELD_INTEGER, FTYPEDESC_INSENDTABLE | FTYPEDESC_NOERRORCHECK ),
 
 	DEFINE_PRED_FIELD( m_hVehicle, FIELD_EHANDLE, FTYPEDESC_INSENDTABLE ),
 	DEFINE_PRED_FIELD_TOL( m_flMaxspeed, FIELD_FLOAT, FTYPEDESC_INSENDTABLE, 0.5f ),
@@ -376,14 +397,19 @@ BEGIN_PREDICTION_DATA( C_BasePlayer )
 	DEFINE_PRED_ARRAY( m_hViewModel, FIELD_EHANDLE, MAX_VIEWMODELS, FTYPEDESC_INSENDTABLE ),
 
 	DEFINE_FIELD( m_surfaceFriction, FIELD_FLOAT ),
-	
+
 	DEFINE_FIELD( m_vecPreviouslyPredictedOrigin, FIELD_VECTOR ),
 
 	DEFINE_PRED_FIELD( m_vphysicsCollisionState, FIELD_INTEGER, FTYPEDESC_INSENDTABLE ),
+#if defined( DEBUG_MOTION_CONTROLLERS )
+	DEFINE_PRED_FIELD( m_Debug_vPhysPosition, FIELD_VECTOR, FTYPEDESC_INSENDTABLE ),
+	DEFINE_PRED_FIELD( m_Debug_vPhysVelocity, FIELD_VECTOR, FTYPEDESC_INSENDTABLE ),
+	DEFINE_PRED_FIELD( m_Debug_LinearAccel, FIELD_VECTOR, FTYPEDESC_INSENDTABLE ),
+#endif
 
 END_PREDICTION_DATA()
 
-#ifndef PORTAL2
+#if !defined( PORTAL2 )
 LINK_ENTITY_TO_CLASS( player, C_BasePlayer );
 #endif
 
@@ -416,10 +442,9 @@ C_BasePlayer::C_BasePlayer() : m_iv_vecViewOffset( "C_BasePlayer::m_iv_vecViewOf
 
 	m_bResampleWaterSurface = true;
 	
-	m_flTimeLastTouchedGround = 0.0f;
-
 	ResetObserverMode();
 
+	m_flTimeLastTouchedGround = 0.0f;
 	m_vecPredictionError.Init();
 	m_flPredictionErrorTime = 0;
 
@@ -430,7 +455,9 @@ C_BasePlayer::C_BasePlayer() : m_iv_vecViewOffset( "C_BasePlayer::m_iv_vecViewOf
 	m_nSplitScreenSlot = -1;
 	m_bIsLocalPlayer = false;
 	m_afButtonForced = 0;
+	m_bDisableSimulationFix = true;
 
+	m_vecHack_RecvProxy_LocalPlayerOrigin.Init( FLT_MAX, FLT_MAX, FLT_MAX );
 }
 
 //-----------------------------------------------------------------------------
@@ -463,6 +490,12 @@ C_BasePlayer::~C_BasePlayer()
 //-----------------------------------------------------------------------------
 void C_BasePlayer::Spawn( void )
 {
+	static int iSpawn;
+	if ( iSpawn++ % 3 == 0 )
+	{
+		STEAMWORKS_TESTSECRET(); 
+	}
+
 	// Clear all flags except for FL_FULLEDICT
 	ClearFlags();
 	AddFlag( FL_CLIENT );
@@ -472,11 +505,16 @@ void C_BasePlayer::Spawn( void )
 
 	m_iFOV	= 0;	// init field of view.
 
-    SetModel( "models/player.mdl" );
+	SetModel( GetPlayerModelName() );
 
 	Precache();
 
 	SetThink(NULL);
+
+	if ( ( iSpawn % 7 == 0 ) && ( iSpawn % 3 != 0 ) )
+	{
+		STEAMWORKS_SELFCHECK(); 
+	}
 
 	SharedSpawn();
 
@@ -485,8 +523,6 @@ void C_BasePlayer::Spawn( void )
 
 void C_BasePlayer::UpdateOnRemove( void )
 {
-
-
 	if ( m_pPhysicsController )
 	{
 		physenv->DestroyPlayerController( m_pPhysicsController );
@@ -505,6 +541,12 @@ void C_BasePlayer::UpdateOnRemove( void )
 	{
 		physenv->DestroyObject( m_pShadowCrouch );
 		m_pShadowCrouch = NULL;
+	}
+
+	if ( m_speechVOIPParticleEffect.IsValid() )
+	{
+		ParticleProp()->StopEmissionAndDestroyImmediately( m_speechVOIPParticleEffect );
+		m_speechVOIPParticleEffect = NULL;
 	}
 
 	BaseClass::UpdateOnRemove();
@@ -528,7 +570,7 @@ bool C_BasePlayer::AudioStateIsUnderwater( Vector vecMainViewOrigin )
 #if defined( REPLAY_ENABLED )
 bool C_BasePlayer::IsReplay() const
 {
-	return ( IsLocalPlayer( const_cast< C_BasePlayer * >( this ) ) && false );
+	return ( IsLocalPlayer( const_cast< C_BasePlayer * >( this ) ) && engine->IsReplay() );
 }
 #endif
 
@@ -595,6 +637,7 @@ void C_BasePlayer::SetObserverTarget( EHANDLE hObserverTarget )
 			ResetToneMapping( -1.0f ); // This forces the tonemapping scalar to the average of min and max
 		}
 		UpdateViewmodelVisibility( this );
+		UpdateVisibility();
 	}
 }
 
@@ -757,6 +800,8 @@ void C_BasePlayer::CheckForLocalPlayer( int nSplitScreenSlot )
 			ConVar *pVar = (ConVar *)cvar->FindVar( "snd_soundmixer" );
 			pVar->Revert();
 		}
+
+		UpdateVisibilityAllEntities();
 	}
 }
 
@@ -797,18 +842,18 @@ void C_BasePlayer::PostDataUpdate( DataUpdateType_t updateType )
 
 	if ( IsLocalPlayer( this ) )
 	{
-		if ((updateType == DATA_UPDATE_CREATED) &&
-			g_pGameRules->IsMultiplayer() &&
-			cl_player_fullupdate_predicted_origin_fix.GetBool())
+		if ( (updateType == DATA_UPDATE_CREATED) &&
+			g_pGameRules->IsMultiplayer() && 
+			cl_player_fullupdate_predicted_origin_fix.GetBool() )
 		{
-			if ((m_vecHack_RecvProxy_LocalPlayerOrigin.x != FLT_MAX) &&
-				(m_vecHack_RecvProxy_LocalPlayerOrigin.y != FLT_MAX) &&
-				(m_vecHack_RecvProxy_LocalPlayerOrigin.z != FLT_MAX))
+			if ( (m_vecHack_RecvProxy_LocalPlayerOrigin.x != FLT_MAX) && 
+				(m_vecHack_RecvProxy_LocalPlayerOrigin.y != FLT_MAX) && 
+				(m_vecHack_RecvProxy_LocalPlayerOrigin.z != FLT_MAX) )
 			{
-				SetNetworkOrigin(m_vecHack_RecvProxy_LocalPlayerOrigin);
+				SetNetworkOrigin( m_vecHack_RecvProxy_LocalPlayerOrigin );
 			}
 		}
-		m_vecHack_RecvProxy_LocalPlayerOrigin.Init(FLT_MAX, FLT_MAX, FLT_MAX);
+		m_vecHack_RecvProxy_LocalPlayerOrigin.Init( FLT_MAX, FLT_MAX, FLT_MAX );
 		SetSimulatedEveryTick( true );
 	}
 	else
@@ -900,9 +945,10 @@ void C_BasePlayer::PostDataUpdate( DataUpdateType_t updateType )
 		m_bBonePolishSetup = false;
 	}
 #endif
-	
-	m_fLastUpdateServerTime = engine->GetLastTimeStamp();
 
+	m_fLastUpdateServerTime = engine->GetLastTimeStamp();
+	m_nLastUpdateTickBase = m_nTickBase;
+	m_nLastUpdateServerTickCount = engine->GetServerTick();
 }
 
 //-----------------------------------------------------------------------------
@@ -1017,11 +1063,7 @@ void C_BasePlayer::OnDataChanged( DataUpdateType_t updateType )
 	}
 
 	
-#if 0 // IsPredicted is not available
 	if( (updateType == DATA_UPDATE_CREATED) && physenv->IsPredicted() )
-#else
-	if( (updateType == DATA_UPDATE_CREATED) && false )
-#endif
 	{
 		if( engine->GetLocalPlayer() == index ) //C_BasePlayer::IsLocalPlayer() doesn't work this early when created. This works just as well
 		{
@@ -1081,16 +1123,7 @@ void C_BasePlayer::OnDataChanged( DataUpdateType_t updateType )
 			//apply networked changes to collision state
 			SetVCollisionState( GetAbsOrigin(), GetAbsVelocity(), m_vphysicsCollisionState );
 		}
-
-		// [msmith] We want to disable prediction while spectating in first person because the server forcibly sets certain predicted fields on players while
-		// they are spectating other players (viewOffset for example).  Keeping prediction enabled modifies these values and causes severe jitter.
-		// This is most noticable while playing on a dedicated server and the specated player ducks (causing changes to viewOffset).
-		int observationMode = GetObserverMode();
-		bool isSpectating = GetObserverTarget() != NULL && ( observationMode == OBS_MODE_IN_EYE || observationMode == OBS_MODE_CHASE );
-		extern bool g_bSpectatingForceCLPredictOff;
-		g_bSpectatingForceCLPredictOff = isSpectating;
 	}
-
 }
 
 
@@ -1212,7 +1245,7 @@ void C_BasePlayer::DetermineVguiInputMode( CUserCmd *pCmd )
 		SetVGuiScreenButtonState( m_pCurrentVguiScreen.Get(), pCmd->buttons );
 
 		// Kill all attack inputs if we're in vgui screen mode
-		pCmd->buttons &= ~(IN_ATTACK | IN_ATTACK2);
+		pCmd->buttons &= ~( IN_ATTACK | IN_ATTACK2 | IN_USE );
 	}
 }
 
@@ -1233,7 +1266,7 @@ bool C_BasePlayer::CreateMove( float flInputSampleTime, CUserCmd *pCmd )
 	}
 	else 
 	{
-#ifndef _X360
+#ifndef _GAMECONSOLE
 		if ( joy_autosprint.GetBool() )
 #endif
 		{
@@ -1388,9 +1421,6 @@ void C_BasePlayer::TurnOffFlashlight( void )
 	}
 }
 
-
-extern float UTIL_WaterLevel( const Vector &position, float minz, float maxz );
-
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
@@ -1497,37 +1527,6 @@ bool C_BasePlayer::ShouldInterpolate()
 }
 
 
-bool C_BasePlayer::ShouldDraw()
-{
-	// $FIXME(hpe) this was returning false in splitscreen mode making 2nd player invisible
-#if defined (_GAMECONSOLE) && defined ( CSTRIKE15 )
-	ConVarRef ss_enable( "ss_enable" );
-	if ( ss_enable.GetInt() > 0 )
-	{
-		return ( IsLocalSplitScreenPlayer() || this != GetSplitScreenViewPlayer() || C_BasePlayer::ShouldDrawLocalPlayer() || (GetObserverMode() == OBS_MODE_DEATHCAM ) ) &&
-			   BaseClass::ShouldDraw();
-	}
-#endif
-	return ( this != GetSplitScreenViewPlayer() || C_BasePlayer::ShouldDrawLocalPlayer() || (GetObserverMode() == OBS_MODE_DEATHCAM ) ) &&
-		   BaseClass::ShouldDraw();
-}
-
-int C_BasePlayer::DrawModel( int flags, const RenderableInstance_t &instance )
-{
-	// if local player is spectating this player in first person mode, don't draw it
-	C_BasePlayer * player = C_BasePlayer::GetLocalPlayer();
-
-	if ( player && player->IsObserver() )
-	{
-		if ( player->GetObserverMode() == OBS_MODE_IN_EYE &&
-			 player->GetObserverTarget() == this &&
-			 !input->CAM_IsThirdPerson() )
-			return 0;
-	}
-
-	return BaseClass::DrawModel( flags, instance );
-}
-
 bool C_BasePlayer::ShouldSuppressForSplitScreenPlayer( int nSlot )
 {
 	if ( BaseClass::ShouldSuppressForSplitScreenPlayer( nSlot ) )
@@ -1562,7 +1561,7 @@ PlayerRenderMode_t C_BasePlayer::GetPlayerRenderMode( int nSlot )
 
 	if ( input->CAM_IsThirdPerson( nSlot ) )
 		return PLAYER_RENDER_THIRDPERSON;
-	
+
 	if ( (pSplitscreenPlayer->GetViewEntity() != NULL) && 
 		(pSplitscreenPlayer->GetViewEntity() != pSplitscreenPlayer) &&
 		pSplitscreenPlayer->m_bShouldDrawPlayerWhileUsingViewEntity )
@@ -1823,7 +1822,7 @@ void C_BasePlayer::CalcInEyeCamView(Vector& eyeOrigin, QAngle& eyeAngles, float&
 	VectorAdd( eyeAngles, GetPunchAngle(), eyeAngles );
 
 #if defined( REPLAY_ENABLED )
-	if( g_bEngineIsHLTV || false )
+	if( g_bEngineIsHLTV || engine->IsReplay() )
 #else
 	if( g_bEngineIsHLTV )
 #endif
@@ -1932,7 +1931,7 @@ C_BasePlayer *C_BasePlayer::GetLocalPlayer( int nSlot /*= -1*/ )
 {
 	if ( nSlot == -1 )
 	{
-//		ASSERT_LOCAL_PLAYER_RESOLVABLE();
+		ASSERT_LOCAL_PLAYER_RESOLVABLE();
 		return s_pLocalPlayer[ GET_ACTIVE_SPLITSCREEN_SLOT() ];
 	}
 	return s_pLocalPlayer[ nSlot ];
@@ -1989,53 +1988,15 @@ bool C_BasePlayer::ShouldDrawLocalPlayer()
 {
 	int nSlot = GetSplitScreenPlayerSlot();
 
-	ACTIVE_SPLITSCREEN_PLAYER_GUARD( nSlot );
-	
 #ifdef PORTAL2
 	if( !IsLocalSplitScreenPlayer( (nSlot == -1) ? GET_ACTIVE_SPLITSCREEN_SLOT() : nSlot ) ) //HACKHACK: shortcut, avoid going into input and getting a bunch of asserts if the splitscreen view is not a local player
 		return false;
 #endif
-	
-	return ( GetPlayerRenderMode(nSlot) == PLAYER_RENDER_THIRDPERSON ) || input->CAM_IsThirdPerson() || ( ToolsEnabled() && ToolFramework_IsThirdPersonCamera() );
+
+	ACTIVE_SPLITSCREEN_PLAYER_GUARD( nSlot );
+	return (GetPlayerRenderMode(nSlot) == PLAYER_RENDER_THIRDPERSON) || input->CAM_IsThirdPerson() || ( ToolsEnabled() && ToolFramework_IsThirdPersonCamera() );
 }
 
-//----------------------------------------------------------------------------
-// Hooks into the fast path render system
-//----------------------------------------------------------------------------
-IClientModelRenderable *C_BasePlayer::GetClientModelRenderable()
-{ 
-	// Honor base class eligibility
-	if ( !BaseClass::GetClientModelRenderable() )
-		return NULL;
-
-	// No fast path for firstperson local players
-	if ( IsLocalPlayer( this ) )
-	{
-		bool bThirdPerson = input->CAM_IsThirdPerson() || ( ToolsEnabled() && ToolFramework_IsThirdPersonCamera() );
-		if ( !bThirdPerson )
-		{
-			return NULL;
-		}
-	}
-
-	// if local player is spectating this player in first person mode, don't use fast path, so we can skip drawing it
-	C_BasePlayer *localPlayer = C_BasePlayer::GetLocalPlayer();
-	if ( localPlayer && localPlayer->IsObserver() )
-	{
-		if ( localPlayer->GetObserverMode() == OBS_MODE_IN_EYE &&
-			localPlayer->GetObserverTarget() == this &&
-			!input->CAM_IsThirdPerson() )
-			return NULL;
-	}
-
-	// don't use fastpath for teammates (causes extra work for glows)
-	if ( localPlayer && localPlayer->GetTeamNumber() == GetTeamNumber() )
-	{
-		return NULL;
-	}
-
-	return this; 
-}
 
 //-----------------------------------------------------------------------------
 // Purpose: 
@@ -2101,7 +2062,7 @@ void C_BasePlayer::PreThink( void )
 		m_Local.m_flFallVelocity = -GetAbsVelocity().z;
 	}
 #endif
-	
+
 	if ( GetGroundEntity() )
 	{
 		m_flTimeLastTouchedGround = gpGlobals->curtime;
@@ -2429,17 +2390,6 @@ void C_BasePlayer::PhysicsSimulate( void )
 #endif
 }
 
-void C_BasePlayer::PhysicsTouchTriggers( const Vector *pPrevAbsOrigin )
-{
-	C_BaseCombatCharacter::PhysicsTouchTriggers( pPrevAbsOrigin );
-
-	if ( this == GetLocalPlayer() )
-	{
-		extern void TouchTriggerSoundOperator( C_BaseEntity *pEntity );
-		TouchTriggerSoundOperator( this );
-	}
-}
-
 const QAngle& C_BasePlayer::GetPunchAngle()
 {
 	return m_Local.m_vecPunchAngle.Get();
@@ -2514,7 +2464,9 @@ float C_BasePlayer::GetFOV( void ) const
 	IClientVehicle *pVehicle = const_cast< C_BasePlayer * >(this)->GetVehicle();
 	if ( pVehicle )
 	{
-		const_cast< C_BasePlayer * >(this)->CacheVehicleView();
+		if ( IsX360() == false )
+			const_cast< C_BasePlayer * >(this)->CacheVehicleView();
+
 		flDefaultFOV = ( m_flVehicleViewFOV == 0 ) ? GetDefaultFOV() : m_flVehicleViewFOV;
 	}
 	else
@@ -2617,6 +2569,7 @@ void C_BasePlayer::RecvProxy_ObserverMode( const CRecvProxyData *pData, void *pS
 	Assert( pPlayer );
 	if ( C_BasePlayer::IsLocalPlayer( pPlayer ) )
 	{
+		pPlayer->UpdateVisibility();
 		UpdateViewmodelVisibility( pPlayer );
 	}
 
@@ -2637,12 +2590,19 @@ void C_BasePlayer::RecvProxy_ObserverTarget( const CRecvProxyData *pData, void *
 
 void C_BasePlayer::RecvProxy_LocalOriginXY( const CRecvProxyData *pData, void *pStruct, void *pOut )
 {
+	C_BasePlayer *player = (C_BasePlayer *) pStruct;
+	player->m_vecHack_RecvProxy_LocalPlayerOrigin.x = pData->m_Value.m_Vector[0];
+	player->m_vecHack_RecvProxy_LocalPlayerOrigin.y = pData->m_Value.m_Vector[1];
+
 	((float*)pOut)[0] = pData->m_Value.m_Vector[0];
 	((float*)pOut)[1] = pData->m_Value.m_Vector[1];
 }
 
 void C_BasePlayer::RecvProxy_LocalOriginZ( const CRecvProxyData *pData, void *pStruct, void *pOut )
 {
+	C_BasePlayer *player = (C_BasePlayer *) pStruct;
+	player->m_vecHack_RecvProxy_LocalPlayerOrigin.z = pData->m_Value.m_Float;
+
 	*((float*)pOut) = pData->m_Value.m_Float;
 }
 
@@ -2851,6 +2811,38 @@ IMaterial *C_BasePlayer::GetHeadLabelMaterial( void )
 	return GetClientVoiceMgr()->GetHeadLabelMaterial();
 }
 
+void C_BasePlayer::UpdateSpeechVOIP( bool bVoice )
+{
+	bVoice = ( bVoice && ShouldShowVOIPIcon() );
+
+	if ( bVoice )
+	{
+		if ( !m_speechVOIPParticleEffect.IsValid() )
+		{
+			MDLCACHE_CRITICAL_SECTION();
+			m_speechVOIPParticleEffect = GetVOIPParticleEffect();
+		}
+	}
+	else
+	{
+		if ( m_speechVOIPParticleEffect.IsValid() )
+		{
+			ParticleProp()->StopEmissionAndDestroyImmediately( m_speechVOIPParticleEffect );
+			m_speechVOIPParticleEffect = NULL;
+		}
+	}
+}
+
+bool C_BasePlayer::ShouldShowVOIPIcon() const
+{
+	return GameRules() && GameRules()->IsMultiplayer() && ( !IsLocalPlayer( this ) || voice_all_icons.GetBool() );
+}
+
+CNewParticleEffect *C_BasePlayer::GetVOIPParticleEffect( void )
+{
+	return ParticleProp()->Create( GetVOIPParticleEffectName(), PATTACH_ABSORIGIN_FOLLOW, -1, ( EyePosition() - GetAbsOrigin() ) + Vector( 0.0f, 0.0f, GetClientVoiceMgr()->GetHeadLabelOffset() ) );
+}
+
 bool IsInFreezeCam( void )
 {
 	C_BasePlayer *pPlayer = C_BasePlayer::GetLocalPlayer();
@@ -3046,6 +3038,11 @@ bool C_BasePlayer::IsSplitScreenPlayer() const
 	return m_nSplitScreenSlot >= 1;
 }
 
+CrossPlayPlatform_t C_BasePlayer::GetCrossPlayPlatform( void ) const
+{
+	return CROSSPLAYPLATFORM_THISPLATFORM;
+}
+
 bool C_BasePlayer::ShouldRegenerateOriginFromCellBits() const
 {
 	// Don't use cell bits for local players
@@ -3084,6 +3081,37 @@ bool C_BasePlayer::ShouldRegenerateOriginFromCellBits() const
 	return BaseClass::ShouldRegenerateOriginFromCellBits();
 }
 
+//-----------------------------------------------------------------------------
+// Purpose: 
+//-----------------------------------------------------------------------------
+bool C_BasePlayer::GetSteamID( CSteamID *pID )
+{
+#if !defined( NO_STEAM ) && !defined( NO_STEAM_GAMECOORDINATOR )
+	// try to make this a little more efficient
+
+	player_info_t pi;
+	if ( engine->GetPlayerInfo( entindex(), &pi ) )
+	{
+		if ( pi.friendsID && steamapicontext && steamapicontext->SteamUtils() )
+		{
+#if 1	// new
+			static EUniverse universe = k_EUniverseInvalid;
+
+			if ( universe == k_EUniverseInvalid )
+				universe = steamapicontext->SteamUtils()->GetConnectedUniverse();
+
+			pID->InstancedSet( pi.friendsID, 1, universe, k_EAccountTypeIndividual );
+#else	// old
+			pID->InstancedSet( pi.friendsID, 1, steamapicontext->SteamUtils()->GetConnectedUniverse(), k_EAccountTypeIndividual );
+#endif
+
+			return true;
+		}
+	}
+#endif //!defined( NO_STEAM ) && !defined( NO_STEAM_GAMECOORDINATOR )
+
+	return false;
+}
 
 void CC_DumpClientSoundscapeData( const CCommand& args )
 {
@@ -3093,8 +3121,8 @@ void CC_DumpClientSoundscapeData( const CCommand& args )
 
 	Msg("Client Soundscape data dump:\n");
 	Msg("   Position: %.2f %.2f %.2f\n", pPlayer->GetAbsOrigin().x, pPlayer->GetAbsOrigin().y, pPlayer->GetAbsOrigin().z );
-	Msg("   soundscape index: %d\n", pPlayer->m_Local.m_audio.soundscapeIndex );
-	Msg("   entity index: %d\n", pPlayer->m_Local.m_audio.entIndex );
+	Msg("   soundscape index: %d\n", pPlayer->m_Local.m_audio.soundscapeIndex.Get() );
+	Msg("   entity index: %d\n", pPlayer->m_Local.m_audio.entIndex.Get() );
 	bool bFoundOne = false;
 	for ( int i = 0; i < NUM_AUDIO_LOCAL_SOUNDS; i++ )
 	{

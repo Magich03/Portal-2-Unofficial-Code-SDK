@@ -13,24 +13,37 @@
 #pragma once
 #endif
 
+#if defined( DX_TO_GL_ABSTRACTION )
+#define IsPlatformOpenGL() true
+#else
+#define IsPlatformOpenGL() false
+#endif
 
 #include "tier1/interface.h"
-#include "tier2/tier2.h"
-
+//#include "tier2/tier2.h"
 #include "bitmap/imageformat.h"
-
-
+#include "imaterialsystem.h"
 //-----------------------------------------------------------------------------
 // Material system interface version
 //-----------------------------------------------------------------------------
 
-// HDRFIXME NOTE: must match common_ps_fxc.h
-enum HDRType_t
+FORCEINLINE bool IsEmulatingGL()
 {
-	HDR_TYPE_NONE,
-	HDR_TYPE_INTEGER,
-	HDR_TYPE_FLOAT,
-};
+	// LINUXTODO
+// 	static bool bIsEmulatingGL = ( Plat_GetCommandLineA() ) ? ( strstr( Plat_GetCommandLineA(), "-r_emulate_gl" ) != NULL ) : false;
+// 	return bIsEmulatingGL;
+
+	return 0;
+}
+
+FORCEINLINE bool IsOpenGL( void )
+{
+	return IsPlatformOpenGL() || IsEmulatingGL();
+}
+
+//-----------------------------------------------------------------------------
+// Material system interface version
+//-----------------------------------------------------------------------------
 
 // For now, vertex compression is simply "on or off" (for the sake of simplicity
 // and MeshBuilder perf.), but later we may support multiple flavours.
@@ -205,10 +218,22 @@ public:
 
 	virtual float GetLightMapScaleFactor() const = 0;
 
+	bool HasFastVertexTexturesOrPixelShaders_3_0() const {
+#if defined( DX_TO_GL_ABSTRACTION ) && (defined ( STDSHADER_DBG_DLL_EXPORT ) || defined( STDSHADER_DX9_DLL_EXPORT ))
+		return SupportsPixelShaders_3_0();
+#else
+		return HasFastVertexTextures();
+#endif
+	}
+
 	// Backward compat for stdshaders
 #if defined ( STDSHADER_DBG_DLL_EXPORT ) || defined( STDSHADER_DX9_DLL_EXPORT )
 	inline bool SupportsPixelShaders_2_b() const { return GetDXSupportLevel() >= 92; }
+	inline bool SupportsPixelShaders_3_0() const { return GetDXSupportLevel() >= 95; }
 #endif
+
+	inline bool ShouldAlwaysUseShaderModel2bShaders() const { return IsOpenGL(); }
+	inline bool PlatformRequiresNonNullPixelShaders() const { return IsOpenGL(); }
 };
 
 #endif // IMATERIALSYSTEMHARDWARECONFIG_H

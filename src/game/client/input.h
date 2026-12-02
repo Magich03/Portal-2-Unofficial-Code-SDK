@@ -16,8 +16,10 @@
 #include "mathlib/vector.h"
 #include "kbutton.h"
 #include "ehandle.h"
-#include "inputsystem/AnalogCode.h"
+#include "inputsystem/analogcode.h"
 #include "shareddefs.h"
+#include "steam/isteamcontroller.h"
+#include "cbase.h"
 
 typedef unsigned long CRC32_t;
 
@@ -75,6 +77,8 @@ public:
 	virtual		void		ControllerCommands( void );
 	virtual		void		Joystick_Advanced( bool bSilent );
 	virtual		void		Joystick_SetSampleTime(float frametime);
+	virtual		float		Joystick_GetPitch( void );
+	virtual		float		Joystick_GetYaw( void );
 	virtual		void		Joystick_Querry( float &forward, float &side, float &pitch, float &yaw );
 	virtual		void		Joystick_ForceRecentering( int nStick, bool bSet = true );
 	virtual		void		IN_SetSampleTime( float frametime );
@@ -153,8 +157,12 @@ protected:
 	void			ControllerMove( int nSlot, float frametime, CUserCmd *cmd );	
 	float			ScaleAxisValue( const float axisValue, const float axisThreshold );
 	virtual void	JoyStickMove( float frametime, CUserCmd *cmd );
+	virtual void	SteamControllerMove( int nSlot, float frametime, CUserCmd *cmd );
 
+	virtual void	SetControllerModeActive( bool bActive ) { m_bControllerMode = bActive; }
 	virtual bool	ControllerModeActive( void );
+	virtual void	SetLastUsedInput( int nLastInputMode ) { m_nLastUsedInputMode = nLastInputMode; }
+	virtual int		GetLastUsedInput( void ) { return m_nLastUsedInputMode; }
 	virtual bool	JoyStickActive();
 	virtual void	JoyStickSampleAxes( float &forward, float &side, float &pitch, float &yaw, bool &bAbsoluteYaw, bool &bAbsolutePitch );
 	virtual void	JoyStickThirdPersonPlatformer( CUserCmd *cmd, float &forward, float &side, float &pitch, float &yaw );
@@ -178,6 +186,15 @@ protected:
 
 	bool		m_fTrackIRAvailable;
 	// TrackIR
+
+	// SteamController
+	Vector2D	ScaleSteamControllerLook( int nSlot, Vector2D vecPosition );
+	void		PerformSteamControllerCameraHaptics( int nSlot, ESteamControllerPad ePad, float flDistance );
+	void		PerformSteamControllerStickHaptics( int nSlot, ESteamControllerPad ePad, bool bFingerDown );	
+	Vector2D	PerformSteamControllerCameraMove( int nSlot, ESteamControllerPad ePad, Vector2D vecPadPosition, bool bFingerDown, float flFrametime );
+	void		ApplySteamControllerCameraMove( int nSlot, QAngle& viewangles, CUserCmd *cmd, Vector2D vecPosition );
+
+	void		SteamControllerDebug( void );
 
 protected:
 	typedef struct
@@ -211,7 +228,7 @@ protected:
 	{
 		MOUSE_ACCEL_THRESHHOLD1 = 0,	// if mouse moves > this many mickey's double it
 		MOUSE_ACCEL_THRESHHOLD2,		// if mouse moves > this many mickey's double it a second time
-		MOUSE_SPEED_FACTOR,				// 1 - 20 (default 10) scale factor to accelerated mouse setting
+		MOUSE_SPEED_FACTOR,				// 0 = disabled, 1 = threshold 1 enabled, 2 = threshold 2 enabled
 
 		NUM_MOUSE_PARAMS,
 	};
@@ -224,6 +241,7 @@ protected:
 	bool		m_fJoystickAdvancedInit;
 	// Between controller and mouse, what's the primary input
 	bool		m_bControllerMode;
+	int			m_nLastUsedInputMode;
 	float		m_fAccumulatedMouseMove;
 
 	// Accumulated mouse deltas
@@ -234,8 +252,6 @@ protected:
 		{
 			m_flAccumulatedMouseXMovement = 0;
 			m_flAccumulatedMouseYMovement = 0;
-			m_flPreviousMouseXPosition = 0;
-			m_flPreviousMouseYPosition = 0;
 			m_flRemainingJoystickSampleTime = 0;
 			m_flKeyboardSampleTime = 0;
 
@@ -280,14 +296,24 @@ protected:
 			m_flPreviousJoystickPitch = 0;
 			m_bPreviousJoystickUseAbsoluteYaw = 0;
 			m_bPreviousJoystickUseAbsolutePitch = 0;
-			m_bForceJoystickRecentering[0] = false;
-			m_bForceJoystickRecentering[1] = false;
+			m_bForceJoystickRecentering[ 0 ] = false;
+			m_bForceJoystickRecentering[ 1 ] = false;
+
+			for( int i=0; i<Q_ARRAYSIZE(m_PadPos); ++i )
+			{
+				m_PadPos[i].m_bIsValid = false;
+				m_PadPos[i].m_flPrevTimeInput = 0.0f;
+				m_PadPos[i].m_flPrevTimeOutput = 0.0f;
+				m_PadPos[i].m_vecDeltas.RemoveAll();
+				m_PadPos[i].m_vecPosition = vec2_origin;
+				m_PadPos[i].m_vecMomentum = vec2_origin;
+				m_PadPos[i].m_flAccumulatedDistance = 0.0f;
+				m_PadPos[i].m_flPrevHapticTime = 0.0f;
+			}
 		}
 
 		float		m_flAccumulatedMouseXMovement;
 		float		m_flAccumulatedMouseYMovement;
-		float		m_flPreviousMouseXPosition;
-		float		m_flPreviousMouseYPosition;
 		float		m_flRemainingJoystickSampleTime;
 		float		m_flKeyboardSampleTime;
 
@@ -336,7 +362,7 @@ protected:
 
 		CameraThirdData_t	*m_pCameraThirdData;
 		int					m_nCamCommand;
-		
+
 		// Cached movement from the previous sample
 		// Note: To be used when we run out of sample time,
 		//		 instead of leaving zeros in CUserCmd's.
@@ -347,6 +373,22 @@ protected:
 		bool	m_bPreviousJoystickUseAbsoluteYaw;
 		bool	m_bPreviousJoystickUseAbsolutePitch;
 		bool	m_bForceJoystickRecentering[ 2 ];
+
+		//Steam Controller
+		struct LastPadPosData_t
+		{
+			bool		m_bIsValid;
+			double		m_flPrevTimeInput;
+			double		m_flPrevTimeOutput;
+			Vector2D	m_vecPosition;
+			Vector2D	m_vecMomentum;
+			CUtlVector< Vector2D >	m_vecDeltas;
+			float		m_flAccumulatedDistance;
+			float		m_flPrevHapticTime;
+		};
+
+		LastPadPosData_t			m_PadPos[2];
+		uint32						m_nLastPacketIndex;
 	};
 
 	PerUserInput_t &GetPerUser( int nSlot = -1 );
@@ -368,6 +410,9 @@ protected:
 
 	InputContextHandle_t m_hInputContext;
 	CThreadFastMutex m_IKContactPointMutex;
+
+	HPARTICLEFFECT m_pDebugSCEffectL[ MAX_STEAM_CONTROLLERS ];
+	HPARTICLEFFECT m_pDebugSCEffectR[ MAX_STEAM_CONTROLLERS ];
 };
 
 extern kbutton_t in_strafe;

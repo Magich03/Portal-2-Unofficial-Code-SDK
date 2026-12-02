@@ -8,8 +8,8 @@
 #include "hud_pdump.h"
 #include "iclientmode.h"
 #include "predictioncopy.h"
-#include "vgui/ISurface.h"
-#include "vgui/ILocalize.h"
+#include "vgui/isurface.h"
+#include "vgui/ilocalize.h"
 #include "vgui_int.h"
 #include "in_buttons.h"
 
@@ -330,11 +330,6 @@ void CPDumpPanel::PredictionDumpColor( bool legend, bool predictable, bool netwo
 //-----------------------------------------------------------------------------
 void CPDumpPanel::DumpEntity( C_BaseEntity *ent, int commands_acknowledged )
 {
-	if ( IsXbox() )
-	{
-		return;
-	}
-
 #ifdef NO_ENTITY_PREDICTION
 	return;
 #else

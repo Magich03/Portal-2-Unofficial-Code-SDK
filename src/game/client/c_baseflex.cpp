@@ -13,7 +13,7 @@
 #include "bone_setup.h"
 #include "soundinfo.h"
 #include "tools/bonelist.h"
-#include "KeyValues.h"
+#include "keyvalues.h"
 #include "tier0/vprof.h"
 #include "toolframework/itoolframework.h"
 #include "choreoevent.h"
@@ -251,6 +251,8 @@ CStudioHdr *C_BaseFlex::OnNewModel()
 		m_iEyeUpdown = FindFlexController( "eyes_updown" );
 		m_iEyeRightleft = FindFlexController( "eyes_rightleft" );
 		m_iBlink = AddGlobalFlexController( "blink" );
+
+		LinkToGlobalFlexControllers( hdr );
 	}
 
 	return hdr;
@@ -344,10 +346,10 @@ bool C_BaseFlex::GetSoundSpatialization( SpatializationInfo_t& info )
 
 
 //-----------------------------------------------------------------------------
-// Purpose: run the interpreted FAC's expressions, converting flex_controller 
+// Purpose: run the interpreted FAC's expressions, converting global flex_controller 
 //			values into FAC weights
 //-----------------------------------------------------------------------------
-void C_BaseFlex::RunFlexRules( CStudioHdr *hdr, const float *pGlobalFlexWeight, float *dest )
+void C_BaseFlex::RunFlexRules( CStudioHdr *hdr, float *dest )
 {
 	if ( !g_CV_FlexRules.GetInt() )
 		return;
@@ -364,9 +366,9 @@ void C_BaseFlex::RunFlexRules( CStudioHdr *hdr, const float *pGlobalFlexWeight, 
 	{
 		nFlexRulesToRun = atoi(pszExpression); // 0 will be returned if not a numeric string
 	}
-//*/
+*/
 
-	hdr->RunFlexRules( pGlobalFlexWeight, dest );
+	hdr->RunFlexRules( g_flexweight, dest );
 }
 
 class CFlexSceneFileManager : CAutoGameSystem
@@ -382,7 +384,7 @@ public:
 		if ( pFolder == NULL )
 		{
 			pFolder = "expressions";
-			
+
 #if defined( PORTAL2 )
 			if ( IsGameConsole() )
 			{
@@ -445,7 +447,50 @@ public:
 		FindSceneFile( NULL, "randomAlert", true );
 #endif
 
+#if defined( TF_CLIENT_DLL )
+		// HACK TO ALL TF TO HAVE PER CLASS OVERRIDES
+		char const *pTFClasses[] = 
+		{
+			"scout",
+			"sniper",
+			"soldier",
+			"demo",
+			"medic",
+			"heavy",
+			"pyro",
+			"spy",
+			"engineer",
+		};
 
+		char fn[ MAX_PATH ];
+		for ( int i = 0; i < ARRAYSIZE( pTFClasses ); ++i )
+		{
+			Q_snprintf( fn, sizeof( fn ), "player/%s/phonemes/phonemes", pTFClasses[i] );
+			FindSceneFile( NULL, fn, true );
+			Q_snprintf( fn, sizeof( fn ), "player/%s/phonemes/phonemes_weak", pTFClasses[i] );
+			FindSceneFile( NULL, fn, true );
+			Q_snprintf( fn, sizeof( fn ), "player/%s/phonemes/phonemes_strong", pTFClasses[i] );
+			FindSceneFile( NULL, fn, true );
+
+			if ( !IsGameConsole() )
+			{
+				Q_snprintf( fn, sizeof( fn ), "player/hwm/%s/phonemes/phonemes", pTFClasses[i] );
+				FindSceneFile( NULL, fn, true );
+				Q_snprintf( fn, sizeof( fn ), "player/hwm/%s/phonemes/phonemes_weak", pTFClasses[i] );
+				FindSceneFile( NULL, fn, true );
+				Q_snprintf( fn, sizeof( fn ), "player/hwm/%s/phonemes/phonemes_strong", pTFClasses[i] );
+				FindSceneFile( NULL, fn, true );
+			}
+
+			Q_snprintf( fn, sizeof( fn ), "player/%s/emotion/emotion", pTFClasses[i] );
+			FindSceneFile( NULL, fn, true );
+			if ( !IsGameConsole() )
+			{
+				Q_snprintf( fn, sizeof( fn ), "player/hwm/%s/emotion/emotion", pTFClasses[i] );
+				FindSceneFile( NULL, fn, true );
+			}
+		}
+#endif
 
 		InitRecursive( NULL );
 		return true;
@@ -480,7 +525,13 @@ public:
 		Assert( V_strlen( filename ) < MAX_PATH );
 		V_strcpy( szFilename, filename );
 		
-
+#if defined( TF_CLIENT_DLL )	
+		char szHWMFilename[MAX_PATH];
+		if ( GetHWMExpressionFileName( szFilename, szHWMFilename ) )
+		{
+			V_strcpy( szFilename, szHWMFilename );
+		}
+#endif
 
 		Q_FixSlashes( szFilename );
 
@@ -519,7 +570,7 @@ public:
 		m_FileList.AddToTail( pfile );
 
 		// Swap the entire file
-		if ( IsX360() )
+		if ( IsGameConsole() )
 		{
 			CByteswap swap;
 			swap.ActivateByteSwapping( true );
@@ -641,7 +692,7 @@ const void *C_BaseFlex::FindSceneFile( const char *filename )
 //-----------------------------------------------------------------------------
 // Purpose: make sure the eyes are within 30 degrees of forward
 //-----------------------------------------------------------------------------
-Vector C_BaseFlex::SetViewTarget( CStudioHdr *pStudioHdr, const float *pGlobalFlexWeight )
+Vector C_BaseFlex::SetViewTarget( CStudioHdr *pStudioHdr )
 {
   	if ( !pStudioHdr )
   		return Vector( 0, 0, 0);
@@ -674,13 +725,13 @@ Vector C_BaseFlex::SetViewTarget( CStudioHdr *pStudioHdr, const float *pGlobalFl
 		if ( m_iEyeUpdown != -1 )
 		{
 			mstudioflexcontroller_t *pflex = pStudioHdr->pFlexcontroller( m_iEyeUpdown );
-			eyeAng.x = pGlobalFlexWeight[ pflex->localToGlobal ];
+			eyeAng.x = g_flexweight[ pflex->localToGlobal ];
 		}
 		
 		if ( m_iEyeRightleft != -1 )
 		{
 			mstudioflexcontroller_t *pflex = pStudioHdr->pFlexcontroller( m_iEyeRightleft );
-			eyeAng.y = pGlobalFlexWeight[ pflex->localToGlobal ];
+			eyeAng.y = g_flexweight[ pflex->localToGlobal ];
 		}
 
 		// debugoverlay->AddTextOverlay( GetAbsOrigin() + Vector( 0, 0, 64 ), 0, 0, "%5.3f %5.3f", eyeAng.x, eyeAng.y );
@@ -1085,7 +1136,7 @@ void C_BaseFlex::GetToolRecordingState( KeyValues *msg )
 		}
 	}
 
-	memset( s_pGlobalFlexWeight, 0, g_numflexcontrollers * sizeof( float ) );
+	memset( g_flexweight, 0, g_numflexcontrollers * sizeof( float ) );
 
 	// blend weights from server
 	for (i = LocalFlexController_t(0); i < hdr->numflexcontrollers(); i++)
@@ -1093,10 +1144,10 @@ void C_BaseFlex::GetToolRecordingState( KeyValues *msg )
 		mstudioflexcontroller_t *pflex = hdr->pFlexcontroller( i );
 
 		// rescale
-		s_pGlobalFlexWeight[pflex->localToGlobal] = m_flexWeight[i] * (pflex->max - pflex->min) + pflex->min;
+		g_flexweight[pflex->localToGlobal] = m_flexWeight[i] * (pflex->max - pflex->min) + pflex->min;
 	}
 
-	ProcessSceneEvents( false, s_pGlobalFlexWeight );
+	ProcessSceneEvents( false, g_flexweight );
 
 	// check for blinking
 	if (m_blinktoggle != m_prevblinktoggle)
@@ -1109,7 +1160,7 @@ void C_BaseFlex::GetToolRecordingState( KeyValues *msg )
 	{
 		m_iBlink = AddGlobalFlexController( "blink" );
 	}
-	s_pGlobalFlexWeight[m_iBlink] = 0;
+	g_flexweight[m_iBlink] = 0;
 
 	// FIXME: this needs a better algorithm
 	// blink the eyes
@@ -1120,19 +1171,19 @@ void C_BaseFlex::GetToolRecordingState( KeyValues *msg )
 		t = cos(t);
 		if (t > 0)
 		{
-			s_pGlobalFlexWeight[m_iBlink] = sqrtf( t ) * 2;
-			if (s_pGlobalFlexWeight[m_iBlink] > 1)
+			g_flexweight[m_iBlink] = sqrtf( t ) * 2;
+			if (g_flexweight[m_iBlink] > 1)
 			{
-				s_pGlobalFlexWeight[m_iBlink] = 2.0 - s_pGlobalFlexWeight[m_iBlink];
+				g_flexweight[m_iBlink] = 2.0 - g_flexweight[m_iBlink];
 			}
 		}
 	}
 
 	// Drive the mouth from .wav file playback...
-	ProcessVisemes( m_PhonemeClasses, s_pGlobalFlexWeight );
+	ProcessVisemes( m_PhonemeClasses, g_flexweight );
 
 	// Necessary???
-	SetViewTarget( hdr, s_pGlobalFlexWeight );
+	SetViewTarget( hdr );
 
 	Vector viewtarget = m_viewtarget; // Use the unfiltered value
 
@@ -1144,8 +1195,8 @@ void C_BaseFlex::GetToolRecordingState( KeyValues *msg )
 
 		if ( flexupdown->localToGlobal != -1 && flexrightleft->localToGlobal != -1 )
 		{
-			float updown = s_pGlobalFlexWeight[ flexupdown->localToGlobal ];
-			float rightleft = s_pGlobalFlexWeight[ flexrightleft->localToGlobal ];
+			float updown = g_flexweight[ flexupdown->localToGlobal ];
+			float rightleft = g_flexweight[ flexrightleft->localToGlobal ];
 
 			if ( flexupdown->min != flexupdown->max )
 			{
@@ -1156,8 +1207,8 @@ void C_BaseFlex::GetToolRecordingState( KeyValues *msg )
 				rightleft = RemapVal( rightleft, flexrightleft->min, flexrightleft->max, 0.0f, 1.0f );
 			}
 	
-			s_pGlobalFlexWeight[ flexupdown->localToGlobal ] = updown;
-			s_pGlobalFlexWeight[ flexrightleft->localToGlobal ] = rightleft;
+			g_flexweight[ flexupdown->localToGlobal ] = updown;
+			g_flexweight[ flexrightleft->localToGlobal ] = rightleft;
 		}
 	}
 
@@ -1169,13 +1220,13 @@ void C_BaseFlex::GetToolRecordingState( KeyValues *msg )
 		// rescale
 		if ( pflex->max != pflex->min )
 		{
-			s_pGlobalFlexWeight[pflex->localToGlobal] = ( s_pGlobalFlexWeight[pflex->localToGlobal] - pflex->min ) / ( pflex->max - pflex->min );
+			g_flexweight[pflex->localToGlobal] = ( g_flexweight[pflex->localToGlobal] - pflex->min ) / ( pflex->max - pflex->min );
 		}
 	}
 
 	static BaseFlexRecordingState_t state;
 	state.m_nFlexCount = g_numflexcontrollers;
-	state.m_pDestWeight = s_pGlobalFlexWeight;
+	state.m_pDestWeight = g_flexweight;
 	state.m_vecViewTarget = viewtarget;
 	msg->SetPtr( "baseflex", &state );
 }
@@ -1249,11 +1300,42 @@ void C_BaseFlex::BuildTransformations( CStudioHdr *pStudioHdr, Vector *pos, Quat
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
+void C_BaseFlex::LinkToGlobalFlexControllers( CStudioHdr *hdr )
+{
+	if ( hdr && hdr->pFlexcontroller( LocalFlexController_t(0) )->localToGlobal == -1 )
+	{
+		for (LocalFlexController_t i = LocalFlexController_t(0); i < hdr->numflexcontrollers(); i++)
+		{
+			int j = AddGlobalFlexController( hdr->pFlexcontroller( i )->pszName() );
+			hdr->pFlexcontroller( i )->localToGlobal = j;
+		}
+	}
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Rendering callback to allow the client to set up all the model specific flex weights
+//-----------------------------------------------------------------------------
 void C_BaseFlex::SetupWeights( const matrix3x4_t *pBoneToWorld, int nFlexWeightCount, float *pFlexWeights, float *pFlexDelayedWeights )
+{
+	// hack in an initialization
+	LinkToGlobalFlexControllers( GetModelPtr() );
+	m_iBlink = AddGlobalFlexController( "UH" );
+
+	if ( SetupGlobalWeights( pBoneToWorld, nFlexWeightCount, pFlexWeights, pFlexDelayedWeights ) )
+	{
+		SetupLocalWeights( pBoneToWorld, nFlexWeightCount, pFlexWeights, pFlexDelayedWeights );
+	}
+}
+
+
+//-----------------------------------------------------------------------------
+// Purpose: process the entities networked state, vcd playback, wav file visemes, and blinks into a global shared flex controller array
+//-----------------------------------------------------------------------------
+bool C_BaseFlex::SetupGlobalWeights( const matrix3x4_t *pBoneToWorld, int nFlexWeightCount, float *pFlexWeights, float *pFlexDelayedWeights )
 {
 	CStudioHdr *hdr = GetModelPtr();
 	if ( !hdr )
-		return;
+		return false;
 
 	// FIXME: this should assert then, it's too complex a class for the model
 	if ( hdr->numflexcontrollers() == 0 )
@@ -1264,7 +1346,7 @@ void C_BaseFlex::SetupWeights( const matrix3x4_t *pBoneToWorld, int nFlexWeightC
 		{
 			memset( pFlexDelayedWeights, 0, nSizeInBytes );
 		}
-		return;
+		return false;
 	}
 
 	int nFlexDescCount = hdr->numflexdesc();
@@ -1279,7 +1361,7 @@ void C_BaseFlex::SetupWeights( const matrix3x4_t *pBoneToWorld, int nFlexWeightC
 		}
 
 		modelrender->SetViewTarget( GetModelPtr(), GetBody(), m_CachedViewTarget );
-		return;
+		return false;
 	}
 
 	Assert( nFlexWeightCount >= nFlexDescCount );
@@ -1288,18 +1370,9 @@ void C_BaseFlex::SetupWeights( const matrix3x4_t *pBoneToWorld, int nFlexWeightC
 
 	ProcessSceneEvents( true, NULL );
 
-	// FIXME: shouldn't this happen at runtime?
-	// initialize the models local to global flex controller mappings
-	if ( hdr->pFlexcontroller( LocalFlexController_t(0) )->localToGlobal == -1 )
-	{
-		for (i = LocalFlexController_t(0); i < hdr->numflexcontrollers(); i++)
-		{
-			int j = AddGlobalFlexController( hdr->pFlexcontroller( i )->pszName() );
-			hdr->pFlexcontroller( i )->localToGlobal = j;
-		}
-	}
+	Assert( hdr->pFlexcontroller( LocalFlexController_t(0) )->localToGlobal != -1 );
 
-	memset( s_pGlobalFlexWeight, 0, g_numflexcontrollers * sizeof(float) );
+	memset( g_flexweight, 0, g_numflexcontrollers * sizeof(float) );
 
 	// get the networked flexweights and convert them from 0..1 to real dynamic range
 	for (i = LocalFlexController_t(0); i < hdr->numflexcontrollers(); i++)
@@ -1307,10 +1380,10 @@ void C_BaseFlex::SetupWeights( const matrix3x4_t *pBoneToWorld, int nFlexWeightC
 		mstudioflexcontroller_t *pflex = hdr->pFlexcontroller( i );
 
 		// rescale
-		s_pGlobalFlexWeight[pflex->localToGlobal] = m_flexWeight[i] * (pflex->max - pflex->min) + pflex->min;
+		g_flexweight[pflex->localToGlobal] = m_flexWeight[i] * (pflex->max - pflex->min) + pflex->min;
 	}
 
-	ProcessSceneEvents( false, s_pGlobalFlexWeight );
+	ProcessSceneEvents( false, g_flexweight );
 
 	// check for blinking
 	if (m_blinktoggle != m_prevblinktoggle)
@@ -1335,42 +1408,78 @@ void C_BaseFlex::SetupWeights( const matrix3x4_t *pBoneToWorld, int nFlexWeightC
 				t = 2.0f - t;
 			t = clamp( t, 0.0f, 1.0f );
 			// add it to whatever the blink track is doing
-			s_pGlobalFlexWeight[m_iBlink] = clamp( s_pGlobalFlexWeight[m_iBlink] + t, 0.0, 1.0 );
+			g_flexweight[m_iBlink] = clamp( g_flexweight[m_iBlink] + t, 0.0, 1.0 );
 		}
 	}
 
 	// Drive the mouth from .wav file playback...
-	ProcessVisemes( m_PhonemeClasses, s_pGlobalFlexWeight );
+	ProcessVisemes( m_PhonemeClasses, g_flexweight );
+
+	bool bPrinted = false;
+	for (i = LocalFlexController_t(0); i < hdr->numflexcontrollers(); i++)
+	{
+		mstudioflexcontroller_t *pflex = hdr->pFlexcontroller( i );
+		if ( g_flexweight[ pflex->localToGlobal ] > 0.01f )
+		{
+			DevMsg("%s %.2f : ", pflex->pszName(), g_flexweight[ pflex->localToGlobal ] );
+			bPrinted = true;
+		}
+	}
+	if ( bPrinted )
+		DevMsg( "\n" );
+
+	return true;
+}
+
+void C_BaseFlex::RunFlexDelay( int nFlexWeightCount, float *pFlexWeights, float *pFlexDelayedWeights, float &flFlexDelayTime )
+{
+	// process the delayed version of the flexweights
+	if ( flFlexDelayTime > 0.0f && flFlexDelayTime < gpGlobals->curtime )
+	{
+		float d = clamp( gpGlobals->curtime - flFlexDelayTime, 0.0, gpGlobals->frametime );
+		d = ExponentialDecay( 0.8, 0.033, d );
+
+		for ( int i = 0; i < nFlexWeightCount; i++)
+		{
+			pFlexDelayedWeights[i] = pFlexDelayedWeights[i] * d + pFlexWeights[i] * (1.0f - d);
+		}
+	}
+	flFlexDelayTime = gpGlobals->curtime;
+}
+
+
+//-----------------------------------------------------------------------------
+// Purpose: convert the global flex controllers into model specific flex weights
+//-----------------------------------------------------------------------------
+void C_BaseFlex::SetupLocalWeights( const matrix3x4_t *pBoneToWorld, int nFlexWeightCount, float *pFlexWeights, float *pFlexDelayedWeights )
+{
+	CStudioHdr *hdr = GetModelPtr();
+	if ( !hdr )
+		return;
 
 	// convert the flex controllers into actual flex values
-	RunFlexRules( hdr, s_pGlobalFlexWeight, pFlexWeights );
+	RunFlexRules( hdr, pFlexWeights );
 
 	// aim the eyes
-	m_CachedViewTarget = SetViewTarget( hdr, s_pGlobalFlexWeight );
+	m_CachedViewTarget = SetViewTarget( hdr );
 
-	// process the delayed version of the flexweights
-	float d = 1.0f;
-	if ( gpGlobals->frametime != 0 )
-	{
-		d = ExponentialDecay( 0.8f, 0.033f, gpGlobals->frametime );
-	}
-
-	for ( i = LocalFlexController_t(0); i < nFlexDescCount; i++ )
-	{
-		m_flFlexDelayedWeight[i] = m_flFlexDelayedWeight[i] * d + pFlexWeights[i] * (1 - d);
-	}
+	AssertOnce( hdr->pFlexcontroller( LocalFlexController_t(0) )->localToGlobal != -1 );
 
 	if ( pFlexDelayedWeights )
 	{
-		memcpy( pFlexDelayedWeights, m_flFlexDelayedWeight, nFlexDescCount * sizeof(float) );
+		RunFlexDelay( nFlexWeightCount, pFlexWeights, m_flFlexDelayedWeight, m_flFlexDelayTime );
+		memcpy( pFlexDelayedWeights, m_flFlexDelayedWeight, sizeof( float ) * nFlexWeightCount );
 	}
 
 	// Cache off results
 	m_iMostRecentFlexCounter = g_iFlexCounter;
+	int nFlexDescCount = hdr->numflexdesc();
 	memcpy( m_CachedFlexWeights.Base(), pFlexWeights, nFlexDescCount * sizeof(float) );
 	memcpy( m_CachedDelayedFlexWeights.Base(), m_flFlexDelayedWeight, nFlexDescCount * sizeof(float) );
 
 	/*
+	LocalFlexController_t i;
+
 	for (i = 0; i < hdr->numflexdesc; i++)
 	{
 		debugoverlay->AddTextOverlay( GetAbsOrigin() + Vector( 0, 0, 64 ), i-hdr->numflexcontrollers, 0, "%2d:%s : %3.2f", i, hdr->pFlexdesc( i )->pszFACS(), pFlexWeights[i] );
@@ -1381,16 +1490,19 @@ void C_BaseFlex::SetupWeights( const matrix3x4_t *pBoneToWorld, int nFlexWeightC
 	for (i = 0; i < g_numflexcontrollers; i++)
 	{
 		int j = hdr->pFlexcontroller( i )->link;
-		debugoverlay->AddTextOverlay( GetAbsOrigin() + Vector( 0, 0, 64 ), -i, 0, "%s %3.2f", g_flexcontroller[i], s_pGlobalFlexWeight[j] );
+		debugoverlay->AddTextOverlay( GetAbsOrigin() + Vector( 0, 0, 64 ), -i, 0, "%s %3.2f", g_flexcontroller[i], g_flexweight[j] );
 	}
 	*/
 }
 
 
+//-----------------------------------------------------------------------------
+// Purpose: Unified set of flex controller entries that all systems can talk to
+//-----------------------------------------------------------------------------
 
 int C_BaseFlex::g_numflexcontrollers;
 char * C_BaseFlex::g_flexcontroller[MAXSTUDIOFLEXCTRL*4];
-float C_BaseFlex::s_pGlobalFlexWeight[MAXSTUDIOFLEXCTRL*4];
+float C_BaseFlex::g_flexweight[MAXSTUDIOFLEXCTRL*4];
 
 int C_BaseFlex::AddGlobalFlexController( char *szName )
 {

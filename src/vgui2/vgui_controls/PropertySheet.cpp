@@ -5,27 +5,27 @@
 // $NoKeywords: $
 //=============================================================================//
 
-#include <vgui/IBorder.h>
-#include <vgui/IInput.h>
-#include <vgui/IPanel.h>
-#include <vgui/IScheme.h>
-#include <vgui/ISystem.h>
-#include <vgui/IVGui.h>
-#include <vgui/KeyCode.h>
+#include <vgui/iborder.h>
+#include <vgui/iinput.h>
+#include <vgui/ipanel.h>
+#include <vgui/ischeme.h>
+#include <vgui/isystem.h>
+#include <vgui/ivgui.h>
+#include <vgui/keycode.h>
 #include <keyvalues.h>
-#include <vgui/MouseCode.h>
-#include <vgui/ISurface.h>
-#include <vgui_controls/Button.h>
-#include <vgui_controls/Controls.h>
-#include <vgui_controls/Label.h>
-#include <vgui_controls/PropertySheet.h>
-#include <vgui_controls/ComboBox.h>
-#include <vgui_controls/Panel.h>
-#include <vgui_controls/ToolWindow.h>
-#include <vgui_controls/TextImage.h>
-#include <vgui_controls/ImagePanel.h>
-#include <vgui_controls/PropertyPage.h>
-#include "vgui_controls/AnimationController.h"
+#include <vgui/mousecode.h>
+#include <vgui/isurface.h>
+#include <vgui_controls/button.h>
+#include <vgui_controls/controls.h>
+#include <vgui_controls/label.h>
+#include <vgui_controls/propertysheet.h>
+#include <vgui_controls/combobox.h>
+#include <vgui_controls/panel.h>
+#include <vgui_controls/toolwindow.h>
+#include <vgui_controls/textimage.h>
+#include <vgui_controls/imagepanel.h>
+#include <vgui_controls/propertypage.h>
+#include "vgui_controls/animationcontroller.h"
 #include "tier1/fmtstr.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -1269,7 +1269,7 @@ void PropertySheet::OnTabPressed(Panel *panel)
 //-----------------------------------------------------------------------------
 Panel *PropertySheet::GetPage(int i) 
 {
-	if( i < 0 || i >= m_Pages.Count() ) 
+	if(i<0 && i>m_Pages.Count()) 
 	{
 		return NULL;
 	}

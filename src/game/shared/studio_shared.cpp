@@ -31,10 +31,14 @@ const studiohdr_t *virtualgroup_t::GetStudioHdr( ) const
 }
 
 
-byte *studiohdr_t::GetAnimBlock( int iBlock ) const
+byte *studiohdr_t::GetAnimBlock( int iBlock, bool preloadIfMissing ) const
 {
-	byte *pBlock = modelinfo->GetAnimBlock( this, iBlock, true );
-	return pBlock;
+	return modelinfo->GetAnimBlock( this, iBlock, preloadIfMissing );
+}
+
+bool studiohdr_t::hasAnimBlockBeenPreloaded( int i ) const
+{
+	return modelinfo->HasAnimBlockBeenPreloaded( this, i );
 }
 
 int	studiohdr_t::GetAutoplayList( unsigned short **pOut ) const

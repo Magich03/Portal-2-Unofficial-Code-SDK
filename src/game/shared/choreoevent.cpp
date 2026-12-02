@@ -787,9 +787,9 @@ float CFlexAnimationTrack::GetFracIntensity( float time, int type )
 	prev = MAX( -1, prev );
 	next = MIN( next, rampCount );
 
-	bool clamp[ 2 ];
-	CExpressionSample *esPre = GetBoundedSample( prev, clamp[ 0 ], type );
-	CExpressionSample *esNext = GetBoundedSample( next, clamp[ 1 ], type );
+	bool bBoundedSampleClamped[ 2 ];
+	CExpressionSample *esPre = GetBoundedSample( prev, bBoundedSampleClamped[ 0 ], type );
+	CExpressionSample *esNext = GetBoundedSample( next, bBoundedSampleClamped[ 1 ], type );
 
 	float dt = esEnd->time - esStart->time;
 
@@ -1255,6 +1255,7 @@ CChoreoEvent& CChoreoEvent::operator=( const CChoreoEvent& src )
 	//m_pSubScene = src.m_pSubScene;
 
 	m_bProcessing = src.m_bProcessing;
+	m_bHasStopped = src.m_bHasStopped;
 	m_pMixer = src.m_pMixer;
 
 	m_pScene = src.m_pScene;
@@ -1318,6 +1319,7 @@ void CChoreoEvent::Init( CChoreoScene *scene )
 
 	m_pSubScene			= NULL;
 	m_bProcessing		= false;
+	m_bHasStopped		= false;
 	m_pMixer  			= NULL;
 	m_flGestureSequenceDuration = 0.0f;
 
@@ -1654,9 +1656,9 @@ float CCurveData::GetIntensity( ICurveDataAccessor *data, float time )
 	prev = MAX( -1, prev );
 	next = MIN( next, rampCount );
 
-	bool clamp[ 2 ];
-	CExpressionSample *esPre = GetBoundedSample( data, prev, clamp[ 0 ] );
-	CExpressionSample *esNext = GetBoundedSample( data, next, clamp[ 1 ] );
+	bool bBoundedSampleClamped[ 2 ];
+	CExpressionSample *esPre = GetBoundedSample( data, prev, bBoundedSampleClamped[ 0 ] );
+	CExpressionSample *esNext = GetBoundedSample( data, next, bBoundedSampleClamped[ 1 ] );
 
 	float dt = esEnd->time - esStart->time;
 
@@ -1665,12 +1667,12 @@ float CCurveData::GetIntensity( ICurveDataAccessor *data, float time )
 	Vector vEnd( esEnd->time, esEnd->value, 0 );
 	Vector vNext( esNext->time, esNext->value, 0 );
 
-	if ( clamp[ 0 ] )
+	if ( bBoundedSampleClamped[ 0 ] )
 	{
 		vPre.x = vStart.x;
 	}
 
-	if ( clamp[ 1 ] )
+	if ( bBoundedSampleClamped[ 1 ] )
 	{
 		vNext.x = vEnd.x;
 	}
@@ -1836,9 +1838,9 @@ float CCurveData::GetIntensityArea( ICurveDataAccessor *data, float time )
 	prev = MAX( -1, prev );
 	next = MIN( next, rampCount );
 
-	bool clamp[ 2 ];
-	CExpressionSample *esPre = GetBoundedSample( data, prev, clamp[ 0 ] );
-	CExpressionSample *esNext = GetBoundedSample( data, next, clamp[ 1 ] );
+	bool bBoundedSampleClamped[ 2 ];
+	CExpressionSample *esPre = GetBoundedSample( data, prev, bBoundedSampleClamped[ 0 ] );
+	CExpressionSample *esNext = GetBoundedSample( data, next, bBoundedSampleClamped[ 1 ] );
 
 	float dt = esEnd->time - esStart->time;
 
@@ -1847,12 +1849,12 @@ float CCurveData::GetIntensityArea( ICurveDataAccessor *data, float time )
 	Vector vEnd( esEnd->time, esEnd->value, 0 );
 	Vector vNext( esNext->time, esNext->value, 0 );
 
-	if ( clamp[ 0 ] )
+	if ( bBoundedSampleClamped[ 0 ] )
 	{
 		vPre.x = vStart.x;
 	}
 
-	if ( clamp[ 1 ] )
+	if ( bBoundedSampleClamped[ 1 ] )
 	{
 		vNext.x = vEnd.x;
 	}
@@ -2730,6 +2732,15 @@ bool CChoreoEvent::IsProcessing( void ) const
 }
 
 //-----------------------------------------------------------------------------
+// Purpose: Indicates it the even has already stopped (in that case it should not be restarted).
+// Output : Returns true if the even has stopped, false otherwise.
+//-----------------------------------------------------------------------------
+bool CChoreoEvent::HasStopped() const
+{
+	return m_bHasStopped;
+}
+
+//-----------------------------------------------------------------------------
 // Purpose: 
 // Input  : *cb - 
 //			t - 
@@ -2771,6 +2782,7 @@ void CChoreoEvent::StopProcessing( IChoreoEventCallback *cb, CChoreoScene *scene
 		cb->EndEvent( t, scene, this );
 	}
 	m_bProcessing = false;
+	m_bHasStopped = true;
 }
 
 //-----------------------------------------------------------------------------
@@ -2799,6 +2811,7 @@ void CChoreoEvent::ResetProcessing( void )
 	}
 
 	m_bProcessing = false;
+	m_bHasStopped = false;
 }
 
 //-----------------------------------------------------------------------------
@@ -2911,7 +2924,7 @@ CChoreoEvent::AbsTagType CChoreoEvent::TypeForAbsoluteTagName( const char *name 
 		return ORIGINAL;
 	}
 
-	return (AbsTagType)-1;
+	return INVALID;
 }
 
 //-----------------------------------------------------------------------------

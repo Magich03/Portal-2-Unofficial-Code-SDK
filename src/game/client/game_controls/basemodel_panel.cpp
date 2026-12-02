@@ -197,7 +197,7 @@ int CBaseModelPanel::FindAnimByName( const char *pszName )
 //-----------------------------------------------------------------------------
 int CBaseModelPanel::FindSequenceFromActivity( CStudioHdr *pStudioHdr, const char *pszActivity )
 {
-	if ( !pStudioHdr )
+	if ( !pStudioHdr || !pszActivity )
 		return -1;
 
 	for ( int iSeq = 0; iSeq < pStudioHdr->GetNumSeq(); ++iSeq )
@@ -238,6 +238,9 @@ void CBaseModelPanel::SetModelAnim( int iAnim )
 void CBaseModelPanel::SetModelAnim( const char *pszName )
 {
 	MDLCACHE_CRITICAL_SECTION();
+
+	if ( !pszName )
+		return;
 
 	// Get the studio header of the root model.
 	studiohdr_t *pStudioHdr = m_RootMDL.m_MDL.GetStudioHdr();
@@ -403,6 +406,23 @@ void CBaseModelPanel::OnCursorMoved( int x, int y )
 void CBaseModelPanel::OnMouseWheeled( int delta )
 {
 	return;
+}
+
+//-----------------------------------------------------------------------------
+//-----------------------------------------------------------------------------
+void CBaseModelPanel::RotateYaw( float flDelta )
+{
+	m_angPlayer.y += flDelta;
+	if ( m_angPlayer.y > 360.0f )
+	{
+		m_angPlayer.y = m_angPlayer.y - 360.0f;
+	}
+	else if ( m_angPlayer.y < -360.0f )
+	{
+		m_angPlayer.y = m_angPlayer.y + 360.0f;
+	}
+
+	SetModelAnglesAndPosition( m_angPlayer, m_vecPlayerPos );
 }
 
 //-----------------------------------------------------------------------------

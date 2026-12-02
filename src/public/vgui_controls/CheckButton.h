@@ -13,7 +13,7 @@
 #endif
 
 #include <vgui/vgui.h>
-#include <vgui_controls/ToggleButton.h>
+#include <vgui_controls/togglebutton.h>
 
 class CheckImage;
 

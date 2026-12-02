@@ -4,12 +4,12 @@
 //
 //=====================================================================================//
 
-#include "VVoteOptions.h"
-#include "VFooterPanel.h"
-#include "VGenericConfirmation.h"
-#include "EngineInterface.h"
+#include "vvoteoptions.h"
+#include "vfooterpanel.h"
+#include "vgenericconfirmation.h"
+#include "engineinterface.h"
 #include "gameui_util.h"
-#include "vgui_controls/Button.h"
+#include "vgui_controls/button.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"

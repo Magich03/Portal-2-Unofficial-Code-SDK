@@ -14,7 +14,7 @@
 #include "precache_register.h"
 
 #ifdef PORTAL2
-#include "paint/paint_stream_manager.h"
+#include "paint_stream_manager.h"
 #endif
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -62,13 +62,9 @@ BEGIN_RECV_TABLE( C_World, DT_World )
 	RecvPropString(RECVINFO(m_iszDetailSpriteMaterial)),
 	RecvPropInt(RECVINFO(m_bColdWorld)),
 	RecvPropInt(RECVINFO(m_iTimeOfDay)),
-	
 #ifdef PORTAL2
 	RecvPropInt(RECVINFO(m_nMaxBlobCount)),
 #endif
-	
-	RecvPropBool	(RECVINFO(m_bHasPaintMap) ),
-
 END_RECV_TABLE()
 
 
@@ -130,7 +126,7 @@ void C_World::OnDataChanged( DataUpdateType_t updateType )
 		engine->SetOcclusionParameters( params );
 
 		modelinfo->SetLevelScreenFadeRange( m_flMinPropScreenSpaceWidth, m_flMaxPropScreenSpaceWidth );
-		
+
 #ifdef PORTAL2
 		PaintStreamManager.AllocatePaintBlobPool( m_nMaxBlobCount );
 #endif
@@ -149,8 +145,8 @@ int		g_sModelIndexBubbles;		// holds the index for the bubbles model
 #endif 
 
 int		g_sModelIndexSmoke;			// holds the index for the smoke cloud
-int		g_sModelIndexBloodDrop;		// holds the sprite index for the initial blood
 int		g_sModelIndexBloodSpray;	// holds the sprite index for splattered blood
+int		g_sModelIndexBloodDrop;		// holds the sprite index for the initial blood
 
 //-----------------------------------------------------------------------------
 // Purpose: Precache global weapon resources

@@ -165,7 +165,7 @@ void CBaseProjectedEntity::RecursiveProjection( bool bShouldSpawn, CBaseProjecto
 
 	AddEffects( EF_NOINTERP );
 
-#if 1
+#if 0
 	Vector vFlooredPosition; //HACKHACK: the inputs vary just ever so slightly from client/server. Hopefully flooring them will keep them in sync
 	vFlooredPosition.x = floor( vProjectOrigin.x * 512.0f ) / 512.0f;
 	vFlooredPosition.y = floor( vProjectOrigin.y * 512.0f ) / 512.0f;
@@ -219,9 +219,7 @@ void CBaseProjectedEntity::RecursiveProjection( bool bShouldSpawn, CBaseProjecto
 		{
 			Vector vecForward, vecRight, vecUp;
 			AngleVectors( qModAngles,  &vecForward, &vecRight, &vecUp );
-			
-			// FIXME:
-			//g_PortalGameStats.Event_TractorBeam_Project( pExitPortal->m_ptOrigin, vecForward , ToPortalPlayer( pPortalGun->GetOwner() ) );		
+			g_PortalGameStats.Event_TractorBeam_Project( pExitPortal->m_ptOrigin, vecForward , ToPortalPlayer( pPortalGun->GetOwner() ) );		
 		}
 #endif
 	}
@@ -336,14 +334,16 @@ void CBaseProjectedEntity::TestForProjectionChanges( void )
 		}
 #endif
 
-		// FIXME: Bring this back for DLC2
 		// check for reflect paint
-		/*if ( engine->HasPaintmap() )
+		if ( engine->HasPaintmap() )
 		{
 			TestForReflectPaint();
-		}*/
+		}
 #if defined( GAME_DLL )
-		/*else*/ if( pChild )
+		else
+#endif
+#if defined( GAME_DLL )
+		if( pChild )
 		{
 			UTIL_Remove( pChild );
 			m_hChildSegment = NULL;
@@ -382,9 +382,7 @@ void CBaseProjectedEntity::TestForProjectionChanges( void )
 		if( !bCreateNew && pChild->GetPredictable() )
 #endif
 		{
-			pChild->RecursiveProjection( bCreateNew, (CBaseProjector *)GetOwnerEntity(), pHitPortal->m_hLinkedPortal.Get(), vNewPosition, qNewAngles,
-				m_iMaxRemainingRecursions - 1,
-				m_bCreatePlacementHelper );
+			pChild->RecursiveProjection( bCreateNew, (CBaseProjector *)GetOwnerEntity(), pHitPortal->m_hLinkedPortal.Get(), vNewPosition, qNewAngles, m_iMaxRemainingRecursions - 1, m_bCreatePlacementHelper );
 		}
 	}
 #if defined( GAME_DLL ) //server propogates down the chain. Client evaluates each entity separately since it's not guaranteed to know about them all

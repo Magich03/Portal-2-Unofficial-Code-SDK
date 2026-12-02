@@ -12,7 +12,7 @@
 
 #include "playernet_vars.h"
 #include "igamesystem.h"
-#include "GameEventListener.h"
+#include "gameeventlistener.h"
 
 bool GetWorldFogParams( CBaseCombatCharacter *character, fogparams_t &fog );
 
@@ -96,6 +96,7 @@ public:
 	virtual void FireGameEvent( IGameEvent *pEvent );
 	CFogController *GetMasterFogController( void )			{ return m_hMasterController; }
 	void SetMasterController( CFogController *pFogController );
+
 
 private:
 

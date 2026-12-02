@@ -16,7 +16,7 @@
 #include "entitylist.h"
 #include "bspfile.h"
 #include "mathlib/mathlib.h"
-#include "IEffects.h"
+#include "ieffects.h"
 #include "vstdlib/random.h"
 #include "soundflags.h"
 #include "ispatialpartition.h"
@@ -62,7 +62,7 @@ void DBG_AssertFunction( bool fExpr, const char *szExpr, const char *szFile, int
 		Q_snprintf(szOut,sizeof(szOut), "ASSERT FAILED:\n %s \n(%s@%d)\n%s", szExpr, szFile, szLine, szMessage);
 	else
 		Q_snprintf(szOut,sizeof(szOut), "ASSERT FAILED:\n %s \n(%s@%d)\n", szExpr, szFile, szLine);
-	Warning( szOut);
+	Warning( "%s", szOut);
 }
 #endif	// DEBUG
 
@@ -423,7 +423,7 @@ void UTIL_Remove( IServerNetworkable *oldObj )
 	if ( pBaseEnt )
 	{
 #ifdef PORTAL //make sure entities are in the primary physics environment for the portal mod, this code should be safe even if the entity is in neither extra environment
-		CPortalSimulator::Pre_UTIL_Remove(pBaseEnt);
+		CPortalSimulator::Pre_UTIL_Remove( pBaseEnt );
 #endif
 		g_bReceivedChainedUpdateOnRemove = false;
 		pBaseEnt->UpdateOnRemove();
@@ -434,7 +434,7 @@ void UTIL_Remove( IServerNetworkable *oldObj )
 		pBaseEnt->SetName( NULL_STRING );
 
 #ifdef PORTAL
-		CPortalSimulator::Post_UTIL_Remove(pBaseEnt);
+		CPortalSimulator::Post_UTIL_Remove( pBaseEnt );
 #endif
 	}
 
@@ -476,7 +476,7 @@ void UTIL_RemoveImmediate( CBaseEntity *oldObj )
 	}
 
 #ifdef PORTAL //make sure entities are in the primary physics environment for the portal mod, this code should be safe even if the entity is in neither extra environment
-	CPortalSimulator::Pre_UTIL_Remove(oldObj);
+	CPortalSimulator::Pre_UTIL_Remove( oldObj );
 #endif
 
 	oldObj->AddEFlags( EFL_KILLME );	// Make sure to ignore further calls into here or UTIL_Remove.
@@ -492,7 +492,7 @@ void UTIL_RemoveImmediate( CBaseEntity *oldObj )
 	g_bDisableEhandleAccess = false;
 
 #ifdef PORTAL
-	CPortalSimulator::Post_UTIL_Remove(oldObj);
+	CPortalSimulator::Post_UTIL_Remove( oldObj );
 #endif
 }
 
@@ -1590,6 +1590,7 @@ void UTIL_ClipPunchAngleOffset( QAngle &in, const QAngle &punch, const QAngle &c
 }
 
 
+
 extern int	g_sModelIndexBubbles;// holds the index for the bubbles model
 
 void UTIL_Bubbles( const Vector& mins, const Vector& maxs, int count )
@@ -2055,8 +2056,10 @@ void UTIL_ValidateSoundName( string_t &name, const char *defaultStr )
 //			sep - Character to use as separator. UNDONE: allow multiple separator chars
 // Output : Returns a pointer to the next token to be parsed.
 //-----------------------------------------------------------------------------
-const char *nexttoken(char *token, const char *str, char sep)
+const char *nexttoken(char *token, size_t nMaxTokenLen, const char *str, char sep)
 {
+	if ( nMaxTokenLen == 0 )
+		return NULL;
 	if ((str == NULL) || (*str == '\0'))
 	{
 		*token = '\0';
@@ -2067,9 +2070,16 @@ const char *nexttoken(char *token, const char *str, char sep)
 	// Copy everything up to the first separator into the return buffer.
 	// Do not include separators in the return buffer.
 	//
+	// Bounded copy (CVE-2017-20205: model/ragdoll keyvalues overflowed the caller's token buffer).
+	size_t nCopied = 0;
 	while ((*str != sep) && (*str != '\0'))
 	{
-		*token++ = *str++;
+		if ( nCopied + 1 < nMaxTokenLen )
+		{
+			*token++ = *str;
+			++nCopied;
+		}
+		++str;
 	}
 	*token = '\0';
 
@@ -2183,7 +2193,7 @@ static int UTIL_GetNewCheckClient( int check )
 		{
 			g_CheckClient.m_checkCluster = clusterIndex;
 			engine->GetPVSForCluster( clusterIndex, sizeof(g_CheckClient.m_checkPVS), g_CheckClient.m_checkPVS );
-			
+
 #if defined ( PORTAL )
 			// Add in any clusters seen by portals.
 			int iPortalCount = CPortal_Base2D_Shared::AllPortals.Count();
@@ -2205,7 +2215,6 @@ static int UTIL_GetNewCheckClient( int check )
 				}
 			}
 #endif // PORTAL 
-
 		}
 	}
 	
@@ -3013,6 +3022,7 @@ bool UTIL_IsGroundLevel( float radius, const Vector &position, float hullHeight,
 	return true;
 }
 
+
 void UTIL_SendClientCommandKVToPlayer( KeyValues *pKV, CBasePlayer *pPlayer )
 {
 	KeyValues::AutoDelete autodelete( pKV );
@@ -3034,7 +3044,7 @@ void UTIL_SendClientCommandKVToPlayer( KeyValues *pKV, CBasePlayer *pPlayer )
 	}
 }
 
-void UTIL_RecordAchievementEvent( const char *pszAchievementname, CBasePlayer *pPlayer /*= NULL*/ )
+CEG_NOINLINE void UTIL_RecordAchievementEvent( const char *pszAchievementname, CBasePlayer *pPlayer /*= NULL*/ )
 {
 	bool bIsWriteStat = ( strchr( pszAchievementname, '@' ) || strchr( pszAchievementname, '[' ) || strchr( pszAchievementname, '(' ) ); // Achievements cannot have @[( symbols in names - it's a stat
 	KeyValues *pKV; 
@@ -3045,6 +3055,8 @@ void UTIL_RecordAchievementEvent( const char *pszAchievementname, CBasePlayer *p
 
 	UTIL_SendClientCommandKVToPlayer( pKV, pPlayer );
 }
+
+CEG_PROTECT_FUNCTION( UTIL_RecordAchievementEvent );
 
 //=============================================================================
 //

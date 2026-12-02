@@ -6,8 +6,8 @@
 
 #include "cbase.h"
 #include "func_tank.h"
-#include "Sprite.h"
-#include "EnvLaser.h"
+#include "sprite.h"
+#include "envlaser.h"
 #include "basecombatweapon.h"
 #include "explode.h"
 #include "eventqueue.h"
@@ -18,14 +18,14 @@
 #include "ndebugoverlay.h"
 #include "grenade_beam.h"
 #include "vstdlib/random.h"
-#include "engine/IEngineSound.h"
+#include "engine/ienginesound.h"
 #include "physics_cannister.h"
 #include "decals.h"
 #include "shake.h"
 #include "particle_smokegrenade.h"
 #include "player.h"
 #include "entitylist.h"
-#include "IEffects.h"
+#include "ieffects.h"
 #include "ai_basenpc.h"
 #include "ai_behavior_functank.h"
 #include "weapon_rpg.h"
@@ -1691,7 +1691,7 @@ void CFuncTank::CalcPlayerCrosshairTarget( Vector *pVecTarget )
 	
 	vecStart = pPlayer->EyePosition();
 
-	if ( !IsX360() )
+	if ( !IsGameConsole() )
 	{
 		vecDir = pPlayer->EyeDirection3D();
 	}
@@ -2238,7 +2238,7 @@ void CFuncTank::Fire( int bulletCount, const Vector &barrelEnd, const Vector &fo
 
 	if( pAttacker && pAttacker->IsPlayer() )
 	{
-		if ( IsX360() )
+		if ( IsGameConsole() )
 		{
 			UTIL_PlayerByIndex(1)->RumbleEffect( RUMBLE_AR2, 0, RUMBLE_FLAG_RESTART | RUMBLE_FLAG_RANDOM_AMPLITUDE );
 		}

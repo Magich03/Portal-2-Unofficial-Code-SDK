@@ -16,7 +16,7 @@
 #include "ai_baseactor.h"
 #include "tier1/strtools.h"
 #include "vstdlib/random.h"
-#include "engine/IEngineSound.h"
+#include "engine/ienginesound.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -43,8 +43,9 @@ public:
 	Class_T Classify ( void );
 	void	HandleAnimEvent( animevent_t *pEvent );
 	int		GetSoundInterests ( void );
-
 	
+	virtual int		UpdateTransmitState( void );
+
 	void	TempGunEffect( void );
 
 	string_t			m_strHullName;
@@ -101,8 +102,6 @@ int CGenericActor::GetSoundInterests ( void )
 void CGenericActor::Spawn()
 {
 	Precache();
-
-	g_pScriptVM->SetValue("owninginstance", this->GetScriptInstance());
 
 	SetModel( STRING( GetModelName() ) );
 
@@ -168,6 +167,15 @@ void CGenericActor::Precache()
 {
 	PrecacheModel( STRING( GetModelName() ) );
 }	
+
+//=========================================================
+// Send to all clients since we need to drive the lighted mouth with this
+//=========================================================
+int CGenericActor::UpdateTransmitState()
+{
+	// ALWAYS transmit to all clients.
+	return SetTransmitState( FL_EDICT_ALWAYS );
+}
 
 //=========================================================
 // AI Schedules Specific to this NPC

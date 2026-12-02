@@ -22,8 +22,10 @@
 
 class CAI_Agent;
 
+#ifndef DBGFLAG_STRINGS_STRIP
 void DevMsg( CAI_Agent *pAI, unsigned flags, const char *pszFormat, ... );
 void DevMsg( CAI_Agent *pAI, const char *pszFormat, ... );
+#endif
 
 typedef CBitVec<MAX_CONDITIONS> CAI_ScheduleBits;
 

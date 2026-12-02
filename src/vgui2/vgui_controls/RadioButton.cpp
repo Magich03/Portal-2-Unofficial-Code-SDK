@@ -8,19 +8,19 @@
 #include <stdarg.h>
 #include <stdio.h>
 
-#include <vgui/IInput.h>
-#include <vgui/IPanel.h>
-#include <vgui/IScheme.h>
-#include <vgui/ISystem.h>
-#include <vgui/IVGui.h>
-#include <vgui/KeyCode.h>
+#include <vgui/iinput.h>
+#include <vgui/ipanel.h>
+#include <vgui/ischeme.h>
+#include <vgui/isystem.h>
+#include <vgui/ivgui.h>
+#include <vgui/keycode.h>
 #include <keyvalues.h>
 
-#include <vgui_controls/FocusNavGroup.h>
-#include <vgui_controls/Image.h>
-#include <vgui_controls/RadioButton.h>
-#include <vgui_controls/TextImage.h>
-#include <vgui_controls/Controls.h>
+#include <vgui_controls/focusnavgroup.h>
+#include <vgui_controls/image.h>
+#include <vgui_controls/radiobutton.h>
+#include <vgui_controls/textimage.h>
+#include <vgui_controls/controls.h>
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include <tier0/memdbgon.h>

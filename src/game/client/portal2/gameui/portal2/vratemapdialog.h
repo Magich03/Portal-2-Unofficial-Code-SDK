@@ -35,7 +35,7 @@ public:
 	MESSAGE_FUNC( MsgReturnToGame, "MsgReturnToGame" );
 	MESSAGE_FUNC_CHARPTR( MapDownloadAborted, "MapDownloadAborted", msg );
 
-	void ThumbnailLoaded( const FileAsyncRequest_t &asyncRequest, int numReadBytes, FSAsyncStatus_t err );
+	void ThumbnailLoaded( CUtlBuffer &srcBuf, FSAsyncStatus_t err );
 
 	void CommitChanges();
 

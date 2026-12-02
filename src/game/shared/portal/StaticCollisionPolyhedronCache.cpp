@@ -6,8 +6,8 @@
 //=====================================================================================//
 
 #include "cbase.h"
-#include "StaticCollisionPolyhedronCache.h"
-#include "engine/IEngineTrace.h"
+#include "staticcollisionpolyhedroncache.h"
+#include "engine/ienginetrace.h"
 #include "edict.h"
 
 #include "tier0/memdbgon.h"
@@ -195,7 +195,7 @@ void CStaticCollisionPolyhedronCache::Update( void )
 	//brushes
 	if( sv_portal_staticcollisioncache_cachebrushes.GetBool() )
 	{
-		int iBrush = 0;
+		int iBrush = 0;		
 		int iBrushContents;
 
 		CPolyhedron *pTempPolyhedron = ConvertBrushToPolyhedron( iBrush, MASK_SOLID | CONTENTS_PLAYERCLIP | CONTENTS_MONSTERCLIP, true );

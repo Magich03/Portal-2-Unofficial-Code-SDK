@@ -7,21 +7,21 @@
 
 #include <stdio.h>
 
-#include <vgui/IInput.h>
-#include <vgui/IPanel.h>
-#include <vgui/ILocalize.h>
-#include <vgui/IScheme.h>
-#include <vgui/ISurface.h>
+#include <vgui/iinput.h>
+#include <vgui/ipanel.h>
+#include <vgui/ilocalize.h>
+#include <vgui/ischeme.h>
+#include <vgui/isurface.h>
 #include <keyvalues.h>
-#include <vgui/MouseCode.h>
+#include <vgui/mousecode.h>
 
-#include <vgui_controls/SectionedListPanel.h>
-#include <vgui_controls/Button.h>
-#include <vgui_controls/Controls.h>
-#include <vgui_controls/Label.h>
-#include <vgui_controls/ScrollBar.h>
-#include <vgui_controls/TextImage.h>
-#include <vgui_controls/ImageList.h>
+#include <vgui_controls/sectionedlistpanel.h>
+#include <vgui_controls/button.h>
+#include <vgui_controls/controls.h>
+#include <vgui_controls/label.h>
+#include <vgui_controls/scrollbar.h>
+#include <vgui_controls/textimage.h>
+#include <vgui_controls/imagelist.h>
 
 #include "utlvector.h"
 

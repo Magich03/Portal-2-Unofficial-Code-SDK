@@ -5,8 +5,8 @@
 // $NoKeywords: $
 //=============================================================================//
 #include "cbase.h"
-#include "c_AI_BaseNPC.h"
-#include "engine/IVDebugOverlay.h"
+#include "c_ai_basenpc.h"
+#include "engine/ivdebugoverlay.h"
 
 #if defined( HL2_DLL ) || defined( HL2_EPISODIC )
 #include "c_basehlplayer.h"
@@ -161,7 +161,7 @@ void C_AI_BaseNPC::ClientThink( void )
 void C_AI_BaseNPC::OnDataChanged( DataUpdateType_t type )
 {
 	BaseClass::OnDataChanged( type );
-	
+
 	// Make sure we're thinking
 	if ( type == DATA_UPDATE_CREATED )
 	{
@@ -172,7 +172,7 @@ void C_AI_BaseNPC::OnDataChanged( DataUpdateType_t type )
 			MouthInfo().ActivateEnvelope();
 		}
 	}
-
+	
 	if ( ( ShouldModifyPlayerSpeed() == true ) || ( m_flTimePingEffect > gpGlobals->curtime ) )
 	{
 		SetNextClientThink( CLIENT_THINK_ALWAYS );
@@ -197,4 +197,3 @@ void C_AI_BaseNPC::GetRagdollInitBoneArrays( matrix3x4a_t *pDeltaBones0, matrix3
 		SetupBones( pCurrentBones, MAXSTUDIOBONES, BONE_USED_BY_ANYTHING, gpGlobals->curtime );
 	}
 }
-

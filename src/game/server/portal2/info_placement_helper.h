@@ -1,149 +1,116 @@
-ï»¿//===== Copyright ï¿½ 1996-2005, Valve Corporation, All rights reserved. ======//
+//============== Copyright © Valve Corporation, All rights reserved. =================//
 //
-// Purpose:
+// Helper entities which assist in portal placement by players
 //
-// $NoKeywords: $
-//===========================================================================//
+//=====================================================================================//
 
-#ifndef INFO_PLACEMENT_HELPER_H
-#define INFO_PLACEMENT_HELPER_H
+#ifndef INFO_PLACEMENT_HELPER_H_
+#define INFO_PLACEMENT_HELPER_H_
 #ifdef _WIN32
 #pragma once
 #endif
-#include "baseentity.h"
-#include "portal_base2d.h"
-#include "igamesystem.h"
 
-//-----------------------------------------------------------------------------
-// Purpose: Entity to help correct portal placement shots
-//-----------------------------------------------------------------------------
+#include "baseentity.h"
+
 class CInfoPlacementHelper : public CPointEntity
 {
 public:
-    DECLARE_CLASS( CInfoPlacementHelper, CPointEntity );
-    DECLARE_SERVERCLASS();
-    DECLARE_DATADESC();
+	DECLARE_CLASS( CInfoPlacementHelper, CPointEntity );
+	DECLARE_SERVERCLASS();
+	DECLARE_DATADESC();
 
-    CInfoPlacementHelper();
+	CInfoPlacementHelper();
+	virtual void Spawn( void );
+	virtual void UpdateOnRemove( void );
+	virtual void DrawDebugGeometryOverlays( void );
+	virtual void NotifyPortalEvent( PortalEvent_t nEventType, CPortal_Base2D *pNotifier );
+	virtual void OnRestore( void );
 
-    virtual void Spawn();
-    virtual void UpdateOnRemove();
-    virtual void DrawDebugGeometryOverlays();
-    virtual void NotifyPortalEvent( PortalEvent_t nEventType, CPortal_Base2D *pNotifier );
-    virtual void OnRestore();
-    virtual int UpdateTransmitState(); // Linux
-    virtual int ObjectCaps() // Purpose: Completely restored
-    { // Line 36
-        return BaseClass::ObjectCaps() | (m_hOwnerEntity.Get() != NULL ? FCAP_DONT_SAVE : 0); // Line 37
-    } // Line 38
-    float GetTargetRadius() { return m_flRadius; } // Optimized, however, confirmed to be 100% accurate since it is used in CWeaponPortalgun::AttemptSnapToPlacementHelper
-    void OnObjectPlaced( CBaseEntity * ); // ??
+	virtual int UpdateTransmitState( void )	// set transmit filter to transmit always
+	{
+		return SetTransmitState( FL_EDICT_ALWAYS );
+	}
+	
+	virtual inline int ObjectCaps( void )
+	{
+		int flags = ( GetOwnerEntity() ) ? FCAP_DONT_SAVE : 0;
+		return ( BaseClass::ObjectCaps() | flags );
+	}
 
-    CBaseEntity *GetTargetOverride() // Purpose: Provide an alternative entity's information instead of this one
-    { // Note: This is completely optimized, but restored based on repeated logic in GetTargetOrigin() and GetTargetAngles()
-        CBaseEntity *pEntity = gEntList.FindEntityByName( NULL, m_strTargetProxy ); // pEntity is a custom var name
-        if ( pEntity )
-        {
-            return pEntity;
-        }
-        else
-        {
-            Warning( "Placement proxy entity %s not found!\n", STRING( m_strTargetProxy.Get() ) );
-        }
-        return NULL;
-    }
+	float GetTargetRadius( void ) { return m_flRadius; }
 
-	const Vector &GetTargetOrigin() // Purpose: Completely restored. Rewritten using the GetTargetOverride optimized function
-    { // Line 57
+	void OnObjectPlaced( CBaseEntity *pObject )
+	{
+		m_OnObjectPlaced.FireOutput( pObject, this );
+	}
 
-		if ( m_strTargetProxy.Get() != NULL_STRING )
+	// return an override target that we should be attaching to instead of just placing in mid air.
+	inline CBaseEntity* GetTargetOverride( void )
+	{
+		if ( m_strTargetEntity.Get() == NULL_STRING )
+			return NULL;
+
+		return gEntList.FindEntityByName( NULL, STRING( m_strTargetEntity.Get() ) );
+	}
+
+	inline const Vector &GetTargetOrigin( void )
+	{
+		if ( m_strTargetProxy.Get() == NULL_STRING )
+			return GetAbsOrigin();
+
+		CBaseEntity *pProxy = gEntList.FindEntityByName( NULL, STRING( m_strTargetProxy.Get() ) );
+		if ( pProxy == NULL )
 		{
-			CBaseEntity* pProxy = GetTargetOverride();
-
-			if ( pProxy )
-			{
-				return pProxy->GetAbsOrigin();
-			}
+			Warning("Placement proxy entity %s not found!\n", STRING( m_strTargetProxy.Get() ) );
+			return GetAbsOrigin();
 		}
-		return GetAbsOrigin();
-    } // Line 69
 
-    const QAngle &GetTargetAngles() // Purpose: Completely restored. Rewritten using the GetTargetOverride optimized function
-    { // Line 72
+		return pProxy->GetAbsOrigin();
+	}
 
-		if ( m_strTargetProxy.Get() != NULL_STRING )
+	inline const QAngle &GetTargetAngles( void )
+	{
+		Assert( m_bSnapToHelperAngles );
+
+		if ( m_strTargetProxy.Get() == NULL_STRING )
+			return GetAbsAngles();
+
+		CBaseEntity *pProxy = gEntList.FindEntityByName( NULL, STRING( m_strTargetProxy.Get() ) );
+		if ( pProxy == NULL )
 		{
-
-			CBaseEntity* pProxy = GetTargetOverride();
-
-			if ( pProxy )
-			{
-
-				return pProxy->GetAbsAngles();
-			}
+			Warning("Placement proxy entity %s not found!\n", STRING( m_strTargetProxy.Get() ) );
+			return GetAbsAngles();
 		}
-		return GetAbsAngles();
-    } // Line 86
 
-    // Entity KeyValue checks
-    bool ShouldUseHelperAngles();                   // Linux. Used only in CWeaponPortalgun::AttemptSnapToPlacementHelper
-    bool ShouldForcePlacement();                    // Optimized (Reimplemented based on an obvious prediction)
+		return pProxy->GetAbsAngles();
+	}
 
-    // Entity status
-    void Enable();
-    void Disable(float );                           // ?? Optimized
-    void Disable();
-    bool IsEnabled();                               // Linux
+	bool ShouldUseHelperAngles( void );
+	inline bool ShouldForcePlacement( void ) { return m_bForcePlacement; };
 
-    void BindToPortal( CPortal_Base2D *pPortal );
+	void Enable( void ) { m_bDisabled = false; };
+	void Disable( void ) { m_bDisabled = true; }
+	void Disable( float flDuration ) { m_flDisableTime = ( gpGlobals->curtime + flDuration ); }
+	bool IsEnabled( void );
+	void BindToPortal( CPortal_Base2D *pPortal );
+	
+	void InputEnable( inputdata_t &inputdata );
+	void InputDisable( inputdata_t &inputdata );
 
-    // Entity inputs
-    void InputEnable( inputdata_t &inputdata );
-    void InputDisable( inputdata_t &inputdata );
-
-    // Entity outputs
-    COutputEvent m_OnObjectPlaced;
-    COutputFloat m_ObjectPlacedSize;
-
-    // Proxy entity compatibility
-    CNetworkVar( string_t, m_strTargetProxy );
-    CNetworkVar( string_t, m_strTargetEntity );
-    CNetworkVar( float, m_flRadius );
-
-    CNetworkVar( bool, m_bSnapToHelperAngles );
-    CNetworkVar( bool, m_bForcePlacement );
-
-    CNetworkVar( bool, m_bDisabled );
-    CNetworkVar( float, m_flDisableTime );
+	COutputEvent	m_OnObjectPlaced;
+	COutputFloat	m_ObjectPlacedSize;
 
 private:
-    CNetworkVar( bool, m_bDeferringToPortal );
+	CNetworkVar( string_t, m_strTargetProxy );		// Name of a proxy entity to use for our position
+	CNetworkVar( string_t, m_strTargetEntity );		// Name of a specific entity we are supposed to attach to.
+	CNetworkVar( float, m_flRadius );
+	CNetworkVar( bool, m_bSnapToHelperAngles );	// Use the helper's angles for placement
+	CNetworkVar( bool, m_bForcePlacement );		// if set, placing at this helper will not use the normal placement validity rules
+	CNetworkVar( bool, m_bDisabled );
+	CNetworkVar( float, m_flDisableTime );		// Time to be disabled for
+	CNetworkVar( bool, m_bDeferringToPortal );	// Whether or not we're waiting for a portal placed via us is still in position
 };
 
-//-----------------------------------------------------------------------------
-// Purpose: Internal class to help allocate and manage existing helpers
-//          Has a similar structure to CRemarkableEntityList
-//-----------------------------------------------------------------------------
-// idk if these are even correct or static apart from their names
-// However, they are all correctly placed
-// TODO: What is InfoPlacementHandle_t ?
-class CInfoPlacementManager : public CAutoGameSystem
-{
-public:
-    virtual void LevelShutdownPostEntity();															// Linux
+CInfoPlacementHelper* UTIL_FindPlacementHelper( const Vector& vecEndPoint, CBasePlayer *pPlayer );
 
-    void Purge();																					// Optimized out of all builds; reimplmented based on obvious predictions...
-    void AddPlacementHelper( CInfoPlacementHelper *pHelper );										// Windows
-    void RemovePlacementHelper( CInfoPlacementHelper *pHelper );									// need to confirm pHelper variable name!
-    CInfoPlacementHelper *FindPlacementHelper( const Vector &vecOrigin, CBasePlayer *pPlayer );		// Windows
-private:
-    CUtlVector<CHandle<CInfoPlacementHelper>> m_PlacementHelpers;									// list of placement helpers in the current level
-};
-
-extern CInfoPlacementManager g_PlacementManager;
-
-extern CInfoPlacementHelper *UTIL_FindPlacementHelper( const Vector &vecEndPoint, CBasePlayer *pPlayer );
-
-extern ConVar sv_show_placement_help_in_preview; // TODO: Oddly not used in this file; What is it actually used for? Junk ConVar?
-
-#endif // INFO_PLACEMENT_HELPER_H
+#endif // INFO_PLACEMENT_HELPER_H_

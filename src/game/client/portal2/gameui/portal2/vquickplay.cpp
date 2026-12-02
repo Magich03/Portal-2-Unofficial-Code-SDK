@@ -4,18 +4,16 @@
 //
 //============================================================================//
 
-// NOTE: This won't work unless some additional workshop related code is RE'd
-#ifdef PORTAL2_PUZZLEMAKER
-
 #include "cbase.h"
 
+#if defined( PORTAL2_PUZZLEMAKER )
 #include "vquickplay.h"
-#include "VFooterPanel.h"
-#include "VHybridButton.h"
+#include "vfooterpanel.h"
+#include "vhybridbutton.h"
 #include "vgenericwaitscreen.h"
-#include "VGenericConfirmation.h"
+#include "vgenericconfirmation.h"
 #include "c_community_coop.h"
-#include "vgui/ISurface.h"
+#include "vgui/isurface.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -317,6 +315,7 @@ void EnumerationTypeItem::OnKeyCodePressed( vgui::KeyCode code )
 	switch( GetBaseButtonCode( code ) )
 	{
 	case KEY_XBUTTON_A:
+	case STEAMCONTROLLER_A:
 	case KEY_ENTER:
 		{
 			EnumerationTypeItem* pListItem = static_cast< EnumerationTypeItem* >( m_pListCtrlr->GetSelectedPanelItem() );
@@ -338,7 +337,7 @@ void EnumerationTypeItem::OnKeyCodePressed( vgui::KeyCode code )
 //-----------------------------------------------------------------------------
 // Purpose:	
 //-----------------------------------------------------------------------------
-void EnumerationTypeItem::OnMousePressed( vgui::MouseCode code )
+void EnumerationTypeItem::OnMousePressed( vgui::MouseCode code ) 
 {
 	if ( code == MOUSE_LEFT )
 	{
@@ -514,11 +513,13 @@ void CQuickPlay::OnKeyCodePressed(KeyCode code)
 
 	switch ( GetBaseButtonCode( code ) )
 	{
+	case STEAMCONTROLLER_A:
 	case KEY_XBUTTON_A:
 		StartEnumeration();
 		BaseClass::OnKeyCodePressed(code);
 		break;
 
+	case STEAMCONTROLLER_B:
 	case KEY_XBUTTON_B:
 		BASEMODPANEL_SINGLETON.SetCommunityMapQueueMode( ( BASEMODPANEL_SINGLETON.GetCommunityMapQueueMode() == QUEUEMODE_QUICK_PLAY ) ? QUEUEMODE_USER_QUEUE : QUEUEMODE_USER_COOP_QUEUE );
 		BaseClass::OnKeyCodePressed(code);
@@ -924,4 +925,4 @@ void CQuickPlay::LaunchQuickPlayMap( PublishedFileId_t unFileID )
 	m_eState = IDLE;
 }
 
-#endif // 0
+#endif // PORTAL2_PUZZLEMAKER

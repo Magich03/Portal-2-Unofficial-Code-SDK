@@ -13,7 +13,6 @@
 #endif
 
 #include "cbase.h"
-
 class CProp_Portal;
 
 class CFuncPortalDetector : public CBaseEntity
@@ -21,26 +20,26 @@ class CFuncPortalDetector : public CBaseEntity
 public:
 	DECLARE_CLASS( CFuncPortalDetector, CBaseEntity );
 
-	CFuncPortalDetector::CFuncPortalDetector();
-	CFuncPortalDetector::~CFuncPortalDetector();
+	CFuncPortalDetector();
+	~CFuncPortalDetector();
 
 	// Overloads from base entity
 	virtual void	Spawn( void );
 	
-	void SetActive( bool bActive );
+	virtual void SetActive( bool bActive );
 
 	// Inputs to flip functionality on and off
 	void InputDisable( inputdata_t &inputdata );
 	void InputEnable( inputdata_t &inputdata );
 	void InputToggle( inputdata_t &inputdata );
-	
+
 	virtual void NotifyPortalEvent( PortalEvent_t nEventType, CPortal_Base2D *pNotifier );
-	virtual void UpdateOnPortalMoved( CProp_Portal *pPortal );
-    virtual void UpdateOnPortalActivated( CProp_Portal *pPortal );
+	virtual void UpdateOnPortalMoved( CProp_Portal* pPortal );
+	virtual void UpdateOnPortalActivated( CProp_Portal* pPortal );
 
 	// misc public methods
-	bool IsActive( void ) { return m_bActive; }	// is this area currently detecting portals
-	int GetLinkageGroupID( void ) { return m_iLinkageGroupID; }
+	virtual bool IsActive( void ) { return m_bActive; }	// is this area currently detecting portals
+	virtual int GetLinkageGroupID( void ) { return m_iLinkageGroupID; }
 
 	COutputEvent m_OnStartTouchPortal;
 	COutputEvent m_OnStartTouchPortal1;
@@ -54,24 +53,29 @@ public:
 	COutputEvent m_OnEndTouchBothLinkedPortals;
 
 	DECLARE_DATADESC();
-    CFuncPortalDetector *m_pNext;
-	
-	bool IsPortalTouchingDetector( const CProp_Portal *pPortal );
+
+	CFuncPortalDetector		*m_pNext;			// Needed for the template list	
+
+	// Is a portal specified already touching this detector?
+	virtual bool IsPortalTouchingDetector( const CProp_Portal* pPortal );
 
 protected:
-	
-	virtual void PortalPlacedInsideBounds( CProp_Portal *pPortal );
-	virtual void PortalRemovedFromInsideBounds( CProp_Portal * );
-	
+
+	// Called when portals move to/from an area with a portal detector
+	virtual void PortalPlacedInsideBounds( CProp_Portal* pPortal );
+	virtual void PortalRemovedFromInsideBounds( CProp_Portal* pPortal );
+
 	bool	m_bActive;			// are we currently detecting portals
 	int		m_iLinkageGroupID;	// what set of portals are we testing for?
-	bool	m_bCheckAllIDs;
-
-	CHandle<CBaseEntity> m_phTouchingPortals[2];
-	int m_iTouchingPortalCount;
+	bool	m_bCheckAllIDs;		// ignore the GroupID and just check all IDs
 	
+	// Room for 2: no more than 2 portals per linkage id are allowed.
+	EHANDLE m_phTouchingPortals[2];
+	int	m_iTouchingPortalCount;
 };
 
+// Global interface for getting the list of portal detectors.
+// Portals walk this when they move so all detectors can update.
 CFuncPortalDetector* GetPortalDetectorList();
 
 #endif

@@ -1,49 +1,48 @@
-#ifndef PORTAL_PLAYER_LOCAL_DATA_H
-#define PORTAL_PLAYER_LOCAL_DATA_H
+//========= Copyright © 1996-2009, Valve Corporation, All rights reserved. ============//
+//
+// Purpose: 
+//
+//=============================================================================//
 
-#include "cbase.h"
+#ifndef C_PORTAL_PLAYERLOCALDATA_H
+#define C_PORTAL_PLAYERLOCALDATA_H
+#ifdef _WIN32
+#pragma once
+#endif
+
+#include "dt_recv.h"
 #include "portal_player_shared.h"
+#include "c_trigger_tractorbeam.h"
 
-#define CPortalPlayerLocalData C_PortalPlayerLocalData
-
-class C_Trigger_TractorBeam;
+EXTERN_RECV_TABLE( DT_PortalLocal );
+EXTERN_RECV_TABLE( DT_PortalPlayerStatistics );
 
 class C_PortalPlayerLocalData
 {
 public:
-	
+	DECLARE_PREDICTABLE();
 	DECLARE_CLASS_NOBASE( C_PortalPlayerLocalData );
 	DECLARE_EMBEDDED_NETWORKVAR();
-	DECLARE_SIMPLE_DATADESC();
-	DECLARE_PREDICTABLE();
 
 	C_PortalPlayerLocalData();
 
-	StickCameraState m_nStickCameraState;
-	InAirState m_InAirState;
-	PaintPowerType m_PaintedPowerType;
+	// PORTAL
+#if USE_SLOWTIME
+	bool	m_bSlowingTime;
+	float	m_flSlowTimeRemaining;
+	float	m_flSlowTimeMaximum;
+#endif // USE_SLOWTIME
+	bool	m_bShowingViewFinder;
 
-	int m_nLocatorEntityIndices;
+	float	m_flAirControlSupressionTime;
 
-	bool m_bShowingViewFinder;
-	bool m_bPlacingPhoto;
-	bool m_bDoneStickInterp;
-	bool m_bDoneCorrectPitch;
-	bool m_bAttemptHullResize;
-	bool m_bJumpedThisFrame;
-	bool m_bBouncedThisFrame;
-	bool m_bDuckedInAir;
-	bool m_bZoomedIn;
-	bool m_bPreventedCrouchJumpThisFrame;
+	// FIXME: Obsolete!
+	int		m_nLocatorEntityIndices[16];
+	bool	m_bPlacingPhoto;
 
-	float m_flAirControlSupressionTime;
-	float m_flAirInputScale;
-	float m_flCurrentStickTime;
-	float m_fBouncedTime;
 
-	CountdownTimer m_PaintedPowerTimer;
+	// PAINT
 	CachedPaintPowerChoiceResult m_CachedPaintPowerChoiceResults[PAINT_POWER_TYPE_COUNT];
-
 	Vector m_StickNormal;
 	Vector m_OldStickNormal;
 	Vector m_vPreUpdateVelocity;
@@ -59,27 +58,25 @@ public:
 	Vector m_CachedDuckHullMaxAttempt;
 	Vector m_vLocalUp;
 	Vector m_vEyeOffset;
-
 	QAngle m_qQuaternionPunch;
-
-#ifdef NO_TRACTOR_BEAM
-	EHANDLE m_hTractorBeam; // Was probably CHandle<> instead
-#else
-	CHandle<C_Trigger_TractorBeam> m_hTractorBeam;
-#endif
+	PaintPowerType m_PaintedPowerType;
+	CountdownTimer m_PaintedPowerTimer;
+	float m_flAirInputScale;
+	float m_flCurrentStickTime;
+	StickCameraState m_nStickCameraState;
+	InAirState m_InAirState;
+	bool m_bDoneStickInterp;
+	bool m_bDoneCorrectPitch;
+	bool m_bAttemptHullResize;
+	bool m_bJumpedThisFrame;
+	bool m_bBouncedThisFrame;
+	bool m_bDuckedInAir;
+	CHandle< C_Trigger_TractorBeam > m_hTractorBeam;
 	int m_nTractorBeamCount;
-
-	// Client only
-
-	Vector m_PaintPowerHudInfoPosition[PAINT_POWER_TYPE_COUNT];
-	Vector m_PaintPowerHudInfoNormal[PAINT_POWER_TYPE_COUNT];
-
-	// Hard to tell what type this was.
-	bool m_PaintPowerHudInfoValidity[PAINT_POWER_TYPE_COUNT];
-
-
+	bool m_bZoomedIn;
+	float m_fBouncedTime;
+	bool m_bPreventedCrouchJumpThisFrame;
 };
 
-EXTERN_RECV_TABLE(DT_PortalLocal);
 
-#endif //PORTAL_PLAYER_LOCAL_DATA_H
+#endif	// C_PORTAL_PLAYERLOCALDATA_H

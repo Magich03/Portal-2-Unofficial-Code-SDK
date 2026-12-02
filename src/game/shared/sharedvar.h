@@ -40,7 +40,7 @@
 	{
 		if ( iIn == INVALID_NETWORKED_EHANDLE_VALUE )
 		{
-			return INVALID_EHANDLE_INDEX;
+			return EHANDLE::FromIndex( INVALID_EHANDLE_INDEX );
 		}
 		else
 		{
@@ -60,7 +60,7 @@ class CSharedVarSaveDataOps;
 
 // Templated save/restore functions for shared vars (add specializations as needed)
 template< class Type >
-static void SharedVar_Save( ISave *pSave, Type *pValue, int iCount = 1 )
+TEMPLATE_STATIC void SharedVar_Save( ISave *pSave, Type *pValue, int iCount = 1 )
 {
 	int iNumBytes = sizeof( Type ) * iCount;
 	pSave->WriteInt( &iNumBytes );
@@ -68,14 +68,14 @@ static void SharedVar_Save( ISave *pSave, Type *pValue, int iCount = 1 )
 }
 
 template< class Type >
-static void SharedVar_Restore( IRestore *pRestore, Type *pValue )
+TEMPLATE_STATIC void SharedVar_Restore( IRestore *pRestore, Type *pValue )
 {
 	int iNumBytes = pRestore->ReadInt();
 	pRestore->ReadData( (char*)( (void*)(pValue) ), iNumBytes, 0 );
 }
 
 template< class Type >
-static bool SharedVar_IsEmpty( Type *pValue, int iCount = 1 )
+TEMPLATE_STATIC bool SharedVar_IsEmpty( Type *pValue, int iCount = 1 )
 {
 	char *pChar = (char*)( (void*)(pValue) );
 	int iNumBytes = sizeof( Type ) * iCount;
@@ -92,22 +92,27 @@ static bool SharedVar_IsEmpty( Type *pValue, int iCount = 1 )
 }
 
 template< class Type >
-static void SharedVar_MakeEmpty( Type *pValue, int iCount = 1 )
+TEMPLATE_STATIC void SharedVar_MakeEmpty( Type *pValue, int iCount = 1 )
 {
 	memset( pValue, 0, sizeof( Type ) * iCount );
 }
 
+#ifdef GNUC
+#define SELECTOR __attribute__((weak))
+#else
+#define SELECTOR
+#endif
 
 // EHANDLE Save/Restore specializations
 template<>
-TEMPLATE_STATIC void SharedVar_Save<EHANDLE>( ISave *pSave, EHANDLE *pValue, int iCount )
+SELECTOR TEMPLATE_STATIC void SharedVar_Save<EHANDLE>( ISave *pSave, EHANDLE *pValue, int iCount )
 {
 	pSave->WriteInt( &iCount );
 	pSave->WriteEHandle( pValue, iCount );
 }
 
 template<>
-TEMPLATE_STATIC void SharedVar_Restore<EHANDLE>( IRestore *pRestore, EHANDLE *pValue )
+SELECTOR TEMPLATE_STATIC void SharedVar_Restore<EHANDLE>( IRestore *pRestore, EHANDLE *pValue )
 {
 	int iCount = pRestore->ReadInt();
 	pRestore->ReadEHandle( pValue, iCount );
@@ -131,7 +136,7 @@ template< class Type > void SharedVar_RestoreUtlVector( IRestore *pRestore, CUtl
 }
 
 template< class Type >
-static bool SharedVar_IsEmptyUtlVector( CUtlVector<Type> *pValue, int iCount = 1 )
+TEMPLATE_STATIC bool SharedVar_IsEmptyUtlVector( CUtlVector<Type> *pValue, int iCount = 1 )
 {
 	Assert( iCount == 1 );
 
@@ -139,7 +144,7 @@ static bool SharedVar_IsEmptyUtlVector( CUtlVector<Type> *pValue, int iCount = 1
 }
 
 template< class Type >
-static void SharedVar_MakeEmptyUtlVector( CUtlVector<Type> *pValue, int iCount = 1 )
+TEMPLATE_STATIC void SharedVar_MakeEmptyUtlVector( CUtlVector<Type> *pValue, int iCount = 1 )
 {
 	Assert( iCount == 1 );
 
@@ -172,8 +177,11 @@ public:
 
 	~CSharedVarBase( void )
 	{
-		m_pSharedMemory->Release();
-		m_pSharedMemory = NULL;
+		if ( m_pSharedMemory )
+		{
+			m_pSharedMemory->Release();
+			m_pSharedMemory = NULL;
+		}
 		m_pValue = NULL;
 	}
 
@@ -561,8 +569,11 @@ public:
 
 	~CSharedVarBase( void )
 	{
-		m_pSharedMemory->Release();
-		m_pSharedMemory = NULL;
+		if ( m_pSharedMemory )
+		{
+			m_pSharedMemory->Release();
+			m_pSharedMemory = NULL;
+		}
 		m_pValue = NULL;
 	}
 
@@ -587,8 +598,11 @@ public:
 
 	~CSharedVarBase( void )
 	{
-		m_pSharedMemory->Release();
-		m_pSharedMemory = NULL;
+		if ( m_pSharedMemory )
+		{
+			m_pSharedMemory->Release();
+			m_pSharedMemory = NULL;
+		}
 		m_pValue = NULL;
 	}
 
@@ -905,8 +919,11 @@ public:
 
 	~CSharedVarBase( void )
 	{
-		m_pSharedMemory->Release();
-		m_pSharedMemory = NULL;
+		if ( m_pSharedMemory )
+		{
+			m_pSharedMemory->Release();
+			m_pSharedMemory = NULL;
+		}
 		m_pValue = NULL;
 	}
 

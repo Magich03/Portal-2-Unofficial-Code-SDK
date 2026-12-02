@@ -11,9 +11,9 @@
 #endif
 
 #include "tier1/utlstring.h"
-#include "vgui_controls/Frame.h"
-#include "vgui_controls/EditablePanel.h"
-#include "vgui_controls/ImageList.h"
+#include "vgui_controls/frame.h"
+#include "vgui_controls/editablepanel.h"
+#include "vgui_controls/imagelist.h"
 #include "datacache/imdlcache.h"
 #include "matsys_controls/mdlpanel.h"
 

@@ -13,12 +13,12 @@
 #endif
 
 #include <vgui/vgui.h>
-#include <vgui/IPanel.h>
+#include <vgui/ipanel.h>
 #include <vstdlib/ikeyvaluessystem.h>
 
 #include "tier1/interface.h"
-#include "vgui/MouseCode.h"
-#include "vgui/KeyCode.h"
+#include "vgui/mousecode.h"
+#include "vgui/keycode.h"
 #include "tier3/tier3.h"
 
 
@@ -52,13 +52,13 @@ inline vgui::IInput *input()
 	return g_pVGuiInput;
 }
 
-// #include <vgui/IScheme.h>
+// #include <vgui/ischeme.h>
 inline vgui::ISchemeManager *scheme()
 {
 	return g_pVGuiSchemeManager;
 }
 
-// #include <vgui/ISurface.h>
+// #include <vgui/isurface.h>
 inline vgui::ISurface *surface()
 {
 	return g_pVGuiSurface;
@@ -76,7 +76,7 @@ inline vgui::IVGui *ivgui()
 	return g_pVGui;
 }
 
-// #include <vgui/IPanel.h>
+// #include <vgui/Ipanel.h>
 inline vgui::IPanel *ipanel()
 {
 	return g_pVGuiPanel;

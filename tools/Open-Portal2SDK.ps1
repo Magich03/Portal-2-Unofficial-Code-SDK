@@ -1,22 +1,30 @@
+param(
+    [switch]$ConfigureOnly,
+    [ValidateSet('auto', 'vs2022', 'vs2026')][string]$Preset = 'auto'
+)
 $ErrorActionPreference = 'Stop'
 $sdkRoot = Split-Path -Parent $PSScriptRoot
-$solution = Join-Path $sdkRoot 'build\cmake\windows-x86\Portal2SDK.sln'
 $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
-if (-not (Test-Path -LiteralPath $solution)) {
-    throw 'Generate the solution first with Open-Portal2SDK.cmd or cmake --preset windows-x86.'
+if (-not (Test-Path -LiteralPath $vswhere)) { throw 'Install Visual Studio 2022 or newer with Desktop development with C++.' }
+$installations = & $vswhere -all -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -format json | ConvertFrom-Json
+$editors = @($installations | Where-Object { Test-Path (Join-Path $_.installationPath 'Common7\IDE\devenv.exe') } | Sort-Object { [version]$_.installationVersion } -Descending)
+if ($Preset -eq 'auto') {
+    $selected = if ($editors.Count) { $editors[0] } else { $installations | Sort-Object { [version]$_.installationVersion } -Descending | Select-Object -First 1 }
+    if (-not $selected) { throw 'No supported C++ toolchain was found.' }
+    $Preset = if (([version]$selected.installationVersion).Major -ge 18) { 'vs2026' } else { 'vs2022' }
 }
-$installation = $null
-if (Test-Path -LiteralPath $vswhere) {
-    $installation = & $vswhere -latest -version '[17.0,18.0)' -products Microsoft.VisualStudio.Product.Community Microsoft.VisualStudio.Product.Professional Microsoft.VisualStudio.Product.Enterprise -property installationPath
-}
-if ($installation) {
-    $editor = Join-Path $installation 'Common7\IDE\devenv.exe'
-    if (Test-Path -LiteralPath $editor) {
-        Start-Process -FilePath $editor -ArgumentList ('"' + $solution + '"')
-        exit 0
-    }
-}
-Write-Host "Modern solution generated: $solution"
-Write-Host 'Visual Studio 2022 editor was not found. Build Tools can compile but have no editor.'
-Write-Host 'Install Visual Studio 2022 with Desktop development with C++ to open the solution.'
-exit 2
+$major = if ($Preset -eq 'vs2026') { 18 } else { 17 }
+$editor = $editors | Where-Object { ([version]$_.installationVersion).Major -eq $major } | Select-Object -First 1
+Push-Location $sdkRoot
+try {
+    & cmake --preset $Preset
+    if ($LASTEXITCODE) { throw "CMake configuration failed ($LASTEXITCODE)." }
+} finally { Pop-Location }
+$solution = Join-Path $sdkRoot "build\$Preset\Portal2SDK.sln"
+if (-not (Test-Path -LiteralPath $solution)) { $solution = [IO.Path]::ChangeExtension($solution, '.slnx') }
+if (-not (Test-Path -LiteralPath $solution)) { throw "Solution was not generated: $solution" }
+Write-Host "Solution: $solution"
+Write-Host 'Select Release | Win32, then Build Solution. Game DLLs publish to the isolated mod.'
+if ($ConfigureOnly) { exit 0 }
+if (-not $editor) { throw "The $Preset C++ toolchain is installed, but its Visual Studio editor was not found." }
+Start-Process -FilePath (Join-Path $editor.installationPath 'Common7\IDE\devenv.exe') -ArgumentList ('"' + $solution + '"')

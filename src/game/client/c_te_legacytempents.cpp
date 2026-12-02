@@ -16,21 +16,21 @@
 #include "clientsideeffects.h"
 #include "cl_animevent.h"
 #include "iefx.h"
-#include "engine/IEngineSound.h"
+#include "engine/ienginesound.h"
 #include "env_wind_shared.h"
 #include "precache_register.h"
 #include "fx_sparks.h"
 #include "fx.h"
 #include "movevars_shared.h"
 #include "engine/ivmodelinfo.h"
-#include "SoundEmitterSystem/isoundemittersystembase.h"
+#include "soundemittersystem/isoundemittersystembase.h"
 #include "view.h"
 #include "tier0/vprof.h"
 #include "particles_localspace.h"
 #include "physpropclientside.h"
-#include "tier0/ICommandLine.h"
+#include "tier0/icommandline.h"
 #include "datacache/imdlcache.h"
-#include "engine/IVDebugOverlay.h"
+#include "engine/ivdebugoverlay.h"
 #include "effect_dispatch_data.h"
 #include "c_te_effect_dispatch.h"
 
@@ -42,7 +42,7 @@ extern ConVar muzzleflash_light;
 #define TENT_WIND_ACCEL 50
 
 //Precache the effects
-
+#if !defined(TF_CLIENT_DLL) && !defined(DOTA_CLIENT_DLL)
 PRECACHE_REGISTER_BEGIN( GLOBAL, PrecacheEffectMuzzleFlash )
 	PRECACHE( MATERIAL, "effects/combinemuzzle1" )
 	PRECACHE( MATERIAL, "effects/combinemuzzle2" )
@@ -60,7 +60,7 @@ PRECACHE_REGISTER_BEGIN( GLOBAL, PrecacheEffectMuzzleFlash )
 
 	PRECACHE( MATERIAL, "effects/strider_muzzle" )
 PRECACHE_REGISTER_END()
-
+#endif
 
 ConVar func_break_max_pieces( "func_break_max_pieces", "15", FCVAR_ARCHIVE | FCVAR_REPLICATED );
 
@@ -88,7 +88,7 @@ C_LocalTempEntity::C_LocalTempEntity()
 }
 
 
-#if defined (SDK_DLL )
+#if defined( CSTRIKE_DLL ) || defined (SDK_DLL )
 
 #define TE_RIFLE_SHELL 1024
 #define TE_PISTOL_SHELL 2048
@@ -1739,6 +1739,12 @@ void CTempEnts::MuzzleFlash( int type, ClientEntityHandle_t hEntity, int attachm
 //-----------------------------------------------------------------------------
 void CTempEnts::MuzzleFlash( const Vector& pos1, const QAngle& angles, int type, ClientEntityHandle_t hEntity, bool firstPerson )
 {
+#ifdef CSTRIKE_DLL
+
+	return;
+
+#else
+
 	//NOTENOTE: This function is becoming obsolete as the muzzles are moved over to being local to attachments
 
 	switch ( type )
@@ -1801,6 +1807,9 @@ void CTempEnts::MuzzleFlash( const Vector& pos1, const QAngle& angles, int type,
 		Warning( "Attempted to use an unsupported muzzle flash type.. new particle effect needed here!\n" );
 		break;
 	}
+
+#endif
+
 }
 
 //-----------------------------------------------------------------------------
@@ -2100,6 +2109,27 @@ void CTempEnts::PlaySound ( C_LocalTempEntity *pTemp, float damp )
 			soundname = "Bounce.Concrete";
 		}
 		break;
+
+#ifdef CSTRIKE_DLL
+
+		case TE_PISTOL_SHELL:
+		{
+			soundname = "Bounce.PistolShell";
+		}
+		break;
+
+		case TE_RIFLE_SHELL:
+		{
+			soundname = "Bounce.RifleShell";
+		}
+		break;
+
+		case TE_SHOTGUN_SHELL:
+		{
+			soundname = "Bounce.ShotgunShell";
+		}
+		break;
+#endif
 	}
 
 	zvel = abs( pTemp->GetVelocity()[2] );
@@ -2320,7 +2350,7 @@ void CTempEnts::Init (void)
 	m_pShells[1] = NULL;
 	m_pShells[2] = NULL;
 
-#if defined ( SDK_DLL )
+#if defined( CSTRIKE_DLL ) || defined ( SDK_DLL )
 	m_pCS_9MMShell		= NULL;
 	m_pCS_57Shell		= NULL;
 	m_pCS_12GaugeShell	= NULL;

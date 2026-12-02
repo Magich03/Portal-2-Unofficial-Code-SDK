@@ -56,7 +56,7 @@ public:
 	VMatrix( const Vector& forward, const Vector& left, const Vector& up );
 	
 	// Construct from a 3x4 matrix
-	VMatrix( const matrix3x4_t& matrix3x4 );
+	explicit VMatrix( const matrix3x4_t& matrix3x4 );
 
 	// Set the values in the matrix.
 	void		Init( 
@@ -192,6 +192,8 @@ public:
 // Matrix operations.
 public:
 	// Set to identity.
+	// FIXME: this should be called 'SetIdentity' (this class's methods are generally inconsistent w.r.t returning
+	//        a new matrix versus modifying the matrix in-place: rename the latter as 'Set' or 'InPlace'!!)
 	void		Identity();
 
 	bool		IsIdentity() const;
@@ -438,6 +440,7 @@ inline VMatrix::VMatrix(
 		m30, m31, m32, m33
 		);
 }
+
 
 inline VMatrix::VMatrix( const matrix3x4_t& matrix3x4 )
 {

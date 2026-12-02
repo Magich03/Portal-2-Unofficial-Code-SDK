@@ -9,10 +9,10 @@
 
 #include "materialsystem/imaterialsystem.h"
 
-#include "vgui/IVGui.h"
-#include "vgui/IInput.h"
-#include "vgui/ISystem.h"
-#include "vgui/MouseCode.h"
+#include "vgui/ivgui.h"
+#include "vgui/iinput.h"
+#include "vgui/isystem.h"
+#include "vgui/mousecode.h"
 
 #include "mathlib/vector.h"
 #include "mathlib/vmatrix.h"

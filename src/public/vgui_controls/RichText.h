@@ -12,7 +12,7 @@
 #pragma once
 #endif
 
-#include <vgui_controls/Panel.h>
+#include <vgui_controls/panel.h>
 #include <utlvector.h>
 
 namespace vgui
@@ -34,8 +34,8 @@ public:
 	// text manipulation
 	void SetText(const char *text);
 	void SetText(const wchar_t *text);
-	void GetText(int offset, OUT_Z_BYTECAP(bufLenInBytes) wchar_t *buf, int bufLenInBytes);
-	void GetText(int offset, OUT_Z_BYTECAP(bufLenInBytes) char *pch, int bufLenInBytes);
+	void GetText(int offset, wchar_t *buf, int bufLenInBytes);
+	void GetText(int offset, char *pch, int bufLenInBytes);
 
 	// configuration
 	void SetFont(HFont font);
@@ -112,6 +112,10 @@ public:
 	virtual void SetDrawOffsets( int ofsx, int ofsy );
 	bool IsScrollbarVisible();
 
+	// sets how URL's are handled
+	// if set, a "URLClicked" "url" "<data>" message will be sent to that panel
+	void SetURLClickedHandler( Panel *pPanelToHandleClickMsg );
+
 	void SetUnderlineFont( HFont font );
 
 	bool IsAllTextAlphaZero() const;
@@ -161,7 +165,10 @@ protected:
 	ScrollBar			*_vertScrollBar;	// the scroll bar used in the window
 
 private:
-	const wchar_t *ResolveLocalizedTextAndVariables( char const *pchLookup, OUT_Z_BYTECAP(outbufsizeinbytes) wchar_t *outbuf, size_t outbufsizeinbytes );
+	int GetLineHeight();
+	HFont GetDefaultFont();
+
+	const wchar_t *ResolveLocalizedTextAndVariables( char const *pchLookup, wchar_t *outbuf, size_t outbufsizeinbytes );
 	void CheckRecalcLineBreaks();
 
 	void GotoWordRight();	// move cursor to start of next word
@@ -246,6 +253,7 @@ private:
 	int					_drawOffsetY;
 
 	Panel				*m_pInterior;
+	PHandle				m_hPanelToHandleClickingURLs;
 
 
 	// sub-controls

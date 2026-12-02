@@ -9,22 +9,29 @@
 #include "hud.h"
 #include "hudelement.h"
 #include "iclientmode.h"
-#include "engine/IEngineSound.h"
-#include "vgui_controls/AnimationController.h"
-#include "vgui_controls/Controls.h"
-#include "vgui_controls/Panel.h"
-#include "vgui/ISurface.h"
+#include "engine/ienginesound.h"
+#include "vgui_controls/animationcontroller.h"
+#include "vgui_controls/controls.h"
+#include "vgui_controls/panel.h"
+#include "vgui/isurface.h"
 #include "c_portal_player.h"
 #include "c_weapon_portalgun.h"
 #include "igameuifuncs.h"
-#include "iinput.h"
+#include "portal_mp_gamerules.h"
+#include "radialmenu.h"
 #include "ivieweffects.h"
+#include "input.h"
+
+#include "c_weapon_paintgun.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
 #define	HEALTH_WARNING_THRESHOLD	25
 
+#define PIXEL_CROSSHAIR
+
+extern bool g_bShowGhostedPortals;
 
 static ConVar	hud_quickinfo( "hud_quickinfo", "1", FCVAR_ARCHIVE );
 static ConVar	hud_quickinfo_swap( "hud_quickinfo_swap", "0", FCVAR_ARCHIVE );
@@ -43,45 +50,58 @@ CHUDQuickInfo
 ==================================================
 */
 
+using namespace vgui;
+
 class CHUDQuickInfo : public CHudElement, public vgui::Panel
 {
 	DECLARE_CLASS_SIMPLE( CHUDQuickInfo, vgui::Panel );
-public:    
+public:
 	CHUDQuickInfo( const char *pElementName );
-    ~CHUDQuickInfo();
+	virtual ~CHUDQuickInfo();
+
 	void Init( void );
 	void VidInit( void );
 	bool ShouldDraw( void );
-	//virtual void OnThink();
-	virtual void Paint();
-	
-	virtual void ApplySchemeSettings( vgui::IScheme *scheme );	
-private:
 
-	void 	DrawCrosshair(class Color ,float );
-    void 	DrawPortalHint(class Vector & ,bool );
-    void 	DrawPortalHints();
+	virtual void Paint();
+	virtual void ApplySchemeSettings( IScheme *scheme );
+
+private:
+	void	DrawCrosshair( Color color, float flApparentZ );
+	void	DrawPortalHint( const Vector &vecPosition, bool bBluePortal );
+	void	DrawPortalHints( void );
+
 	void	DrawWarning( int x, int y, CHudTexture *icon, float &time );
-    void 	UpdateEventTime();
-    bool 	EventTimeElapsed();
-		
+	void	UpdateEventTime( void );
+	bool	EventTimeElapsed( void );
+
 	float	m_flLastEventTime;
 	
 	float	m_fLastPlacedAlpha[2];
 	bool	m_bLastPlacedAlphaCountingUp[2];
+
+#if !defined( PIXEL_CROSSHAIR )
+	CHudTexture	*m_icon_c;
+#endif
 
 	CHudTexture	*m_icon_rbn;	// right bracket
 	CHudTexture	*m_icon_lbn;	// left bracket
 
 	CHudTexture	*m_icon_rb;		// right bracket, full
 	CHudTexture	*m_icon_lb;		// left bracket, full
+
+//	CHudTexture	*m_icon_rbe;	// right bracket, empty
+//	CHudTexture	*m_icon_lbe;	// left bracket, empty
+
+//	CHudTexture	*m_icon_rbnone;	// right bracket
+//	CHudTexture	*m_icon_lbnone;	// left bracket
 	
-    int m_nArrowTexture;
-    int m_nCursorRadius;
-    int m_nPortalIconOffsetX;
-    int m_nPortalIconOffsetY;
-	
-    float m_flPortalIconScale;
+	int		m_nArrowTexture;
+
+	int		m_nCursorRadius;
+	int		m_nPortalIconOffsetX;
+	int		m_nPortalIconOffsetY;
+	float	m_flPortalIconScale;
 };
 
 DECLARE_HUDELEMENT( CHUDQuickInfo );
@@ -94,66 +114,91 @@ CHUDQuickInfo::CHUDQuickInfo( const char *pElementName ) :
 
 	SetHiddenBits( HIDEHUD_CROSSHAIR );
 
-	m_fLastPlacedAlpha[0] = m_fLastPlacedAlpha[1] = 80;
+	m_fLastPlacedAlpha[0] = m_fLastPlacedAlpha[1] = 0.0f;
 	m_bLastPlacedAlphaCountingUp[0] = m_bLastPlacedAlphaCountingUp[1] = true;
-	m_nArrowTexture = -1;
-	m_nCursorRadius = 10;
-	m_nPortalIconOffsetX = 6;
-	m_nPortalIconOffsetY = 10;
-	m_flPortalIconScale = 1.0f;
-}
 
-// Retail CHUDQuickInfo::DrawCrosshair: a centre dot and four dots
-// m_nCursorRadius pixels away.
-void CHUDQuickInfo::DrawCrosshair( Color clr, float flApparentZ )
-{
-	const int x = ScreenWidth() / 2;
-	const int y = ScreenHeight() / 2;
-	const int r = m_nCursorRadius;
-	vgui::surface()->DrawSetColor( clr );
-	vgui::surface()->DrawFilledRect( x, y, x + 1, y + 1 );
-	vgui::surface()->DrawFilledRect( x + r, y, x + r + 1, y + 1 );
-	vgui::surface()->DrawFilledRect( x - r, y, x - r + 1, y + 1 );
-	vgui::surface()->DrawFilledRect( x, y + r, x + 1, y + r + 1 );
-	vgui::surface()->DrawFilledRect( x, y - r, x + 1, y - r + 1 );
+	m_nArrowTexture = -1;
+
+	m_nCursorRadius = 0;
+	m_nPortalIconOffsetX = 0;
+	m_nPortalIconOffsetY = 0;
+	m_flPortalIconScale = 1.0f;
 }
 
 CHUDQuickInfo::~CHUDQuickInfo()
 {
-	if (vgui::surface() && m_nArrowTexture != -1)
+	// Try not to leave crap lying around
+	if ( surface() )
 	{
-		vgui::surface()->DestroyTextureID( m_nArrowTexture );
-		m_nArrowTexture = -1;
+		if ( m_nArrowTexture != -1 )
+		{
+			surface()->DestroyTextureID( m_nArrowTexture );
+			m_nArrowTexture = -1;
+		}
 	}
 }
 
-void CHUDQuickInfo::ApplySchemeSettings( vgui::IScheme *scheme )
+void CHUDQuickInfo::ApplySchemeSettings( IScheme *pScheme )
 {
-	BaseClass::ApplySchemeSettings( scheme );
+	BaseClass::ApplySchemeSettings( pScheme );
+
+	if ( IsGameConsole() )
+	{
+		m_nCursorRadius = vgui::scheme()->GetProportionalScaledValue( 7 );
+
+		m_nPortalIconOffsetX = vgui::scheme()->GetProportionalScaledValue( 4 );
+		m_nPortalIconOffsetY = vgui::scheme()->GetProportionalScaledValue( 7 );
+		m_flPortalIconScale = 0.6667f * (float)vgui::scheme()->GetProportionalScaledValue( 100 )/100.0f;
+		if ( fabs( m_flPortalIconScale - 1.0f ) <= 0.001f )
+		{
+			// ideally want no scaling at 1280x720
+			m_flPortalIconScale = 1.0f;
+		}
+	}
+	else
+	{
+		m_nCursorRadius = 10;
+
+		m_nPortalIconOffsetX = 6;
+		m_nPortalIconOffsetY = 10;
+		m_flPortalIconScale = 1.0f;
+	}
 
 	SetPaintBackgroundEnabled( false );
-	// Retail CHUDQuickInfo::ApplySchemeSettings.
-	m_nCursorRadius = 10;
-	m_nPortalIconOffsetX = 6;
-	m_nPortalIconOffsetY = 10;
-	m_flPortalIconScale = 1.0f;
 }
 
 
 void CHUDQuickInfo::Init( void )
 {
-	m_flLastEventTime   = 0.0f;
+	// Clear this data
+	m_flLastEventTime = 0.0f;
+
+	// For draw the direction to our nearest portal
+	if ( m_nArrowTexture == -1 )
+	{
+		m_nArrowTexture = surface()->CreateNewTextureID();
+		surface()->DrawSetTextureFile( m_nArrowTexture, "HUD/hud_icon_arrow", true, false );
+	}
 }
 
 
 void CHUDQuickInfo::VidInit( void )
 {
 	Init();
-	
+
+#if !defined( PIXEL_CROSSHAIR )
+	m_icon_c = HudIcons().GetIcon( "crosshair" );
+#endif
+
 	m_icon_rb = HudIcons().GetIcon( "portal_crosshair_right_valid" );
 	m_icon_lb = HudIcons().GetIcon( "portal_crosshair_left_valid" );
+//	m_icon_rbe = HudIcons().GetIcon( "portal_crosshair_last_placed" );
+//	m_icon_lbe = HudIcons().GetIcon( "portal_crosshair_last_placed" );
 	m_icon_rbn = HudIcons().GetIcon( "portal_crosshair_right_invalid" );
 	m_icon_lbn = HudIcons().GetIcon( "portal_crosshair_left_invalid" );
+//	m_icon_rbnone = HudIcons().GetIcon( "crosshair_right" );
+//	m_icon_lbnone = HudIcons().GetIcon( "crosshair_left" );
+
 }
 
 
@@ -191,7 +236,15 @@ void CHUDQuickInfo::DrawWarning( int x, int y, CHudTexture *icon, float &time )
 //-----------------------------------------------------------------------------
 bool CHUDQuickInfo::ShouldDraw( void )
 {
-	if (!m_icon_rb || !m_icon_rbn || !m_icon_lb || !m_icon_lbn)
+#if !defined( PIXEL_CROSSHAIR )
+	if ( !m_icon_c )
+		return false;
+#endif
+
+	if ( !m_icon_rb || !m_icon_rbn || !m_icon_lb || !m_icon_lbn )
+		return false;
+
+	if ( GetClientMode()->ShouldDrawCrosshair() == false )
 		return false;
 
 	C_BasePlayer *player = C_BasePlayer::GetLocalPlayer();
@@ -201,85 +254,310 @@ bool CHUDQuickInfo::ShouldDraw( void )
 	if ( !crosshair.GetBool() )
 		return false;
 
+	if ( IsRadialMenuOpen() )
+		return false;
+
+	if ( player->GetPlayerRenderMode( GET_ACTIVE_SPLITSCREEN_SLOT() ) == PLAYER_RENDER_THIRDPERSON )
+		return false;
+
+	if ( player->GetViewEntity() != NULL && player->GetViewEntity() != player )
+		return false;
+
 	return ( CHudElement::ShouldDraw() && !engine->IsDrawingLoadingImage() );
 }
 
 
-void CHUDQuickInfo::Paint()
+void CHUDQuickInfo::DrawPortalHint( const Vector &vecPosition, bool bBluePortal )
 {
-	// Retail Portal 2 (CHUDQuickInfo::Paint in the 2014 client): a five dot
-	// crosshair, the outline brackets in the lightened portal colours and the
-	// filled brackets only for portals that are already placed.
+	if ( vecPosition == vec3_invalid )
+		return;
+
+	Vector vecScreen;
+	ScreenTransform( vecPosition, vecScreen );
+
+	float xCenter = ScreenWidth() / 2;
+	float yCenter = ScreenHeight() / 2;
+
+	float x = xCenter;
+	float y = yCenter;
+
+	// Find the real screen position
+	x += 0.5 * vecScreen[0] * ScreenWidth() + 0.5;
+	y -= 0.5 * vecScreen[1] * ScreenHeight() + 0.5;
+
+	// Find the distance from the center of the screen
+	float flDist = sqrt( Square(x-xCenter) + Square(y-yCenter) );
+	
+	// We want to map a circle onto the screen with some amount of padding
+	const float flInnerCircle = (MIN(ScreenWidth(), ScreenHeight()) * 0.9f)/2;
+	float flAng = atan2( y-yCenter, x-xCenter );
+
+	float sa, ca;
+	SinCos( flAng, &sa, &ca );
+
+	// Now put it back
+	x = (ScreenWidth()/2) + ( ca * MIN(flDist/2, flInnerCircle) );
+	y = (ScreenHeight()/2) + ( sa * MIN(flDist/2, flInnerCircle) );
+
+	// Get our color
+	Color color = UTIL_Portal_Color( (bBluePortal)?1:2, GetSplitScreenViewPlayer()->GetTeamNumber() );
+	color[ 0 ] = ( color[ 0 ] < 5 ) ? ( 5 ) : ( MIN( 255.0f, color[ 0 ] + ( 1.0f - ( static_cast< float >( color[ 0 ] ) / 255.0f ) ) * 64.0f ) );
+	color[ 1 ] = ( color[ 1 ] < 5 ) ? ( 5 ) : ( MIN( 255.0f, color[ 1 ] + ( 1.0f - ( static_cast< float >( color[ 1 ] ) / 255.0f ) ) * 64.0f ) );
+	color[ 2 ] = ( color[ 2 ] < 5 ) ? ( 5 ) : ( MIN( 255.0f, color[ 2 ] + ( 1.0f - ( static_cast< float >( color[ 2 ] ) / 255.0f ) ) * 64.0f ) );
+
+	color[3] = (int) RemapValClamped( flDist, flInnerCircle/2, flInnerCircle, 0, 128 );
+
+	const float flScale = 64.0f;
+
+	Vertex_t verts[4];
+
+	// Rotate about the center of the bitmap
+	Vector2D center( x, y );
+
+	// Choose a basis...
+	Vector2D axis[2];
+	axis[0].x = ca;
+	axis[0].y = sa;
+	axis[1].x = -axis[0].y;
+	axis[1].y = axis[0].x;
+
+	verts[0].m_TexCoord.Init( 0, 0 );
+	Vector2DMA( center, -0.5f * flScale, axis[0], verts[0].m_Position );
+	Vector2DMA( verts[0].m_Position, -0.5f * flScale, axis[1], verts[0].m_Position );
+
+	verts[1].m_TexCoord.Init( 1, 0 );
+	Vector2DMA( verts[0].m_Position, flScale, axis[0], verts[1].m_Position );
+
+	verts[2].m_TexCoord.Init( 1, 1 );
+	Vector2DMA( verts[1].m_Position, flScale, axis[1], verts[2].m_Position );
+
+	verts[3].m_TexCoord.Init( 0, 1 );
+	Vector2DMA( verts[0].m_Position, flScale, axis[1], verts[3].m_Position );
+
+	surface()->DrawSetTexture( m_nArrowTexture );
+	surface()->DrawSetColor( color );
+	surface()->DrawTexturedPolygon( 4, verts );
+}
+
+void CHUDQuickInfo::DrawPortalHints( void )
+{
+	// First, find all the portals in the map
 	C_Portal_Player *pPortalPlayer = (C_Portal_Player*)( C_BasePlayer::GetLocalPlayer() );
 	if ( pPortalPlayer == NULL )
 		return;
 
-	byte fadeR, fadeG, fadeB, fadeA;
-	bool bFadeModulate;
-	GetViewEffects()->GetFadeParams( &fadeR, &fadeG, &fadeB, &fadeA, &bFadeModulate );
-	SetActive( true );
-
-	const float flFade = fadeA;
-	const int nVisibleAlpha = clamp( (int)( 255.0f - flFade ), 0, 255 );
-	DrawCrosshair( Color( 255, 255, 255, nVisibleAlpha ), 1.0f );
-
-	C_WeaponPortalgun *pPortalgun = dynamic_cast< C_WeaponPortalgun * >( pPortalPlayer->GetActiveWeapon() );
-	if ( !pPortalgun || !hud_quickinfo.GetBool() || ( !pPortalgun->CanFirePortal1() && !pPortalgun->CanFirePortal2() ) )
+	C_BaseCombatWeapon *pWeapon = pPortalPlayer->GetActiveWeapon();
+	if ( pWeapon == NULL )
 		return;
 
-	const int nTeam = pPortalPlayer->GetTeamNumber();
-	const bool bBoth = pPortalgun->CanFirePortal1() && pPortalgun->CanFirePortal2();
-	bool bSwap = hud_quickinfo_swap.GetBool();
-	if ( input->ControllerModeActive() )
-		bSwap = bSwap ^ bBoth;
+	C_WeaponPortalgun *pPortalgun = dynamic_cast<C_WeaponPortalgun*>( pWeapon );
+	if ( pPortalgun == NULL )
+		return;
 
-	Color leftColor = UTIL_Portal_Color( bSwap ? 2 : 1, nTeam );
-	Color rightColor = UTIL_Portal_Color( bSwap ? 1 : 2, nTeam );
-	for ( int i = 0; i < 3; ++i )
+	// Draw them both
+	DrawPortalHint( pPortalgun->GetBluePortalPosition(), true );
+	DrawPortalHint( pPortalgun->GetOrangePortalPosition(), false );
+}
+
+void CHUDQuickInfo::DrawCrosshair( Color color, float flApparentZ )
+{
+#if !defined( PIXEL_CROSSHAIR )
+	int	xCenter	= ( ScreenWidth() - m_icon_c->Width() ) / 2;
+	int	yCenter = ( ScreenHeight() - m_icon_c->Height() ) / 2;
+	m_icon_c->DrawSelf( xCenter, yCenter, color );
+#else
+	int	xCenter	= ScreenWidth() / 2;
+	int	yCenter = ScreenHeight() / 2;
+
+	surface()->DrawSetApparentDepth( flApparentZ );
+	surface()->DrawSetColor( color );
+	surface()->DrawFilledRect( xCenter, yCenter, xCenter + 1, yCenter + 1 );
+	surface()->DrawFilledRect( xCenter + m_nCursorRadius, yCenter, xCenter + m_nCursorRadius + 1, yCenter + 1 );
+	surface()->DrawFilledRect( xCenter - m_nCursorRadius, yCenter, xCenter - m_nCursorRadius + 1, yCenter + 1 );
+	surface()->DrawFilledRect( xCenter, yCenter + m_nCursorRadius, xCenter + 1, yCenter + m_nCursorRadius + 1 );
+	surface()->DrawFilledRect( xCenter, yCenter - m_nCursorRadius, xCenter + 1, yCenter - m_nCursorRadius + 1 );
+	surface()->DrawClearApparentDepth();
+#endif
+}
+
+void CHUDQuickInfo::Paint()
+{
+	/*
+	if ( g_bShowGhostedPortals )
 	{
-		// Lighten towards white by 64/255.
-		for ( Color *pColor = &leftColor; pColor; pColor = ( pColor == &leftColor ) ? &rightColor : NULL )
+		DrawPortalHints();
+	}
+	*/
+
+	C_Portal_Player *pPortalPlayer = (C_Portal_Player*)( GetSplitScreenViewPlayer() );
+	if ( pPortalPlayer == NULL )
+		return;
+
+	C_BaseCombatWeapon *pWeapon = pPortalPlayer->GetActiveWeapon();
+
+	// Find any full-screen fades
+	byte color[4];
+	bool blend;
+	GetViewEffects()->GetFadeParams( &color[0], &color[1], &color[2], &color[3], &blend );
+
+	SetActive( true );
+
+	float flFadeAlpha = color[3];
+	Color clrNormal = Color( 255, 255, 255, 255 );
+	clrNormal[3] = (255-flFadeAlpha);	// Crossfade as a fullscreen fade is happening
+
+	// Calculate depth for stereo rendering
+	float flApparentZ = vgui::STEREO_NOOP;
+	if ( materials->IsStereoActiveThisFrame() )
+	{
+		Vector pos, fwd, right, up;
+		pPortalPlayer->EyePositionAndVectors(&pos, &fwd, &right, &up);
+		Vector vecEnd = pos + ( fwd * MAX_TRACE_LENGTH );
+
+		Ray_t ray;
+		ray.Init( pos, vecEnd );
+
+		// Cast a normal ray ignoring any portals
+		trace_t tr;
+		CTraceFilterSimple traceFilter( pPortalPlayer, COLLISION_GROUP_NONE );
+		enginetrace->TraceRay( ray, MASK_SHOT, &traceFilter, &tr );
+		if ( !tr.allsolid || !tr.startsolid )
 		{
-			const int c = (*pColor)[i];
-			(*pColor)[i] = ( c <= 4 ) ? 5 : (unsigned char)MIN( 255.0f, c + ( 1.0f - c / 255.0f ) * 64.0f );
+			// Ray is valid, so start with the distance to this first hit
+			flApparentZ = ( tr.endpos - tr.startpos ).Length();
+
+			// Check if the ray hit a portal, and if so, add the length of a second ray on the other side of the portal.
+			// NOTE: I'm only going one portal deep because this is all we really need for stereo to look correct.
+			float fMustBeCloserThan = tr.fraction + 0.01f;
+			CPortal_Base2D *pIntersectedPortal = UTIL_Portal_FirstAlongRay( ray, fMustBeCloserThan );
+			if ( pIntersectedPortal )
+			{
+				// Ray hit a portal, so generate a new ray on the other side of the portal by transforming the
+				// ray intersection and the original end point of the ray by the portal transform.
+				Vector newStartPos;
+				UTIL_Portal_PointTransform( pIntersectedPortal->MatrixThisToLinked(), tr.endpos, newStartPos );
+
+				Vector newEndPos;
+				UTIL_Portal_PointTransform( pIntersectedPortal->MatrixThisToLinked(), vecEnd, newEndPos );
+
+				Ray_t newRay;
+				newRay.Init( newStartPos, newEndPos );
+
+				trace_t tr2;
+				CTraceFilterSimple traceFilter( pIntersectedPortal, COLLISION_GROUP_NONE );
+				enginetrace->TraceRay( newRay, MASK_SHOT | CONTENTS_WATER | CONTENTS_SLIME, &traceFilter, &tr2 );
+				if ( !tr2.allsolid )
+				{
+					flApparentZ += ( tr2.endpos - tr2.startpos ).Length();
+				}
+			}
 		}
 	}
-	const int nBracketAlpha = clamp( (int)( 150.0f - flFade ), 0, 255 );
-	leftColor[3] = rightColor[3] = nBracketAlpha;
 
-	Color leftFull( leftColor[0], leftColor[1], leftColor[2], 0x80 );
-	Color rightFull( rightColor[0], rightColor[1], rightColor[2], 0x80 );
-	if ( bBoth )
+	DrawCrosshair( clrNormal, flApparentZ );
+
+	if ( !pWeapon )
+		return;
+
+#if 0
+	// paint hud
+	C_WeaponPaintGun *pPaintGun = dynamic_cast<C_WeaponPaintGun*>( pWeapon );
+	if ( pPaintGun )
 	{
-		const Vector &vLeftPortal = bSwap ? pPortalgun->m_vecOrangePortalPos : pPortalgun->m_vecBluePortalPos;
-		const Vector &vRightPortal = bSwap ? pPortalgun->m_vecBluePortalPos : pPortalgun->m_vecOrangePortalPos;
-		leftFull[3] = ( vLeftPortal != vec3_invalid ) ? nVisibleAlpha : 0;
-		rightFull[3] = ( vRightPortal != vec3_invalid ) ? nVisibleAlpha : 0;
+		if ( !pPaintGun->HasAnyPaintPower() )
+		{
+			return;
+		}
+
+		clrNormal = MapPowerToColor( pPaintGun->GetSubType() );
+	}
+#endif
+
+	// adjust center for the bigger crosshairs
+	int xCenter	= ScreenWidth() / 2;
+	int yCenter = ScreenHeight() / 2;
+
+	C_WeaponPortalgun *pPortalgun = dynamic_cast<C_WeaponPortalgun*>( pWeapon );
+
+	if ( !hud_quickinfo.GetInt() || !pPortalgun || ( !pPortalgun->CanFirePortal1() && !pPortalgun->CanFirePortal2() ) )
+	{
+		return;
 	}
 
-	// One usable portal: every bracket in its colour.
-	Color singleColor = pPortalgun->CanFirePortal1() ? leftColor : rightColor;
-	singleColor[3] = clamp( (int)( singleColor[3] - flFade ), 0, 255 );
+	const unsigned char iAlphaStart = 150;
+	
+	int iTeamNumber = pPortalPlayer->GetTeamNumber();
 
-	const int xCenter = ScreenWidth() / 2;
-	const int yCenter = ScreenHeight() / 2;
-	struct NativeBracket_t { CHudTexture *pIcon; int nSign; const Color *pBothColor; };
-	const NativeBracket_t brackets[4] =
+	bool bCompleteWeapon = ( pPortalgun->CanFirePortal1() && pPortalgun->CanFirePortal2() );
+
+	bool bSwaped = hud_quickinfo_swap.GetBool();
+	if ( ::input->ControllerModeActive() && bCompleteWeapon )
 	{
-		{ m_icon_lbn, -1, &leftColor },
-		{ m_icon_rbn, 1, &rightColor },
-		{ m_icon_lb, -1, &leftFull },
-		{ m_icon_rb, 1, &rightFull },
-	};
-	for ( int i = 0; i < 4; ++i )
-	{
-		CHudTexture *pIcon = brackets[i].pIcon;
-		const int w = pIcon->EffectiveWidth( m_flPortalIconScale );
-		const int h = pIcon->EffectiveHeight( m_flPortalIconScale );
-		const int x = xCenter + brackets[i].nSign * m_nPortalIconOffsetX - w / 2;
-		const int y = yCenter + brackets[i].nSign * m_nPortalIconOffsetY - h / 2;
-		pIcon->DrawSelf( x, y, w, h, bBoth ? *brackets[i].pBothColor : singleColor );
+		bSwaped = !bSwaped;
 	}
+
+	Color portal1Color = UTIL_Portal_Color( bSwaped ? 2 : 1, iTeamNumber );
+	Color portal2Color = UTIL_Portal_Color( bSwaped ? 1 : 2, iTeamNumber );
+
+	portal1Color[ 0 ] = ( portal1Color[ 0 ] < 5 ) ? ( 5 ) : ( MIN( 255.0f, portal1Color[ 0 ] + ( 1.0f - ( static_cast< float >( portal1Color[ 0 ] ) / 255.0f ) ) * 64.0f ) );
+	portal1Color[ 1 ] = ( portal1Color[ 1 ] < 5 ) ? ( 5 ) : ( MIN( 255.0f, portal1Color[ 1 ] + ( 1.0f - ( static_cast< float >( portal1Color[ 1 ] ) / 255.0f ) ) * 64.0f ) );
+	portal1Color[ 2 ] = ( portal1Color[ 2 ] < 5 ) ? ( 5 ) : ( MIN( 255.0f, portal1Color[ 2 ] + ( 1.0f - ( static_cast< float >( portal1Color[ 2 ] ) / 255.0f ) ) * 64.0f ) );
+
+	portal2Color[ 0 ] = ( portal2Color[ 0 ] < 5 ) ? ( 5 ) : ( MIN( 255.0f, portal2Color[ 0 ] + ( 1.0f - ( static_cast< float >( portal2Color[ 0 ] ) / 255.0f ) ) * 64.0f ) );
+	portal2Color[ 1 ] = ( portal2Color[ 1 ] < 5 ) ? ( 5 ) : ( MIN( 255.0f, portal2Color[ 1 ] + ( 1.0f - ( static_cast< float >( portal2Color[ 1 ] ) / 255.0f ) ) * 64.0f ) );
+	portal2Color[ 2 ] = ( portal2Color[ 2 ] < 5 ) ? ( 5 ) : ( MIN( 255.0f, portal2Color[ 2 ] + ( 1.0f - ( static_cast< float >( portal2Color[ 2 ] ) / 255.0f ) ) * 64.0f ) );
+
+	portal1Color[ 3 ] = portal2Color[ 3 ] = clamp( iAlphaStart-flFadeAlpha, 0, 255 );
+
+	const int iBaseLastPlacedAlpha = 128;
+	Color lastPlaced1Color = Color( portal1Color[0], portal1Color[1], portal1Color[2], iBaseLastPlacedAlpha );
+	Color lastPlaced2Color = Color( portal2Color[0], portal2Color[1], portal2Color[2], iBaseLastPlacedAlpha );
+
+	if ( pPortalgun->CanFirePortal1() && pPortalgun->CanFirePortal2() )
+	{
+		bool bBluePortalOpen = ( ( bSwaped ) ? ( pPortalgun->GetOrangePortalPosition() != vec3_invalid ) : ( pPortalgun->GetBluePortalPosition() != vec3_invalid ) );
+		bool bOrangePortalOpen = ( ( bSwaped ) ? ( pPortalgun->GetBluePortalPosition() != vec3_invalid ) : ( pPortalgun->GetOrangePortalPosition() != vec3_invalid ) );
+
+		lastPlaced1Color[3] = ( bBluePortalOpen ) ? (255-flFadeAlpha) : 0.0f;
+		lastPlaced2Color[3] = ( bOrangePortalOpen ) ? (255-flFadeAlpha) : 0.0f;
+	}
+
+	Color clrPortal = ( pPortalgun->CanFirePortal1() ) ? portal1Color : portal2Color;
+	clrPortal[3] = clamp( clrPortal[3]-flFadeAlpha, 0, 255 );
+
+	// Draw both outlines
+	m_icon_lbn->DrawSelf( 
+		xCenter - m_nPortalIconOffsetX - m_icon_lbn->EffectiveWidth( m_flPortalIconScale )/2, 
+		yCenter - m_nPortalIconOffsetY - m_icon_lbn->EffectiveHeight( m_flPortalIconScale )/2, 
+		m_icon_lbn->EffectiveWidth( m_flPortalIconScale ),
+		m_icon_lbn->EffectiveHeight( m_flPortalIconScale ),
+		bCompleteWeapon ? portal1Color : clrPortal,
+		flApparentZ );
+
+	m_icon_rbn->DrawSelf( 
+		xCenter + m_nPortalIconOffsetX - m_icon_rbn->EffectiveWidth( m_flPortalIconScale )/2, 
+		yCenter + m_nPortalIconOffsetY - m_icon_rbn->EffectiveHeight( m_flPortalIconScale )/2, 
+		m_icon_rbn->EffectiveWidth( m_flPortalIconScale ),
+		m_icon_rbn->EffectiveHeight( m_flPortalIconScale ),
+		bCompleteWeapon ? portal2Color : clrPortal,
+		flApparentZ );
+
+	// Draw the "filled" portion to show which we fired last
+	m_icon_lb->DrawSelf( 
+		xCenter - m_nPortalIconOffsetX - m_icon_lb->EffectiveWidth( m_flPortalIconScale )/2, 
+		yCenter - m_nPortalIconOffsetY - m_icon_lb->EffectiveHeight( m_flPortalIconScale )/2, 
+		m_icon_lb->EffectiveWidth( m_flPortalIconScale ),
+		m_icon_lb->EffectiveHeight( m_flPortalIconScale ),
+		bCompleteWeapon ? lastPlaced1Color : clrPortal,
+		flApparentZ );
+
+	m_icon_rb->DrawSelf( 
+		xCenter + m_nPortalIconOffsetX - m_icon_rb->EffectiveWidth( m_flPortalIconScale )/2, 
+		yCenter + m_nPortalIconOffsetY - m_icon_rb->EffectiveHeight( m_flPortalIconScale )/2, 
+		m_icon_rb->EffectiveWidth( m_flPortalIconScale ),
+		m_icon_rb->EffectiveHeight( m_flPortalIconScale ),
+		bCompleteWeapon ? lastPlaced2Color : clrPortal, 
+		flApparentZ );
 }
 
 //-----------------------------------------------------------------------------

@@ -226,7 +226,7 @@ inline bool CUtlHash<Data, C, K>::DoFind( Data const &src, unsigned int *pBucket
 		*pBucket = ndxBucket = key % bucketCount;
 	}
 
-	int ndxKeyData;
+	int ndxKeyData = 0;
 	const CUtlVector<Data> &bucket = m_Buckets[ndxBucket];
 	int keyDataCount = bucket.Count();
 	for( ndxKeyData = 0; ndxKeyData < keyDataCount; ndxKeyData++ )
@@ -249,7 +249,7 @@ template<class Data, typename C, typename K>
 inline UtlHashHandle_t CUtlHash<Data, C, K>::Find( Data const &src ) const
 {
 	unsigned int ndxBucket;
-	int ndxKeyData;
+	int ndxKeyData = 0;
 
 	if ( DoFind( src, &ndxBucket, &ndxKeyData ) )
 	{
@@ -265,7 +265,7 @@ template<class Data, typename C, typename K>
 inline UtlHashHandle_t CUtlHash<Data, C, K>::Insert( Data const &src )
 {
 	unsigned int ndxBucket;
-	int ndxKeyData;
+	int ndxKeyData = 0;
 
 	if ( DoFind( src, &ndxBucket, &ndxKeyData ) )
 	{
@@ -283,7 +283,7 @@ template<class Data, typename C, typename K>
 inline UtlHashHandle_t CUtlHash<Data, C, K>::Insert( Data const &src, bool *pDidInsert )
 {
 	unsigned int ndxBucket;
-	int ndxKeyData;
+	int ndxKeyData = 0;
 
 	if ( DoFind( src, &ndxBucket, &ndxKeyData ) )
 	{
@@ -304,7 +304,7 @@ template<class Data, typename C, typename K>
 inline UtlHashHandle_t CUtlHash<Data, C, K>::AllocEntryFromKey( Data const &src )
 {
 	unsigned int ndxBucket;
-	int ndxKeyData;
+	int ndxKeyData = 0;
 
 	if ( DoFind( src, &ndxBucket, &ndxKeyData ) )
 	{

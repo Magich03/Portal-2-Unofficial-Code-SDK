@@ -39,6 +39,7 @@ enum seentype_t
 #define SENSING_FLAGS_NONE			0x00000000
 #define SENSING_FLAGS_DONT_LOOK		0x00000001 // Effectively makes the NPC blind
 #define SENSING_FLAGS_DONT_LISTEN	0x00000002 // Effectively makes the NPC deaf
+#define SENSING_FLAGS_IGNORE_PORTALS	0x00000004 // Don't use portals to extend the senses
 
 //-----------------------------------------------------------------------------
 // class CAI_ScriptConditions
@@ -75,7 +76,7 @@ public:
 	bool			ShouldSeeEntity( CBaseEntity *pEntity ); // logical query
 	bool			CanSeeEntity( CBaseEntity *pSightEnt ); // more expensive cone & raycast test
 #ifdef PORTAL
-	bool			CanSeeEntityThroughPortal(const CPortal_Base2D *pPortal, CBaseEntity *pSightEnt); // more expensive cone & raycast test
+	bool			CanSeeEntityThroughPortal( const CPortal_Base2D *pPortal, CBaseEntity *pSightEnt ); // more expensive cone & raycast test
 #endif
 	
 	bool			DidSeeEntity( CBaseEntity *pSightEnt ) const; //  a less expensive query that looks at cached results from recent conditionsa gathering
@@ -115,7 +116,7 @@ protected:
 	
 	bool 			Look( CBaseEntity *pSightEnt );
 #ifdef PORTAL
-	bool 			LookThroughPortal(const CPortal_Base2D *pPortal, CBaseEntity *pSightEnt);
+	bool 			LookThroughPortal( const CPortal_Base2D *pPortal, CBaseEntity *pSightEnt );
 #endif
 
 	virtual int 	LookForHighPriorityEntities( int iDistance );

@@ -76,17 +76,17 @@ public:
 		Assert( !m_GlowObjectDefinitions[nGlowObjectHandle].IsUnused() );
 		m_GlowObjectDefinitions[nGlowObjectHandle].m_flGlowAlpha = flAlpha;
 	}
-	
+
 	void RenderGlowEffects( const CViewSetup *pSetup, int nSplitScreenSlot, bool bPuzzleMakerPath = false );
 
 private:
 
-	void RenderGlowModels( const CViewSetup *pSetup, int nSplitScreenSlot, CMatRenderContextPtr &pRenderContext, bool bPuzzleMakerPath = false );
-	void ApplyEntityGlowEffects( const CViewSetup *pSetup, int nSplitScreenSlot, CMatRenderContextPtr &pRenderContext, float flBloomScale, int x, int y, int w, int h, bool bPuzzleMakerPath = false );
+	void RenderGlowModels( const CViewSetup *pSetup, int nSplitScreenSlot, CMatRenderContextPtr &pRenderContext, bool bPuzzleMakerPath );
+	void ApplyEntityGlowEffects( const CViewSetup *pSetup, int nSplitScreenSlot, CMatRenderContextPtr &pRenderContext, float flBloomScale, int x, int y, int w, int h, bool bPuzzleMakerPath );
 
 	struct GlowObjectDefinition_t
 	{
-		bool ShouldDraw( int nSlot ) const { return m_hEntity && ( m_nSplitScreenSlot == GLOW_FOR_ALL_SPLIT_SCREEN_SLOTS || m_nSplitScreenSlot == nSlot ) && m_hEntity->ShouldDraw(); }
+		bool ShouldDraw( int nSlot ) const { return m_hEntity.Get() && ( m_nSplitScreenSlot == GLOW_FOR_ALL_SPLIT_SCREEN_SLOTS || m_nSplitScreenSlot == nSlot ) && ( m_flGlowAlpha > 0.0f ) && m_hEntity->ShouldDraw(); }
 		bool IsUnused() const { return m_nNextFreeSlot != GlowObjectDefinition_t::ENTRY_IN_USE; }
 		void DrawModel();
 

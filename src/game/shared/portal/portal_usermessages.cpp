@@ -89,9 +89,8 @@ void RegisterUserMessages()
 	usermessages->Register( "ChallengeModeCheatSession", -1 );
 	usermessages->Register( "ChallengeModeCloseAllUI", -1 );
 
-	// FIXME: Bring this back for DLC2
-	//usermessages->Register( "MPVSGameStart", sizeof( char ) );
-	//usermessages->Register( "MPVSGameOver", sizeof( BYTE ) );
-	//usermessages->Register( "MPVSRoundEnd", sizeof( BYTE ) );
+	usermessages->Register( "MPVSGameStart", sizeof( char ) );
+	usermessages->Register( "MPVSGameOver", sizeof( BYTE ) );
+	usermessages->Register( "MPVSRoundEnd", sizeof( BYTE ) );
 #endif // PORTAL2
 }

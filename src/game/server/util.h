@@ -18,7 +18,7 @@
 #include "tempentity.h"
 #include "string_t.h"
 #include "gamestringpool.h"
-#include "engine/IEngineTrace.h"
+#include "engine/ienginetrace.h"
 #include "worldsize.h"
 #include "dt_send.h"
 #include "server_class.h"
@@ -52,7 +52,7 @@ class IEntityFactory;
 template< class T >
 T *_CreateEntityTemplate( T *newEnt, const char *className )
 {
-	MEM_ALLOC_CREDIT_("Entities");
+	MEM_ALLOC_CREDIT_(MEM_ALLOC_CLASSNAME(T));
 	newEnt = new T; // this is the only place 'new' should be used!
 	newEnt->PostConstructor( className );
 	return newEnt;
@@ -182,7 +182,12 @@ inline bool FStrEq( string_t str1, string_t str2 )
 }
 #endif
 
-const char *nexttoken(char *token, const char *str, char sep);
+const char *nexttoken(char *token, size_t nMaxTokenLen, const char *str, char sep);
+// The short form only accepts fixed-size arrays, so the buffer size always comes from the array.
+template <size_t maxLenInChars> inline const char *nexttoken( char (&pToken)[maxLenInChars], const char *str, char sep )
+{
+	return nexttoken( pToken, maxLenInChars, str, sep );
+}
 
 // Misc. Prototypes
 void		UTIL_SetSize			(CBaseEntity *pEnt, const Vector &vecMin, const Vector &vecMax);
@@ -594,8 +599,8 @@ bool UTIL_IsFacingWithinTolerance( CBaseEntity *pViewer, CBaseEntity *pTarget, f
 void UTIL_GetDebugColorForRelationship( int nRelationship, int &r, int &g, int &b );
 
 struct datamap_t;
-extern const char	*UTIL_FunctionToName( datamap_t *pMap, void *function );
-extern void			*UTIL_FunctionFromName( datamap_t *pMap, const char *pName );
+extern const char	*UTIL_FunctionToName( datamap_t *pMap, inputfunc_t pFunction );
+extern void UTIL_FunctionFromName( datamap_t *pMap, const char *pName, inputfunc_t *ppFunction );
 
 int UTIL_GetCommandClientIndex( void );
 CBasePlayer *UTIL_GetCommandClient( void );

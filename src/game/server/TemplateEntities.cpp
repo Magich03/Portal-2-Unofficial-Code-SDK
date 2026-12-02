@@ -20,7 +20,7 @@
 #include "mapentities_shared.h"
 #include "point_template.h"
 #include "eventqueue.h"
-#include "TemplateEntities.h"
+#include "templateentities.h"
 #include "utldict.h"
 #include "entitydefs.h"
 
@@ -404,6 +404,7 @@ char *Templates_GetEntityIOFixedMapData( int iIndex )
 		c++;
 	} while (*c);
 
+	delete [] sOurFixup;
 	return g_Templates[iIndex]->pszFixedMapData;
 }
 

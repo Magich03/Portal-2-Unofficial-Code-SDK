@@ -1,8 +1,7 @@
-//========= Copyright  1996-2005, Valve Corporation, All rights reserved. ============//
+//========= Copyright © 1996-2009, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: 
 //
-// $NoKeywords: $
 //=============================================================================//
 
 #ifndef PORTAL_PLAYERLOCALDATA_H
@@ -12,66 +11,44 @@
 #endif
 
 #include "networkvar.h"
-
-#include "portal_player_shared.h"   // PortalPlayerStatistics_t define
-#include "portal_shareddefs.h"      // USE_SLOWTIME define
-#include "trigger_tractorbeam_shared.h"
+#include "paint_power_user.h"
+#include "trigger_tractorbeam.h"
+#include "portal_player_shared.h"
 
 //-----------------------------------------------------------------------------
-// Purpose: Player specific data for Portal ( sent only to local player, too )
+// Purpose: Player specific data for HL2 ( sent only to local player, too )
 //-----------------------------------------------------------------------------
 class CPortalPlayerLocalData
 {
 public:
-    // Save/restore
-    DECLARE_SIMPLE_DATADESC();
+	// Save/restore
+	DECLARE_SIMPLE_DATADESC();
 	DECLARE_CLASS_NOBASE( CPortalPlayerLocalData );
 	DECLARE_EMBEDDED_NETWORKVAR();
 
-    CPortalPlayerLocalData();
+	CPortalPlayerLocalData();
 
+	// PORTAL
 #if USE_SLOWTIME
-    CNetworkVar( bool, m_bSlowingTime );
-    CNetworkVar( float, m_flSlowTimeRemaining );
-    CNetworkVar( float, m_flSlowTimeMaximum );
+	CNetworkVar( bool, m_bSlowingTime );
+	CNetworkVar( float, m_flSlowTimeRemaining );
+	CNetworkVar( float, m_flSlowTimeMaximum );
 #endif // USE_SLOWTIME
-
-	CNetworkVar( StickCameraState, m_nStickCameraState );
-	CNetworkVar( InAirState, m_InAirState );
-	CNetworkVar( PaintPowerType, m_PaintedPowerType );
-
-	CNetworkVar( int, m_nLocatorEntityIndices ); // FIXME: Needs to be array!
-
 	CNetworkVar( bool, m_bShowingViewFinder );
-	CNetworkVar( bool, m_bPlacingPhoto );
-	CNetworkVar( bool, m_bDoneStickInterp );
-	CNetworkVar( bool, m_bDoneCorrectPitch );
-	CNetworkVar( bool, m_bJumpedThisFrame );
-	CNetworkVar( bool, m_bBouncedThisFrame );
-	CNetworkVar( bool, m_bDuckedInAir );
-	CNetworkVar( bool, m_bZoomedIn );
-	CNetworkVar( bool, m_bPreventedCrouchJumpThisFrame );
-
-	bool m_bAttemptHullResize;
 
 	CNetworkVar( float, m_flAirControlSupressionTime );
-	CNetworkVar( float, m_flAirInputScale );
-	CNetworkVar( float, m_flCurrentStickTime );
-	CNetworkVar( float, m_fBouncedTime );
 
-	// Fixme?
-	//CNetworkVar( CountdownTimer, m_PaintedPowerTimer );
+	// FIXME: Obsolete!
+	CNetworkArray( int, m_nLocatorEntityIndices, 16 );
+	CNetworkVar( bool, m_bPlacingPhoto );
 
-	CountdownTimer m_PaintedPowerTimer;
-
+	// PAINT
 	CachedPaintPowerChoiceResult m_CachedPaintPowerChoiceResults[PAINT_POWER_TYPE_COUNT];
-	
 	CNetworkVector( m_StickNormal );
 	CNetworkVector( m_OldStickNormal );
 	CNetworkVector( m_vPreUpdateVelocity );
 	CNetworkVector( m_Up );
 	CNetworkVector( m_vStickRotationAxis );
-	
 	CNetworkVector( m_StandHullMin );
 	CNetworkVector( m_StandHullMax );
 	CNetworkVector( m_DuckHullMin );
@@ -80,22 +57,29 @@ public:
 	CNetworkVector( m_CachedStandHullMaxAttempt );
 	CNetworkVector( m_CachedDuckHullMinAttempt );
 	CNetworkVector( m_CachedDuckHullMaxAttempt );
-	
-	CNetworkVector( m_vLocalUp );	
+	CNetworkVector( m_vLocalUp );
 	CNetworkVector( m_vEyeOffset );
-
 	CNetworkQAngle( m_qQuaternionPunch );
-	
-#ifndef NO_TRACTOR_BEAM
-	CNetworkHandle( CTrigger_TractorBeam, m_hTractorBeam )
-#else
-	CNetworkHandle( CBaseEntity, m_hTractorBeam ) // Change to CTrigger_TractorBeam when we're ready
-#endif
-
-    int m_nTractorBeamCount;
+	CNetworkVar( PaintPowerType, m_PaintedPowerType );
+	CNetworkVarEmbedded( CountdownTimer, m_PaintedPowerTimer );
+	CNetworkVar( float, m_flAirInputScale );
+	CNetworkVar( float, m_flCurrentStickTime );
+	CNetworkVar( StickCameraState, m_nStickCameraState );
+	CNetworkVar( InAirState, m_InAirState );
+	CNetworkVar( bool, m_bDoneStickInterp );
+	CNetworkVar( bool, m_bDoneCorrectPitch );
+	CNetworkVar( bool, m_bAttemptHullResize );
+	CNetworkVar( bool, m_bJumpedThisFrame );
+	CNetworkVar( bool, m_bBouncedThisFrame );
+	CNetworkVar( bool, m_bDuckedInAir );
+	CNetworkHandle( CTrigger_TractorBeam, m_hTractorBeam );
+	int m_nTractorBeamCount;
+	CNetworkVar( bool, m_bZoomedIn );
+	CNetworkVar( float, m_fBouncedTime );
+	CNetworkVar( bool, m_bPreventedCrouchJumpThisFrame );
 };
 
 EXTERN_SEND_TABLE(DT_PortalLocal);
-
+EXTERN_SEND_TABLE(DT_PortalPlayerStatistics);
 
 #endif // PORTAL_PLAYERLOCALDATA_H

@@ -19,13 +19,13 @@
 #include <globalvars_base.h>
 
 // VGUI panel includes
-#include <vgui_controls/Panel.h>
-#include <vgui_controls/AnimationController.h>
-#include <vgui/ISurface.h>
-#include <KeyValues.h>
-#include <vgui/IScheme.h>
-#include <vgui/IVGui.h>
-#include <vgui/ILocalize.h>
+#include <vgui_controls/panel.h>
+#include <vgui_controls/animationcontroller.h>
+#include <vgui/isurface.h>
+#include <keyvalues.h>
+#include <vgui/ischeme.h>
+#include <vgui/ivgui.h>
+#include <vgui/ilocalize.h>
 #include <vgui/ipanel.h>
 #include <vgui_controls/button.h>
 
@@ -36,10 +36,10 @@
 #include "spectatorgui.h"
 #include "teammenu.h"
 #include "vguitextwindow.h"
-#include "IGameUIFuncs.h"
+#include "igameuifuncs.h"
 #include "mapoverview.h"
 #include "hud.h"
-#include "NavProgress.h"
+#include "navprogress.h"
 #include "commentary_modelviewer.h"
 
 // our definition
@@ -50,10 +50,12 @@
 #include "iclientmode.h"
 #include "vgui_int.h"
 
-#if defined ( PORTAL2 )
+#include "tier0/etwprof.h"
+
+#ifdef PORTAL2
 #include "radialmenu.h"
-//#include "vgui/portal_stats_panel.h"
 #endif // PORTAL2
+
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -168,9 +170,8 @@ CBaseViewport::CBaseViewport() : vgui::EditablePanel( NULL, "CBaseViewport" )
 	SetKeyBoardInputEnabled( false );
 	SetMouseInputEnabled( false );
 
-#ifndef _XBOX
 	m_pBackGround = NULL;
-#endif
+
 	m_bHasParent = false;
 	m_pActivePanel = NULL;
 	m_pLastActivePanel = NULL;
@@ -193,33 +194,31 @@ void CBaseViewport::OnScreenSizeChanged(int iOldWide, int iOldTall)
 {
 	BaseClass::OnScreenSizeChanged(iOldWide, iOldTall);
 
+	// reload the script file, so the screen positions in it are correct for the new resolution
+	ReloadScheme( NULL );
+
 	// recreate all the default panels
 	RemoveAllPanels();
-#ifndef _XBOX
+
 	m_pBackGround = new CBackGroundPanel( NULL );
 	m_pBackGround->SetZPos( -20 ); // send it to the back 
 	m_pBackGround->SetVisible( false );
-#endif
 
 	if ( !IsFullscreenViewport() )
 	{
 		CreateDefaultPanels();
 	}
 
-#ifndef _XBOX
-	vgui::ipanel()->MoveToBack( m_pBackGround->GetVPanel() ); // really send it to the back 
-#endif
-
-	// reload the script file, so the screen positions in it are correct for the new resolution
-	// Moving this down here fixes a crash in the scoreboard code and seems like the more correct
-	// order to do this in (deleting and re-creating hud elements before applying scheme settings)
-	// But no other game seems to do it this way...?
-	ReloadScheme( NULL );
+	vgui::ipanel()->MoveToBack( m_pBackGround->GetVPanel() ); // really send it to the back
 
 	// hide all panels when reconnecting 
 	ShowPanel( PANEL_ALL, false );
 
-	if ( g_bEngineIsHLTV || false )
+	if ( g_bEngineIsHLTV
+#if defined( REPLAY_ENABLED )		
+		|| engine->IsReplay()
+#endif
+		)
 	{
 		ShowPanel( PANEL_SPECGUI, true );
 	}
@@ -227,7 +226,7 @@ void CBaseViewport::OnScreenSizeChanged(int iOldWide, int iOldTall)
 
 void CBaseViewport::CreateDefaultPanels( void )
 {
-#if defined ( PORTAL2 )
+#ifdef PORTAL2
 	AddNewPanel( CreatePanelByName( PANEL_RADIAL_MENU ), "PANEL_RADIAL_MENU" );
 #endif // PORTAL2
 
@@ -258,7 +257,6 @@ IViewPortPanel* CBaseViewport::CreatePanelByName(const char *szPanelName)
 {
 	IViewPortPanel* newpanel = NULL;
 
-#ifndef _XBOX
 	if ( Q_strcmp(PANEL_SCOREBOARD, szPanelName) == 0 )
 	{
 		newpanel = new CClientScoreBoardDialog( this );
@@ -288,22 +286,19 @@ IViewPortPanel* CBaseViewport::CreatePanelByName(const char *szPanelName)
 	{
 		newpanel = new CNavProgress( this );
 	}
-#if defined ( PORTAL2 )
+#ifdef PORTAL2
 	else if ( Q_strcmp( PANEL_RADIAL_MENU, szPanelName ) == 0 )
 	{
 		newpanel = new CRadialMenuPanel( this );
 	}
 #endif // PORTAL2
 
-
-#endif // !XBOX
-
 	if ( Q_strcmp(PANEL_COMMENTARY_MODELVIEWER, szPanelName) == 0 )
 	{
 		newpanel = new CCommentaryModelViewer( this );
 	}
 
-	return newpanel; 
+	return newpanel;
 }
 
 
@@ -406,8 +401,7 @@ void CBaseViewport::ShowPanel( const char *pName, bool state )
 	// Also try to show the panel in the full screen viewport
 	if ( this != s_pFullscreenViewportInterface )
 	{
-		if (s_pFullscreenViewportInterface)
-			GetFullscreenViewPortInterface()->ShowPanel( pName, state );
+		GetFullscreenViewPortInterface()->ShowPanel( pName, state );
 	}
 
 	ASSERT_LOCAL_PLAYER_RESOLVABLE();
@@ -451,7 +445,11 @@ void CBaseViewport::ShowPanel( IViewPortPanel* pPanel, bool state )
 		if ( pPanel->HasInputElements() )
 		{
 			// don't show input panels during normal demo playback
-			if ( engine->IsPlayingDemo() && !g_bEngineIsHLTV && !false )
+			if ( engine->IsPlayingDemo() && !g_bEngineIsHLTV
+#if defined( REPLAY_ENABLED )
+				&& !engine->IsReplay()
+#endif
+				)
 				return;
 
 			if ( (m_pActivePanel != NULL) && (m_pActivePanel != pPanel) && (m_pActivePanel->IsVisible()) )
@@ -544,13 +542,13 @@ void CBaseViewport::RemoveAllPanels( void)
 		vgui::VPANEL vPanel = p->GetVPanel();
 		vgui::ipanel()->DeletePanel( vPanel );
 	}
-#ifndef _XBOX
+
 	if ( m_pBackGround )
 	{
 		m_pBackGround->MarkForDeletion();
 		m_pBackGround = NULL;
 	}
-#endif
+
 	m_Panels.RemoveAll();
 	m_UnorderedPanels.RemoveAll();
 	m_pActivePanel = NULL;
@@ -561,13 +559,12 @@ CBaseViewport::~CBaseViewport()
 {
 	m_bInitialized = false;
 
-#ifndef _XBOX
 	if ( !m_bHasParent && m_pBackGround )
 	{
 		m_pBackGround->MarkForDeletion();
 	}
 	m_pBackGround = NULL;
-#endif
+
 	RemoveAllPanels();
 }
 
@@ -587,11 +584,10 @@ void CBaseViewport::Start( IGameUIFuncs *pGameUIFuncs, IGameEventManager2 * pGam
 
 	m_GameuiFuncs = pGameUIFuncs;
 	m_GameEventManager = pGameEventManager;
-#ifndef _XBOX
+
 	m_pBackGround = new CBackGroundPanel( NULL );
 	m_pBackGround->SetZPos( -20 ); // send it to the back 
 	m_pBackGround->SetVisible( false );
-#endif
 
 	ListenForGameEvent( "game_newmap" );
 
@@ -625,7 +621,7 @@ void CBaseViewport::Start( IGameUIFuncs *pGameUIFuncs, IGameEventManager2 * pGam
 
 //-----------------------------------------------------------------------------
 // Purpose: Updates the spectator panel with new player info
-/*-----------------------------------------------------------------------------
+//-----------------------------------------------------------------------------
 void CBaseViewport::UpdateSpectatorPanel()
 {
 char bottomText[128];
@@ -739,9 +735,7 @@ void CBaseViewport::SetParent(vgui::VPANEL parent)
 	// slammed to be nonproportional
 	EditablePanel::SetProportional( true );
 
-#ifndef _XBOX
 	m_pBackGround->SetParent( (vgui::VPANEL)parent );
-#endif
 
 	// set proportionality on animation controller
 	m_pAnimController->SetProportional( true );
@@ -775,7 +769,11 @@ void CBaseViewport::FireGameEvent( IGameEvent * event)
 		// hide all panels when reconnecting 
 		ShowPanel( PANEL_ALL, false );
 
-		if ( g_bEngineIsHLTV || false )
+		if ( g_bEngineIsHLTV
+#if defined( REPLAY_ENABLED )
+			|| engine->IsReplay()
+#endif
+			)
 		{
 			ShowPanel( PANEL_SPECGUI, true );
 		}
@@ -787,6 +785,8 @@ void CBaseViewport::FireGameEvent( IGameEvent * event)
 //-----------------------------------------------------------------------------
 void CBaseViewport::ReloadScheme(const char *fromFile)
 {
+	CETWScope timer( "CBaseViewport::ReloadScheme" );
+
 	// See if scheme should change
 
 	if ( fromFile != NULL )

@@ -24,6 +24,10 @@ public:
 	int				m_SerialNumber;
 	CEntInfo		*m_pPrev;
 	CEntInfo		*m_pNext;
+#ifdef GAME_DLL	
+	string_t		m_iName;
+	string_t		m_iClassName;
+#endif
 
 	void			ClearLinks();
 };
@@ -153,7 +157,7 @@ inline IHandleEntity* CBaseEntityList::LookupEntity( const CBaseHandle &handle )
 
 	const CEntInfo *pInfo = &m_EntPtrArray[ handle.GetEntryIndex() ];
 	if ( pInfo->m_SerialNumber == handle.GetSerialNumber() )
-		return (IHandleEntity*)pInfo->m_pEntity;
+		return pInfo->m_pEntity;
 	else
 		return NULL;
 }

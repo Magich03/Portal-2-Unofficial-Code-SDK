@@ -7,29 +7,31 @@
 
 #include "cbase.h"
 #include "networkstringtable_clientdll.h"
-#include <KeyValues.h>
-#include "PanelMetaClassMgr.h"
-#include <vgui_controls/Controls.h>
-#include "mathlib/VMatrix.h"
-#include "VGUIMatSurface/IMatSystemSurface.h"
+#include <keyvalues.h>
+#include "panelmetaclassmgr.h"
+#include <vgui_controls/controls.h>
+#include "mathlib/vmatrix.h"
+#include "vguimatsurface/imatsystemsurface.h"
 #include "view.h"
-#include "CollisionUtils.h"
-#include <vgui/IInput.h>
-#include <vgui/IPanel.h>
-#include <vgui/IVGui.h>
+#include "collisionutils.h"
+#include <vgui/iinput.h>
+#include <vgui/ipanel.h>
+#include <vgui/ivgui.h>
 #include "ienginevgui.h"
 #include "in_buttons.h"
-#include <vgui/Mousecode.h>
-#include "materialsystem/IMesh.h"
+#include <vgui/mousecode.h>
+#include "materialsystem/imesh.h"
 #include "precache_register.h"
-#include "C_VGuiScreen.h"
-#include "IClientMode.h"
+#include "c_vguiscreen.h"
+#include "iclientmode.h"
 #include "vgui_bitmapbutton.h"
 #include "vgui_bitmappanel.h"
 #include "filesystem.h"
 #include "iinput.h"
+#include "inputsystem/iinputsystem.h"
+#include "inputsystem/iinputstacksystem.h"
 
-#include <vgui/IInputInternal.h>
+#include <vgui/iinputinternal.h>
 extern vgui::IInputInternal *g_InputInternal;
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -37,11 +39,14 @@ extern vgui::IInputInternal *g_InputInternal;
 
 #define VGUI_SCREEN_MODE_RADIUS	80
 
+
+CUtlVector< CVGuiScreenPanel* > CVGuiScreenPanel::ms_ScreenList;
+
+
 //Precache the materials
 PRECACHE_REGISTER_BEGIN( GLOBAL, PrecacheEffectVGuiScreen )
 PRECACHE( MATERIAL, "engine/writez" )
 PRECACHE_REGISTER_END()
-
 
 // ----------------------------------------------------------------------------- //
 // This is a cache of preloaded keyvalues.
@@ -210,6 +215,12 @@ void C_VGuiScreen::DestroyVguiScreen( )
 }
 
 
+int C_VGuiScreen::GetScreenFlags( void ) const
+{
+	return m_fScreenFlags;
+}
+
+
 //-----------------------------------------------------------------------------
 // Is the screen active?
 //-----------------------------------------------------------------------------
@@ -355,6 +366,8 @@ void ScreenToWorld( int mousex, int mousey, float fov,
 //-----------------------------------------------------------------------------
 void C_VGuiScreen::ClientThink( void )
 {
+	// InputContextHandle_t hContext = engine->GetInputContext( ENGINE_INPUT_CONTEXT_GAME );
+
 	int nButtonsChanged = m_nOldButtonState ^ m_nButtonState;
 
 	m_nOldButtonState = m_nButtonState;
@@ -402,7 +415,11 @@ void C_VGuiScreen::ClientThink( void )
 	if ( ((u < 0) || (v < 0) || (u > 1) || (v > 1)) && !m_bLoseThinkNextFrame)
 		return;
 
+	// g_pInputStackSystem->SetCursorVisible( hContext, true );
+	// g_pInputStackSystem->SetCursorIcon( hContext, g_pInputSystem->GetStandardCursor( INPUT_CURSOR_HAND )  );
+
 	// This will cause our panel to grab all input!
+	ACTIVE_SPLITSCREEN_PLAYER_GUARD_VGUI( pLocalPlayer->index );
 	GetClientMode()->ActivateInGameVGuiContext( pPanel );
 
 	// Convert (u,v) into (px,py)
@@ -417,7 +434,7 @@ void C_VGuiScreen::ClientThink( void )
 		m_nOldPy = py;
 	}
 
-	if (m_nButtonPressed & IN_ATTACK)
+	if ( m_nButtonPressed & IN_ATTACK || m_nButtonPressed & IN_USE )
 	{
 		g_InputInternal->SetMouseCodeState( MOUSE_LEFT, vgui::BUTTON_PRESSED );
 		g_InputInternal->InternalMousePressed(MOUSE_LEFT);
@@ -427,7 +444,7 @@ void C_VGuiScreen::ClientThink( void )
 		g_InputInternal->SetMouseCodeState( MOUSE_RIGHT, vgui::BUTTON_PRESSED );
 		g_InputInternal->InternalMousePressed( MOUSE_RIGHT );
 	}
-	if ( (m_nButtonReleased & IN_ATTACK) || m_bLoseThinkNextFrame) // for a button release on loosing focus
+	if ( (m_nButtonReleased & IN_ATTACK) || ( m_nButtonReleased & IN_USE ) || m_bLoseThinkNextFrame) // for a button release on loosing focus
 	{
 		g_InputInternal->SetMouseCodeState( MOUSE_LEFT, vgui::BUTTON_RELEASED );
 		g_InputInternal->InternalMouseReleased( MOUSE_LEFT );
@@ -444,7 +461,7 @@ void C_VGuiScreen::ClientThink( void )
 		SetNextClientThink( CLIENT_THINK_NEVER );
 	}
 
-	GetClientMode()->DeactivateInGameVGuiContext( );
+	GetClientMode()->DeactivateInGameVGuiContext();
 }
 
 
@@ -558,9 +575,14 @@ void C_VGuiScreen::DrawScreenOverlay()
 int	C_VGuiScreen::DrawModel( int flags, const RenderableInstance_t &instance )
 {
 	vgui::Panel *pPanel = m_PanelWrapper.GetPanel();
-	if (!pPanel || !IsActive())
+	if (!pPanel)
 		return 0;
+
+	pPanel->SetEnabled( IsActive() );
 	
+	if (!IsActive())
+		return 0;
+
 	// Don't bother drawing stuff not visible to me...
 	C_BasePlayer *pLocalPlayer = C_BasePlayer::GetLocalPlayer();
 	if (!pLocalPlayer || !IsVisibleToTeam(pLocalPlayer->GetTeamNumber()) )
@@ -674,7 +696,7 @@ C_VGuiScreen *CVGuiScreenEnumerator::GetVGuiScreen( int index )
 //-----------------------------------------------------------------------------
 C_BaseEntity *FindNearbyVguiScreen( const Vector &viewPosition, const QAngle &viewAngle, int nTeam )
 {
-	if ( IsX360() )
+	if ( IsGameConsole() )
 	{
 		// X360TBD: Turn this on if feature actually used
 		return NULL;
@@ -792,18 +814,25 @@ void DeactivateVguiScreen( C_BaseEntity *pVguiScreenEnt )
 	}
 }
 
+
 CVGuiScreenPanel::CVGuiScreenPanel( vgui::Panel *parent, const char *panelName )
 	: BaseClass( parent, panelName )
 {
 	m_hEntity = NULL;
+	ms_ScreenList.AddToTail( this );
 }
 
 CVGuiScreenPanel::CVGuiScreenPanel( vgui::Panel *parent, const char *panelName, vgui::HScheme hScheme )
 	: BaseClass( parent, panelName, hScheme )
 {
 	m_hEntity = NULL;
+	ms_ScreenList.AddToTail( this );
 }
 
+CVGuiScreenPanel::~CVGuiScreenPanel()
+{
+	ms_ScreenList.FindAndRemove( this );
+}
 
 bool CVGuiScreenPanel::Init( KeyValues* pKeyValues, VGuiScreenInitData_t* pInitData )
 {

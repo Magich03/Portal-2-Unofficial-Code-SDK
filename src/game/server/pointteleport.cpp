@@ -198,7 +198,7 @@ void CPointTeleport::DoTeleport( inputdata_t &inputdata, const Vector &vecOrigin
 		}
 	}		
 #endif
-	
+
 #if defined ( PORTAL2 )
 	// Force the player to drop the object when teleported by a map entity
 	CPortal_Player *pPlayer = (CPortal_Player*)GetPlayerHoldingEntity( pTarget ); 

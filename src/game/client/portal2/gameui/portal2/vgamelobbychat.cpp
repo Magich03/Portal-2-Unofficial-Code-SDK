@@ -4,14 +4,14 @@
 //
 //=====================================================================================//
 
-#include "vgui_controls/ScrollBar.h"
+#include "vgui_controls/scrollbar.h"
 
-#include "IEngineVGUI.h"
-#include "EngineInterface.h"
-#include "VGameLobby.h"
-#include "VGameLobbyChat.h"
-#include "vgui/IInput.h"
-#include "vgui/ILocalize.h"
+#include "ienginevgui.h"
+#include "engineinterface.h"
+#include "vgamelobby.h"
+#include "vgamelobbychat.h"
+#include "vgui/iinput.h"
+#include "vgui/ilocalize.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -52,6 +52,9 @@ void CGameLobbyChatEntry::OnKeyCodePressed( vgui::KeyCode code )
 	case KEY_XSTICK1_UP:
 	case KEY_XSTICK2_UP:
 	case KEY_XBUTTON_UP:
+	case STEAMCONTROLLER_DPAD_UP:
+	case STEAMCONTROLLER_LEFT_PAD_UP:
+	case STEAMCONTROLLER_RIGHT_PAD_UP:
 		if ( GetParent() )
 		{
 			GetParent()->NavigateUp();
@@ -60,6 +63,9 @@ void CGameLobbyChatEntry::OnKeyCodePressed( vgui::KeyCode code )
 	case KEY_XSTICK1_DOWN:
 	case KEY_XSTICK2_DOWN:
 	case KEY_XBUTTON_DOWN:
+	case STEAMCONTROLLER_DPAD_DOWN:
+	case STEAMCONTROLLER_LEFT_PAD_DOWN:
+	case STEAMCONTROLLER_RIGHT_PAD_DOWN:
 		if ( GetParent() )
 		{
 			GetParent()->NavigateDown();

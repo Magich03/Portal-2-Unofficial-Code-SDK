@@ -325,7 +325,7 @@ struct VTFFileHeaderV7_1_t : public VTFFileBaseHeader_t
 	uint32	flags;
 	uint16	numFrames;
 	uint16	startFrame;
-#if !defined( _X360 ) && !defined( PLATFORM_OSX )	// OSX GCC (4.2.1) ignores the alignment parameter inside a pack(1) block.
+#if !defined( POSIX ) && !defined( _X360 )
 	VectorAligned	reflectivity;
 #else
 	// must manually align in order to maintain pack(1) expected layout with existing binaries
@@ -399,7 +399,7 @@ struct VTFFileHeaderV7_3_t : public VTFFileHeaderV7_2_t
 	char			pad4[3];
 	uint32	numResources;
 
-#if defined( _X360 ) || defined( PLATFORM_OSX ) || defined ( _PS3 )	// OSX GCC (4.2.1) ignores the alignment parameter inside a pack(1) block.
+#if defined( _X360 ) || defined( POSIX )
 	// must manually align in order to maintain pack(1) expected layout with existing binaries
 	char			pad5[8];
 #endif

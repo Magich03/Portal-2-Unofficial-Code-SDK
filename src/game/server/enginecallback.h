@@ -21,7 +21,7 @@
 
 class IFileSystem;				// include FileSystem.h
 class IUniformRandomStream;		// include vstdlib/random.h
-class IEngineSound;				// include engine/IEngineSound.h
+class IEngineSound;				// include engine/ienginesound.h
 class IVEngineServer;			
 class IVoiceServer;
 class IStaticPropMgrServer;
@@ -54,8 +54,12 @@ extern IServerEngineTools		*serverenginetools;
 extern IServerFoundry			*serverfoundry;
 extern IXboxSystem				*xboxsystem; // 360 only
 extern IScriptManager			*scriptmanager;
+
+#if !defined( NO_STEAM )
 extern CSteamAPIContext			*steamapicontext; // available on game clients
 extern CSteamGameServerAPIContext *steamgameserverapicontext; //available on game servers
+#endif
+
 #ifdef INFESTED_DLL
 class IASW_Mission_Chooser;
 extern IASW_Mission_Chooser *missionchooser;
@@ -89,6 +93,8 @@ const char *GetParticleSystemNameFromIndex( int nIndex );
 // Precache-related methods for movies
 //-----------------------------------------------------------------------------
 void PrecacheMovie( const char *pMovieName );
+int GetMovieIndex( const char *pMovieName );
+const char *GetMovieNameFromIndex( int nMovieIndex );
 
 //-----------------------------------------------------------------------------
 // Precache-related methods for effects (used by DispatchEffect)
@@ -109,6 +115,7 @@ void MessageWriteChar( int iValue);
 void MessageWriteShort( int iValue);
 void MessageWriteWord( int iValue );
 void MessageWriteLong( int iValue);
+void MessageWriteLongLong( int64 iValue );
 void MessageWriteFloat( float flValue);
 void MessageWriteAngle( float flValue);
 void MessageWriteCoord( float flValue);
@@ -134,6 +141,7 @@ void MessageWriteBitVecIntegral( const Vector& vecValue );
 #define WRITE_SHORT		(MessageWriteShort)
 #define WRITE_WORD		(MessageWriteWord)
 #define WRITE_LONG		(MessageWriteLong)
+#define WRITE_LONGLONG	(MessageWriteLongLong)
 #define WRITE_FLOAT		(MessageWriteFloat)
 #define WRITE_ANGLE		(MessageWriteAngle)
 #define WRITE_COORD		(MessageWriteCoord)

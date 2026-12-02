@@ -6,7 +6,7 @@
 //=============================================================================//
 
 #include "cbase.h"
-#include "engine/IEngineSound.h"
+#include "engine/ienginesound.h"
 #include "baseentity.h"
 #include "entityoutput.h"
 #include "recipientfilter.h"

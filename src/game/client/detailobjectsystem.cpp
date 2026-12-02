@@ -6,23 +6,32 @@
 // $NoKeywords: $
 //===========================================================================//
 #include "cbase.h"
+
+#ifdef LINUX
+#include <tier0/valve_minmax_off.h> // min max macros clash with gcc STL headers
+#endif
 #include <algorithm>
-#include "DetailObjectSystem.h"
-#include "GameBspFile.h"
-#include "UtlBuffer.h"
+
+#include "detailobjectsystem.h"
+#include "gamebspfile.h"
+#include "utlbuffer.h"
 #include "tier1/utlmap.h"
 #include "view.h"
-#include "ClientMode.h"
-#include "IViewRender.h"
-#include "BSPTreeData.h"
+#include "clientmode.h"
+#include "iviewrender.h"
+#include "bsptreedata.h"
 #include "tier0/vprof.h"
 #include "engine/ivmodelinfo.h"
-#include "materialsystem/IMesh.h"
+#include "materialsystem/imesh.h"
 #include "model_types.h"
 #include "env_detail_controller.h"
 #include "tier0/icommandline.h"
 #include "tier1/callqueue.h"
 #include "c_world.h"
+
+#if defined(CSTRIKE_DLL)
+#define USE_DETAIL_SHAPES
+#endif
 
 #ifdef USE_DETAIL_SHAPES
 #include "engine/ivdebugoverlay.h"
@@ -65,7 +74,7 @@ inline DetailPropFlashlightMode_t DetailPropFlashlightMode( void )
 	{
 	case 1:
 		return DPFM_SINGLEPASS;
-#ifndef _X360
+#ifndef _GAMECONSOLE
 	case 2:
 		return DPFM_MULTIPASS;
 #endif
@@ -2324,6 +2333,9 @@ void CDetailObjectSystem::RenderFastSprites( const DistanceFadeInfo_t &info, con
 		nMaxQuadsToDraw = nMaxVerts / 4;
 	}
 
+	if ( nMaxQuadsToDraw == 0 )
+		return;
+
 	int nQuadsToDraw = MIN( nQuadCount, nMaxQuadsToDraw );
 	int nQuadsRemaining = nQuadsToDraw;
 
@@ -2426,13 +2438,13 @@ void CDetailObjectSystem::RenderFastSprites( const DistanceFadeInfo_t &info, con
 
 static void PushSinglePassFlashLightState( DetailPropFlashlightMode_t nMode )
 {
-//#ifndef _X360
+//#ifndef _GAMECONSOLE
 	shadowmgr->PushSinglePassFlashlightStateEnabled( nMode == DPFM_SINGLEPASS );
 //#endif
 }
 static void PopSinglePassFlashLightState( void )
 {
-//#ifndef _X360
+//#ifndef _GAMECONSOLE
 	shadowmgr->PopSinglePassFlashlightStateEnabled();
 //#endif
 }
@@ -2490,6 +2502,9 @@ void CDetailObjectSystem::RenderTranslucentDetailObjects( const DistanceFadeInfo
 	{
 		nMaxQuadsToDraw = nMaxVerts / 4;
 	}
+
+	if ( nMaxQuadsToDraw == 0 )
+		return;
 
 	int nQuadsToDraw = nQuadCount;
 	if ( nQuadsToDraw > nMaxQuadsToDraw )
@@ -2603,6 +2618,9 @@ void CDetailObjectSystem::RenderFastTranslucentDetailObjectsInLeaf( CFastDetailL
 	{
 		nMaxQuadsToDraw = nMaxVerts / 4;
 	}
+	
+	if ( nMaxQuadsToDraw == 0 )
+		return;
 		
 	int nQuadsToDraw = MIN( nCount, nMaxQuadsToDraw );
 	int nQuadsRemaining = nQuadsToDraw;
@@ -2788,6 +2806,10 @@ void CDetailObjectSystem::RenderTranslucentDetailObjectsInLeaf( const DistanceFa
 	{
 		nMaxQuadsToDraw = nMaxVerts / 4;
 	}
+
+	if ( nMaxQuadsToDraw == 0 )
+		return;
+
 	int nQuadsToDraw = nQuadCount;
 	if ( nQuadsToDraw > nMaxQuadsToDraw )
 	{

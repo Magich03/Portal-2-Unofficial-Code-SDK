@@ -13,17 +13,17 @@
 #include <wctype.h>
 #endif
 
-#include <vgui/IInput.h>
-#include <vgui/ILocalize.h>
-#include <vgui/IPanel.h>
-#include <vgui/ISurface.h>
-#include <vgui/IScheme.h>
+#include <vgui/iinput.h>
+#include <vgui/ilocalize.h>
+#include <vgui/ipanel.h>
+#include <vgui/isurface.h>
+#include <vgui/ischeme.h>
 #include <keyvalues.h>
 
-#include <vgui_controls/Label.h>
-#include <vgui_controls/Image.h>
-#include <vgui_controls/TextImage.h>
-#include <vgui_controls/Controls.h>
+#include <vgui_controls/label.h>
+#include <vgui_controls/image.h>
+#include <vgui_controls/textimage.h>
+#include <vgui_controls/controls.h>
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include <tier0/memdbgon.h>
@@ -180,7 +180,7 @@ wchar_t Label::CalculateHotkey(const char *text)
 			{
 				break;
 			}
-			else if (V_isalnum(*ch))
+			else if (isalnum(*ch))
 			{
 				// found the hotkey
 				return (wchar_t)tolower(*ch);
@@ -355,7 +355,7 @@ void Label::OnDialogVariablesChanged(KeyValues *dialogVariables )
 	if (index != INVALID_STRING_INDEX)
 	{
 		// reconstruct the string from the variables
-		wchar_t buf[2048];
+		wchar_t buf[1024];
 		g_pVGuiLocalize->ConstructString(buf, sizeof(buf), index, dialogVariables);
 		SetText(buf);
 	}

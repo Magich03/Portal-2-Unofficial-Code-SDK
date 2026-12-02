@@ -1,4 +1,4 @@
-//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
+//========= Copyright ï¿½ 1996-2005, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: 
 //
@@ -8,23 +8,27 @@
 //=============================================================================//
 #include "cbase.h"
 #include "hud.h"
-#include "inetGraphpanel.h"
+#include "inetgraphpanel.h"
 #include "kbutton.h"
 #include <inetchannelinfo.h>
 #include "input.h"
-#include <vgui/IVgui.h>
-#include "VguiMatSurface/IMatSystemSurface.h"
-#include <vgui_controls/Panel.h>
-#include <vgui_controls/Controls.h>
-#include <vgui/ISurface.h>
-#include <vgui/IScheme.h>
+#include <vgui/ivgui.h>
+#include "vguimatsurface/imatsystemsurface.h"
+#include <vgui_controls/panel.h>
+#include <vgui_controls/controls.h>
+#include <vgui/isurface.h>
+#include <vgui/ischeme.h>
 #include <vgui/ilocalize.h>
 #include "tier0/vprof.h"
 #include "cdll_bounded_cvars.h"
 
-#include "materialsystem/IMaterialSystem.h"
-#include "materialsystem/IMesh.h"
-#include "materialsystem/IMaterial.h"
+#include "materialsystem/imaterialsystem.h"
+#include "materialsystem/imesh.h"
+#include "materialsystem/imaterial.h"
+
+#ifdef _PS3
+#include "ps3/ps3_core.h"
+#endif
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -301,6 +305,9 @@ void NetgraphFontChangeCallback( IConVar *var, const char *pOldValue, float flOl
 
 void CNetGraphPanel::OnFontChanged()
 {
+	if ( !m_hFontProportional )
+		return;
+	
 	// Estimate the width of our panel.
 	char str[512];
 	wchar_t ustr[512];
@@ -484,6 +491,10 @@ void CNetGraphPanel::DrawTimes( vrect_t vrect, cmdinfo_t *cmdinfo, int x, int w,
 	{
 		i = ( m_OutgoingSequence - a ) & ( TIMINGS - 1 );
 		h = MIN( ( cmdinfo[i].cmd_lerp / 3.0 ) * LERP_HEIGHT, LERP_HEIGHT );
+		if ( h < 0 )
+		{
+			h = LERP_HEIGHT;
+		}
 
 		rcFill.x		= x + w -a - 1;
 		rcFill.width	= 1;
@@ -1154,7 +1165,7 @@ void CNetGraphPanel::Paint()
 	int sw, sh;
 	surface()->GetScreenSize( sw, sh );
 
-	if ( IsX360() )
+	if ( IsGameConsole() )
 	{
 		// shrink for titlesafe
 		int insetX = XBOX_MINBORDERSAFE * (float)sw;
@@ -1336,6 +1347,9 @@ void CNetGraphPanel::PaintLineArt( int x, int y, int w, int graphtype, int maxms
 			continue;
 
 		if ( !DrawDataSegment( &rcFill, m_Graph[ i ].msgbytes[INetChannelInfo::VOICE], 0, 0, 128  ) )
+			continue;
+
+		if ( !DrawDataSegment( &rcFill, m_Graph[ i ].msgbytes[INetChannelInfo::PAINTMAP], 64, 0, 0 ) )
 			continue;
 
 		// Final data chunk is total size, don't use solid line routine for this

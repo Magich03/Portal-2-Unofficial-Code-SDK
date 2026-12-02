@@ -8,26 +8,32 @@
 
 #if defined( PORTAL2_PUZZLEMAKER )
 
+#include "tier0/threadtools.h"
+#include "tier1/utlqueue.h"
+
 #include <time.h>
 #include "vpuzzlemakermychambers.h"
-#include "VFooterPanel.h"
-#include "VHybridButton.h"
-#include "EngineInterface.h"
-#include "IGameUIFuncs.h"
+#include "vfooterpanel.h"
+#include "vhybridbutton.h"
+#include "engineinterface.h"
+#include "igameuifuncs.h"
 #include "gameui_util.h"
-#include "vgui/ISurface.h"
-#include "VGenericConfirmation.h"
-#include "VGenericPanelList.h"
+#include "vgui/isurface.h"
+#include "vgenericconfirmation.h"
+#include "vgenericpanellist.h"
 #include "gameui/portal2/vdialoglistbutton.h"
 #include "vpuzzlemakeruilistitem.h"
 #include "puzzlemaker/puzzlemaker.h"
-#include "vgui/Ilocalize.h"
+#include "vgui/ilocalize.h"
 #include "vpuzzlemakersavedialog.h"
 #include "vpuzzlemakerexitconfirmation.h"
 #include "bitmap/tgaloader.h"
 #include "vgui_controls/imagepanel.h"
 #include "imageutils.h"
 #include "keyvalues.h"
+#include "inputsystem/iinputsystem.h"
+#include "vgui/iinput.h"
+#include "iinput.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -650,7 +656,7 @@ void CPuzzleMakerMyChambers::FinishPuzzleInfoLoad( void )
 // Purpose:	Get the puzzle info for a file from disk
 //	 FIXME: We should plumb this into the puzzle editor so it can handle its own data - this doesn't account for versioning!
 //-----------------------------------------------------------------------------
-void CPuzzleMakerMyChambers::ReadPuzzleInfoFromBuffer( const FileAsyncRequest_t &asyncRequest, int nNumReadBytes, FSAsyncStatus_t err )
+void CPuzzleMakerMyChambers::ReadPuzzleInfoFromBuffer( const char* pszFilename, const CUtlBuffer& srcBuf )
 {
 	Assert( m_pCurrentPuzzleFileInfoRequest != NULL );
 
@@ -659,19 +665,8 @@ void CPuzzleMakerMyChambers::ReadPuzzleInfoFromBuffer( const FileAsyncRequest_t 
 
 	pPuzzleKeys->UsesEscapeSequences( true );
 
-	// The puzzle info comes to us without null termination, but 
-	// KeyValues::LoadFromBuffer expects the buffer passed in to be null terminated.
-	// Put the buffer from asyncRequest into a CUtlBuffer that will auto-place the null
-	// termination for us.
-	CUtlBuffer srcBuf;
-	srcBuf.SetBufferType( true, true );
-	srcBuf.Put( asyncRequest.pData, nNumReadBytes );
-
 	// Load and parse the keyvalues
 	pPuzzleKeys->LoadFromBuffer( NULL, (const char *) srcBuf.Base() );
-
-	// Clean up
-	srcBuf.Purge();
 
 	PuzzleFilesInfo_t &puzzleInfo = m_SavedChambers[m_pCurrentPuzzleFileInfoRequest->nPuzzleInfoIndex]->m_publishInfo;
 	puzzleInfo.m_strPuzzleTitle = pPuzzleKeys->GetString( "Title" );
@@ -701,7 +696,13 @@ void CPuzzleMakerMyChambers::ReadPuzzleInfoFromBuffer( const FileAsyncRequest_t 
 	{
 		// There was a change, we want to save this back to disk!
 		pPuzzleKeys->SetUint64( "FileID", puzzleInfo.m_uFileID );
-		pPuzzleKeys->SaveToFile( g_pFullFileSystem, asyncRequest.pszFilename );
+		pPuzzleKeys->SaveToFile( g_pFullFileSystem, pszFilename );
+	}
+
+	// update save version
+	if ( pPuzzleKeys->GetInt( "Version" ) != SAVE_FILE_VERSION_NUMBER )
+	{
+		g_pPuzzleMaker->UpdateSaveFileVersion( pPuzzleKeys, pszFilename );
 	}
 
 	// If we're done now, show our files
@@ -771,6 +772,7 @@ void CPuzzleMakerMyChambers::OnKeyCodePressed( KeyCode code )
 	switch ( GetBaseButtonCode( code ) )
 	{
 	case KEY_XBUTTON_A:
+	case STEAMCONTROLLER_A:
 		{
 			if ( m_nAutoSaveIndex != -1 )
 			{
@@ -783,6 +785,7 @@ void CPuzzleMakerMyChambers::OnKeyCodePressed( KeyCode code )
 		}
 		break;
 	case KEY_XBUTTON_B:
+	case STEAMCONTROLLER_B:
 		{
 			// All the way out if we're in the editor
 			if( m_bInEditor )
@@ -795,6 +798,7 @@ void CPuzzleMakerMyChambers::OnKeyCodePressed( KeyCode code )
 		}
 		break;
 	case KEY_XBUTTON_X: //Rename
+	case STEAMCONTROLLER_X:
 		{
 			if ( m_nAutoSaveIndex == -1 )
 			{
@@ -803,6 +807,7 @@ void CPuzzleMakerMyChambers::OnKeyCodePressed( KeyCode code )
 		}
 		break;
 	case KEY_XBUTTON_Y: //Delete
+	case STEAMCONTROLLER_Y:
 		{
 			if ( m_nAutoSaveIndex != -1 )
 			{
@@ -832,6 +837,7 @@ void CPuzzleMakerMyChambers::OnKeyCodePressed( KeyCode code )
 		}
 		break;
 	case KEY_XBUTTON_LEFT_SHOULDER:
+	case STEAMCONTROLLER_LEFT_BUMPER:
 		{
 			ViewMapInWorkshop();
 		}
@@ -839,6 +845,10 @@ void CPuzzleMakerMyChambers::OnKeyCodePressed( KeyCode code )
 	}
 
 	BaseClass::OnKeyCodePressed(code);
+	if ( g_pInputSystem->IsSteamControllerActive() )
+	{
+		::input->SetLastUsedInput( LASTINPUT_STEAMCONTROLLER );
+	}
 }
 
 //-----------------------------------------------------------------------------
@@ -1070,23 +1080,68 @@ void CPuzzleMakerMyChambers::ShowPendingFileActionsSpinner( bool bState )
 	// Hide or display any other relevant visual items here
 }
 
+struct SPuzzleFileInfoLoaded {
+	SPuzzleFileInfoLoaded() : pszData( NULL ), nDataLen( 0 )
+	{}
+	char *pszData;
+	int nDataLen;
+	CUtlString filename;
+};
+
+static CUtlQueue<SPuzzleFileInfoLoaded> g_puzzleFileInfoQueue;
+static CThreadMutex g_puzzleFileInfoQueueMutex;
+
 //-----------------------------------------------------------------------------
-// Purpose:	Callback for completion of screenshot loading from disk
+// Purpose: Dispatch info about a puzzle file info being loaded to the main
+// thread for processing there.
 //-----------------------------------------------------------------------------
-void PuzzleFileInfoLoaded( const FileAsyncRequest_t &asyncRequest, int numReadBytes, FSAsyncStatus_t err )
+static void PuzzleFileInfoLoadedDispatch( const FileAsyncRequest_t &asyncRequest, int numReadBytes, FSAsyncStatus_t err )
 {
-	CPuzzleMakerMyChambers *pDialog = static_cast< CPuzzleMakerMyChambers* >( BASEMODPANEL_SINGLETON.GetWindow( WT_EDITORCHAMBERLIST ) );
-	if ( pDialog )
+	if ( err == FSASYNC_OK )
 	{
-		pDialog->ReadPuzzleInfoFromBuffer( asyncRequest, numReadBytes, err );
+		char *buf = reinterpret_cast<char*>( malloc( numReadBytes ) );
+		memcpy( buf, asyncRequest.pData, numReadBytes );
+		SPuzzleFileInfoLoaded info;
+		
+		info.pszData = buf;
+		info.nDataLen = numReadBytes;
+		info.filename = CUtlString( asyncRequest.pszFilename );
+
+		g_puzzleFileInfoQueueMutex.Lock();
+		g_puzzleFileInfoQueue.Insert( info );
+		g_puzzleFileInfoQueueMutex.Unlock();
 	}
-}	
+}
 
 //-----------------------------------------------------------------------------
 // Purpose:	Push our async file requests forward
 //-----------------------------------------------------------------------------
 void CPuzzleMakerMyChambers::UpdateFileInfoRequests( void )
 {
+	//We want to do the puzzle processing in the main thread, so watch for any file loads that are
+	//ready to have their contents uploaded to textures.
+	g_puzzleFileInfoQueueMutex.Lock();
+	while ( g_puzzleFileInfoQueue.Count() )
+	{
+		SPuzzleFileInfoLoaded info = g_puzzleFileInfoQueue.RemoveAtHead();
+		g_puzzleFileInfoQueueMutex.Unlock();
+
+		CUtlBuffer dataBuf;
+		dataBuf.SetBufferType( true, true );
+		dataBuf.Put( info.pszData, info.nDataLen );
+
+		CPuzzleMakerMyChambers *pDialog = static_cast< CPuzzleMakerMyChambers* >( BASEMODPANEL_SINGLETON.GetWindow( WT_EDITORCHAMBERLIST ) );
+		if ( pDialog )
+		{
+			pDialog->ReadPuzzleInfoFromBuffer( info.filename.String(), dataBuf );
+		}
+
+		free( info.pszData );
+
+		g_puzzleFileInfoQueueMutex.Lock();
+	}
+	g_puzzleFileInfoQueueMutex.Unlock();
+
 	// If there are puzzles to collect info off disk for, then we need to do so
 	if ( m_PuzzleInfoFileRequests.Count() == 0 )
 		return;
@@ -1122,7 +1177,7 @@ void CPuzzleMakerMyChambers::UpdateFileInfoRequests( void )
 
 		FileAsyncRequest_t request;
 		request.pszFilename = m_pCurrentPuzzleFileInfoRequest->szFilename;
-		request.pfnCallback = ::PuzzleFileInfoLoaded;
+		request.pfnCallback = ::PuzzleFileInfoLoadedDispatch;
 		request.pContext = NULL;
 		request.flags = FSASYNC_FLAGS_FREEDATAPTR;
 
@@ -1155,12 +1210,64 @@ void CPuzzleMakerMyChambers::UpdateSpinners( void )
 	}
 }
 
+// Functions to dispatch back to the main thread to do the actual graphics calls. Avoid accessing DX/GL in
+// the dispatch thread.
+
+struct SMyChambersScreenshotInfo {
+	SMyChambersScreenshotInfo() : pData( NULL ), nBytes( 0 )
+	{}
+	char *pData;
+	int nBytes;
+};
+
+static CUtlQueue<SMyChambersScreenshotInfo> g_screenshotInfoQueue;
+static CThreadMutex g_screenshotInfoQueueMutex;
+
+void MyChambersScreenshotLoadedDispatch( const FileAsyncRequest_t &asyncRequest, int numReadBytes, FSAsyncStatus_t err )
+{
+	if ( err == FSASYNC_OK )
+	{
+		char *buf = reinterpret_cast<char*>( malloc( numReadBytes ) );
+		memcpy( buf, asyncRequest.pData, numReadBytes );
+		SMyChambersScreenshotInfo info;
+		info.pData = buf;
+		info.nBytes = numReadBytes;
+
+		g_screenshotInfoQueueMutex.Lock();
+		g_screenshotInfoQueue.Insert( info );
+		g_screenshotInfoQueueMutex.Unlock();
+	}
+}
+
 //-----------------------------------------------------------------------------
 // Purpose:	Deal with per-frame activities
 //-----------------------------------------------------------------------------
 void CPuzzleMakerMyChambers::RunFrame()
 {
 	BaseClass::RunFrame();
+
+	//We want to do the screenshot uploads in the main thread, so watch for any file loads that are
+	//ready to have their contents uploaded to textures.
+	g_screenshotInfoQueueMutex.Lock();
+	while ( g_screenshotInfoQueue.Count() )
+	{
+		SMyChambersScreenshotInfo info = g_screenshotInfoQueue.RemoveAtHead();
+		g_screenshotInfoQueueMutex.Unlock();
+
+		CUtlBuffer srcBuf;
+		srcBuf.SetExternalBuffer( info.pData, info.nBytes, 0, CUtlBuffer::READ_ONLY );
+
+		CPuzzleMakerMyChambers *pDialog = static_cast< CPuzzleMakerMyChambers* >( BASEMODPANEL_SINGLETON.GetWindow( WT_EDITORCHAMBERLIST ) );
+		if( pDialog )
+		{
+			pDialog->ScreenshotLoaded( srcBuf );
+		}
+
+		free( info.pData );
+
+		g_screenshotInfoQueueMutex.Lock();
+	}
+	g_screenshotInfoQueueMutex.Unlock();
 
 	// This catches the case where the population of the list occurs immediately and before the ApplySchemeSettings function is called.
 	// If we do this too soon, we don't have valid pointers to the members inside the dialog we need to update, so we have to wait until
@@ -1189,18 +1296,6 @@ void CPuzzleMakerMyChambers::RunFrame()
 		StartAsyncScreenshotLoad( m_SavedChambers[m_nSelectedListItemIndex]->m_publishInfo.m_strScreenshotFileName );	
 	}
 }
-
-//-----------------------------------------------------------------------------
-// Purpose:	Callback for completion of screenshot loading from disk
-//-----------------------------------------------------------------------------
-void MyChambersScreenshotLoaded( const FileAsyncRequest_t &asyncRequest, int numReadBytes, FSAsyncStatus_t err )
-{
-	CPuzzleMakerMyChambers *pDialog = static_cast< CPuzzleMakerMyChambers* >( BASEMODPANEL_SINGLETON.GetWindow( WT_EDITORCHAMBERLIST ) );
-	if ( pDialog )
-	{
-		pDialog->ScreenshotLoaded( asyncRequest, numReadBytes, err );
-	}
-}	
 
 //-----------------------------------------------------------------------------
 // Purpose:	Get a screenshot off of disk
@@ -1237,7 +1332,7 @@ bool CPuzzleMakerMyChambers::StartAsyncScreenshotLoad( const char *pThumbnailFil
 
 	FileAsyncRequest_t request;
 	request.pszFilename = pThumbnailFilename;
-	request.pfnCallback = ::MyChambersScreenshotLoaded;
+	request.pfnCallback = ::MyChambersScreenshotLoadedDispatch;
 	request.pContext = NULL;
 	request.flags = FSASYNC_FLAGS_FREEDATAPTR;
 
@@ -1250,38 +1345,33 @@ bool CPuzzleMakerMyChambers::StartAsyncScreenshotLoad( const char *pThumbnailFil
 //-----------------------------------------------------------------------------
 // Purpose:	Screenshot is loaded, display it
 //-----------------------------------------------------------------------------
-void CPuzzleMakerMyChambers::ScreenshotLoaded( const FileAsyncRequest_t &asyncRequest, int nNumReadBytes, FSAsyncStatus_t err )
+void CPuzzleMakerMyChambers::ScreenshotLoaded( CUtlBuffer& srcBuf )
 {
 	int nSaveGameImageId = -1;
 
-	if ( err == FSASYNC_OK )
+	int nWidth, nHeight;
+	CUtlBuffer destBuffer;
+
+	// Read the preview JPEG to RGB
+	if ( ImgUtl_ReadJPEGAsRGBA( srcBuf, destBuffer, nWidth, nHeight ) == CE_SUCCESS )
 	{
-		int nWidth, nHeight;
-		CUtlBuffer srcBuf;
-		srcBuf.SetExternalBuffer( asyncRequest.pData, nNumReadBytes, 0, CUtlBuffer::READ_ONLY );
-		CUtlBuffer destBuffer;
-
-		// Read the preview JPEG to RGB
-		if ( ImgUtl_ReadJPEGAsRGBA( srcBuf, destBuffer, nWidth, nHeight ) == CE_SUCCESS )
+		// success
+		if ( m_nThumbnailImageId == -1 )
 		{
-			// success
-			if ( m_nThumbnailImageId == -1 )
-			{
-				// Create a procedural texture id
-				m_nThumbnailImageId = vgui::surface()->CreateNewTextureID( true );
-			}
-
-			// Write this to the texture so we can draw it
-			surface()->DrawSetTextureRGBALinear( m_nThumbnailImageId, (unsigned char*)destBuffer.Base(), nWidth, nHeight );
-			
-			// Done with this memory now
-			destBuffer.Purge();
-			
-			// transition into the image
-			nSaveGameImageId = m_nThumbnailImageId;
-			m_flTransitionStartTime = Plat_FloatTime() + 0.1f;
-			m_flNextLoadThumbnailTime = 0;
+			// Create a procedural texture id
+			m_nThumbnailImageId = vgui::surface()->CreateNewTextureID( true );
 		}
+
+		// Write this to the texture so we can draw it
+		surface()->DrawSetTextureRGBALinear( m_nThumbnailImageId, (unsigned char*)destBuffer.Base(), nWidth, nHeight );
+		
+		// Done with this memory now
+		destBuffer.Purge();
+		
+		// transition into the image
+		nSaveGameImageId = m_nThumbnailImageId;
+		m_flTransitionStartTime = Plat_FloatTime() + 0.1f;
+		m_flNextLoadThumbnailTime = 0;
 	}
 }
 
@@ -1384,6 +1474,10 @@ void CPuzzleMakerMyChambers::LoadChamber( int nIndex )
 		g_pPuzzleMaker->LoadPuzzle( pPuzzleInfo->m_publishInfo.m_strPuzzleFileName );
 	}
 	
+	if ( g_pInputSystem->IsSteamControllerActive() )
+	{
+		g_pInputSystem->ActivateSteamControllerActionSetForSlot( STEAM_CONTROLLER_HANDLE_ALL_CONTROLLERS, GAME_ACTION_SET_PUZZLEMAKER );
+	}
 	g_pPuzzleMaker->SetActive( true );
 
 	// Use the session switching concommand.  This uses the FadeOutStartGame panel.
@@ -1661,7 +1755,7 @@ void CPuzzleMakerMyChambers::OnRefreshList( void )
 }
 
 // Whether or not we should attempt to fix orphaned files on the disk
-ConVar cm_fix_orphaned_files( "cm_fix_orphaned_files", false, FCVAR_NONE );
+ConVar cm_fix_orphaned_files( "cm_fix_orphaned_files", NULL, FCVAR_NONE );
 
 //-----------------------------------------------------------------------------
 // Purpose:	Find files on the disk that are also represented in the Workshop but of which no hard connection is present
@@ -1770,6 +1864,7 @@ void CChamberListItem::OnKeyCodePressed( vgui::KeyCode code )
 	switch( GetBaseButtonCode( code ) )
 	{
 	case KEY_XBUTTON_A:
+	case STEAMCONTROLLER_A:
 	case KEY_ENTER:
 		{
 			m_pDialog->LoadChamber( m_nChamberInfoIndex );
@@ -1777,7 +1872,12 @@ void CChamberListItem::OnKeyCodePressed( vgui::KeyCode code )
 		return;
 	}
 
+
 	BaseClass::OnKeyCodePressed( code );
+	if ( g_pInputSystem->IsSteamControllerActive() )
+	{
+		::input->SetLastUsedInput( LASTINPUT_STEAMCONTROLLER );
+	}
 }
 
 //-----------------------------------------------------------------------------

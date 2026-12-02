@@ -198,6 +198,8 @@ void C_SunlightShadowControl::ClientThink()
 		state.m_pSpotlightTexture = m_SpotlightTexture;
 		state.m_pProjectedMaterial = NULL;
 		state.m_nSpotlightTextureFrame = 0;
+		extern ConVar r_flashlightdepthres;
+		state.m_flShadowMapResolution = r_flashlightdepthres.GetFloat();
 
 		state.m_nShadowQuality = 1; // Allow entity to affect shadow quality
 		state.m_bShadowHighRes = true;
@@ -222,7 +224,9 @@ void C_SunlightShadowControl::ClientThink()
 		{
 			g_pClientShadowMgr->UpdateFlashlightState( m_LocalFlashlightHandle, state );
 #ifndef INFESTED_DLL
+#ifndef LINUX
 #pragma message("TODO: rebuild sunlight projected texture after sunlight control changes.")
+#endif
 			g_pClientShadowMgr->UpdateProjectedTexture( m_LocalFlashlightHandle, true );
 #endif
 		}

@@ -23,21 +23,21 @@
 
 #include "utldict.h"
 
-#include <vgui/KeyCode.h>
-#include <vgui/Cursor.h>
-#include <vgui/MouseCode.h>
+#include <vgui/keycode.h>
+#include <vgui/cursor.h>
+#include <vgui/mousecode.h>
 #include <keyvalues.h>
-#include <vgui/IInput.h>
-#include <vgui/ISystem.h>
-#include <vgui/IVGui.h>
-#include <vgui/ISurface.h>
+#include <vgui/iinput.h>
+#include <vgui/isystem.h>
+#include <vgui/ivgui.h>
+#include <vgui/isurface.h>
 
-#include <vgui_controls/BuildGroup.h>
-#include <vgui_controls/Panel.h>
-#include <vgui_controls/PHandle.h>
-#include <vgui_controls/Label.h>
-#include <vgui_controls/EditablePanel.h>
-#include <vgui_controls/MessageBox.h>
+#include <vgui_controls/buildgroup.h>
+#include <vgui_controls/panel.h>
+#include <vgui_controls/phandle.h>
+#include <vgui_controls/label.h>
+#include <vgui_controls/editablepanel.h>
+#include <vgui_controls/messagebox.h>
 #include "filesystem.h"
 
 #if defined( _X360 )
@@ -70,7 +70,7 @@ BuildGroup::BuildGroup(Panel *parentPanel, Panel *contextPanel)
 	_cursor_sizewe = dc_sizewe;
 	_cursor_sizens = dc_sizens;
 	_cursor_sizeall = dc_sizeall;
-	_currentPanel=0;
+	_currentPanel=null;
 	_dragging=false;
 	m_pResourceName=NULL;
 	m_pResourcePathID = NULL;
@@ -79,12 +79,11 @@ BuildGroup::BuildGroup(Panel *parentPanel, Panel *contextPanel)
 	for (int i=0; i<4; ++i)
 		_rulerNumber[i] = NULL;
 	SetContextPanel(contextPanel);
+	_controlGroup = NULL;
+	_groupDeltaX = 0;
+	_groupDeltaX = 0;
 	_showRulers = false;
 
-	// These are probably not required
-	_controlGroup.Purge();
-	_groupDeltaX.Purge();
-	_groupDeltaY.Purge();
 }
 
 //-----------------------------------------------------------------------------
@@ -525,7 +524,7 @@ bool BuildGroup::MouseReleased(MouseCode code, Panel *panel)
 	Assert(panel);
 
 	_dragging=false;
-	input()->SetMouseCapture(0);
+	input()->SetMouseCapture(null);
 	return true;
 }
 

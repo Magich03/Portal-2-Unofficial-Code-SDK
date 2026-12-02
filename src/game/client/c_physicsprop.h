@@ -36,12 +36,17 @@ public:
 
 	virtual void OnDataChanged( DataUpdateType_t type );
 	virtual bool OnInternalDrawModel( ClientModelRenderInfo_t *pInfo );
-
+	bool GetPropDataAngles( const char *pKeyName, QAngle &vecAngles );
+	float GetCarryDistanceOffset( void );
+	void OnPreDataChanged( DataUpdateType_t updateType );
 protected:
 	// Networked vars.
 	bool m_bAwake;
 	bool m_bAwakeLastTime;
 	bool m_bCanUseStaticLighting;
+
+	Vector m_vecClientOrigin;
+	QAngle m_vecClientAngles;
 };
 
 #endif // C_PHYSICSPROP_H 

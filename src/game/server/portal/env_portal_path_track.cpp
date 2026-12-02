@@ -1,4 +1,4 @@
-//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
+//========= Copyright ï¿½ 1996-2005, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: 
 //
@@ -187,7 +187,7 @@ void CEnvPortalPathTrack::ActivateTrackFX ( void )
 	m_pBeam->SetScrollRate( TRACK_FX_SCROLL );
 	m_pBeam->SetBrightness( TRACK_FX_BRIGHTNESS_ON );
 	m_pBeam->TurnOff();
-	m_nState = PORTAL_PATH_TRACK_STATE_ACTIVE;
+	m_nState = (int)PORTAL_PATH_TRACK_STATE_ACTIVE;
 }
 
 //-----------------------------------------------------------------------------

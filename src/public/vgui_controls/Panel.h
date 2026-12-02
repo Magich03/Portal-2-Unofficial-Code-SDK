@@ -14,21 +14,21 @@
 
 #include "tier1/utlflags.h"
 #include "vgui/vgui.h"
-#include "vgui/Dar.h"
-#include "vgui_controls/MessageMap.h"
+#include "vgui/dar.h"
+#include "vgui_controls/messagemap.h"
 #if defined( VGUI_USEKEYBINDINGMAPS )
-#include "vgui_controls/KeyBindingMap.h"
+#include "vgui_controls/keybindingmap.h"
 #endif
-#include "vgui/IClientPanel.h"
-#include "vgui/IScheme.h"
-#include "vgui_controls/Controls.h"
-#include "vgui_controls/PHandle.h"
-#include "vgui_controls/PanelAnimationVar.h"
+#include "vgui/iclientpanel.h"
+#include "vgui/ischeme.h"
+#include "vgui_controls/controls.h"
+#include "vgui_controls/phandle.h"
+#include "vgui_controls/panelanimationvar.h"
 #include "color.h"
 #include "tier1/keyvalues.h"
 #include "vstdlib/ikeyvaluessystem.h"
 #include "tier1/utlsymbol.h"
-#include "vgui_controls/BuildGroup.h"
+#include "vgui_controls/buildgroup.h"
 #include "dmxloader/dmxelement.h"
 
 // undefine windows function macros that overlap 
@@ -314,8 +314,14 @@ enum KeyBindingContextHandle_t
 //			on screen are be derived from Panel.
 //			This is designed as an easy-access to the vgui-functionality; for more
 //			low-level access to vgui functions use the IPanel/IClientPanel interfaces directly
+//
+//			We need Panel to use virtual inheritance so that
+//			pointers to its members are max size.
+//			This is due to a limitation in C++ with ahead
+//			declarations of points to members as used in MessageMap.
+//
 //-----------------------------------------------------------------------------
-class Panel : public IClientPanel
+class Panel : public virtual IClientPanel
 {
 	DECLARE_CLASS_SIMPLE_NOBASE( Panel );
 	DECLARE_DMXELEMENT_UNPACK_NAMESPACE(vgui);

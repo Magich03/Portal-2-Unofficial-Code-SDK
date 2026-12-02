@@ -8,14 +8,14 @@
 #include <stdio.h>
 #define PROTECTED_THINGS_DISABLE
 
-#include <vgui/IScheme.h>
-#include <vgui/ISurface.h>
-#include <vgui/ISystem.h>
-#include <vgui/IImage.h>
-#include <vgui/IVGui.h>
+#include <vgui/ischeme.h>
+#include <vgui/isurface.h>
+#include <vgui/isystem.h>
+#include <vgui/iimage.h>
+#include <vgui/ivgui.h>
 #include <keyvalues.h>
 
-#include <vgui_controls/AnimatingImagePanel.h>
+#include <vgui_controls/animatingimagepanel.h>
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include <tier0/memdbgon.h>

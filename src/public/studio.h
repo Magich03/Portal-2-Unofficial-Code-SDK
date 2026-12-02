@@ -1,10 +1,10 @@
-//===== Copyright © 1996-2008, Valve Corporation, All rights reserved. ======//
+//===== Copyright (c) 1996-2008, Valve Corporation, All rights reserved. ======//
 //
 // Purpose: 
 //
 // $NoKeywords: $
 //
-//===========================================================================//
+//=============================================================================//
 
 #ifndef STUDIO_H
 #define STUDIO_H
@@ -27,6 +27,7 @@
 #include "generichash.h"
 #include "localflexcontroller.h"
 #include "utlsymbol.h"
+#include "convar.h"
 
 
 #define STUDIO_ENABLE_PERF_COUNTERS
@@ -78,6 +79,7 @@ struct studiohdr_t;
 #define MAXSTUDIOPOSEPARAM	24
 #define MAXSTUDIOBONECTRLS	4
 #define MAXSTUDIOANIMBLOCKS 256
+
 #define MAXSTUDIOBONEBITS	8		// NOTE: MUST MATCH MAXSTUDIOBONES
 
 // NOTE!!! : Changing this number also changes the vtx file format!!!!!
@@ -99,6 +101,11 @@ struct mstudiodata_t
 #define STUDIO_PROC_JIGGLE		5
 #define STUDIO_PROC_TWIST_MASTER 6
 #define STUDIO_PROC_TWIST_SLAVE 7	// Multiple twist bones are computed at once for the same parent/child combo so TWIST_NULL do nothing
+#define STUDIO_PROC_POINT_CONSTRAINT	8
+#define STUDIO_PROC_ORIENT_CONSTRAINT	9
+#define STUDIO_PROC_AIM_CONSTRAINT		10
+#define STUDIO_PROC_IK_CONSTRAINT		11
+#define STUDIO_PROC_PARENT_CONSTRAINT	12
 
 struct mstudioaxisinterpbone_t
 {
@@ -261,6 +268,141 @@ struct mstudiotwistbone_t
 private:
 	// No copy constructors allowed
 	mstudiotwistbone_t( const mstudiotwistbone_t &vOther );
+};
+
+
+//-----------------------------------------------------------------------------
+//
+//-----------------------------------------------------------------------------
+struct mstudioconstraintslave_t
+{
+	DECLARE_BYTESWAP_DATADESC();
+
+	int				m_nBone;
+	Vector			m_vBasePosition;
+	Quaternion		m_qBaseOrientation;
+
+	mstudioconstraintslave_t() {}
+private:
+	// No copy constructors allowed
+	mstudioconstraintslave_t( const mstudioconstraintslave_t &vOther );
+};
+
+
+//-----------------------------------------------------------------------------
+//
+//-----------------------------------------------------------------------------
+struct mstudioconstrainttarget_t
+{
+	DECLARE_BYTESWAP_DATADESC();
+
+	int				m_nBone;
+	float			m_flWeight;
+	Vector			m_vOffset;
+	Quaternion		m_qOffset;
+
+	mstudioconstrainttarget_t() {}
+private:
+	// No copy constructors allowed
+	mstudioconstrainttarget_t( const mstudioconstrainttarget_t &vOther );
+};
+
+
+//-----------------------------------------------------------------------------
+// Point constraint, slave position matches target position
+//-----------------------------------------------------------------------------
+struct mstudiopointconstraint_t
+{
+	DECLARE_BYTESWAP_DATADESC();
+
+	mstudioconstraintslave_t m_slave;	// DEFINE_EMBEDDED
+
+	int				m_nTargetCount;
+	int				m_nTargetIndex;
+	inline mstudioconstrainttarget_t *pTarget( int i ) const { return ( mstudioconstrainttarget_t * )( ( ( byte * )this) + m_nTargetIndex ) + i; }
+
+	mstudiopointconstraint_t() {}
+private:
+	// No copy constructors allowed
+	mstudiopointconstraint_t( const mstudiopointconstraint_t &vOther );
+};
+
+
+//-----------------------------------------------------------------------------
+// Orient constraint, slave orientation matches target orientation
+//-----------------------------------------------------------------------------
+struct mstudioorientconstraint_t
+{
+	DECLARE_BYTESWAP_DATADESC();
+
+	mstudioconstraintslave_t m_slave;	// DEFINE_EMBEDDED
+
+	int				m_nTargetCount;
+	int				m_nTargetIndex;
+	inline mstudioconstrainttarget_t *pTarget( int i ) const { return ( mstudioconstrainttarget_t * )( ( ( byte * )this) + m_nTargetIndex ) + i; }
+
+	mstudioorientconstraint_t() {}
+private:
+	// No copy constructors allowed
+	mstudioorientconstraint_t( const mstudioorientconstraint_t &vOther );
+};
+
+
+//-----------------------------------------------------------------------------
+//
+//-----------------------------------------------------------------------------
+struct mstudioaimconstraint_t
+{
+	DECLARE_BYTESWAP_DATADESC();
+
+	mstudioconstraintslave_t m_slave;	// DEFINE_EMBEDDED
+
+	int				m_nTargetCount;
+	int				m_nTargetIndex;
+	inline mstudioconstrainttarget_t *pTarget( int i ) const { return ( mstudioconstrainttarget_t * )( ( ( byte * )this) + m_nTargetIndex ) + i; }
+
+	Quaternion		m_qAimOffset;
+	Vector			m_vUp;
+	int				m_nUpSpaceTarget;
+
+	mstudioaimconstraint_t() {}
+private:
+	// No copy constructors allowed
+	mstudioaimconstraint_t( const mstudioaimconstraint_t &vOther );
+};
+
+
+//-----------------------------------------------------------------------------
+//
+//-----------------------------------------------------------------------------
+struct mstudioikconstraint_t
+{
+	DECLARE_BYTESWAP_DATADESC();
+
+	mstudioikconstraint_t() {}
+private:
+	// No copy constructors allowed
+	mstudioikconstraint_t( const mstudioaimconstraint_t &vOther );
+};
+
+
+//-----------------------------------------------------------------------------
+// Parent constraint, slave position and orientation are updated to behave as children of the target
+//-----------------------------------------------------------------------------
+struct mstudioparentconstraint_t
+{
+	DECLARE_BYTESWAP_DATADESC();
+
+	mstudioconstraintslave_t m_slave;	// DEFINE_EMBEDDED
+
+	int				m_nTargetCount;
+	int				m_nTargetIndex;
+	inline mstudioconstrainttarget_t *pTarget( int i ) const { return ( mstudioconstrainttarget_t * )( ( ( byte * )this) + m_nTargetIndex ) + i; }
+
+	mstudioparentconstraint_t() {}
+private:
+	// No copy constructors allowed
+	mstudioparentconstraint_t( const mstudioparentconstraint_t &vOther );
 };
 
 
@@ -435,7 +577,7 @@ private:
 #define BONE_HAS_SAVEFRAME_POS		0x00200000	// Vector48
 #define BONE_HAS_SAVEFRAME_ROT64	0x00400000	// Quaternion64
 #define BONE_HAS_SAVEFRAME_ROT32	0x00800000	// Quaternion32
-#define BONE_HAS_SAVEFRAME_ROT      BONE_HAS_SAVEFRAME_ROT64
+
 // bone controllers
 struct mstudiobonecontroller_t
 {
@@ -698,20 +840,15 @@ struct mstudio_rle_anim_t
 	inline mstudio_rle_anim_t	*pNext( void ) const { if (nextoffset != 0) return  (mstudio_rle_anim_t *)(((byte *)this) + nextoffset); else return NULL; };
 };
 
-#define mstudioanim_t mstudio_rle_anim_t
-#define STUDIO_FRAME_RAWPOS		0x01 // Vector48 in constants
-#define STUDIO_FRAME_RAWROT		0x02 // Quaternion48 in constants
-#define STUDIO_FRAME_ANIMPOS	0x04 // Vector48 in framedata
-#define STUDIO_FRAME_ANIMROT	0x08 // Quaternion48 in framedata
-#define STUDIO_FRAME_FULLANIMPOS	0x10 // Vector in framedata
-// Encodings used by retail Portal 2 models (layout verified against the
-// retail bone decoder): full-precision positions and "smallest three"
-// Quaternion48S rotations.
-#define STUDIO_FRAME_ANIMPOS2	0x10 // Vector in framedata
-#define STUDIO_FRAME_RAWPOS2	0x20 // Vector in constants
-#define STUDIO_FRAME_RAWROT2	0x40 // Quaternion48S in constants
-#define STUDIO_FRAME_ANIMROT2	0x80 // Quaternion48S in framedata
 
+#define STUDIO_FRAME_CONST_POS	0x01 // Vector48 in constants
+#define STUDIO_FRAME_CONST_ROT	0x02 // Quaternion48 in constants
+#define STUDIO_FRAME_ANIM_POS	0x04 // Vector48 in framedata
+#define STUDIO_FRAME_ANIM_ROT	0x08 // Quaternion48 in framedata
+#define STUDIO_FRAME_ANIM_POS2	0x10 // Vector in framedata
+#define STUDIO_FRAME_CONST_POS2	0x20 // Vector in constants
+#define STUDIO_FRAME_CONST_ROT2	0x40 // Quaternion48S in constants
+#define STUDIO_FRAME_ANIM_ROT2	0x80 // Quaternion48S in framedata
 
 struct mstudio_frame_anim_t
 {
@@ -789,7 +926,8 @@ struct mstudioanimdesc_t
 
 	int					animblock;
 	int					animindex;	 // non-zero when anim data isn't in sections
-	byte *pAnimBlock( int block, int index ) const; // returns pointer to a specific anim block (local or external)
+	byte *pAnimBlock( int block, int index, bool preloadIfMissing = true) const; // returns pointer to a specific anim block (local or external)
+	bool hasAnimBlockBeenPreloaded( int block ) const;
 	byte *pAnim( int *piFrame, float &flStall ) const; // returns pointer to data and new frame index
 	byte *pAnim( int *piFrame ) const; // returns pointer to data and new frame index
 
@@ -1074,12 +1212,12 @@ protected:
 public:
 	inline void ConvertToFixed( float flVertAnimFixedPointScale )
 	{
-		delta[0] = flDelta[0].GetFloat() / flVertAnimFixedPointScale;
-		delta[1] = flDelta[1].GetFloat() / flVertAnimFixedPointScale;
-		delta[2] = flDelta[2].GetFloat() / flVertAnimFixedPointScale;
-		ndelta[0] = flNDelta[0].GetFloat() / flVertAnimFixedPointScale;
-		ndelta[1] = flNDelta[1].GetFloat() / flVertAnimFixedPointScale;
-		ndelta[2] = flNDelta[2].GetFloat() / flVertAnimFixedPointScale;
+		delta[0] = ( short )( flDelta[0].GetFloat() / flVertAnimFixedPointScale );
+		delta[1] = ( short )( flDelta[1].GetFloat() / flVertAnimFixedPointScale );
+		delta[2] = ( short )( flDelta[2].GetFloat() / flVertAnimFixedPointScale );
+		ndelta[0] = ( short )( flNDelta[0].GetFloat() / flVertAnimFixedPointScale );
+		ndelta[1] = ( short )( flNDelta[1].GetFloat() / flVertAnimFixedPointScale );
+		ndelta[2] = ( short )( flNDelta[2].GetFloat() / flVertAnimFixedPointScale );
 	}
 
 	inline Vector GetDeltaFixed( float flVertAnimFixedPointScale )
@@ -1108,15 +1246,15 @@ public:
 	}
 	inline void SetDeltaFixed( const Vector& vInput, float flVertAnimFixedPointScale )
 	{
-		delta[0] = vInput.x / flVertAnimFixedPointScale;
-		delta[1] = vInput.y / flVertAnimFixedPointScale;
-		delta[2] = vInput.z / flVertAnimFixedPointScale;
+		delta[0] = ( short )( vInput.x / flVertAnimFixedPointScale );
+		delta[1] = ( short )( vInput.y / flVertAnimFixedPointScale );
+		delta[2] = ( short )( vInput.z / flVertAnimFixedPointScale );
 	}
 	inline void SetNDeltaFixed( const Vector& vInputNormal, float flVertAnimFixedPointScale )
 	{
-		ndelta[0] = vInputNormal.x / flVertAnimFixedPointScale;
-		ndelta[1] = vInputNormal.y / flVertAnimFixedPointScale;
-		ndelta[2] = vInputNormal.z / flVertAnimFixedPointScale;
+		ndelta[0] = ( short )( vInputNormal.x / flVertAnimFixedPointScale );
+		ndelta[1] = ( short )( vInputNormal.y / flVertAnimFixedPointScale );
+		ndelta[2] = ( short )( vInputNormal.z / flVertAnimFixedPointScale );
 	}
 
 	// Ick...can also force fp16 data into this structure for writing to file in legacy format...
@@ -1159,7 +1297,7 @@ struct mstudiovertanim_wrinkle_t : public mstudiovertanim_t
 
 	inline void SetWrinkleFixed( float flWrinkle, float flVertAnimFixedPointScale )
 	{
-		int nWrinkleDeltaInt = flWrinkle / flVertAnimFixedPointScale;
+		int nWrinkleDeltaInt = ( int )( flWrinkle / flVertAnimFixedPointScale );
 		wrinkledelta = clamp( nWrinkleDeltaInt, -32767, 32767 );
 	}
 
@@ -1239,7 +1377,7 @@ struct mstudioboneweight_t
 {
 	DECLARE_BYTESWAP_DATADESC();
 	float	weight[MAX_NUM_BONES_PER_VERT];
-	char	bone[MAX_NUM_BONES_PER_VERT]; 
+	byte	bone[MAX_NUM_BONES_PER_VERT]; 
 	byte	numbones;
 
 //	byte	material;
@@ -1640,6 +1778,9 @@ struct studioloddata_t
 	IMaterial			**ppMaterials; /* will have studiohdr_t.numtextures elements allocated */
 	// hack - this needs to go away.
 	int					*pMaterialFlags; /* will have studiohdr_t.numtextures elements allocated */
+#ifndef _CERT
+	int					m_NumFaces;	/* Total face count for this LOD */
+#endif // !_CERT
 
 	// For decals on hardware morphing, we must actually do hardware skinning
 	// For this to work, we have to hope that the total # of bones used by
@@ -1654,16 +1795,17 @@ struct studiohwdata_t
 	int					m_NumLODs;
 	studioloddata_t		*m_pLODs;
 	int					m_NumStudioMeshes;
-	// Portal 2 layout; allocated and maintained by the engine's mdlcache.
-	int					m_NumFacesRenderedThisFrame;
-	int					m_NumTimesRenderedThisFrame;
-	studiohdr_t			*m_pStudioHdr;
 
 	inline float LODMetric( float unitSphereSize ) const { return ( unitSphereSize != 0.0f ) ? (100.0f / unitSphereSize) : 0.0f; }
 	inline int GetLODForMetric( float lodMetric ) const
 	{
+		static ConVarRef r_lod_switch_scale( "r_lod_switch_scale" );
+
 		if ( !m_NumLODs )
 			return 0;
+
+		// On low GPU levels, we pull in the LOD transitions with a scale factor
+		float flSwitchPointModifier = r_lod_switch_scale.IsValid() ? r_lod_switch_scale.GetFloat() : 1.0f;
 
 		// shadow lod is specified on the last lod with a negative switch
 		// never consider shadow lod as viable candidate
@@ -1671,12 +1813,36 @@ struct studiohwdata_t
 
 		for ( int i = m_RootLOD; i < numLODs-1; i++ )
 		{
-			if ( m_pLODs[i+1].m_SwitchPoint > lodMetric )
+			if ( ( m_pLODs[i+1].m_SwitchPoint * flSwitchPointModifier ) > lodMetric )
 				return i;
 		}
 
 		return numLODs-1;
 	}
+
+#ifndef _CERT
+	// Each model counts how many rendered faces it accounts for each frame:
+	inline void UpdateFacesRenderedCount( studiohdr_t *pStudioHdr, CUtlHash< studiohwdata_t * > &hwDataHash, int nLOD, int nInstances, int nFacesOverride = -1 )
+	{
+		if ( hwDataHash.Find( this ) == hwDataHash.InvalidHandle() )
+		{
+			m_NumFacesRenderedThisFrame = 0;
+			m_NumTimesRenderedThisFrame = 0;
+			m_pStudioHdr = pStudioHdr;
+			hwDataHash.Insert( this );
+		}
+		Assert( m_pStudioHdr && ( m_pStudioHdr == pStudioHdr ) );
+		if ( nFacesOverride == -1 ) 
+		{
+			nFacesOverride = ( nLOD < m_NumLODs ) ? m_pLODs[ nLOD ].m_NumFaces : 0;
+		}
+		m_NumFacesRenderedThisFrame += nInstances * nFacesOverride;
+		m_NumTimesRenderedThisFrame ++;
+	}
+	int m_NumFacesRenderedThisFrame;
+	int m_NumTimesRenderedThisFrame;
+	studiohdr_t *m_pStudioHdr; // There is no way to map between these inside CStudioRender, so we have to store it.
+#endif // !_CERT
 };
 
 // ----------------------------------------------------------
@@ -1758,28 +1924,16 @@ public:
 
 struct virtualsequence_t
 {
-#ifdef _XBOX
-	short flags;
-	short activity;
-	short group;
-	short index;
-#else
 	int	flags;
 	int activity;
 	int group;
 	int index;
-#endif
 };
 
 struct virtualgeneric_t
 {
-#ifdef _XBOX
-	short group;
-	short index;
-#else
 	int group;
 	int index;
-#endif
 };
 
 
@@ -1814,7 +1968,7 @@ struct virtualmodel_t
 // 'thin' vertex data, used to do model decals (see Studio_CreateThinVertexes())
 struct thinModelVertices_t
 {
-	void Init( int numBoneInfluences, Vector *positions, unsigned short *normals, float *boneWeights, char *boneIndices )
+	void Init( int numBoneInfluences, Vector *positions, unsigned short *normals, float *boneWeights, byte *boneIndices )
 	{
 		Assert( positions != NULL );
 		Assert( normals   != NULL );
@@ -1848,7 +2002,7 @@ struct thinModelVertices_t
 		Assert( ( boneWeights.numbones >= 1 ) && ( boneWeights.numbones <= m_numBoneInfluences ) );
 		int    numStoredWeights = MAX( 0, ( m_numBoneInfluences - 1 ) );
 		float *pBaseWeight	= m_boneWeights + vertIndex*numStoredWeights;
-		char  *pBaseIndex	= m_boneIndices + vertIndex*m_numBoneInfluences;
+		byte  *pBaseIndex	= m_boneIndices + vertIndex*m_numBoneInfluences;
 		for ( int i = 0; i < m_numBoneInfluences; i++ )
 		{
 			pBaseIndex[i] = boneWeights.bone[i];
@@ -1918,7 +2072,7 @@ private:
 		Assert( ( m_numBoneInfluences <= 0 ) || ( m_boneIndices != NULL ) );
 		int    numStoredWeights = MAX( 0, ( m_numBoneInfluences - 1 ) );
 		float * RESTRICT pBaseWeight	= m_boneWeights + vertIndex*numStoredWeights;
-		char  * RESTRICT pBaseIndex	= m_boneIndices + vertIndex*m_numBoneInfluences;
+		byte  * RESTRICT pBaseIndex	= m_boneIndices + vertIndex*m_numBoneInfluences;
 		float  sum			= 0.0f;
 		// TODO: unroll this loop? It's only three. We could use a switch
 		// and code it explicitly for the various possible m_numBoneInfluences
@@ -1957,7 +2111,7 @@ private:
 
 	int				m_numBoneInfluences;// Number of bone influences per vertex, N
 	float			*m_boneWeights;		// This array stores (N-1) weights per vertex (unless N is zero)
-	char			*m_boneIndices;		// This array stores N indices per vertex
+	byte			*m_boneIndices;		// This array stores N indices per vertex
 	Vector			*m_vecPositions;
 	unsigned short	*m_vecNormals;		// Normals are compressed into 16 bits apiece (see PackNormal_UBYTE4() )
 };
@@ -2019,7 +2173,17 @@ struct vertexFileHeader_t
 	int		numLODs;						// num of valid lods
 	int		numLODVertexes[MAX_NUM_LODS];	// num verts for desired root lod
 	int		numFixups;						// num of vertexFileFixup_t
+#ifdef _PS3
+	union
+	{
+		int fixupTableStart;
+		uint32 ps3edgeDmaInputDesc;			// [PS3: offset of the EDGE DMA INPUT stream]
+	};
+	uint32 inline GetPs3EdgeDmaInputStart() const { return ( ps3edgeDmaInputDesc & 0xFFFF ) << 8; }
+	uint32 inline GetPs3EdgeDmaInputLength() const { return ( ( ps3edgeDmaInputDesc >> 16 ) & 0x7FFF ) << 8; }
+#else
 	int		fixupTableStart;				// offset from base to fixup table
+#endif
 	int		vertexDataStart;				// offset from base to vertex block
 	int		tangentDataStart;				// offset from base to tangent block
 
@@ -2049,6 +2213,17 @@ public:
 		else
 			return NULL;
 	}
+
+#ifdef _PS3
+	// Accessor to EDGE DMA INPUT format
+	const byte *GetPs3EdgeDmaInput() const
+	{
+		if ( ( id == MODEL_VERTEX_FILE_ID ) && ( ps3edgeDmaInputDesc & 0x80000000 ) )
+			return ( byte * ) ( GetPs3EdgeDmaInputStart() + (byte *)this );
+		else
+			return NULL;
+	}
+#endif
 };
 
 // model vertex data accessor (defined here so vertexFileHeader_t can be used)
@@ -2165,6 +2340,10 @@ struct vertexFileFixup_t
 // studiohdr_t::VertAnimFixedPointScale() to always retrieve the scale value
 #define STUDIOHDR_FLAGS_VERT_ANIM_FIXED_POINT_SCALE	( 1 << 21 )
 
+// If flag is set then model data is processed for EDGE
+// the flag is set at tool time when producing PS3-format assets
+#define STUDIOHDR_FLAGS_PS3_EDGE_FORMAT			( 1 << 22 )
+
 // NOTE! Next time we up the .mdl file format, remove studiohdr2_t
 // and insert all fields in this structure into studiohdr_t.
 struct studiohdr2_t
@@ -2272,11 +2451,52 @@ struct studiohdr_t
 
 //public:
 	bool				SequencesAvailable() const;
-	int					GetNumSeq() const;
-	mstudioanimdesc_t	&pAnimdesc( int i ) const;
-	mstudioseqdesc_t	&pSeqdesc( int i ) const;
-	int					iRelativeAnim( int baseseq, int relanim ) const;	// maps seq local anim reference to global anim index
-	int					iRelativeSeq( int baseseq, int relseq ) const;		// maps seq local seq reference to global seq index
+	int					GetNumSeq_Internal() const;
+	inline int			GetNumSeq() const
+	{
+		if (numincludemodels == 0)
+		{
+			return numlocalseq;
+		}
+		return GetNumSeq_Internal();
+
+	}
+	mstudioanimdesc_t	&pAnimdesc_Internal( int i ) const;
+	inline mstudioanimdesc_t &pAnimdesc( int i ) const
+	{
+		if (numincludemodels == 0)
+		{
+			return *pLocalAnimdesc( i );
+		}
+
+		return pAnimdesc_Internal( i );
+	}
+
+	mstudioseqdesc_t	&pSeqdesc_Internal( int i ) const;
+	inline mstudioseqdesc_t &pSeqdesc( int i ) const
+	{
+		if (numincludemodels == 0)
+		{
+			return *pLocalSeqdesc( i );
+		}
+		return pSeqdesc_Internal( i );
+	}
+	int			iRelativeAnim_Internal( int baseseq, int relanim ) const;	// maps seq local anim reference to global anim index
+	inline int			iRelativeAnim( int baseseq, int relanim ) const
+	{
+		if ( numincludemodels == 0 )
+			return relanim;
+		return iRelativeAnim_Internal( baseseq, relanim );
+	}
+	int					iRelativeSeq_Internal( int baseseq, int relseq ) const;		// maps seq local seq reference to global seq index
+	inline int			iRelativeSeq( int baseseq, int relseq ) const
+	{
+		if (numincludemodels == 0)
+		{
+			return relseq;
+		}
+		return iRelativeSeq_Internal( baseseq, relseq );
+	}
 
 //private:
 	mutable int			activitylistversion;	// initialization flag - have the sequences been indexed?
@@ -2406,7 +2626,8 @@ struct studiohdr_t
 	int					animblockindex;
 	inline mstudioanimblock_t *pAnimBlock( int i ) const { Assert( i > 0 && i < numanimblocks); return (mstudioanimblock_t *)(((byte *)this) + animblockindex) + i; };
 	mutable void		*animblockModel;
-	byte *				GetAnimBlock( int i ) const;
+	byte *				GetAnimBlock( int i, bool preloadIfMissing = true ) const;
+	bool				hasAnimBlockBeenPreloaded( int i ) const;
 
 	int					bonetablebynameindex;
 	inline const byte	*GetBoneTableSortedByName() const { return (byte *)this + bonetablebynameindex; }
@@ -2523,10 +2744,38 @@ public:
 	int					RemapSeqBone( int iSequence, int iLocalBone ) const;	// maps local sequence bone to global bone
 
 	bool				SequencesAvailable() const;
-	int					GetNumSeq( void ) const;
-	mstudioanimdesc_t	&pAnimdesc( int i );
-	mstudioseqdesc_t	&pSeqdesc( int iSequence );
-	int					iRelativeAnim( int baseseq, int relanim ) const;	// maps seq local anim reference to global anim index
+	int					GetNumSeq_Internal( void ) const;
+	inline int			GetNumSeq( void ) const
+	{
+		if ( !m_pVModel )
+			return m_pStudioHdr->numlocalseq;
+		return GetNumSeq_Internal();
+	}
+
+	mstudioanimdesc_t	&pAnimdesc_Internal( int i );
+	inline mstudioanimdesc_t &pAnimdesc( int i )
+	{
+		if  ( !m_pVModel )
+			return *m_pStudioHdr->pLocalAnimdesc( i );
+		return pAnimdesc_Internal( i );
+	}
+	mstudioseqdesc_t	&pSeqdesc_Internal( int iSequence );
+	inline mstudioseqdesc_t &pSeqdesc( int iSequence )
+	{
+		if ( !m_pVModel )
+			return *m_pStudioHdr->pLocalSeqdesc( iSequence );
+
+		return pSeqdesc_Internal( iSequence );
+	}
+
+	int					iRelativeAnim_Internal( int baseseq, int relanim ) const;	// maps seq local anim reference to global anim index
+	inline int			iRelativeAnim( int baseseq, int relanim ) const
+	{
+		if ( !m_pVModel )
+			return relanim;
+		return iRelativeAnim_Internal( baseseq, relanim );
+	}
+
 	int					iRelativeSeq( int baseseq, int relseq ) const;		// maps seq local seq reference to global seq index
 
 	int					GetSequenceActivity( int iSequence );
@@ -2791,8 +3040,8 @@ public:
 
 
 		// double-check that the data I point to hasn't changed
-		bool ValidateAgainst( const CStudioHdr * RESTRICT pstudiohdr );
-		void SetValidation( const CStudioHdr *RESTRICT pstudiohdr );
+		bool ValidateAgainst( const CStudioHdr * RESTRICT pstudiohdr ) RESTRICT;
+		void SetValidation( const CStudioHdr *RESTRICT pstudiohdr ) RESTRICT;
 
 		friend class CStudioHdr;
 	};
@@ -3215,6 +3464,74 @@ inline bool Studio_ConvertStudioHdrToNewVersion( studiohdr_t *pStudioHdr )
 	return bResult;
 }
 
+//-----------------------------------------------------------------------------
+// PUNT 2023 models (MDL version 51). Worked out from the 2023 PUNT datacache/studiorender and from
+// 278 models shipped as v49 in PUNT 2022 and v51 in 2023 (tools/punt/mdl51_*.py). Every
+// sub-structure (bones, bodyparts, models, meshes, textures, animations, sequences, ...) has the
+// v49 layout; only the header differs:
+//   0x04c  index of the full model name (v49 keeps it in studiohdr2_t)
+//   0x050  length
+//   0x054..0x17f  the v49 fields 0x050..0x17b (eyeposition .. numAllowedRootLODs/unused)
+//   (v49 unused4 at 0x17c is gone; 0x180..0x18f match v49 again)
+//   0x190  always 1
+//   0x194  studiohdr2_t fields inline, header-relative indices, 540 bytes up to the bone data
+// Studio_ConvertPuntV51 rewrites such a header in place into the v49 header with a v49
+// studiohdr2_t right behind it (it fits in the old inline block), so nothing else needs to know.
+// The bone flex driver index is assumed header-relative like linearboneindex (no shipped model
+// has bone flex drivers to confirm it).
+//-----------------------------------------------------------------------------
+#define STUDIO_VERSION_PUNT		51
+
+inline bool Studio_ConvertPuntV51( studiohdr_t *pStudioHdr, int nDataSize )
+{
+	if ( pStudioHdr->version != STUDIO_VERSION_PUNT )
+		return true;
+
+	const int nV51HeaderEnd = 0x3b0;			// header + inline studiohdr2 fields
+	const int nV49Hdr2Offset = 0x198;			// where the v49 studiohdr2_t is placed (sizeof v49 header)
+	if ( nDataSize < nV51HeaderEnd )
+		return false;
+
+	int v51[ nV51HeaderEnd / 4 ];
+	memcpy( v51, pStudioHdr, sizeof( v51 ) );
+
+	int v49[ ( nV49Hdr2Offset + 256 ) / 4 ];	// v49 header + studiohdr2_t
+	COMPILE_TIME_ASSERT( sizeof( studiohdr_t ) == nV49Hdr2Offset );
+	COMPILE_TIME_ASSERT( sizeof( studiohdr2_t ) == 256 );
+	memset( v49, 0, sizeof( v49 ) );
+
+	memcpy( v49, v51, 0x4c );										// id, version, checksum, name[64]
+	const int nNameIndex = v51[ 0x4c / 4 ];
+	v49[ 0x4c / 4 ] = v51[ 0x50 / 4 ];								// length
+	memcpy( &v49[ 0x50 / 4 ], &v51[ 0x54 / 4 ], 0x17c - 0x50 );	// eyeposition .. root LOD bytes
+	v49[ 0x17c / 4 ] = 0;											// unused4
+	memcpy( &v49[ 0x180 / 4 ], &v51[ 0x180 / 4 ], 0x10 );			// flex controller UI .. surfacepropLookup
+	v49[ 0x190 / 4 ] = nV49Hdr2Offset;								// studiohdr2index
+	v49[ 0x194 / 4 ] = 0;
+
+	int *pHdr2 = &v49[ nV49Hdr2Offset / 4 ];
+	pHdr2[0] = v51[ 0x194 / 4 ];									// numsrcbonetransform
+	pHdr2[1] = v51[ 0x198 / 4 ];									// srcbonetransformindex (header-relative in both)
+	pHdr2[2] = v51[ 0x19c / 4 ];									// illumpositionattachmentindex
+	pHdr2[3] = v51[ 0x1a0 / 4 ];									// flMaxEyeDeflection
+	pHdr2[4] = v51[ 0x1a4 / 4 ] ? v51[ 0x1a4 / 4 ] - nV49Hdr2Offset : 0;	// linearboneindex -> studiohdr2-relative
+	pHdr2[5] = nNameIndex ? nNameIndex - nV49Hdr2Offset : 0;				// sznameindex -> studiohdr2-relative
+	pHdr2[6] = v51[ 0x1ac / 4 ];									// m_nBoneFlexDriverCount
+	pHdr2[7] = v51[ 0x1b0 / 4 ] ? v51[ 0x1b0 / 4 ] - nV49Hdr2Offset : 0;	// m_nBoneFlexDriverIndex -> studiohdr2-relative
+
+	memcpy( pStudioHdr, v49, sizeof( v49 ) );
+	pStudioHdr->version = STUDIO_VERSION;
+
+	// PUNT's 2023 studiomdl sets STUDIOHDR_FLAGS_VERT_ANIM_FIXED_POINT_SCALE on almost every model but
+	// leaves the scale at 0, which would flatten all vertex (flex) animation: fall back to the default.
+	// Bit 25, also set by it, has no meaning in this engine and is left alone.
+	if ( ( pStudioHdr->flags & STUDIOHDR_FLAGS_VERT_ANIM_FIXED_POINT_SCALE ) && pStudioHdr->flVertAnimFixedPointScale == 0.0f )
+	{
+		pStudioHdr->flags &= ~STUDIOHDR_FLAGS_VERT_ANIM_FIXED_POINT_SCALE;
+	}
+	return true;
+}
+
 // must be run to fixup with specified rootLOD
 inline void Studio_SetRootLOD( studiohdr_t *pStudioHdr, int rootLOD )
 {
@@ -3276,6 +3593,13 @@ inline int Studio_VertexDataSize( const vertexFileHeader_t *pVvdHdr, int rootLOD
 	if (bNeedsTangentS)
 	{
 		dataLength += numVertexes*sizeof(Vector4D);
+#ifdef _PS3
+		if ( !pVvdHdr->numFixups && ( pVvdHdr->ps3edgeDmaInputDesc & 0x80000000 ) )
+		{
+			// PS3 does not support root lod, so all vertexes will be used
+			dataLength = pVvdHdr->GetPs3EdgeDmaInputStart() + pVvdHdr->GetPs3EdgeDmaInputLength();
+		}
+#endif
 	}
 
 	// allocate this much
@@ -3305,11 +3629,27 @@ inline int Studio_LoadVertexes( const vertexFileHeader_t *pTempVvdHdr, vertexFil
 	{
 		// tangent data follows possibly reduced vertex data
 		pNewVvdHdr->tangentDataStart = pNewVvdHdr->vertexDataStart + numVertexes*sizeof(mstudiovertex_t);
+
+#ifdef _PS3
+		// PS3 does not support root LOD, so all vertices will be available
+		if ( !pTempVvdHdr->numFixups && ( pTempVvdHdr->ps3edgeDmaInputDesc & 0x80000000 ) )
+		{
+			pNewVvdHdr->ps3edgeDmaInputDesc = pTempVvdHdr->ps3edgeDmaInputDesc;
+		}
+		else
+		{
+			pNewVvdHdr->ps3edgeDmaInputDesc = 0;
+		}
+#endif
 	}
 	else
 	{
 		// no tangent data will be available, mark for identification
 		pNewVvdHdr->tangentDataStart = 0;
+
+#ifdef _PS3
+		pNewVvdHdr->ps3edgeDmaInputDesc = 0;
+#endif
 	}
 
 	if (!pNewVvdHdr->numFixups)
@@ -3328,6 +3668,18 @@ inline int Studio_LoadVertexes( const vertexFileHeader_t *pTempVvdHdr, vertexFil
 				(byte *)pNewVvdHdr+pNewVvdHdr->tangentDataStart, 
 				(byte *)pTempVvdHdr+pTempVvdHdr->tangentDataStart,
 				numVertexes*sizeof(Vector4D) );
+
+#ifdef _PS3
+			if ( pNewVvdHdr->ps3edgeDmaInputDesc )
+			{
+				// transfer EDGE DMA INPUT to cache memory
+				memcpy(
+					const_cast< byte* >( pNewVvdHdr->GetPs3EdgeDmaInput() ),
+					pTempVvdHdr->GetPs3EdgeDmaInput(),
+					pTempVvdHdr->GetPs3EdgeDmaInputLength()
+					);
+			}
+#endif
 		}
 
 		return numVertexes;
@@ -3365,6 +3717,7 @@ inline int Studio_LoadVertexes( const vertexFileHeader_t *pTempVvdHdr, vertexFil
 	}
 
 	pNewVvdHdr->numFixups = 0;
+	pNewVvdHdr->fixupTableStart = 0; // otherwise PS3 will be confusing it for EDGE DMA INPUT
 
 	return target;
 }

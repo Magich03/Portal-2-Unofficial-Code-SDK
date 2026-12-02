@@ -68,6 +68,17 @@ void CFuncBrush::Spawn( void )
 	}
 }
 
+void CFuncBrush::Activate( void )
+{
+	BaseClass::Activate();
+
+	IPhysicsObject *pPhysObject = VPhysicsGetObject();
+	if( pPhysObject )
+	{
+		pPhysObject->Wake();
+	}
+}
+
 //-----------------------------------------------------------------------------
 
 bool CFuncBrush::CreateVPhysics( void )
@@ -80,7 +91,7 @@ bool CFuncBrush::CreateVPhysics( void )
 	if ( pPhys )
 	{
 		int contents = modelinfo->GetModelContents( GetModelIndex() );
-		if ( ! (contents & (MASK_SOLID|MASK_PLAYERSOLID|MASK_NPCSOLID)) )
+		if ( m_iDisabled || !(contents & (MASK_SOLID|MASK_PLAYERSOLID|MASK_NPCSOLID)) )
 		{
 			// leave the physics shadow there in case it has crap constrained to it
 			// but disable collisions with it
@@ -181,7 +192,7 @@ void CFuncBrush::TurnOff( void )
 		pObject->EnableCollisions( false );
 	}
 
-	WakeRestingObjects();
+	WakeRestingObjects();	
 
 	m_iDisabled = TRUE;
 }

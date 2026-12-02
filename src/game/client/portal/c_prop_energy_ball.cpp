@@ -52,7 +52,6 @@ IMPLEMENT_CLIENTCLASS_DT( C_PropEnergyBall, DT_PropEnergyBall, CPropEnergyBall )
 
 END_RECV_TABLE()
 
-
 LINK_ENTITY_TO_CLASS( prop_energy_ball, C_PropEnergyBall );
 
 BEGIN_PREDICTION_DATA( C_PropEnergyBall )
@@ -91,9 +90,7 @@ void C_PropEnergyBall::OnDataChanged(DataUpdateType_t updateType )
 		// The last x seconds of life, fade
 		if ( (m_fTimeTillDeath > 0.0f) )
 		{
-			float fNewAlpha = m_fTimeTillDeath / fStartFadeTime;
-			clamp( fNewAlpha, 0.0f, 1.0f );
-			m_fCurAlpha = fNewAlpha;
+			m_fCurAlpha = clamp( m_fTimeTillDeath / fStartFadeTime, 0.0f, 1.0f );
 		}
 	}
 }

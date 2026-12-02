@@ -17,14 +17,14 @@
 #include "portal_mp_gamerules.h"
 #include "weapon_portalgun.h"
 #include "portal/weapon_physcannon.h"
-#include "KeyValues.h"
+#include "keyvalues.h"
 #include "team.h"
 #include "eventqueue.h"
 #include "weapon_portalbase.h"
-#include "engine/IEngineSound.h"
+#include "engine/ienginesound.h"
 #include "ai_basenpc.h"
-#include "SoundEmitterSystem/isoundemittersystembase.h"
-#include "prop_portal_shared.h"
+#include "soundemittersystem/isoundemittersystembase.h"
+#include "portal_base2d_shared.h"
 #include "player_pickup.h"	// for player pickup code
 #include "vphysics/player_controller.h"
 #include "datacache/imdlcache.h"
@@ -42,8 +42,9 @@
 #include "mp_shareddefs.h"
 #include "prop_portal_shared.h"
 #include "world.h"
-#include "paint/weapon_paintgun.h"
-#include "paint/paint_swap_guns.h"
+#include "pointsurvey.h"
+#include "weapon_paintgun.h"
+#include "paint_swap_guns.h"
 #include "info_camera_link.h"
 #include "prop_weightedcube.h"
 #include "props.h"
@@ -51,35 +52,21 @@
 #include "env_portal_laser.h"
 #include "npc_portal_turret_floor.h"
 #include "dt_utlvector_send.h"
+#include "portal_mp_stats.h"
 #include "inetchannelinfo.h"
 #include "trigger_catapult.h"
 #include "portal_gamestats.h"
-#include "matchmaking/imatchframework.h"
-//#include "matchmaking/portal2/imatchext_portal2.h"
-#include "portal2_research_data_tracker.h"
-#include "pvs_extender.h"
-
-// undefined
-//{
-
-//#define ChallengePlayersReady()
-
-//}
-
-
-// TODO:
-#if 0
 #include "portal_ui_controller.h"
-#include "portal_mp_stats.h"
-#include "pointsurvey.h"
-#endif
+#include "matchmaking/imatchframework.h"
+#include "matchmaking/portal2/imatchext_portal2.h"
+#include "portal2_research_data_tracker.h"
 
 #if !defined(NO_STEAM) && !defined(_PS3)
-//#include "gc_serversystem.h"
+#include "gc_serversystem.h"
 #endif
 
 #if !defined( NO_STEAM ) && !defined( NO_STEAM_GAMECOORDINATOR )
-//	#include "econ_gcmessages.h"
+	#include "econ_gcmessages.h"
 #endif //!defined( NO_STEAM ) && !defined( NO_STEAM_GAMECOORDINATOR )
 
 #define PORTAL_RESPAWN_DELAY	1.0f	// Seconds
@@ -112,9 +99,7 @@ ConVar sv_zoom_stop_movement_threashold("sv_zoom_stop_movement_threashold", "4.0
 ConVar sv_zoom_stop_time_threashold("sv_zoom_stop_time_threashold", "5.0", FCVAR_REPLICATED, "Time amount before breaking player out of toggle zoom." );
 extern ConVar sv_player_funnel_into_portals;
 
-ConVar sv_can_carry_both_guns("sv_can_carry_both_guns", "0", FCVAR_REPLICATED | FCVAR_CHEAT);
-ConVar sv_can_swap_guns("sv_can_swap_guns", "1", FCVAR_REPLICATED | FCVAR_CHEAT);
-ConVar sv_can_swap_guns_anytime( "sv_can_swap_guns_anytime", "1", FCVAR_CHEAT );
+#include "portal_cut_content.h"
 
 static ConVar portal_tauntcam_dist( "portal_tauntcam_dist", "75", FCVAR_CHEAT | FCVAR_DEVELOPMENTONLY );
 ConVar sp_fade_and_force_respawn( "sp_fade_and_force_respawn", "1", FCVAR_CHEAT );
@@ -127,7 +112,7 @@ extern ConVar breakable_multiplayer;
 ConVar mp_server_player_team( "mp_server_player_team", "0", FCVAR_DEVELOPMENTONLY );
 ConVar mp_wait_for_other_player_timeout( "mp_wait_for_other_player_timeout", "100", FCVAR_CHEAT, "Maximum time that we wait in the transition loading screen for the other player." );
 ConVar mp_wait_for_other_player_notconnecting_timeout( "mp_wait_for_other_player_notconnecting_timeout", "10", FCVAR_CHEAT, "Maximum time that we wait in the transition loading screen after we fully loaded for partner to start loading." );
-ConVar mp_dev_wait_for_other_player( "mp_dev_wait_for_other_player", "1", FCVAR_CHEAT, "Force waiting for the other player." );
+ConVar mp_dev_wait_for_other_player( "mp_dev_wait_for_other_player", "1", FCVAR_DEVELOPMENTONLY, "Force waiting for the other player." );
 
 extern ConVar sv_speed_normal;
 extern ConVar sv_post_teleportation_box_time;
@@ -229,7 +214,7 @@ public:
 	// In case the client has the player entity, we transmit the player index.
 	// In case the client doesn't have it, we transmit the player's model index, origin, and angles
 	// so they can create a ragdoll in the right place.
-	CNetworkHandle( CBaseEntity, m_hPlayer );	// networked entity handle
+	CNetworkHandle( CBaseEntity, m_hPlayer );	// networked entity handle 
 	CNetworkVector( m_vecRagdollVelocity );
 	CNetworkVector( m_vecRagdollOrigin );
 };
@@ -314,7 +299,7 @@ IMPLEMENT_SERVERCLASS_ST(CPortal_Player, DT_Portal_Player)
 	SendPropExclude( "DT_LocalPlayerExclusive", "m_vecViewOffset[2]" ),
 
 #ifdef PORTAL_PLAYER_PREDICTION
-	SendPropExclude( "DT_BaseAnimating", "m_flPlaybackRate" ),
+	SendPropExclude( "DT_BaseAnimating", "m_flPlaybackRate" ),	
 	SendPropExclude( "DT_BaseAnimating", "m_nSequence" ),
 	SendPropExclude( "DT_BaseAnimating", "m_nNewSequenceParity" ),
 	SendPropExclude( "DT_BaseAnimating", "m_nResetEventsParity" ),
@@ -326,7 +311,7 @@ IMPLEMENT_SERVERCLASS_ST(CPortal_Player, DT_Portal_Player)
 	SendPropExclude( "DT_BaseFlex", "m_blinktoggle" ),
 
 	// portal_playeranimstate and clientside animation takes care of these on the client
-	SendPropExclude( "DT_ServerAnimationData" , "m_flCycle" ),
+	SendPropExclude( "DT_ServerAnimationData" , "m_flCycle" ),	
 	SendPropExclude( "DT_AnimTimeMustBeFirst" , "m_flAnimTime" ),
 #endif // PORTAL_PLAYER_PREDICTION
 
@@ -375,7 +360,7 @@ IMPLEMENT_SERVERCLASS_ST(CPortal_Player, DT_Portal_Player)
 	SendPropFloat( SENDINFO( m_flHullHeight ) ),
 	SendPropBool( SENDINFO( m_iSpawnCounter ) ),
 
-	//SendPropDataTable( SENDINFO_DT( m_StatsThisLevel ), &REFERENCE_SEND_TABLE(DT_PortalPlayerStatistics), SendProxy_SendLocalDataTable ),
+	SendPropDataTable( SENDINFO_DT( m_StatsThisLevel ), &REFERENCE_SEND_TABLE(DT_PortalPlayerStatistics), SendProxy_SendLocalDataTable ),
 
 END_SEND_TABLE()
 
@@ -452,7 +437,7 @@ BEGIN_DATADESC( CPortal_Player )
 
 	//DEFINE_FIELD ( m_PlayerAnimState, CPortalPlayerAnimState ),
 	DEFINE_EMBEDDED( m_StatsThisLevel ),
-	//DEFINE_FIELD( m_bPlayUseDenySound, FIELD_BOOLEAN ),
+	//DEFINE_FIELD( m_bPlayUseDenySound, FIELD_BOOLEAN ),		
 
 	DEFINE_THINKFUNC( PlayerTransitionCompleteThink ),
 	DEFINE_THINKFUNC( PlayerCatchPatnerNotConnectingThink ),
@@ -480,7 +465,7 @@ public:
 
 	virtual void Cache( IPrecacheHandler *pPrecacheHandler, bool bPrecache, ResourceList_t hResourceList, bool bIgnoreConditionals )
 	{
-		bool bIsMultiplayer;
+		bool bIsMultiplayer; 
 		if( bPrecache )
 		{
 			bIsMultiplayer = g_pGameRules ? g_pGameRules->IsMultiplayer() : (Q_strnicmp( gpGlobals->mapname.ToCStr(), "mp", 2 ) == 0); //either gamerules says it's multiplayer, or the map name implies it
@@ -615,6 +600,10 @@ CPortal_Player::CPortal_Player()
 	m_flTimeSinceLastTouchedPower[0] = FLT_MAX;
 	m_flTimeSinceLastTouchedPower[1] = FLT_MAX;
 	m_flTimeSinceLastTouchedPower[2] = FLT_MAX;
+	for ( int i = 3; i < PAINT_POWER_TYPE_COUNT; ++i )
+		m_flTimeSinceLastTouchedPower[i] = FLT_MAX;
+	m_flStickTransitionTime = -FLT_MAX;
+	m_flLastStickContactTime = -FLT_MAX;
 
 	m_flHullHeight = GetHullHeight();
 
@@ -642,18 +631,20 @@ CPortal_Player::~CPortal_Player( void )
 	if ( m_PlayerAnimState )
 		m_PlayerAnimState->Release();
 
-	CPortalRagdoll *pRagdoll = dynamic_cast<CPortalRagdoll*>( m_hRagdoll.Get() );
+	CPortalRagdoll *pRagdoll = dynamic_cast<CPortalRagdoll*>( m_hRagdoll.Get() );	
 	if( pRagdoll )
 	{
 		UTIL_Remove( pRagdoll );
 	}
 }
 
-CPortal_Player *CPortal_Player::CreatePlayer( const char *className, edict_t *ed )
+CEG_NOINLINE CPortal_Player *CPortal_Player::CreatePlayer( const char *className, edict_t *ed )
 {
 	CPortal_Player::s_PlayerEdict = ed;
 	return (CPortal_Player*)CreateEntityByName( className );
 }
+
+CEG_PROTECT_STATIC_MEMBER_FUNCTION( CPortal_Player_CreatePlayer, CPortal_Player::CreatePlayer );
 
 void CPortal_Player::UpdateOnRemove( void )
 {
@@ -664,8 +655,8 @@ void CPortal_Player::UpdateOnRemove( void )
 		m_pSlowTimeColorFX = NULL;
 	}
 #endif // USE_SLOWTIME
-
-#if !defined(NO_STEAM) && !defined( NO_STEAM_GAMECOORDINATOR ) && 0
+	
+#if !defined(NO_STEAM) && !defined( NO_STEAM_GAMECOORDINATOR )
 	m_Inventory.RemoveListener( this );
 #endif
 
@@ -673,7 +664,7 @@ void CPortal_Player::UpdateOnRemove( void )
 }
 
 
-#if !defined( NO_STEAM ) && !defined( NO_STEAM_GAMECOORDINATOR ) && 0
+#if !defined( NO_STEAM ) && !defined( NO_STEAM_GAMECOORDINATOR )
 
 //-----------------------------------------------------------------------------
 // Purpose: Request this player's inventories from the steam backend
@@ -726,7 +717,7 @@ void CPortal_Player::InventoryUpdated( CPlayerInventory *pInventory )
 }
 
 //-----------------------------------------------------------------------------
-// Purpose: Requests that the GC confirm that this player is supposed to have
+// Purpose: Requests that the GC confirm that this player is supposed to have 
 //			an SO cache on this gameserver and send it again if so.
 //-----------------------------------------------------------------------------
 void CPortal_Player::VerifySOCache()
@@ -794,11 +785,11 @@ void CPortal_Player::Precache( void )
 		PrecacheParticleSystem( "robot_point_beam" );
 		PrecacheScriptSound( COOP_PING_SOUNDSCRIPT_NAME );
 		UTIL_PrecacheDecal( COOP_PING_DECAL_NAME );
-
+		
 		// Player models
 		PrecacheModel( GetBallBotModel() );
 		PrecacheModel( g_pszBallBotAnimations );
-		PrecacheModel( GetEggBotModel() );
+		PrecacheModel( GetEggBotModel() );	
 		PrecacheModel( g_pszEggBotAnimations );
 
 		PrecacheScriptSound( "CoopBot.WallSlam" );
@@ -898,13 +889,13 @@ void CPortal_Player::GiveDefaultItems( void )
 
 					DispatchSpawn( pPortalGun );
 
-					if ( !pPortalGun->IsMarkedForDeletion() )
+					if ( !pPortalGun->IsMarkedForDeletion() ) 
 					{
 						pPortalGun->SetCanFirePortal1();
 						pPortalGun->SetCanFirePortal2();
 
-						Weapon_Equip( pPortalGun );
-					}
+						Weapon_Equip( pPortalGun );				
+					}			
 				}
 			}
 		}
@@ -914,11 +905,11 @@ void CPortal_Player::GiveDefaultItems( void )
 			// Don't give me a rollcage if I have a hat equipped
 			bool bHasHeadgearEquipped = false;
 
-#if !defined( NO_STEAM ) && !defined( NO_STEAM_GAMECOORDINATOR ) && 0
+#if !defined( NO_STEAM ) && !defined( NO_STEAM_GAMECOORDINATOR )
  			CEconItemView *pItem = GetItemInLoadoutSlot( LOADOUT_POSITION_HEAD );
  			bHasHeadgearEquipped = ( pItem && pItem->IsValid() );
 #endif
-
+ 
  			if ( !bHasHeadgearEquipped )
 			{
 				GivePlayerWearable( GetTeamNumber() == TEAM_BLUE ? "weapon_promo_helmet_ball" : "weapon_promo_helmet_egg" );
@@ -933,7 +924,7 @@ void CPortal_Player::GiveDefaultItems( void )
 		{
 			bool bHasFlagEquipped = false;
 
-#if !defined( NO_STEAM ) && !defined( NO_STEAM_GAMECOORDINATOR ) && 0
+#if !defined( NO_STEAM ) && !defined( NO_STEAM_GAMECOORDINATOR )
 			// Don't give me an antenna if I have a flag equipped
  			CEconItemView *pItem = GetItemInLoadoutSlot( LOADOUT_POSITION_MISC );
  			if ( pItem && pItem->IsValid() )
@@ -944,7 +935,7 @@ void CPortal_Player::GiveDefaultItems( void )
  				}
  			}
 #endif
-
+ 
  			if ( !bHasFlagEquipped )
 			{
 				GivePlayerWearable( GetTeamNumber() == TEAM_BLUE ? "weapon_promo_antenna_ball" : "weapon_promo_antenna_egg" );
@@ -968,7 +959,7 @@ void CPortal_Player::Spawn(void)
 
 	if( g_pGameRules->IsMultiplayer() )
 	{
-		switch( GetTeamNumber() )
+		switch( GetTeamNumber() ) 
 		{
 		case TEAM_UNASSIGNED:
 		//case TEAM_SPECTATOR:
@@ -980,7 +971,7 @@ void CPortal_Player::Spawn(void)
 
 	BaseClass::Spawn();
 
-#if !defined( NO_STEAM ) && !defined( NO_STEAM_GAMECOORDINATOR ) && 0
+#if !defined( NO_STEAM ) && !defined( NO_STEAM_GAMECOORDINATOR )
 	// Check the make sure we have our inventory each time we spawn
 	UpdateInventory( false );
 
@@ -1024,7 +1015,7 @@ void CPortal_Player::Spawn(void)
 	SetMaxSpeed( PORTAL_WALK_SPEED );
 
 #if USE_SLOWTIME
-
+	
 	m_pSlowTimeColorFX = CreateEntityByName( "color_correction" );
 	if ( m_pSlowTimeColorFX )
 	{
@@ -1229,7 +1220,7 @@ void CPortal_Player::NotifySystemEvent(CBaseEntity *pNotify, notify_system_event
 }
 
 void CPortal_Player::OnSave( IEntitySaveUtils *pUtils )
-{
+{	
 	char const *pchSaveFile = engine->GetSaveFileName();
 	bool bIsQuicksave = V_stricmp( pchSaveFile, "SAVE\\quick.sav" ) == 0;
 	bool bIsAutosave = V_stricmp( pchSaveFile, "SAVE\\autosave.sav" ) == 0 || V_stricmp( pchSaveFile, "SAVE\\autosavedangerous.sav" ) == 0;
@@ -1288,7 +1279,7 @@ void CPortal_Player::ClearScriptedInteractions( void )
 void CPortal_Player::ParseScriptedInteractions( void )
 {
 	// Already parsed them?
-	if ( m_ScriptedInteractions.Count() )
+	if ( m_ScriptedInteractions.Count() ) 
 		return;
 
 	// Parse the model's key values and find any dynamic interactions
@@ -1355,7 +1346,7 @@ void CPortal_Player::ParseScriptedInteractions( void )
 					UTIL_StringToVector( sInteraction.angRelativeAngles.Base(), pszKeyString );
 				}
 
-				// Velocity
+				// Velocity 
 				pszKeyString = pkvNode->GetString( "velocity_relative", NULL );
 				if ( pszKeyString )
 				{
@@ -1442,7 +1433,7 @@ void CPortal_Player::ParseScriptedInteractions( void )
 					{
 						sInteraction.iFlags |= SCNPC_FLAG_DONT_TELEPORT_AT_END_ME;
 					}
-					else if ( !Q_stricmp( pszKeyString, "them" ) || !Q_stricmp( pszKeyString, "both" ) )
+					else if ( !Q_stricmp( pszKeyString, "them" ) || !Q_stricmp( pszKeyString, "both" ) ) 
 					{
 						sInteraction.iFlags |= SCNPC_FLAG_DONT_TELEPORT_AT_END_THEM;
 					}
@@ -1456,11 +1447,11 @@ void CPortal_Player::ParseScriptedInteractions( void )
 					{
 						sInteraction.iFlags |= SCNPC_FLAG_NEEDS_WEAPON_ME;
 					}
-					else if ( !Q_strncmp( pszKeyString, "THEM", 4 ) )
+					else if ( !Q_strncmp( pszKeyString, "THEM", 4 ) ) 
 					{
 						sInteraction.iFlags |= SCNPC_FLAG_NEEDS_WEAPON_THEM;
 					}
-					else if ( !Q_strncmp( pszKeyString, "BOTH", 4 ) )
+					else if ( !Q_strncmp( pszKeyString, "BOTH", 4 ) ) 
 					{
 						sInteraction.iFlags |= SCNPC_FLAG_NEEDS_WEAPON_ME;
 						sInteraction.iFlags |= SCNPC_FLAG_NEEDS_WEAPON_THEM;
@@ -1590,7 +1581,7 @@ void CPortal_Player::SetPlayerModel( void )
 			m_nSkin = 0;
 		}
 	}
-
+	
 	m_iPlayerSoundType.Set( PLAYER_SOUNDS_CITIZEN );
 }
 
@@ -1623,8 +1614,7 @@ float CPortal_Player::PlayScene( const char *pszScene, float flDelay, AI_Respons
 			SetTeamTauntState( TEAM_TAUNT_NEED_PARTNER );
 		}
 	}
-	// TODO: Implement CPortalMPStats
-#if 0
+
 	// Fire off achievements for any taunts and keep track of the number of times we do it
 	if ( GameRules()->IsMultiplayer() )
 	{
@@ -1709,13 +1699,12 @@ float CPortal_Player::PlayScene( const char *pszScene, float flDelay, AI_Respons
 			PortalMPGameRules()->PlayerWinRPS( this );
 		}
 	}
-#endif
 
 	return flDuration;
 }
 
 //-----------------------------------------------------------------------------
-// Purpose:
+// Purpose: 
 //-----------------------------------------------------------------------------
 #if USE_SLOWTIME
 
@@ -1724,7 +1713,7 @@ void CPortal_Player::StartSlowingTime( float flDuration )
 	if( g_pGameRules->IsMultiplayer() )
 		return; //no slow time in multiplayer
 
-
+	
 	IGameEvent *event = gameeventmanager->CreateEvent( "slowtime" );
 	if ( event )
 	{
@@ -1737,14 +1726,14 @@ void CPortal_Player::StartSlowingTime( float flDuration )
 	m_bHasPlayedSlowTimeStopSound = false;
 
 	m_PortalLocal.m_bSlowingTime = true;
-
+	
 	// Make sure we start at out max if we're already higher
 	if ( m_PortalLocal.m_flSlowTimeMaximum != flDuration  )
 	{
 		m_PortalLocal.m_flSlowTimeMaximum = ( flDuration > 0.0f ) ? flDuration : slowtime_max.GetFloat();
 		m_PortalLocal.m_flSlowTimeRemaining  = m_PortalLocal.m_flSlowTimeMaximum;
 	}
-
+	
 	GameTimescale()->SetCurrentTimescale( slowtime_speed.GetFloat() );
 
 	SetFOV( this, 70.0f, 0.05f );
@@ -1768,14 +1757,14 @@ void CPortal_Player::StartSlowingTime( float flDuration )
 }
 
 //-----------------------------------------------------------------------------
-// Purpose:
+// Purpose: 
 //-----------------------------------------------------------------------------
 void CPortal_Player::StopSlowingTime( void )
 {
 	m_PortalLocal.m_bSlowingTime = false;
-
+	
 	GameTimescale()->SetDesiredTimescale( 1.0f );
-
+	
 	SetFOV( this, 0.0f, 0.5f );
 
 	/*
@@ -1827,7 +1816,7 @@ void CPortal_Player::PlayCoopPingEffect( void )
 	if ( tr.DidHit() )
 	{
 		IGameEvent *event = gameeventmanager->CreateEvent( "portal_player_ping" );
-
+	
 		if ( event )
 		{
 			event->SetInt("userid", GetUserID() );
@@ -1836,7 +1825,7 @@ void CPortal_Player::PlayCoopPingEffect( void )
 			event->SetFloat("ping_z", tr.endpos.z );
 			gameeventmanager->FireEvent( event );
 		}
-
+		
 		CDisablePredictionFiltering filter(true);
 		DispatchParticleEffect( COOP_PING_PARTICLE_NAME, tr.endpos, vec3_angle );
 		EmitSound( COOP_PING_SOUNDSCRIPT_NAME );
@@ -1863,7 +1852,7 @@ void CPortal_Player::PlayCoopPingEffect( void )
 }
 
 //-----------------------------------------------------------------------------
-// Purpose:
+// Purpose: 
 //-----------------------------------------------------------------------------
 void CPortal_Player::PreThink( void )
 {
@@ -1955,7 +1944,7 @@ void CPortal_Player::PreThink( void )
 	{
 		float flDrainAmount = ( gpGlobals->frametime / 0.1f );
 		m_PortalLocal.m_flSlowTimeRemaining = clamp( m_PortalLocal.m_flSlowTimeRemaining - flDrainAmount, 0.0f, slowtime_max.GetFloat() );
-
+		
 		if ( m_bHasPlayedSlowTimeStopSound == false )
 		{
 			if ( m_PortalLocal.m_flSlowTimeRemaining < 1.5f )
@@ -1985,7 +1974,7 @@ void CPortal_Player::PreThink( void )
 				// Turn the effect off
 				StopSlowingTime();
 			}
-			else
+			else 
 			{
 				if ( slowtime_must_refill.GetBool() == false  || m_PortalLocal.m_flSlowTimeRemaining >= slowtime_max.GetFloat() )
 				{
@@ -2013,10 +2002,10 @@ void CPortal_Player::PreThink( void )
 			}
 		}
 
-		m_bPingDisabled = ( GetTeamNumber() == TEAM_BLUE && GlobalEntity_GetState( "no_pinging_blue" ) == GLOBAL_ON ||
+		m_bPingDisabled = ( GetTeamNumber() == TEAM_BLUE && GlobalEntity_GetState( "no_pinging_blue" ) == GLOBAL_ON || 
 							GetTeamNumber() == TEAM_RED && GlobalEntity_GetState( "no_pinging_orange" ) == GLOBAL_ON );
 
-		m_bTauntDisabled = ( GetTeamNumber() == TEAM_BLUE && GlobalEntity_GetState( "no_taunting_blue" ) == GLOBAL_ON ||
+		m_bTauntDisabled = ( GetTeamNumber() == TEAM_BLUE && GlobalEntity_GetState( "no_taunting_blue" ) == GLOBAL_ON || 
 							 GetTeamNumber() == TEAM_RED && GlobalEntity_GetState( "no_taunting_orange" ) == GLOBAL_ON );
 
 		if ( !m_bTauntDisabled )
@@ -2067,7 +2056,7 @@ void CPortal_Player::PreThink( void )
 	SetLocalAngles( vOldAngles );
 
 	// Cache the velocity before impact
-	if( HASPAINTMAP )
+	if( engine->HasPaintmap() )
 		m_PortalLocal.m_vPreUpdateVelocity = GetAbsVelocity();
 
 	// Update the painted power
@@ -2190,7 +2179,7 @@ void CPortal_Player::PlayerDeathThink( void )
 		const float flFadeAndResapwnTime = 3.0f;
 		color32 clr;
 		clr.r = clr.g = clr.b = 0;
-		clr.a = 255;
+		clr.a = 255;	
 		UTIL_ScreenFade( this, clr, flFadeAndResapwnTime, flFadeAndResapwnTime + 1.0f, FFADE_OUT | FFADE_STAYOUT );
 
 		if ( gpGlobals->curtime > m_flDeathTime + flFadeAndResapwnTime )
@@ -2216,12 +2205,12 @@ void CPortal_Player::PlayerDeathThink( void )
 		return;
 	}
 
-	// if the player has been dead for one second longer than allowed by forcerespawn,
-	// forcerespawn isn't on. Send the player off to an intermission camera until they
+	// if the player has been dead for one second longer than allowed by forcerespawn, 
+	// forcerespawn isn't on. Send the player off to an intermission camera until they 
 	// choose to respawn.
 	if ( g_pGameRules->IsMultiplayer() && forcerespawn.GetInt() == 0 && gpGlobals->curtime > m_flDeathTime + DEATH_ANIMATION_TIME && !IsObserver() )
 	{
-		// go to dead camera.
+		// go to dead camera. 
 		StartObserverMode( m_iObserverLastMode );
 	}
 
@@ -2451,7 +2440,7 @@ bool CPortal_Player::WantsLagCompensationOnEntity( const CBasePlayer *pPlayer, c
 	const Vector &vMyOrigin = GetAbsOrigin();
 	const Vector &vHisOrigin = pPlayer->GetAbsOrigin();
 
-	// get max distance player could have moved within max lag compensation time,
+	// get max distance player could have moved within max lag compensation time, 
 	// multiply by 1.5 to to avoid "dead zones"  (sqrt(2) would be the exact value)
 	float maxDistance = 1.5 * pPlayer->MaxSpeed() * sv_maxunlag.GetFloat();
 
@@ -2525,26 +2514,26 @@ void CPortal_Player::SetupBones( matrix3x4a_t *pBoneToWorld, int boneMask )
 		CBoneCache *pParentCache = pParent->GetBoneCache();
 		if ( pParentCache )
 		{
-			BuildMatricesWithBoneMerge(
-				pStudioHdr,
+			BuildMatricesWithBoneMerge( 
+				pStudioHdr, 
 				m_PlayerAnimState->GetRenderAngles(),
-				adjOrigin,
-				pos,
-				q,
-				pBoneToWorld,
-				pParent,
+				adjOrigin, 
+				pos, 
+				q, 
+				pBoneToWorld, 
+				pParent, 
 				pParentCache );
 
 			return;
 		}
 	}
 
-	Studio_BuildMatrices(
-		pStudioHdr,
+	Studio_BuildMatrices( 
+		pStudioHdr, 
 		m_PlayerAnimState->GetRenderAngles(),
-		adjOrigin,
-		pos,
-		q,
+		adjOrigin, 
+		pos, 
+		q, 
 		-1,
 		GetModelScale(), // Scaling
 		pBoneToWorld,
@@ -2561,7 +2550,7 @@ void CPortal_Player::SetAnimation( PLAYER_ANIM playerAnim )
 extern int	gEvilImpulse101;
 
 //-----------------------------------------------------------------------------
-// Purpose: Player reacts to bumping a weapon.
+// Purpose: Player reacts to bumping a weapon. 
 // Input  : pWeapon - the weapon that the player bumped into.
 // Output : Returns true if player picked up the weapon
 //-----------------------------------------------------------------------------
@@ -2592,7 +2581,7 @@ bool CPortal_Player::BumpWeapon( CBaseCombatWeapon *pWeapon )
 
 	bool bOwnsWeaponAlready = !!Weapon_OwnsThisType( pWeapon->GetClassname(), pWeapon->GetSubType());
 
-	if ( bOwnsWeaponAlready == true )
+	if ( bOwnsWeaponAlready == true ) 
 	{
 		// If we picked up a second portal gun set the bool to alow secondary fire
 		if ( pPickupPortalgun )
@@ -2705,7 +2694,7 @@ bool CPortal_Player::UseFoundEntity( CBaseEntity *pUseEntity, bool bAutoGrab )
 {
 	bool usedSomething = false;
 
-	//!!!UNDONE: traceline here to prevent +USEing buttons through walls
+	//!!!UNDONE: traceline here to prevent +USEing buttons through walls			
 	int caps = pUseEntity->ObjectCaps();
 	variant_t emptyVariant;
 
@@ -2735,7 +2724,7 @@ bool CPortal_Player::UseFoundEntity( CBaseEntity *pUseEntity, bool bAutoGrab )
 void CPortal_Player::PlayerUse( void )
 {
 	CBaseEntity *pUseEnt = m_hGrabbedEntity.Get();
-	CPortal_Base2D *pUseThroughPortal = (CPortal_Base2D*)m_hPortalThroughWhichGrabOccured.Get();
+	CPortal_Base2D *pUseThroughPortal = (CPortal_Base2D*)m_hPortalThroughWhichGrabOccured.Get(); 
 
 	if ( gpGlobals->curtime < m_flUseKeyCooldownTime )
 	{
@@ -2861,7 +2850,7 @@ void CPortal_Player::PlayerRunCommand(CUserCmd *ucmd, IMoveHelper *moveHelper)
 
 		//most common case will be exactly 1 transform
 		matComputeFinalTransform[0] = m_PendingPortalTransforms[ucmd->predictedPortalTeleportations].matTransform;
-
+		
 		for( int i = ucmd->predictedPortalTeleportations + 1; i < m_PendingPortalTransforms.Count(); ++i )
 		{
 			ConcatTransforms( m_PendingPortalTransforms[i].matTransform, matComputeFinalTransform[iFlip], matComputeFinalTransform[1-iFlip] );
@@ -2887,7 +2876,7 @@ void CPortal_Player::PlayerRunCommand(CUserCmd *ucmd, IMoveHelper *moveHelper)
 		else
 		{
 			float fThreshold = sv_zoom_stop_movement_threashold.GetFloat();
-			if ( gpGlobals->curtime > GetFOVTime() + sv_zoom_stop_time_threashold.GetFloat() &&
+			if ( gpGlobals->curtime > GetFOVTime() + sv_zoom_stop_time_threashold.GetFloat() && 
 				 ( fabsf( ucmd->forwardmove ) > fThreshold ||  fabsf( ucmd->sidemove ) > fThreshold ) )
 			{
 				// After 5 seconds, moving while zoomed will pop you back out
@@ -2943,7 +2932,7 @@ bool CPortal_Player::ClientCommand( const CCommand &args )
 			const char *target = STRING( AllocPooledString( args[1] ) );
 			const char *action = "__MovieFinished";
 			variant_t value;
-
+			
 			g_EventQueue.AddEvent( target, action, value, 0, this, this );
 		}
 	}
@@ -2956,13 +2945,13 @@ bool CPortal_Player::ClientCommand( const CCommand &args )
 			Msg("Ill-formed signify command from client!\n");
 			return true;
 		}
-
+		
 		// Now, pull the pieces out of the string
 		const char *lpszCommand = args[1];
 		int nIndex = V_atoi( args[2] );
 
 		float fDelay = V_atof( args[3] );
-
+		
 		Vector vPosition;
 		vPosition.x = V_atof( args[4] );
 		vPosition.y = V_atof( args[5] );
@@ -3021,19 +3010,16 @@ bool CPortal_Player::ClientCommand( const CCommand &args )
 		}
 		return true;
 	}
-	// TODO: Add CPointSurvey
-#if 0
 	else if ( FStrEq( pcmd, "survey_done" ) )
 	{
 		int nIndex = V_atoi( args[1] );
 		CPointSurvey *pPointSurveyEnt = ( nIndex != -1 ) ? (CPointSurvey*)UTIL_EntityByIndex( nIndex ) : NULL;
 		if ( pPointSurveyEnt )
 		{
-			pPointSurveyEnt->OnSurveyCompleted();
+			pPointSurveyEnt->OnSurveyCompleted();				
 		}
 		return true;
 	}
-#endif
 	else if ( FStrEq( pcmd, "load_recent_checkpoint" ) )
 	{
 		if ( !PortalMPGameRules() )
@@ -3065,8 +3051,6 @@ bool CPortal_Player::ClientCommand( const CCommand &args )
 
 		bool bBothPlayersHaveDLC = true;
 
-		// What?
-#if 0
 		if ( IsGameConsole() )
 		{
 			IMatchSession *pIMatchSession = g_pMatchFramework->GetMatchSession();
@@ -3076,7 +3060,7 @@ bool CPortal_Player::ClientCommand( const CCommand &args )
 				if ( pFullSettings )
 				{
 					if ( !( ( pFullSettings->GetUint64( "members/machine0/dlcmask" ) & PORTAL2_DLCID_RETAIL_DLC1 ) &&
-						( XBX_GetNumGameUsers() > 1 ||
+						( XBX_GetNumGameUsers() > 1 || 
 						( pFullSettings->GetUint64( "members/machine1/dlcmask" ) & PORTAL2_DLCID_RETAIL_DLC1 ) ) ) )
 					{
 						bBothPlayersHaveDLC = false;
@@ -3084,7 +3068,6 @@ bool CPortal_Player::ClientCommand( const CCommand &args )
 				}
 			}
 		}
-#endif
 
 		// clear out any outstanding UI for both players
 		ClearClientUI();
@@ -3182,12 +3165,12 @@ bool CPortal_Player::ClientCommand( const CCommand &args )
 		{
 			// clear out any outstanding UI for both players
 			ClearClientUI();
-
+			
 			const char *pMapName = args[1];
 			sv_bonus_challenge.SetValue( GetBonusChallenge() );
 			engine->ChangeLevel( pMapName, NULL );
 		}
-
+		
 	}
 	else if ( FStrEq( pcmd, "pre_go_to_calibration" ) )
 	{
@@ -3212,7 +3195,7 @@ bool CPortal_Player::ClientCommand( const CCommand &args )
 
 		// clear out any outstanding UI for both players
 		ClearClientUI();
-
+		
 		engine->ChangeLevel( "mp_coop_start", NULL );
 		return true;
 	}
@@ -3226,8 +3209,6 @@ bool CPortal_Player::ClientCommand( const CCommand &args )
 
 		return true;
 	}
-	// TODO: Add CPortalMPStats
-#if 0
 	else if ( FStrEq( pcmd, "mp_stats_data" ) )
 	{
 		CPortalMPStats *pStats = GetPortalMPStats();
@@ -3238,7 +3219,6 @@ bool CPortal_Player::ClientCommand( const CCommand &args )
 
 		return true;
 	}
-#endif
 
 	return BaseClass::ClientCommand( args );
 }
@@ -3251,7 +3231,7 @@ int CPortal_Player::FlashlightIsOn( void )
 }
 
 //-----------------------------------------------------------------------------
-// Cheats only, this is for helping developers choose lighting for scenes
+// Cheats only, this is for helping developers choose lighting for scenes 
 //-----------------------------------------------------------------------------
 bool CPortal_Player::FlashlightTurnOn( bool playSound /*= false*/ )
 {
@@ -3264,7 +3244,7 @@ bool CPortal_Player::FlashlightTurnOn( bool playSound /*= false*/ )
 
 
 //-----------------------------------------------------------------------------
-// Cheats only, this is for helping developers choose lighting for scenes
+// Cheats only, this is for helping developers choose lighting for scenes 
 //-----------------------------------------------------------------------------
 void CPortal_Player::FlashlightTurnOff( bool playSound /*= false*/ )
 {
@@ -3274,20 +3254,18 @@ void CPortal_Player::FlashlightTurnOff( bool playSound /*= false*/ )
 	RemoveEffects( EF_DIMLIGHT );
 }
 //-----------------------------------------------------------------------------
-// Purpose:
+// Purpose: 
 //-----------------------------------------------------------------------------
 void CPortal_Player::CheatImpulseCommands( int iImpulse )
 {
 	switch ( iImpulse )
 	{
 	case 101:
-		{
+		{			
 			if( sv_cheats->GetBool() )
 			{
-				//GiveAllItems();
-				sv_can_carry_both_guns.SetValue( 1 );
-
-				//GivePlayerPaintGun( true, false );
+				cut_sv_can_carry_both_guns.SetValue( 1 );
+				GivePlayerPaintGun( true, false );
 				GivePlayerPortalGun( true, true );
 			}
 		}
@@ -3356,7 +3334,7 @@ void CPortal_Player::CreateRagdollEntity( const CTakeDamageInfo &info )
 	pRagdoll = dynamic_cast<CPortalRagdoll*>( CreateEntityByName( "portal_ragdoll" ) );
 	if ( pRagdoll )
 	{
-
+		
 
 		pRagdoll->m_hPlayer = this;
 		pRagdoll->m_vecRagdollOrigin = GetAbsOrigin();
@@ -3416,7 +3394,7 @@ void CPortal_Player::Jump( void )
 }
 
 //-----------------------------------------------------------------------------
-// Purpose:
+// Purpose: 
 //-----------------------------------------------------------------------------
 void CPortal_Player::ZoomIn()
 {
@@ -3446,7 +3424,7 @@ void CPortal_Player::ZoomOut()
 
 bool CPortal_Player::IsZoomed( void )
 {
-	return m_PortalLocal.m_bZoomedIn;
+	return m_PortalLocal.m_bZoomedIn; 
 }
 
 void CPortal_Player::Event_Killed( const CTakeDamageInfo &info )
@@ -3457,7 +3435,7 @@ void CPortal_Player::Event_Killed( const CTakeDamageInfo &info )
 	CTakeDamageInfo subinfo = info;
 	subinfo.SetDamageForce( m_vecTotalBulletForce );
 
-	// if we're burned by a laser, but we haven't been told to gib, that means that we had fractional damage done to us
+	// if we're burned by a laser, but we haven't been told to gib, that means that we had fractional damage done to us 
 	// and we died before it was caught in OnTakeDamage.  Gib them, plz.
 	if ( GameRules()->IsMultiplayer() && !m_Shared.InCond( PORTAL_COND_DROWNING ) )
 	{
@@ -3469,7 +3447,7 @@ void CPortal_Player::Event_Killed( const CTakeDamageInfo &info )
 		}
 	}
 
-#if !defined( _GAMECONSOLE ) && !defined( NO_STEAM ) && 0
+#if !defined( _GAMECONSOLE ) && !defined( NO_STEAM )
 	g_PortalGameStats.Event_PlayerDeath( this );
 #endif
 
@@ -3484,7 +3462,7 @@ void CPortal_Player::Event_Killed( const CTakeDamageInfo &info )
 	//if( info.GetAttacker() )
 	//{
 	//	// set new target
-	//	m_hObserverTarget.Set( info.GetAttacker() );
+	//	m_hObserverTarget.Set( info.GetAttacker() ); 
 	//}
 	//else
 	//	m_hObserverTarget.Set( NULL );
@@ -3508,7 +3486,7 @@ void CPortal_Player::Event_Killed( const CTakeDamageInfo &info )
 			// where we want only the dying player's portals to fizzle.
 			if( pTempPortal && ( pPortalgun->GetLinkageGroupID() == pTempPortal->GetLinkageGroup() ) )
 			{
-			//	pTempPortal->DeactivatePortalOnThink();
+				pTempPortal->DeactivatePortalOnThink();
 			}
 		}
 	}
@@ -3555,14 +3533,12 @@ void CPortal_Player::Event_Killed( const CTakeDamageInfo &info )
 			V_snprintf( szScriptCommand, sizeof( szScriptCommand ), "BotDeath(%i,%i)", ( GetTeamNumber() == TEAM_BLUE ? 2 : 1 ), info.GetDamageType() );
 			pEntity->RunScript( szScriptCommand, "PlayerDied" );
 		}
-		// TODO: Add CPortalMPStats
-#if 0
+
 		CPortalMPStats *pStats = GetPortalMPStats();
 		if ( pStats )
 		{
 			pStats->IncrementPlayerDeathsMap( this );
 		}
-#endif
 	}
 
 	FireConcept( TLK_PLAYER_KILLED );
@@ -3629,7 +3605,7 @@ int CPortal_Player::OnTakeDamage( const CTakeDamageInfo &inputInfo )
 	// FIXME: This is a hold-over from old Portal behavior -- we should adjust the health to compensate! -- jdw
 	inputInfoCopy.ScaleDamage( sk_dmg_take_scale1.GetFloat() );
 
-	if ( inputInfoCopy.GetDamage() >= m_iHealth && GameRules()->IsMultiplayer() &&
+	if ( inputInfoCopy.GetDamage() >= m_iHealth && GameRules()->IsMultiplayer() && 
 		!m_Shared.InCond( PORTAL_COND_DROWNING ) )  // don't gib after drowning
 	{
 		if ( bIsTurret || (mp_should_gib_bots.GetBool() && !m_Shared.InCond( PORTAL_COND_DEATH_GIB )) )
@@ -3644,10 +3620,10 @@ int CPortal_Player::OnTakeDamage( const CTakeDamageInfo &inputInfo )
 			m_Shared.m_damageInfo = inputInfoCopy;
 		}
 	}
-
+		
 	if ( bIsTurret )
 	{
-		#if !defined( _GAMECONSOLE ) && !defined( NO_STEAM ) && 0
+		#if !defined( _GAMECONSOLE ) && !defined( NO_STEAM )
 		g_PortalGameStats.Event_TurretDamage( inputInfoCopy.GetDamage() );
 		#endif
 	}
@@ -3689,7 +3665,7 @@ int CPortal_Player::OnTakeDamage_Alive( const CTakeDamageInfo &info )
 		VectorNormalize( vecDir );
 	}
 
-	if ( info.GetInflictor() && (GetMoveType() == MOVETYPE_WALK) &&
+	if ( info.GetInflictor() && (GetMoveType() == MOVETYPE_WALK) && 
 		( !attacker->IsSolidFlagSet(FSOLID_TRIGGER)) )
 	{
 		Vector force = vecDir;// * -DamageForce( WorldAlignSize(), info.GetBaseDamage() );
@@ -3943,7 +3919,7 @@ void CPortal_Player::UpdateVMGrab( CBaseEntity *pEntity )
 
 			if ( FClassnameIs( pEntity, "npc_personality_core" ) )
 			{
-				// It's a personality core, use VM mode
+				// It's a personality core, use VM mode 
 				m_bUseVMGrab = true;
 				return;
 			}
@@ -3979,13 +3955,10 @@ void CPortal_Player::IncrementPortalsPlaced( bool bSecondaryPortal )
 void CPortal_Player::IncrementStepsTaken( void )
 {
 	m_StatsThisLevel.iNumStepsTaken++;
-	// TODO: Add CPortalMPStats
-#if 0
 	if( GetPortalMPStats() )
 	{
 		GetPortalMPStats()->IncrementPlayerSteps( this );
 	}
-#endif
 
 #if !defined( _GAMECONSOLE )
 	g_Portal2ResearchDataTracker.IncrementStepsTaken( this );
@@ -4072,7 +4045,7 @@ void CPortal_Player::UpdatePortalViewAreaBits( unsigned char *pvs, int pvssize )
 			CPortal_Base2D* pRemotePortal = pLocalPortal->m_hLinkedPortal.Get();
 
 			// Make sure this portal's linked portal is in the PVS before we add what it can see
-			if ( pRemotePortal && pRemotePortal->IsActivedAndLinked() && pRemotePortal->NetworkProp() &&
+			if ( pRemotePortal && pRemotePortal->IsActivedAndLinked() && pRemotePortal->NetworkProp() && 
 				pRemotePortal->NetworkProp()->IsInPVS( edict(), pvs, pvssize ) )
 			{
 				portalArea[ i ] = engine->GetArea( pPortals[ i ]->GetAbsOrigin() );
@@ -4108,7 +4081,7 @@ void CPortal_Player::UpdatePortalViewAreaBits( unsigned char *pvs, int pvssize )
 //			area - area of the pViewEnt
 //			*pvs - pvs bytes passed from the engine
 //			pvssize - size of pvs in bytes
-//			vec_AreasNetworked - List of areas already marked to prevent 1->2->1 re-enterancy.
+//			vec_AreasNetworked - List of areas already marked to prevent 1->2->1 re-enterancy. 
 //-----------------------------------------------------------------------------
 void PortalSetupVisibility( CBaseEntity *pViewEnt, const Vector &vViewOrigin, unsigned char *pvs, int pvssize )
 {
@@ -4131,7 +4104,7 @@ void CPortal_Player::SetupVisibility( CBaseEntity *pViewEntity, unsigned char *p
 		pRemotePortal = pPortal->m_hLinkedPortal;
 
 		if ( pPortal && pRemotePortal && pPortal->IsActive() && pRemotePortal->IsActive() )
-		{
+		{		
 			Vector ptPortalCenter = pPortal->GetAbsOrigin();
 			Vector vPortalForward;
 			pPortal->GetVectors( &vPortalForward, NULL, NULL );
@@ -4150,13 +4123,13 @@ void CPortal_Player::SetupVisibility( CBaseEntity *pViewEntity, unsigned char *p
 				if ( !pViewEntity || pViewEntity->IsPlayer() )
 				{
 					area = engine->GetArea( eyeOrigin );
-				}
+				}	
 			}
 		}
 	}
 
 	PointCameraSetupVisibility( this, area, pvs, pvssize );
-
+	
 	PortalSetupVisibility( this, EyePosition(), pvs, pvssize );
 
 	if ( m_bClientCheckPVSDirty )
@@ -4167,7 +4140,7 @@ void CPortal_Player::SetupVisibility( CBaseEntity *pViewEntity, unsigned char *p
 }
 
 //-----------------------------------------------------------------------------
-// Purpose:
+// Purpose: 
 //-----------------------------------------------------------------------------
 bool CPortal_Player::FindRemoteTauntViewpoint( Vector *pOriginOut, QAngle *pAnglesOut )
 {
@@ -4200,15 +4173,14 @@ bool CPortal_Player::FindRemoteTauntViewpoint( Vector *pOriginOut, QAngle *pAngl
 		VectorAngles( vecDir, *pAnglesOut );
 
 		m_hRemoteTauntCamera = pNPC;
-		// TODO:
-		//pNPC->TauntedByPlayer( this );
+		pNPC->TauntedByPlayer( this );
 	}
 
 	return true;
 }
 
 //-----------------------------------------------------------------------------
-// Purpose:
+// Purpose: 
 //-----------------------------------------------------------------------------
 void CPortal_Player::Taunt( const char *pchTauntForce /*=NULL*/, bool bAuto /*= false*/ )
 {
@@ -4247,7 +4219,7 @@ void CPortal_Player::Taunt( const char *pchTauntForce /*=NULL*/, bool bAuto /*= 
 
 		if ( V_strcmp( pchTauntForce, "item" ) == 0 )
 		{
-#if !defined( NO_STEAM ) && !defined( NO_STEAM_GAMECOORDINATOR ) && 0
+#if !defined( NO_STEAM ) && !defined( NO_STEAM_GAMECOORDINATOR )
 			// FIXME: Use the item to decide what taunt to do
 			CEconItemView *pItem = GetItemInLoadoutSlot( LOADOUT_POSITION_GESTURE );
 			if ( pItem && pItem->IsValid() )
@@ -4306,14 +4278,12 @@ void CPortal_Player::Taunt( const char *pchTauntForce /*=NULL*/, bool bAuto /*= 
 						KeyValues *kvNotifyTaunt = new KeyValues( "OnCoopBotTaunt" );
 						kvNotifyTaunt->SetString( "taunt", m_szTauntForce.Get() );
 						UTIL_SendClientCommandKVToPlayer( kvNotifyTaunt );
-						// TODO:
-#if 0
+
 						// Track multiplayer stats for successful team taunts
 						if( GetPortalMPStats() )
 						{
 							GetPortalMPStats()->TeamTauntSuccess( pOtherPlayer->m_szTauntForce.Get() );
 						}
-#endif
 					}
 					else
 					{
@@ -4338,8 +4308,8 @@ void CPortal_Player::Taunt( const char *pchTauntForce /*=NULL*/, bool bAuto /*= 
 		}
 	}
 
-#if !defined( _GAMECONSOLE ) && !defined( NO_STEAM ) && 0
-	// Record taunts used in gamestats (jeep says null means airtaunt)
+#if !defined( _GAMECONSOLE ) && !defined( NO_STEAM )
+	// Record taunts used in gamestats (jeep says null means airtaunt) 
 	g_PortalGameStats.Event_PlayerTaunt( this, pchTauntForce ? pchTauntForce : "airtaunt" );
 #endif //!defined( _GAMECONSOLE )
 
@@ -4348,7 +4318,7 @@ void CPortal_Player::Taunt( const char *pchTauntForce /*=NULL*/, bool bAuto /*= 
 
 bool CPortal_Player::SolveTeamTauntPositionAndAngles( CPortal_Player *pInitiator )
 {
-	if ( ValidateTeamTaunt( pInitiator, pInitiator->m_vTauntPosition.GetForModify(), pInitiator->m_vTauntAngles.GetForModify(),
+	if ( ValidateTeamTaunt( pInitiator, pInitiator->m_vTauntPosition.GetForModify(), pInitiator->m_vTauntAngles.GetForModify(), 
 										m_vTauntPosition.GetForModify(), m_vTauntAngles.GetForModify() ) )
 	{
 		// Start initiator's taunt
@@ -4544,7 +4514,7 @@ void CPortal_Player::StartTaunt( void )
 			m_bTauntRemoteViewFOVFixup = true;
 
 			if ( !pOldRemoteTauntCamera )
-			{
+			{ 
 				SetFOV( this, 125, 0.0f );	// previous value was 110
 				SetFOV( this, 105, 1.0f );	// previous value was 90
 			}
@@ -4568,7 +4538,7 @@ void CPortal_Player::StartTaunt( void )
 			if ( m_szTauntForce[ 0 ] != '\0' )
 			{
 				CUtlVector<ScriptedNPCInteraction_t> *pScriptedInteractions = GetScriptedInteractions();
-
+			
 				for ( int nInteraction = 0; nInteraction < pScriptedInteractions->Count(); nInteraction++ )
 				{
 					ScriptedNPCInteraction_t *pInteraction = &((*pScriptedInteractions)[ nInteraction ]);
@@ -4579,7 +4549,7 @@ void CPortal_Player::StartTaunt( void )
 						m_vecRemoteViewAngles = pInteraction->angCameraAngles;
 						break;
 					}
-				}
+				}				
 			}
 		}
 
@@ -4594,13 +4564,11 @@ void CPortal_Player::StartTaunt( void )
 
 		m_Shared.m_flTauntRemoveTime = gpGlobals->curtime + flDuration + 0.5f;
 		m_Shared.AddCond( PORTAL_COND_TAUNTING );
-		
-		// TODO:
-#if 0
+
 		// Check for circumstances to award the 'You monster' achievement.
 		CBaseEntity* pEnt = NULL;
 		while ( ( pEnt = gEntList.FindEntityByClassname( pEnt, "npc_portal_turret_floor" ) ) != NULL )
-		{
+		{ 
 			if ( PointWithinViewAngle( EyePosition(), pEnt->WorldSpaceCenter(), EyeDirection3D(), 0.85f ) )
 			{
 				CNPC_Portal_FloorTurret *pTurret = (CNPC_Portal_FloorTurret*)pEnt;
@@ -4611,13 +4579,12 @@ void CPortal_Player::StartTaunt( void )
 				}
 			}
 		}
-#endif
 	}
 }
 
 
 //-----------------------------------------------------------------------------
-// Purpose:
+// Purpose: 
 //-----------------------------------------------------------------------------
 bool CPortal_Player::IsHoldingEntity( CBaseEntity *pEnt )
 {
@@ -4633,7 +4600,7 @@ void CPortal_Player::PlayUseDenySound()
 }
 
 //---------------------------------------------------------
-// Purpose:
+// Purpose: 
 //---------------------------------------------------------
 Vector CPortal_Player::EyeDirection2D( void )
 {
@@ -4645,7 +4612,7 @@ Vector CPortal_Player::EyeDirection2D( void )
 }
 
 //---------------------------------------------------------
-// Purpose:
+// Purpose: 
 //---------------------------------------------------------
 Vector CPortal_Player::EyeDirection3D( void )
 {
@@ -4655,17 +4622,15 @@ Vector CPortal_Player::EyeDirection3D( void )
 }
 
 //-----------------------------------------------------------------------------
-// Purpose:
+// Purpose: 
 //-----------------------------------------------------------------------------
 float CPortal_Player::GetHeldObjectMass( IPhysicsObject *pHeldObject )
 {
 	float mass = PlayerPickupGetHeldObjectMass( m_hUseEntity, pHeldObject );
-	/*
 	if ( mass == 0.0f )
 	{
 		mass = PhysCannonGetHeldObjectMass( GetActiveWeapon(), pHeldObject );
 	}
-	*/
 	return mass;
 }
 
@@ -4680,7 +4645,7 @@ CBaseEntity* CPortal_Player::EntSelectSpawnPoint( void )
 
 	if( g_pGameRules->IsCoOp() )
 	{
-		switch( GetTeamNumber() )
+		switch( GetTeamNumber() ) 
 		{
 		case TEAM_UNASSIGNED:
 		//case TEAM_SPECTATOR:
@@ -4705,7 +4670,7 @@ CBaseEntity* CPortal_Player::EntSelectSpawnPoint( void )
 
 	CBaseEntity *pFirstSpot = pSpot;
 
-	do
+	do 
 	{
 		if ( pSpot )
 		{
@@ -4799,7 +4764,7 @@ void CPortal_Player::PickTeam( void )
 		}
 	}
 
-
+	
 	if( g_pGameRules->IsCoOp() )
 	{
 		s_CoopTeamAssignments[iIndex] = GetTeamNumber();
@@ -4819,7 +4784,7 @@ void CPortal_Player::ChangeTeam( int iTeamNum )
 		SetName( MAKE_STRING( "player" ) );
 		return;
 	}
-
+	
 	// Change our model at this point
 	if ( iTeamNum == TEAM_BLUE )
 	{
@@ -4851,7 +4816,7 @@ void CPortal_Player::ApplyPortalTeleportation( const CPortal_Base2D *pEnteredPor
 		temp.matTransform = pEnteredPortal->m_matrixThisToLinked.As3x4();
 
 		m_PendingPortalTransforms.AddToTail( temp );
-
+		
 		//prune the pending transforms so it doesn't get ridiculously huge if the client stops responding while in an infinite fall or something
 		while( m_PendingPortalTransforms.Count() > 64 )
 		{
@@ -4902,7 +4867,7 @@ void CPortal_Player::ApplyPortalTeleportation( const CPortal_Base2D *pEnteredPor
 	{
 		UTIL_Portal_PointTransform( pEnteredPortal->m_matrixThisToLinked, m_vPrevPosition, m_vPrevPosition );
 	}
-
+	
 	CollisionRulesChanged();
 
 
@@ -4932,8 +4897,7 @@ void CPortal_Player::ApplyPortalTeleportation( const CPortal_Base2D *pEnteredPor
 
 	// Use a slightly expanded box to search for stick surfaces as the player leaves the portal.
 	m_flUsePostTeleportationBoxTime = sv_post_teleportation_box_time.GetFloat();
-	// FIXME:
-#if 0
+
 	m_nPortalsEnteredInAirFlags |= pEnteredPortal->m_nPortalColor;
 
 	int nAllPortals = ( PORTAL_COLOR_FLAG_BLUE | PORTAL_COLOR_FLAG_PURPLE | PORTAL_COLOR_FLAG_ORANGE | PORTAL_COLOR_FLAG_RED );
@@ -4957,7 +4921,6 @@ void CPortal_Player::ApplyPortalTeleportation( const CPortal_Base2D *pEnteredPor
 	{
 		assert_cast<CTriggerCatapult*>( catapults[i] )->EndTouch( this );
 	}
-#endif
 }
 
 CON_COMMAND( displayportalplayerstats, "Displays current level stats for portals placed, steps taken, and seconds taken." )
@@ -4994,7 +4957,7 @@ CON_COMMAND( startneurotoxins, "Starts the nerve gas timer." )
 void CPortal_Player::InitialSpawn( void )
 {
 	BaseClass::InitialSpawn();
-
+	
 #if USE_SLOWTIME
 	// Reset our slow timers
 	m_PortalLocal.m_bSlowingTime = false;
@@ -5003,7 +4966,7 @@ void CPortal_Player::InitialSpawn( void )
 
 	m_bReadyForDLCItemUpdates = false;
 
-#if !defined( NO_STEAM ) && !defined( NO_STEAM_GAMECOORDINATOR ) && 0
+#if !defined( NO_STEAM ) && !defined( NO_STEAM_GAMECOORDINATOR )
 	UpdateInventory( true );
 #endif
 }
@@ -5023,7 +4986,7 @@ static ConCommand give_a_point( "give_me_a_point", CC_give_me_a_point, "Give you
 #if USE_SLOWTIME
 
 //-----------------------------------------------------------------------------
-// Purpose:
+// Purpose: 
 //-----------------------------------------------------------------------------
 class CLogicPlayerSlowTime : public CLogicalEntity
 {
@@ -5062,7 +5025,7 @@ LINK_ENTITY_TO_CLASS( logic_player_slowtime, CLogicPlayerSlowTime );
 #endif // USE_SLOWTIME
 
 //-----------------------------------------------------------------------------
-// Purpose:
+// Purpose: 
 //-----------------------------------------------------------------------------
 class CLogicPlayerViewFinder : public CPointEntity
 {
@@ -5105,7 +5068,7 @@ END_DATADESC()
 LINK_ENTITY_TO_CLASS( env_player_viewfinder, CLogicPlayerViewFinder );
 
 //-----------------------------------------------------------------------------
-// Purpose:
+// Purpose: 
 //-----------------------------------------------------------------------------
 void CPortal_Player::ModifyOrAppendCriteria( AI_CriteriaSet& criteriaSet )
 {
@@ -5235,7 +5198,7 @@ void PlayerSwitchTeams( void )
 // than fixing the problem :(
 // Note: This is a nasty copy/paste job from player.cpp, which replaces VEC_DUCK_HULL_MIN/MAX
 //		 with the player's local hulls.
-void FixPlayerCrouchStuck( CPortal_Player *pPlayer )
+CEG_NOINLINE void FixPlayerCrouchStuck( CPortal_Player *pPlayer )
 {
 	trace_t trace;
 
@@ -5246,7 +5209,7 @@ void FixPlayerCrouchStuck( CPortal_Player *pPlayer )
 	Vector org = pPlayer->GetAbsOrigin();;
 	for( int i = 0; i < 18; i++ )
 	{
-		UTIL_TraceHull( pPlayer->GetAbsOrigin(), pPlayer->GetAbsOrigin(),
+		UTIL_TraceHull( pPlayer->GetAbsOrigin(), pPlayer->GetAbsOrigin(), 
 			duckHullMin, duckHullMax, MASK_PLAYERSOLID, pPlayer, COLLISION_GROUP_PLAYER_MOVEMENT, &trace );
 		if ( trace.startsolid )
 		{
@@ -5262,7 +5225,7 @@ void FixPlayerCrouchStuck( CPortal_Player *pPlayer )
 
 	for( int i = 0; i < 18; i++ )
 	{
-		UTIL_TraceHull( pPlayer->GetAbsOrigin(), pPlayer->GetAbsOrigin(),
+		UTIL_TraceHull( pPlayer->GetAbsOrigin(), pPlayer->GetAbsOrigin(), 
 			duckHullMin, duckHullMax, MASK_PLAYERSOLID, pPlayer, COLLISION_GROUP_PLAYER_MOVEMENT, &trace );
 		if ( trace.startsolid )
 		{
@@ -5275,6 +5238,8 @@ void FixPlayerCrouchStuck( CPortal_Player *pPlayer )
 	}
 }
 
+CEG_PROTECT_FUNCTION( FixPlayerCrouchStuck );
+
 int CPortal_Player::Restore( IRestore &restore )
 {
 	int status = 0;
@@ -5282,7 +5247,7 @@ int CPortal_Player::Restore( IRestore &restore )
 	{
 		status = 1;
 
-		if( GetFlags() & FL_DUCKING )
+		if( GetFlags() & FL_DUCKING ) 
 		{
 			// Use the crouch HACK
 			FixPlayerCrouchStuck( this );
@@ -5335,7 +5300,7 @@ void CPortal_Player::GivePortalPlayerItems( void )
 	}
 
 	//Check for the can carry both guns cheat
-	if( sv_can_carry_both_guns.GetBool() )
+	if( sv_can_carry_both_guns )
 	{
 		bSpawnWithPaintGun = true;
 		bSpawnWithPortalGun = true;
@@ -5388,10 +5353,12 @@ void CPortal_Player::GivePlayerPaintGun( bool bActivatePaintPowers, bool bSwitch
 		pPaintGun->ActivatePaint(BOUNCE_POWER);
 		pPaintGun->ActivatePaint(SPEED_POWER);
 		pPaintGun->ActivatePaint(REFLECT_POWER);
+		pPaintGun->ActivatePaint(STICK_POWER);
 		pPaintGun->ActivatePaint(PORTAL_POWER);
 		PaintPowerPickup( BOUNCE_POWER, this );
 		PaintPowerPickup( SPEED_POWER, this );
 		PaintPowerPickup( REFLECT_POWER, this );
+		PaintPowerPickup( STICK_POWER, this );
 		PaintPowerPickup( PORTAL_POWER, this );
 	}
 
@@ -5567,7 +5534,7 @@ void CPortal_Player::SwapThink()
 		CBaseCombatWeapon *pPaintGun = Weapon_OwnsThisType( "weapon_paintgun" );
 		CBaseCombatWeapon *pPortalGun = Weapon_OwnsThisType( "weapon_portalgun" );
 		bool bHasBothGuns = !!pPaintGun && !!pPortalGun;
-		if( ( !bIsMultiplayer && bHasBothGuns ) || sv_can_carry_both_guns.GetBool() )
+		if( ( !bIsMultiplayer && bHasBothGuns ) || sv_can_carry_both_guns )
 		{
 			//engine->ClientCommand( edict(), "lastinv" );
 
@@ -5582,7 +5549,7 @@ void CPortal_Player::SwapThink()
 		}
 		else
 		{
-			if( bIsMultiplayer && sv_can_swap_guns_anytime.GetBool() )
+			if( bIsMultiplayer && sv_can_swap_guns_anytime )
 			{
 				IGameEvent *event = gameeventmanager->CreateEvent( "wants_to_swap_guns" );
 				if ( event )
@@ -5596,7 +5563,7 @@ void CPortal_Player::SwapThink()
 			}
 		}
 	}
-	else if( m_afButtonReleased & IN_ALT1 && bIsMultiplayer && !sv_can_carry_both_guns.GetBool() && sv_can_swap_guns_anytime.GetBool() )
+	else if( m_afButtonReleased & IN_ALT1 && bIsMultiplayer && !sv_can_carry_both_guns && sv_can_swap_guns_anytime )
 	{
 		IGameEvent *event = gameeventmanager->CreateEvent( "doesnt_want_to_swap_guns" );
 		if ( event )
@@ -5610,12 +5577,12 @@ void CPortal_Player::SwapThink()
 	}
 
 	bool bSwap = false;
-	if( WantsToSwapGuns() && sv_can_swap_guns.GetBool() )
+	if( WantsToSwapGuns() && sv_can_swap_guns )	
 	{
 		CPortal_Player *pOtherPlayer = ToPortalPlayer( UTIL_OtherConnectedPlayer( this ) );
 		if( pOtherPlayer && pOtherPlayer->WantsToSwapGuns() )
 		{
-			if( sv_can_swap_guns_anytime.GetBool() )
+			if( sv_can_swap_guns_anytime )
 			{
 				//Check if the players are close enough to swap
 				bSwap = CheckSwapProximity( this, pOtherPlayer );
@@ -5662,15 +5629,15 @@ void CPortal_Player::SwapThink()
 }
 
 
-Vector CPortal_Player::BodyTarget( const Vector &posSrc, bool bNoisy )
-{
+Vector CPortal_Player::BodyTarget( const Vector &posSrc, bool bNoisy ) 
+{ 
 	if (bNoisy)
 	{
-		return WorldSpaceCenter() /*+ (GetViewOffset() * random->RandomFloat( 0.7, 1.0 ))*/;
+		return WorldSpaceCenter() /*+ (GetViewOffset() * random->RandomFloat( 0.7, 1.0 ))*/; 
 	}
 	else
 	{
-		return WorldSpaceCenter();
+		return WorldSpaceCenter(); 
 	}
 }
 
@@ -5688,7 +5655,7 @@ void CPortal_Player::SetFogController( CFogController *pFogController )
 
 
 //-----------------------------------------------------------------------------
-// Purpose:
+// Purpose: 
 //-----------------------------------------------------------------------------
 bool CPortal_Player::PlayGesture( const char *pGestureName )
 {
@@ -5704,7 +5671,7 @@ bool CPortal_Player::PlayGesture( const char *pGestureName )
 	{
 		DoAnimationEvent( PLAYERANIMEVENT_CUSTOM_GESTURE_SEQUENCE, nSequence );
 		return true;
-	}
+	} 
 
 	return false;
 }
@@ -5737,7 +5704,7 @@ void CPortal_Player::OnPlayerLanded()
 void CPortal_Player::NetworkPortalTeleportation( CBaseEntity *pOther, CPortal_Base2D *pPortal, float fTime, bool bForcedDuck )
 {
 	CEntityPortalledNetworkMessage &writeTo = m_EntityPortalledNetworkMessages[m_iEntityPortalledNetworkMessageCount % MAX_ENTITY_PORTALLED_NETWORK_MESSAGES];
-
+	
 	writeTo.m_hEntity = pOther;
 	writeTo.m_hPortal = pPortal;
 	writeTo.m_fTime = fTime;
@@ -5752,9 +5719,12 @@ void CPortal_Player::NetworkPortalTeleportation( CBaseEntity *pOther, CPortal_Ba
 
 void cc_can_carry_both_guns( const CCommand &args )
 {
-	//sv_can_carry_both_guns.SetValue( args[1] );
+	if ( args.ArgC() > 1 )
+	{
+		cut_sv_can_carry_both_guns.SetValue( args[1] );
+	}
 
-	//if ( sv_can_carry_both_guns.GetBool() )
+	if ( cut_sv_can_carry_both_guns.GetBool() )
 	{
 		for( int i = 1; i <= gpGlobals->maxClients; ++i )
 		{
@@ -5767,5 +5737,5 @@ void cc_can_carry_both_guns( const CCommand &args )
 		}
 	}
 }
+ConCommand can_carry_both_guns( "can_carry_both_guns", cc_can_carry_both_guns, "Lets players carry the portal gun and the paint gun together.", FCVAR_CHEAT );
 
-ConCommand can_carry_both_guns( "can_carry_both_guns", cc_can_carry_both_guns );

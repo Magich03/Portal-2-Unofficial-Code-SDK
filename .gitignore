@@ -168,3 +168,8 @@ src/.vscode
 __pycache__/
 *.pyc
 .vs/
+
+# Locally supplied vendor prerequisites
+/src/lib/common/puzzlemaker_lib_v143.lib
+/src/lib/public/ATI_Compress_MT_VC8.lib
+/src/gcsdk/bin/protoc.exe

@@ -291,7 +291,7 @@ public:
 };
 
 // Base Class for threaded and non-threaded types
-template < class TreeType, bool CASEINSENSITIVE >
+template < class TreeType, bool CASEINSENSITIVE, size_t POOL_SIZE = MIN_STRING_POOL_SIZE >
 class CUtlSymbolTableLargeBase
 {
 public:
@@ -359,21 +359,21 @@ private:
 //-----------------------------------------------------------------------------
 // constructor, destructor
 //-----------------------------------------------------------------------------
-template< class TreeType, bool CASEINSENSITIVE >
-inline CUtlSymbolTableLargeBase<TreeType, CASEINSENSITIVE >::CUtlSymbolTableLargeBase() : 
+template < class TreeType, bool CASEINSENSITIVE, size_t POOL_SIZE >
+inline CUtlSymbolTableLargeBase<TreeType, CASEINSENSITIVE, POOL_SIZE >::CUtlSymbolTableLargeBase() : 
 	m_StringPools( 8 )
 {
 }
 
-template< class TreeType, bool CASEINSENSITIVE >
-inline CUtlSymbolTableLargeBase<TreeType, CASEINSENSITIVE>::~CUtlSymbolTableLargeBase()
+template < class TreeType, bool CASEINSENSITIVE, size_t POOL_SIZE >
+inline CUtlSymbolTableLargeBase<TreeType, CASEINSENSITIVE, POOL_SIZE>::~CUtlSymbolTableLargeBase()
 {
 	// Release the stringpool string data
 	RemoveAll();
 }
 
-template< class TreeType, bool CASEINSENSITIVE >
-inline CUtlSymbolLarge CUtlSymbolTableLargeBase<TreeType, CASEINSENSITIVE>::Find( const char* pString ) const
+template < class TreeType, bool CASEINSENSITIVE, size_t POOL_SIZE >
+inline CUtlSymbolLarge CUtlSymbolTableLargeBase<TreeType, CASEINSENSITIVE, POOL_SIZE>::Find( const char* pString ) const
 {	
 	VPROF( "CUtlSymbolLarge::Find" );
 	if (!pString)
@@ -396,8 +396,8 @@ inline CUtlSymbolLarge CUtlSymbolTableLargeBase<TreeType, CASEINSENSITIVE>::Find
 	return entry->ToSymbol();
 }
 
-template< class TreeType, bool CASEINSENSITIVE >
-inline int CUtlSymbolTableLargeBase<TreeType, CASEINSENSITIVE>::FindPoolWithSpace( int len )	const
+template < class TreeType, bool CASEINSENSITIVE, size_t POOL_SIZE >
+inline int CUtlSymbolTableLargeBase<TreeType, CASEINSENSITIVE, POOL_SIZE>::FindPoolWithSpace( int len )	const
 {
 	for ( int i=0; i < m_StringPools.Count(); i++ )
 	{
@@ -415,8 +415,8 @@ inline int CUtlSymbolTableLargeBase<TreeType, CASEINSENSITIVE>::FindPoolWithSpac
 //-----------------------------------------------------------------------------
 // Finds and/or creates a symbol based on the string
 //-----------------------------------------------------------------------------
-template< class TreeType, bool CASEINSENSITIVE >
-inline CUtlSymbolLarge CUtlSymbolTableLargeBase<TreeType, CASEINSENSITIVE>::AddString( const char* pString )
+template < class TreeType, bool CASEINSENSITIVE, size_t POOL_SIZE >
+inline CUtlSymbolLarge CUtlSymbolTableLargeBase<TreeType, CASEINSENSITIVE, POOL_SIZE>::AddString( const char* pString )
 {
 	VPROF("CUtlSymbolLarge::AddString");
 	if (!pString) 
@@ -437,7 +437,7 @@ inline CUtlSymbolLarge CUtlSymbolTableLargeBase<TreeType, CASEINSENSITIVE>::AddS
 	if ( iPool == -1 )
 	{
 		// Add a new pool.
-		int newPoolSize = MAX( lenDecorated + sizeof( StringPool_t ), MIN_STRING_POOL_SIZE );
+		int newPoolSize = MAX( lenDecorated + sizeof( StringPool_t ), POOL_SIZE );
 		StringPool_t *pPool = (StringPool_t*)malloc( newPoolSize );
 
 		pPool->m_TotalLen = newPoolSize - sizeof( StringPool_t );
@@ -450,7 +450,7 @@ inline CUtlSymbolLarge CUtlSymbolTableLargeBase<TreeType, CASEINSENSITIVE>::AddS
 
 	// Copy the string in.
 	StringPool_t *pPool = m_StringPools[iPool];
-	Assert( pPool->m_SpaceUsed < 0xFFFF );	
+	// Assert( pPool->m_SpaceUsed < 0xFFFF );	// Pool could be bigger than 2k
 	// This should never happen, because if we had a string > 64k, it
 	// would have been given its entire own pool.
 	
@@ -471,8 +471,11 @@ inline CUtlSymbolLarge CUtlSymbolTableLargeBase<TreeType, CASEINSENSITIVE>::AddS
 //-----------------------------------------------------------------------------
 // Remove all symbols in the table.
 //-----------------------------------------------------------------------------
-template< class TreeType, bool CASEINSENSITIVE >
-inline void CUtlSymbolTableLargeBase<TreeType, CASEINSENSITIVE>::RemoveAll()
+#ifdef ANALYZE_SUPPRESS // So that swig builds
+ANALYZE_SUPPRESS( 6001 ); // warning C6001: Using uninitialized memory '*m_StringPools.public: ...
+#endif
+template < class TreeType, bool CASEINSENSITIVE, size_t POOL_SIZE >
+inline void CUtlSymbolTableLargeBase<TreeType, CASEINSENSITIVE, POOL_SIZE>::RemoveAll()
 {
 	m_Lookup.Purge();
 
@@ -481,6 +484,9 @@ inline void CUtlSymbolTableLargeBase<TreeType, CASEINSENSITIVE>::RemoveAll()
 
 	m_StringPools.RemoveAll();
 }
+#ifdef ANALYZE_UNSUPPRESS // So that swig builds
+ANALYZE_UNSUPPRESS(); // warning C6001: Using uninitialized memory '*m_StringPools.public: ...
+#endif
 
 // Case-sensitive
 typedef CUtlSymbolTableLargeBase< CNonThreadsafeTree< false >, false > CUtlSymbolTableLarge;

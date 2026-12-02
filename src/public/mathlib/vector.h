@@ -19,10 +19,14 @@
 // For vec_t, put this somewhere else?
 #include "tier0/basetypes.h"
 
-// For rand(). We really need a library!
-#include <stdlib.h>
+#if defined( _PS3 )
+//#include <ssemath.h>
+#include <vectormath/c/vectormath_aos.h>
+#include "platform.h"
+#include "mathlib/math_pfns.h"
+#endif
 
-#ifndef _X360
+#ifndef PLATFORM_PPC // we want our linux with xmm support
 // For MMX intrinsics
 #include <xmmintrin.h>
 #endif
@@ -37,7 +41,7 @@
 #include "mathlib/vector2d.h"
 #include "mathlib/math_pfns.h"
 #include "tier0/memalloc.h"
-
+#include "vstdlib/random.h"
 // Uncomment this to add extra Asserts to check for NANs, uninitialized vecs, etc.
 //#define VECTOR_PARANOIA	1
 
@@ -237,7 +241,7 @@ private:
 
 
 
-#define USE_M64S ( ( !defined( _X360 ) ) )
+#define USE_M64S defined( PLATFORM_WINDOWS_PC )
 
 
 
@@ -444,6 +448,7 @@ public:
 #endif
 	float w;	// this space is used anyway
 
+#if !defined(NO_MALLOC_OVERRIDE)
 	void* operator new[] ( size_t nSize)
 	{
 		return MemAlloc_AllocAligned(nSize, 16);
@@ -501,6 +506,7 @@ public:
 	{
 		MemAlloc_FreeAligned(p, pFileName, nLine);
 	}
+#endif
 } ALIGN16_POST;
 
 //-----------------------------------------------------------------------------
@@ -521,7 +527,7 @@ FORCEINLINE void VectorMultiply( const Vector& a, const Vector& b, Vector& resul
 FORCEINLINE void VectorDivide( const Vector& a, vec_t b, Vector& result );
 FORCEINLINE void VectorDivide( const Vector& a, const Vector& b, Vector& result );
 inline void VectorScale ( const Vector& in, vec_t scale, Vector& result );
-inline void VectorMA( const Vector& start, float scale, const Vector& direction, Vector& dest );
+void VectorMA( const Vector& start, float scale, const Vector& direction, Vector& dest );
 
 // Vector equality with tolerance
 bool VectorsAreEqual( const Vector& src1, const Vector& src2, float tolerance = 0.0f );
@@ -555,7 +561,6 @@ FORCEINLINE Vector ReplicateToVector( float x )
 	return Vector( x, x, x );
 }
 
-// check if a point is in the field of a view of an object.
 FORCEINLINE bool PointWithinViewAngle( Vector const &vecSrcPosition, 
 									   Vector const &vecTargetPosition, 
 									   Vector const &vecLookDirection, float flCosHalfFOV )
@@ -659,9 +664,9 @@ inline void Vector::Init( vec_t ix, vec_t iy, vec_t iz )
 
 inline void Vector::Random( vec_t minVal, vec_t maxVal )
 {
-	x = minVal + ((float)rand() / RAND_MAX) * (maxVal - minVal);
-	y = minVal + ((float)rand() / RAND_MAX) * (maxVal - minVal);
-	z = minVal + ((float)rand() / RAND_MAX) * (maxVal - minVal);
+	x = RandomFloat( minVal, maxVal );
+	y = RandomFloat( minVal, maxVal );
+	z = RandomFloat( minVal, maxVal );
 	CHECK_VALID(*this);
 }
 
@@ -1706,8 +1711,13 @@ public:
 	bool operator==( const Quaternion &src ) const;
 	bool operator!=( const Quaternion &src ) const;
 
+	inline Quaternion Conjugate() const { return Quaternion( -x, -y, -z, w );  }
+
 	vec_t* Base() { return (vec_t*)this; }
 	const vec_t* Base() const { return (vec_t*)this; }
+
+	// convenience for debugging
+	inline void Print() const;
 
 	// array access...
 	vec_t operator[](int i) const;
@@ -1746,6 +1756,16 @@ inline bool Quaternion::operator!=( const Quaternion &src ) const
 	return !operator==( src );
 }
 
+
+//-----------------------------------------------------------------------------
+// Debugging only
+//-----------------------------------------------------------------------------
+void Quaternion::Print() const
+{
+#ifndef _CERT
+	Msg("q{ %.3fi + %.3fj + %.3fk + %.3f }", x, y, z, w );
+#endif
+}
 
 //-----------------------------------------------------------------------------
 // Quaternion equality with tolerance
@@ -1813,6 +1833,7 @@ public:
 
 #endif
 
+#if !defined(NO_MALLOC_OVERRIDE)
 	void* operator new[] ( size_t nSize)
 	{
 		return MemAlloc_AllocAligned(nSize, 16);
@@ -1870,23 +1891,8 @@ public:
 	{
 		MemAlloc_FreeAligned(p, pFileName, nLine);
 	}
-} ALIGN16_POST;
-
-
-//-----------------------------------------------------------------------------
-// Src data hasn't changed, but work data is of a form more friendly for SPU
-//-----------------------------------------------------------------------------
-#if defined( _PS3 )
-//typedef Vector		BoneVector;
-typedef VectorAligned		BoneVector;
-typedef QuaternionAligned	BoneQuaternion;
-typedef QuaternionAligned	BoneQuaternionAligned;
-#else
-typedef Vector				BoneVector;
-typedef Quaternion			BoneQuaternion;
-typedef QuaternionAligned	BoneQuaternionAligned;
 #endif
-
+} ALIGN16_POST;
 
 //-----------------------------------------------------------------------------
 // Radian Euler angle aligned to axis (NOT ROLL/PITCH/YAW)
@@ -2007,7 +2013,9 @@ public:
 	// Construction/destruction
 	QAngle(void);
 	QAngle(vec_t X, vec_t Y, vec_t Z);
+#ifndef _PS3
 //	QAngle(RadianEuler const &angles);	// evil auto type promotion!!!
+#endif
 
 	// Allow pass-by-value
 	operator QAngleByValue &()				{ return *((QAngleByValue *)(this)); }
@@ -2131,9 +2139,9 @@ inline void QAngle::Init( vec_t ix, vec_t iy, vec_t iz )
 
 inline void QAngle::Random( vec_t minVal, vec_t maxVal )
 {
-	x = minVal + ((float)rand() / RAND_MAX) * (maxVal - minVal);
-	y = minVal + ((float)rand() / RAND_MAX) * (maxVal - minVal);
-	z = minVal + ((float)rand() / RAND_MAX) * (maxVal - minVal);
+	x = RandomFloat( minVal, maxVal );
+	y = RandomFloat( minVal, maxVal );
+	z = RandomFloat( minVal, maxVal );
 	CHECK_VALID(*this);
 }
 
@@ -2148,7 +2156,6 @@ inline QAngle RandomAngle( float minVal, float maxVal )
 }
 
 #endif
-
 
 inline RadianEuler::RadianEuler(QAngle const &angles)
 {
@@ -2168,7 +2175,6 @@ inline QAngle RadianEuler::ToQAngle( void) const
 		z * 180.f / 3.14159265358979323846f,
 		x * 180.f / 3.14159265358979323846f );
 }
-
 
 //-----------------------------------------------------------------------------
 // assignment
@@ -2405,7 +2411,7 @@ inline void AngularImpulseToQAngle( const AngularImpulse &impulse, QAngle &angle
 	angles.z = impulse.x;
 }
 
-#if !defined( _X360 )
+#if !defined( _X360 ) && !defined( _PS3 )
 
 FORCEINLINE vec_t InvRSquared( const float* v )
 {
@@ -2422,16 +2428,35 @@ FORCEINLINE vec_t InvRSquared( const Vector &v )
 // call directly
 FORCEINLINE float _VMX_InvRSquared( const Vector &v )
 {
+#if !defined (_PS3)
 	XMVECTOR xmV = XMVector3ReciprocalLength( XMLoadVector3( v.Base() ) );
 	xmV = XMVector3Dot( xmV, xmV );
 	return xmV.x;
+#else	//!_PS3
+	vector_float_union vRet;
+	vec_float4 v0, v1, vIn, vOut;
+	vector unsigned char permMask;
+	v0	 = vec_ld( 0, v.Base() );			
+	permMask = vec_lvsl( 0, v.Base() );	
+	v1	 = vec_ld( 11, v.Base() );			
+	vIn  = vec_perm(v0, v1, permMask);  
+	vOut = vec_madd( vIn, vIn, _VEC_ZEROF );
+	vec_float4 vTmp  = vec_sld( vIn, vIn, 4 );
+	vec_float4 vTmp2 = vec_sld( vIn, vIn, 8 );
+	vOut = vec_madd( vTmp, vTmp, vOut );
+	vOut = vec_madd( vTmp2, vTmp2, vOut );
+	vOut = vec_re( vec_add(vOut, _VEC_EPSILONF) );
+	vec_st(vOut,0,&vRet.vf);
+	float ret = vRet.f[0];
+	return ret;
+#endif	//!_PS3
 }
 
 #define InvRSquared(x) _VMX_InvRSquared(x)
 
 #endif // _X360
 
-#if !defined( _X360 )
+#if !defined( _X360 ) && !defined( _PS3 )
 
 // FIXME: Change this back to a #define once we get rid of the vec_t version
 float VectorNormalize( Vector& v );
@@ -2443,16 +2468,70 @@ FORCEINLINE float VectorNormalize( float * v )
 }
 
 #else
+#if !defined( _PS3 )
+// modified version of Microsoft's XMVector3Length
+// microsoft's version will return INF for very small vectors
+// e.g. 	Vector vTest(7.98555446e-20,-6.85012984e-21,0); VectorNormalize( vTest );
+// so we clamp to epsilon instead of checking for zero
+XMFINLINE XMVECTOR XMVector3Length_Fixed
+(
+ FXMVECTOR V
+ )
+{
+	// Returns a QNaN on infinite vectors.
+	static CONST XMVECTOR g_fl4SmallVectorEpsilon = {1e-24f,1e-24f,1e-24f,1e-24f};
+
+	XMVECTOR D;
+	XMVECTOR Rsq;
+	XMVECTOR Rcp;
+	XMVECTOR Zero;
+	XMVECTOR RT;
+	XMVECTOR Result;
+	XMVECTOR Length;
+	XMVECTOR H;
+
+	H = __vspltisw(1);
+	D = __vmsum3fp(V, V);
+	H = __vcfsx(H, 1);
+	Rsq = __vrsqrtefp(D);
+	RT = __vmulfp(D, H);
+	Rcp = __vmulfp(Rsq, Rsq);
+	H = __vnmsubfp(RT, Rcp, H);
+	Rsq = __vmaddfp(Rsq, H, Rsq);
+	Zero = __vspltisw(0);
+	Result = __vcmpgefp( g_fl4SmallVectorEpsilon, D );
+	Length = __vmulfp(D, Rsq);
+	Result = __vsel(Length, Zero, Result);
+
+	return Result;
+}
+#endif
 
 // call directly
 FORCEINLINE float _VMX_VectorNormalize( Vector &vec )
 {
-	float mag = XMVector3Length( XMLoadVector3( vec.Base() ) ).x;
+#if !defined _PS3
+	float mag = XMVector3Length_Fixed( XMLoadVector3( vec.Base() ) ).x;
 	float den = 1.f / (mag + FLT_EPSILON );
 	vec.x *= den;
 	vec.y *= den;
 	vec.z *= den;
 	return mag;
+#else	// !_PS3
+	vec_float4 vIn;
+	vec_float4 v0, v1;
+	vector unsigned char permMask;
+	v0	 = vec_ld( 0, vec.Base() );			
+	permMask = vec_lvsl( 0, vec.Base() );	
+	v1	 = vec_ld( 11, vec.Base() );			
+	vIn  = vec_perm(v0, v1, permMask);
+	float mag = vmathV3Length((VmathVector3 *)&vIn);
+	float den = 1.f / (mag + FLT_EPSILON );
+	vec.x *= den;
+	vec.y *= den;
+	vec.z *= den;
+	return mag;
+#endif	// !_PS3
 }
 // FIXME: Change this back to a #define once we get rid of the vec_t version
 FORCEINLINE float VectorNormalize( Vector& v )
@@ -2467,7 +2546,7 @@ FORCEINLINE float VectorNormalize( float *pV )
 
 #endif // _X360
 
-#if !defined( _X360 )
+#if !defined( _X360 ) && !defined( _PS3 )
 FORCEINLINE void VectorNormalizeFast (Vector& vec)
 {
 	float ool = FastRSqrt( FLT_EPSILON + vec.x * vec.x + vec.y * vec.y + vec.z * vec.z );
@@ -2481,11 +2560,49 @@ FORCEINLINE void VectorNormalizeFast (Vector& vec)
 // call directly
 FORCEINLINE void VectorNormalizeFast( Vector &vec )
 {
+#if !defined (_PS3)
 	XMVECTOR xmV = XMVector3LengthEst( XMLoadVector3( vec.Base() ) );
 	float den = 1.f / (xmV.x + FLT_EPSILON);
 	vec.x *= den;
 	vec.y *= den;
 	vec.z *= den;
+#else	// !_PS3
+	vector_float_union vVec;
+
+	vec_float4 vIn, vOut, vOOLen, vDot;
+
+	// load
+	vec_float4 v0, v1;
+	vector unsigned char permMask;
+	v0	 = vec_ld( 0, vec.Base() );			
+	permMask = vec_lvsl( 0, vec.Base() );	
+	v1	 = vec_ld( 11, vec.Base() );			
+	vIn  = vec_perm(v0, v1, permMask);  
+
+	// vec.vec
+	vOut = vec_madd( vIn, vIn, _VEC_ZEROF );
+	vec_float4 vTmp  = vec_sld( vIn, vIn, 4 );
+	vec_float4 vTmp2 = vec_sld( vIn, vIn, 8 );
+	vOut = vec_madd( vTmp, vTmp, vOut );
+	vOut = vec_madd( vTmp2, vTmp2, vOut );
+
+	// splat dot to all 
+	vDot = vec_splat( vOut, 0 );
+
+	vOOLen = vec_rsqrte( vec_add( vDot, _VEC_EPSILONF ) );
+
+	// vec * 1.0/sqrt(vec.vec)
+	vOut = vec_madd( vIn, vOOLen, _VEC_ZEROF );
+
+	// store
+	vec_st(vOut,0,&vVec.vf);
+
+	// store vec
+	vec.x = vVec.f[0];
+	vec.y = vVec.f[1];
+	vec.z = vVec.f[2];
+
+#endif	// !_PS3
 }
 
 #endif // _X360

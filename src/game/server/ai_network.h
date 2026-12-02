@@ -148,7 +148,7 @@ public:
 	/// Experimental: starting at a given nav-node, walk the network to try to find a node at least
 	/// mindist away from a point yet no more than maxdist. Returns NULL on failure. Recursive.
 	/// supply squares of min, max distance.
-	CAI_Node *	FindNodeDistanceAwayFromStart( CAI_Node *pStartNode, const Vector &point, float minDistSq, float maxDistSq, const Hull_t hulltype, const Capability_t movetype, const IPathingNodeValidator &validator = IPathingNodeValidator() );
+	CAI_Node *	FindNodeDistanceAwayFromStart( CAI_Node *pStartNode, const Vector &point, float minDistSq, float maxDistSq, const Hull_t hulltype, const Capability_t movetype, const IPathingNodeValidator &validator = IPathingNodeValidator() ) RESTRICT;
 
 
 	

@@ -1,4 +1,4 @@
-//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
+//========= Copyright (c) 1996-2005, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: 
 //
@@ -1099,10 +1099,12 @@ FORCEINLINE int CBitRead::GetNumBitsRead( void ) const
 {
 	if ( ! m_pData )									   // pesky null ptr bitbufs. these happen.
 		return 0;
-	int nCurOfs = ( 32 - m_nBitsAvail ) + ( 8 * sizeof( m_pData[0] ) * ( m_pDataIn - m_pData -1  ) );
+
+	int nCurOfs = ((int(m_pDataIn) - int(m_pData))/4) - 1;
+	nCurOfs  *= 32;
+	nCurOfs += ( 32 - m_nBitsAvail );
 	int nAdjust = 8 * ( m_nDataBytes & 3 );
 	return MIN( nCurOfs + nAdjust, m_nDataBits );
-
 }
 
 FORCEINLINE void CBitRead::GrabNextDWord( bool bOverFlowImmediately )

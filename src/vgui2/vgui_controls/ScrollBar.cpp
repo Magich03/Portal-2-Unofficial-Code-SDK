@@ -7,17 +7,17 @@
 
 #include <assert.h>
 
-#include <vgui/IScheme.h>
-#include <vgui/ISystem.h>
-#include <vgui/IInput.h>
-#include <vgui/IImage.h>
+#include <vgui/ischeme.h>
+#include <vgui/isystem.h>
+#include <vgui/iinput.h>
+#include <vgui/iimage.h>
 #include <keyvalues.h>
 
-#include <vgui_controls/ScrollBar.h>
-#include <vgui_controls/ScrollBarSlider.h>
-#include <vgui_controls/Button.h>
-#include <vgui_controls/Controls.h>
-#include <vgui_controls/ImagePanel.h>
+#include <vgui_controls/scrollbar.h>
+#include <vgui_controls/scrollbarslider.h>
+#include <vgui_controls/button.h>
+#include <vgui_controls/controls.h>
+#include <vgui_controls/imagepanel.h>
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include <tier0/memdbgon.h>
@@ -133,15 +133,19 @@ ScrollBar::ScrollBar(Panel *parent, const char *panelName, bool vertical) : Pane
 {
 	m_bAutoHideButtons = false;
 	m_bAutoHideSelf = false;
-	_slider=0;
-	_button[0]=0;
-	_button[1]=0;
+	_slider=null;
+	_button[0]=null;
+	_button[1]=null;
 	_scrollDelay = SCROLL_BAR_DELAY;
 	_respond = true;
 	m_pUpArrow = NULL;
 	m_pLine = NULL;
 	m_pDownArrow = NULL;
 	m_pBox = NULL;
+
+	m_bNoButtons = false;
+	m_pOverriddenButtons[0] = NULL;
+	m_pOverriddenButtons[1] = NULL;
 
 	if (vertical)
 	{
@@ -268,16 +272,46 @@ void ScrollBar::PerformLayout()
 		GetPaintSize(wide,tall);
 		if(_slider->IsVertical())
 		{
-			_slider->SetBounds(0, wide, wide, tall-(wide*2)+1);
-			_button[0]->SetBounds(0,0, wide, wide );
-			_button[1]->SetBounds(0,tall-wide ,wide, wide );
+			if ( m_bNoButtons )
+			{
+				_slider->SetBounds(0, 0, wide, tall + 1);
+			}
+			else
+			{
+				_slider->SetBounds(0, wide, wide, tall-(wide*2)+1);
+
+				//Portal 2 specific hack for POSIX ports:
+				//we ship an unencumbered version of Marlett on these ports and
+				//it ends up lining the buttons up different on these
+				//platforms, so adjust their position here so they line up
+				//properly.
+				int nButtonXPos = 0;
+
+#if defined(OSX)
+				nButtonXPos = -wide/6;
+#elif defined(LINUX)
+				nButtonXPos = 1;
+#endif
+
+
+				_button[0]->SetBounds(nButtonXPos,0, wide, wide );
+				_button[1]->SetBounds(nButtonXPos,tall-wide ,wide, wide );
+			}
 		}
 		else
 		{
-			_slider->SetBounds(tall, 0, wide-(tall*2)+1, tall );
-			_button[0]->SetBounds(0, 0, tall, tall);
-			_button[1]->SetBounds(wide-tall, 0, tall, tall);
+			if ( m_bNoButtons )
+			{
+				_slider->SetBounds(tall, 0, wide, tall + 1);
+			}
+			else
+			{
+				_slider->SetBounds(tall, -1, wide-(tall*2)+1, tall + 1 );
+				_button[0]->SetBounds(0, 0, tall, tall);
+				_button[1]->SetBounds(wide-tall, 0, tall, tall);
+			}
 		}
+		_slider->MoveToFront();
 
 		// Place the images over the appropriate controls
 		int x,y;
@@ -411,7 +445,7 @@ bool ScrollBar::HasFullRange()
 //LEAK: new and old slider will leak
 void ScrollBar::SetButton(Button *button, int index)
 {
-	if(_button[index]!=0)
+	if(_button[index]!=null)
 	{
 		_button[index]->SetParent((Panel *)NULL);
 	}
@@ -439,7 +473,7 @@ Button* ScrollBar::GetButton(int index)
 //LEAK: new and old slider will leak
 void ScrollBar::SetSlider(ScrollBarSlider *slider)
 {
-	if(_slider!=0)
+	if(_slider!=null)
 	{
 		_slider->SetParent((Panel *)NULL);
 	}
@@ -458,6 +492,13 @@ ScrollBarSlider *ScrollBar::GetSlider()
 	return _slider;
 }
 
+Button *ScrollBar::GetDepressedButton( int iIndex )
+{
+	if ( iIndex == 0 )
+		return ( m_pOverriddenButtons[0] ? m_pOverriddenButtons[0] : _button[0] );
+	return ( m_pOverriddenButtons[1] ? m_pOverriddenButtons[1] : _button[1] );
+}
+
 //-----------------------------------------------------------------------------
 // Purpose: Scrolls in response to clicking and holding on up or down arrow
 // The idea is to have the slider move one step then delay a bit and then
@@ -469,12 +510,12 @@ void ScrollBar::OnMouseFocusTicked()
 	int direction = 0;
 	
 	// top button is down
-	if ( _button[0]->IsDepressed() )
+	if ( GetDepressedButton(0)->IsDepressed() )
 	{
 		direction = -1;
 	}
 	// bottom top button is down
-	else if (_button[1]->IsDepressed())
+	else if (GetDepressedButton(1)->IsDepressed())
 	{
 		direction = 1;
 	}
@@ -566,13 +607,13 @@ int ScrollBar::GetRangeWindow()
 //-----------------------------------------------------------------------------
 void ScrollBar::Validate()
 {
-	if ( _slider != 0 )
+	if ( _slider != null )
 	{
 		int buttonOffset = 0;
 
 		for( int i=0; i<2; i++ )
 		{
-			if( _button[i] != 0 )
+			if( _button[i] != null )
 			{
 				if( _button[i]->IsVisible() )
 				{
@@ -599,13 +640,43 @@ void ScrollBar::SetScrollbarButtonsVisible(bool visible)
 {
 	for( int i=0; i<2; i++ )
 	{
-		if( _button[i] != 0 )
+		if( _button[i] != null )
 		{
 			_button[i]->SetShouldPaint( visible );
 			_button[i]->SetEnabled( visible );
 		}
 	}
 }
+
+
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
+void ScrollBar::ApplySettings( KeyValues *pInResourceData )
+{
+	BaseClass::ApplySettings( pInResourceData );
+
+	m_bNoButtons = pInResourceData->GetBool( "nobuttons", false );
+
+	KeyValues *pSliderKV = pInResourceData->FindKey( "Slider" );
+	if ( pSliderKV && _slider )
+	{
+		_slider->ApplySettings( pSliderKV );
+	}
+
+	KeyValues *pDownButtonKV = pInResourceData->FindKey( "DownButton" );
+	if ( pDownButtonKV && _button[0] )
+	{
+		_button[0]->ApplySettings( pDownButtonKV );
+	}
+
+	KeyValues *pUpButtonKV = pInResourceData->FindKey( "UpButton" );
+	if ( pUpButtonKV && _button[0] )
+	{
+		_button[1]->ApplySettings( pUpButtonKV );
+	}
+}
+
 
 //-----------------------------------------------------------------------------
 // Purpose:

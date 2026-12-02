@@ -12,9 +12,9 @@
 #pragma once
 #endif
 
-#include <vgui_controls/TextEntry.h>
-#include <vgui_controls/Menu.h>
-#include <vgui_controls/Button.h>
+#include <vgui_controls/textentry.h>
+#include <vgui_controls/menu.h>
+#include <vgui_controls/button.h>
 
 namespace vgui
 {
@@ -100,6 +100,8 @@ public:
 	MESSAGE_FUNC_INT( ActivateItem, "ActivateItem", itemID );
 	void ActivateItemByRow(int row);
 
+	void SilentActivateItemByRow(int row);	// Sets the menu to the appropriate row without sending a TextChanged message
+
 	int GetActiveItem();
 	KeyValues *GetActiveItemUserData();
 	KeyValues *GetItemUserData(int itemID);
@@ -140,6 +142,7 @@ protected:
 	MESSAGE_FUNC( OnMenuItemSelected, "MenuItemSelected" );
 	virtual void OnCommand( const char *command );
 	virtual void ApplySchemeSettings(IScheme *pScheme);
+	virtual void ApplySettings( KeyValues *pInResourceData );
 	virtual void OnCursorEntered();
 	virtual void OnCursorExited();
 
@@ -162,10 +165,13 @@ private:
 
 	Menu 				*m_pDropDown;
 	ComboBoxButton 		*m_pButton;
+	bool				m_bPreventTextChangeMessage;
 
 	bool 				m_bHighlight;
 	Menu::MenuDirection_e 	m_iDirection;
 	int 				m_iOpenOffsetY;
+
+	char				m_szBorderOverride[64];
 };
 
 } // namespace vgui

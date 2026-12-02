@@ -5,12 +5,12 @@
 //=============================================================================//
 #pragma warning( disable : 4244 ) // conversion from 'double' to 'float', possible loss of data
 
-#include <vgui/IScheme.h>
-#include <vgui/ISurface.h>
-#include <vgui/ISystem.h>
-#include <vgui/IVGui.h>
+#include <vgui/ischeme.h>
+#include <vgui/isurface.h>
+#include <vgui/isystem.h>
+#include <vgui/ivgui.h>
 #include <keyvalues.h>
-#include <vgui_controls/AnimationController.h>
+#include <vgui_controls/animationcontroller.h>
 #include "filesystem.h"
 #include "filesystem_helpers.h"
 

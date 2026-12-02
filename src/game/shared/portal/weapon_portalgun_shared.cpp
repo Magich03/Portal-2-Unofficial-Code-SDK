@@ -14,26 +14,25 @@
 #include "collisionutils.h"
 #include "prop_portal_shared.h"
 #include "debugoverlay_shared.h"
-#include "particle_parse.h"
 
 #if defined( GAME_DLL )
-#	include "info_placement_helper.h"
-#	include "physicsshadowclone.h"
-#	include "portal_player.h"
-#	include "te_effect_dispatch.h"
-#	include "BasePropDoor.h"
-#	include "portal_gamestats.h"
-#	include "triggers.h"
-//#	include "tier0/stackstats.h"
-#	include "trigger_portal_cleanser.h"
-//#	include "portal_mp_stats.h"
+#include "info_placement_helper.h"
+#include "physicsshadowclone.h"
+#include "portal_player.h"
+#include "te_effect_dispatch.h"
+#include "basepropdoor.h"
+#include "portal_gamestats.h"
+#include "triggers.h"
+#include "tier0/stackstats.h"
+#include "trigger_portal_cleanser.h"
+#include "portal_mp_stats.h"
 #else
-#	include "c_info_placement_helper.h"
-#	include "c_te_effect_dispatch.h"
-#	include "c_portal_player.h"
-#	include "igameevents.h"
-#	include "c_trigger_portal_cleanser.h"
-#	include "prediction.h"
+#include "c_info_placement_helper.h"
+#include "c_te_effect_dispatch.h"
+#include "c_portal_player.h"
+#include "igameevents.h"
+#include "c_trigger_portal_cleanser.h"
+#include "prediction.h"
 #endif
 
 #ifdef CLIENT_DLL
@@ -603,10 +602,8 @@ void CWeaponPortalgun::WeaponIdle( void )
 		{
 			SendWeaponAnim( ACT_VM_IDLE );
 		}
-		else if ( HasWeaponIdleTimeElapsed() )
+		else if ( HasWeaponIdleTimeElapsed() ) 
 		{
-#if !defined( CLIENT_DLL )
-#endif
 			SendWeaponAnim( ACT_VM_IDLE );
 		}
 	}
@@ -794,15 +791,12 @@ void CWeaponPortalgun::FirePortal1( void )
 
 			gameeventmanager->FireEvent( event );
 		}
-
-		//FIXME:
-#if 0
+		
 		// Track multiplayer stats
 		if( GetPortalMPStats() && pPlayer )
 		{
 			GetPortalMPStats()->IncrementPlayerPortals( pPlayer );
 		}
-#endif
 #endif
 	}
 
@@ -815,7 +809,7 @@ void CWeaponPortalgun::FirePortal1( void )
 		WeaponSound( SINGLE_NPC );
 	}
 
-#if defined( GAME_DLL ) && !defined( _GAMECONSOLE ) && !defined( NO_STEAM ) && 0
+#if defined( GAME_DLL ) && !defined( _GAMECONSOLE ) && !defined( NO_STEAM )
 	if ( pPlayer )
 	{
 		Vector vPortalPos(0,0,0);
@@ -887,14 +881,12 @@ void CWeaponPortalgun::FirePortal2( void )
 
 			gameeventmanager->FireEvent( event );
 		}
-	//FIXME:
-#if 0
+
 		// Track multiplayer stats
 		if( GetPortalMPStats() && pPlayer )
 		{
 			GetPortalMPStats()->IncrementPlayerPortals( pPlayer );
 		}
-#endif
 #endif
 	}
 
@@ -907,7 +899,7 @@ void CWeaponPortalgun::FirePortal2( void )
 		WeaponSound( DOUBLE_NPC );
 	}
 
-#if defined( GAME_DLL ) && !defined( _GAMECONSOLE ) && !defined( NO_STEAM ) && 0
+#if defined( GAME_DLL ) && !defined( _GAMECONSOLE ) && !defined( NO_STEAM )
 	if ( pPlayer )
 	{
 		Vector vPortalPos(0,0,0);
@@ -1085,9 +1077,6 @@ PortalPlacementResult_t CWeaponPortalgun::FirePortal( bool bPortal2, Vector *pVe
 	// Attempt the portal fire
 	TracePortalPlacementInfo_t placementInfo;
 	bool bTraceSucceeded = TraceFirePortal( vTraceStart, vDirection, bPortal2, ePlacedBy, placementInfo );
-#ifdef GAME_DLL
-	Msg( "[portal-shot-result] success=%d result=%d start=%.2f %.2f %.2f direction=%.4f %.4f %.4f final=%.2f %.2f %.2f hit=%s\n", bTraceSucceeded, (int)placementInfo.ePlacementResult, vTraceStart.x,vTraceStart.y,vTraceStart.z,vDirection.x,vDirection.y,vDirection.z,placementInfo.vecFinalPosition.x,placementInfo.vecFinalPosition.y,placementInfo.vecFinalPosition.z,placementInfo.tr.m_pEnt?placementInfo.tr.m_pEnt->GetClassname():"none" );
-#endif
 
 	// Stomp the results if we want to always succeed
 	if ( sv_portal_placement_never_fail.GetBool() )
@@ -1206,14 +1195,11 @@ PortalPlacementResult_t CWeaponPortalgun::FirePortal( bool bPortal2, Vector *pVe
 		PortalPlaced();
 	}
 
-	//FIXME:
-#if 0
 	// Bind the helper to the portal so it can toggle its state based on the portal's state
 	if ( placementInfo.pPlacementHelper != NULL  )
 	{
 		placementInfo.pPlacementHelper->BindToPortal( pPortal );
 	}
-#endif
 #endif
 
 	return placementInfo.ePlacementResult;
@@ -1297,13 +1283,6 @@ bool CWeaponPortalgun::TraceFirePortal( const Vector &vTraceStart, const Vector 
 	rayShot.Init( vTraceStart, vTraceStart + (vDirection * m_fMaxRange1) );
 	ComplexPortalTrace_t traceResults[16];
 	int iResultSegments = UTIL_Portal_ComplexTraceRay( rayShot, MASK_SHOT_PORTAL, &traceFilterPortalShot, traceResults, ARRAYSIZE(traceResults) );
-#if defined(GAME_DLL)
-	for ( int debugSegment = 0; debugSegment < iResultSegments; ++debugSegment )
-	{
-		const ComplexPortalTrace_t &seg = traceResults[debugSegment];
-		Msg( "[portal-shot-segment] segment=%d count=%d solid=%d fraction=%.6f start=%.2f %.2f %.2f end=%.2f %.2f %.2f hit=%s portal=%s id=%d\n", debugSegment,iResultSegments,seg.trSegment.startsolid,seg.trSegment.fraction,seg.trSegment.startpos.x,seg.trSegment.startpos.y,seg.trSegment.startpos.z,seg.trSegment.endpos.x,seg.trSegment.endpos.y,seg.trSegment.endpos.z,seg.trSegment.m_pEnt?seg.trSegment.m_pEnt->GetClassname():"none",seg.pSegmentEndPortal?seg.pSegmentEndPortal->GetClassname():"none",seg.pSegmentEndPortal?seg.pSegmentEndPortal->entindex():-1 );
-	}
-#endif
 
 	/*
 	for( int iDebugDraw = 0; iDebugDraw != iResultSegments; ++iDebugDraw )

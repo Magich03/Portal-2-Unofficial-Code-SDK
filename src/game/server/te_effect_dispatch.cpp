@@ -64,9 +64,13 @@ static CTEEffectDispatch g_TEEffectDispatch( "EffectDispatch" );
 //-----------------------------------------------------------------------------
 void DispatchEffect( const char *pName, const CEffectData &data )
 {
-
+	//DOTA TODO: This needs to change.
+#if defined( DOTA_DLL ) || defined( PORTAL2 )
+	CReliableBroadcastRecipientFilter filter;
+	filter.AddAllPlayers();
+#else
 	CPASFilter filter( data.m_vOrigin );
-
+#endif
 
 	if ( !te->SuppressTE( filter ) )
 	{

@@ -723,14 +723,8 @@ void CAI_BaseActor::ClearHeadAdjustment()
 void CAI_BaseActor::Teleport( const Vector *newPosition, const QAngle *newAngles, const Vector *newVelocity, bool bUseSlowHighAccuracyContacts )
 {
 	ClearHeadAdjustment();
-	
-	// HACK!! Using BaseClass isn't working for some reason, wtf??
-#if 0
-	BaseClass::Teleport( newPosition, newAngles, newVelocity, bUseSlowHighAccuracyContacts );
-#else
-	CAI_BaseNPC::Teleport( newPosition, newAngles, newVelocity, bUseSlowHighAccuracyContacts );
-#endif
 
+	BaseClass::Teleport( newPosition, newAngles, newVelocity, bUseSlowHighAccuracyContacts );
 }
 
 
@@ -827,7 +821,7 @@ bool CAI_BaseActor::ValidEyeTarget(const Vector &lookTargetPos)
 //-----------------------------------------------------------------------------
 // Purpose: Returns true if target is in legal range of possible head movements
 //-----------------------------------------------------------------------------
-bool CAI_BaseActor::ValidHeadTarget(const Vector& vLookTargetDir, float flDistance)
+bool CAI_BaseActor::ValidHeadTarget( const Vector &vLookTargetDir, float flDistance )
 {
 	if (flDistance < MIN_LOOK_TARGET_DIST)
 		return false;
@@ -835,7 +829,7 @@ bool CAI_BaseActor::ValidHeadTarget(const Vector& vLookTargetDir, float flDistan
 	Vector vFacing = BodyDirection3D();
 	// Only look if it doesn't crank my head too far
 	float dotPr = DotProduct(vLookTargetDir, vFacing);
-	if (dotPr > 0 && fabs(vLookTargetDir.z) < 0.7) // +- 90 degrees side to side, +- 45 up/down
+	if (dotPr > 0 && fabs( vLookTargetDir.z ) < 0.7) // +- 90 degrees side to side, +- 45 up/down
 	{
 		return true;
 	}
@@ -1252,9 +1246,9 @@ bool CAI_BaseActor::PickTacticalLookTarget( AILookTargetArgs_t *pArgs )
 	if (pEnemy != NULL)
 	{
 		Vector vLookTargetDir = pEnemy->EyePosition() - EyePosition();
-		float flDist = VectorNormalize(vLookTargetDir);
+		float flDist = VectorNormalize( vLookTargetDir );
 
-		if (ValidHeadTarget(vLookTargetDir, flDist) && (FVisible(pEnemy) || random->RandomInt(0, 3) == 0))
+		if ( ValidHeadTarget( vLookTargetDir, flDist ) && ( FVisible( pEnemy ) || random->RandomInt(0, 3) == 0 ) )
 		{
 			// look at enemy closer
 			pArgs->hTarget = pEnemy;
@@ -1363,12 +1357,12 @@ bool CAI_BaseActor::PickRandomLookTarget( AILookTargetArgs_t *pArgs )
 		iConsidered++;
 
 		Vector vLookTargetDir = (pEntity->EyePosition() - EyePosition());
-		float flDist = VectorNormalize(vLookTargetDir);
+		float flDist = VectorNormalize( vLookTargetDir );
 
 
 		if ((pEntity->GetFlags() & FL_CLIENT) && (pEntity->IsMoving() || random->RandomInt( 0, 2) == 0))
 		{
-			if (ValidHeadTarget(vLookTargetDir, flDist) && FVisible(pEntity))
+			if ( ValidHeadTarget(vLookTargetDir, flDist) && FVisible( pEntity ) )
 			{
 				pArgs->flDuration = random->RandomFloat( 1.0, 4.0 );
 				pBestEntity = pEntity;
@@ -1376,13 +1370,10 @@ bool CAI_BaseActor::PickRandomLookTarget( AILookTargetArgs_t *pArgs )
 			}
 		}
 	
-		Vector delta = (pEntity->EyePosition() - EyePosition());
-		VectorNormalize( delta );
-
 		int iImportance;
 #if 0
 		// consider things in front to be more important than things to the sides
-		iImportance = (DotProduct( delta, HeadDirection3D() );
+		iImportance = (DotProduct( vLookTargetDir, HeadDirection3D() );
 #else
 		// No, for now, give all targets random priority (as long as they're in front)
 		iImportance = random->RandomInt( 1, 100 );
@@ -1471,12 +1462,11 @@ void CAI_BaseActor::StartTaskRangeAttack1( const Task_t *pTask )
 // hardcode the default rr_remarkables_enabled value for now because I don't know what
 // the current state of unhackable config files is. Should be fixed.
 // (TODO)
-#if defined ( PORTAL2 ) || defined ( CSTRIKE15 )
+#ifdef PORTAL2
 #define AI_REMARKABLES_ENABLED_DEFAULT "1"
 #else 
 #define AI_REMARKABLES_ENABLED_DEFAULT "0"
 #endif
-
 
 ConVar rr_remarkable_world_entities_replay_limit( "rr_remarkable_world_entities_replay_limit", "1", FCVAR_CHEAT, "TLK_REMARKs will be dispatched no more than this many times for any given info_remarkable" );
 ConVar rr_remarkables_enabled( "rr_remarkables_enabled", AI_REMARKABLES_ENABLED_DEFAULT, FCVAR_CHEAT, "If 1, polling for info_remarkables and issuances of TLK_REMARK is enabled." );
@@ -1484,7 +1474,7 @@ ConVar rr_remarkable_max_distance( "rr_remarkable_max_distance", "1200", FCVAR_C
 #define AI_REMARK_SPEECH_INTERVAL 1
 /************************************************************************/
 /* TODO: Make perfier
- *       Plumb through interrupt priority in speech
+ *       Plumb through interrupt priority in speech */
 /************************************************************************/
 bool CAI_BaseActor::UpdateRemarkableSpeech() RESTRICT
 {

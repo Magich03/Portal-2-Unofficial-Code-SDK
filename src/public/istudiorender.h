@@ -18,7 +18,7 @@
 #include "tier1/utlvector.h"
 #include "materialsystem/imaterial.h"
 #include "materialsystem/imaterialsystem.h"
-#include "appframework/IAppSystem.h"
+#include "appframework/iappsystem.h"
 #include "datacache/imdlcache.h"
 #include "tier0/fasttimer.h"
 #include "studio.h"
@@ -119,7 +119,7 @@ enum
 
 	STUDIORENDER_SHADOWDEPTHTEXTURE		= 0x200,
 									
-	STUDIORENDER_NO_SKIN				= 0x400,
+	STUDIORENDER_UNUSED					= 0x400,
 
 	STUDIORENDER_SKIP_DECALS			= 0x800,
 };

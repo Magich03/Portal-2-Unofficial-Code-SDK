@@ -47,12 +47,12 @@
 #include "edict.h"
 
 // app
-#if defined(_X360)
+#if defined(_GAMECONSOLE)
 #define DISABLE_DEBUG_HISTORY 1
 #endif
 
 #include "responserules/response_types.h"
-#include "response_types_internal.h"
+#include "responserules/response_types_internal.h"
 #include "responserules/response_host_interface.h"
 
 

@@ -1,4 +1,4 @@
-//===== Copyright ï¿½ 1996-2005, Valve Corporation, All rights reserved. ======//
+//===== Copyright © 1996-2005, Valve Corporation, All rights reserved. ======//
 //
 // Purpose: 
 //
@@ -30,8 +30,22 @@
 
 #include "predictable_entity.h"
 
+#ifdef _PS3
+#include "tls_ps3.h"
+#endif
+
+
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
+
+//#define DEBUG_SNC_TYPE_PUN_BUG
+
+
+#if defined( _PS3 ) && defined( DEBUG_SNC_TYPE_PUN_BUG )
+#undef ASSERT_COORD
+#define ASSERT_COORD( V ) do{ if( !TEST_COORD( V ) ) __builtin_snpause(); } while(0)
+#endif
+
 
 //-----------------------------------------------------------------------------
 // KD tree query callbacks
@@ -400,6 +414,10 @@ CCollisionProperty::~CCollisionProperty()
 	DestroyPartitionHandle();
 }
 
+inline const Vector&	CCollisionProperty::GetCollisionOrigin_Inline() const 
+{ 
+	return GetOuter()->GetAbsOrigin(); 
+}
 
 //-----------------------------------------------------------------------------
 // Initialization
@@ -441,40 +459,17 @@ int CCollisionProperty::GetCollisionGroup() const
 }
 
 
-bool CCollisionProperty::ShouldTouchTrigger( int triggerSolidFlags ) const
+uint CCollisionProperty::GetRequiredTriggerFlags() const
 {
 	// debris only touches certain triggers
 	if ( GetCollisionGroup() == COLLISION_GROUP_DEBRIS )
-	{
-		if ( triggerSolidFlags & FSOLID_TRIGGER_TOUCH_DEBRIS )
-			return true;
-
-		return false;
-	}
-
-	// triggers don't touch other triggers (might be solid to other ents as well as trigger)
-	if ( IsSolidFlagSet( FSOLID_TRIGGER ) )
-		return false;
-
-	return true;
-}
-
-// The Portal 2 engine asks for the trigger flags this collideable requires and
-// tests them itself; these are the ShouldTouchTrigger rules expressed that way.
-unsigned int CCollisionProperty::GetRequiredTriggerFlags() const
-{
-	if ( GetCollisionGroup() == COLLISION_GROUP_DEBRIS )
 		return FSOLID_TRIGGER_TOUCH_DEBRIS;
 
+	// triggers don't touch other triggers (might be solid to other ents as well as trigger)
 	if ( IsSolidFlagSet( FSOLID_TRIGGER ) )
 		return 0;
 
 	return FSOLID_TRIGGER;
-}
-
-IPhysicsObject *CCollisionProperty::GetVPhysicsObject() const
-{
-	return m_pOuter->VPhysicsGetObject();
 }
 
 const matrix3x4_t *CCollisionProperty::GetRootParentToWorldTransform() const
@@ -489,6 +484,11 @@ const matrix3x4_t *CCollisionProperty::GetRootParentToWorldTransform() const
 		}
 	}
 	return NULL;
+}
+
+IPhysicsObject *CCollisionProperty::GetVPhysicsObject() const
+{
+	return m_pOuter->VPhysicsGetObject();
 }
 
 //-----------------------------------------------------------------------------
@@ -626,7 +626,7 @@ void CCollisionProperty::SetSolidFlags( int flags )
 //-----------------------------------------------------------------------------
 const Vector& CCollisionProperty::GetCollisionOrigin() const
 {
-	return m_pOuter->GetAbsOrigin();
+	return GetCollisionOrigin_Inline();
 }
 
 const QAngle& CCollisionProperty::GetCollisionAngles() const
@@ -653,7 +653,7 @@ const matrix3x4_t& CCollisionProperty::CollisionToWorldTransform() const
 	}
 
 	SetIdentityMatrix( matResult );
-	MatrixSetColumn( GetCollisionOrigin(), 3, matResult );
+	MatrixSetColumn( GetCollisionOrigin_Inline(), 3, matResult );
 	return matResult;
 }
 
@@ -669,8 +669,8 @@ void CCollisionProperty::SetCollisionBounds( const Vector& mins, const Vector &m
 	m_vecMins = mins;
 	m_vecMaxs = maxs;
 	
-	//ASSERT_COORD( mins );
-	//ASSERT_COORD( maxs );
+	ASSERT_COORD( mins );
+	ASSERT_COORD( maxs );
 
 	Vector vecSize;
 	VectorSubtract( maxs, mins, vecSize );
@@ -833,20 +833,45 @@ void CCollisionProperty::RandomPointInBounds( const Vector &vecNormalizedMins, c
 }
 
 
+#ifndef DEBUG_SNC_TYPE_PUN_BUG
+const
+#endif
+bool g_bRepeatTransformAABB = false;
+
+
 //-----------------------------------------------------------------------------
 // Transforms an AABB measured in entity space to a box that surrounds it in world space
 //-----------------------------------------------------------------------------
 void CCollisionProperty::CollisionAABBToWorldAABB( const Vector &entityMins, 
 	const Vector &entityMaxs, Vector *pWorldMins, Vector *pWorldMaxs ) const
 {
+	Vector copyEntityMins = entityMins, copyEntityMaxs = entityMaxs;
+	ASSERT_COORD( entityMins );
+	ASSERT_COORD( entityMaxs );
 	if ( !IsBoundsDefinedInEntitySpace() || (GetCollisionAngles() == vec3_angle) )
 	{
-		VectorAdd( entityMins, GetCollisionOrigin(), *pWorldMins );
-		VectorAdd( entityMaxs, GetCollisionOrigin(), *pWorldMaxs );
+		VectorAdd( entityMins, GetCollisionOrigin_Inline(), *pWorldMins );
+		VectorAdd( entityMaxs, GetCollisionOrigin_Inline(), *pWorldMaxs );
+		ASSERT_COORD( *pWorldMins );
+		ASSERT_COORD( *pWorldMaxs );
 	}
 	else
 	{
-		TransformAABB( CollisionToWorldTransform(), entityMins, entityMaxs, *pWorldMins, *pWorldMaxs );
+	#ifdef _DEBUG
+		// this copy is here for debugging purposes: sometimes entityMins/maxs get overwritten while this function is being called
+		Vector copyEntityMins = entityMins;
+		Vector copyEntityMaxs = entityMaxs;
+	#endif
+		do
+		{
+			matrix3x4_t tm = CollisionToWorldTransform();
+			ASSERT_COORD( entityMins );
+			ASSERT_COORD( entityMaxs );
+			TransformAABB( tm, entityMins, entityMaxs, *pWorldMins, *pWorldMaxs );
+			ASSERT_COORD( *pWorldMins );
+			ASSERT_COORD( *pWorldMaxs );
+		}
+		while( g_bRepeatTransformAABB );
 	}
 }
 
@@ -926,7 +951,7 @@ float CCollisionProperty::ComputeSupportMap( const Vector &vecDirection ) const
 	Vector vecCollisionDir;
 	WorldDirectionToCollisionSpace( vecDirection, &vecCollisionDir );
 
-	float flResult = DotProduct( GetCollisionOrigin(), vecDirection );
+	float flResult = DotProduct( GetCollisionOrigin_Inline(), vecDirection );
 	flResult += (( vecCollisionDir.x >= 0.0f ) ? m_vecMaxs.Get().x : m_vecMins.Get().x) * vecCollisionDir.x;
 	flResult += (( vecCollisionDir.y >= 0.0f ) ? m_vecMaxs.Get().y : m_vecMins.Get().y) * vecCollisionDir.y;
 	flResult += (( vecCollisionDir.z >= 0.0f ) ? m_vecMaxs.Get().z : m_vecMins.Get().z) * vecCollisionDir.z;
@@ -947,22 +972,22 @@ void CCollisionProperty::ComputeVPhysicsSurroundingBox( Vector *pVecWorldMins, V
 		if ( pPhysicsObject->GetCollide() )
 		{
 			physcollision->CollideGetAABB( pVecWorldMins, pVecWorldMaxs, 
-				pPhysicsObject->GetCollide(), GetCollisionOrigin(), GetCollisionAngles() );
+				pPhysicsObject->GetCollide(), GetCollisionOrigin_Inline(), GetCollisionAngles() );
 			bSetBounds = true;
 		}
 		else if ( pPhysicsObject->GetSphereRadius( ) )
 		{
 			float flRadius = pPhysicsObject->GetSphereRadius( );
 			Vector vecExtents( flRadius, flRadius, flRadius );
-			VectorSubtract( GetCollisionOrigin(), vecExtents, *pVecWorldMins );
-			VectorAdd( GetCollisionOrigin(), vecExtents, *pVecWorldMaxs );
+			VectorSubtract( GetCollisionOrigin_Inline(), vecExtents, *pVecWorldMins );
+			VectorAdd( GetCollisionOrigin_Inline(), vecExtents, *pVecWorldMaxs );
 			bSetBounds = true;
 		}
 	}
 
 	if ( !bSetBounds )
 	{
-		*pVecWorldMins = GetCollisionOrigin();
+		*pVecWorldMins = GetCollisionOrigin_Inline();
 		*pVecWorldMaxs = *pVecWorldMins;
 	}
 
@@ -1032,7 +1057,8 @@ void CCollisionProperty::ComputeRotationExpandedSequenceBounds( Vector *pVecWorl
 	Vector vecBloat( 6, 6, 0 );
 	mins -= vecBloat;
 	maxs += vecBloat;
-
+	ASSERT_COORD( m_vecSurroundingMins );
+	ASSERT_COORD( m_vecSurroundingMaxs );
 	// NOTE: This is necessary because the server doesn't know how to blend
 	// animations together. Therefore, we have to just pick a box that can
 	// surround all of our potential sequences. This should be something we
@@ -1040,8 +1066,8 @@ void CCollisionProperty::ComputeRotationExpandedSequenceBounds( Vector *pVecWorl
 	VectorMin( mins, m_vecSurroundingMins, mins );
 	VectorMax( maxs, m_vecSurroundingMaxs, maxs );
 
-	VectorAdd( mins, GetCollisionOrigin(), *pVecWorldMins );
-	VectorAdd( maxs, GetCollisionOrigin(), *pVecWorldMaxs );
+	VectorAdd( mins, GetCollisionOrigin_Inline(), *pVecWorldMins );
+	VectorAdd( maxs, GetCollisionOrigin_Inline(), *pVecWorldMaxs );
 }
 
 
@@ -1100,7 +1126,7 @@ void CCollisionProperty::ComputeCollisionSurroundingBox( bool bUseVPhysics, Vect
 	// a point bounds for SOLID_NONE...
 //	if ( GetSolid() == SOLID_NONE )
 //	{
-//		*pVecWorldMins = GetCollisionOrigin();
+//		*pVecWorldMins = GetCollisionOrigin_Inline();
 //		*pVecWorldMaxs = *pVecWorldMins;
 //		return;
 //	}
@@ -1130,7 +1156,7 @@ void CCollisionProperty::ComputeSurroundingBox( Vector *pVecWorldMins, Vector *p
 	{
 		// NOTE: This can only happen in transition periods, say during network
 		// reception on the client. We expect USE_GAME_CODE to be used with SOLID_CUSTOM
-		*pVecWorldMins = GetCollisionOrigin();
+		*pVecWorldMins = GetCollisionOrigin_Inline();
 		*pVecWorldMaxs = *pVecWorldMins;
 		return;
 	}
@@ -1165,8 +1191,8 @@ void CCollisionProperty::ComputeSurroundingBox( Vector *pVecWorldMins, Vector *p
 		break;
 
 	case USE_SPECIFIED_BOUNDS:
-		VectorAdd( GetCollisionOrigin(), m_vecSpecifiedSurroundingMins, *pVecWorldMins );
-		VectorAdd( GetCollisionOrigin(), m_vecSpecifiedSurroundingMaxs, *pVecWorldMaxs );
+		VectorAdd( GetCollisionOrigin_Inline(), m_vecSpecifiedSurroundingMins, *pVecWorldMins );
+		VectorAdd( GetCollisionOrigin_Inline(), m_vecSpecifiedSurroundingMaxs, *pVecWorldMaxs );
 		break;
 
 	case USE_GAME_CODE:
@@ -1244,6 +1270,8 @@ void CCollisionProperty::SetSurroundingBoundsType( SurroundingBoundsType_t type,
 	else
 	{
 		Assert( pMins && pMaxs );
+		ASSERT_COORD( *pMins );
+		ASSERT_COORD( *pMaxs );
 		m_vecSpecifiedSurroundingMins = *pMins;
 		m_vecSpecifiedSurroundingMaxs = *pMaxs;
 		m_vecSurroundingMins = *pMins;
@@ -1313,11 +1341,13 @@ bool CCollisionProperty::DoesVPhysicsInvalidateSurroundingBox( ) const
 //-----------------------------------------------------------------------------
 void CCollisionProperty::WorldSpaceSurroundingBounds( Vector *pVecMins, Vector *pVecMaxs )
 {
-	const Vector &vecAbsOrigin = GetCollisionOrigin();
+	const Vector &vecAbsOrigin = GetCollisionOrigin_Inline();
 	if ( GetOuter()->IsEFlagSet( EFL_DIRTY_SURROUNDING_COLLISION_BOUNDS ))
 	{
 		GetOuter()->RemoveEFlags( EFL_DIRTY_SURROUNDING_COLLISION_BOUNDS );
 		ComputeSurroundingBox( pVecMins, pVecMaxs );
+		ASSERT_COORD( *pVecMins );
+		ASSERT_COORD( *pVecMaxs );
 		VectorSubtract( *pVecMins, vecAbsOrigin, m_vecSurroundingMins );
 		VectorSubtract( *pVecMaxs, vecAbsOrigin, m_vecSurroundingMaxs );
 		
@@ -1352,6 +1382,45 @@ void CCollisionProperty::DestroyPartitionHandle()
 }
 
 
+uint CCollisionProperty::ComputeServerPartitionMask( )
+{
+	uint nMask = 0;
+#ifndef CLIENT_DLL
+	// Don't bother with deleted things
+	// don't add the world
+	if ( m_pOuter->edict() && m_pOuter->entindex() != 0 )
+	{
+
+		// Make sure it's in the list of all entities
+		bool bIsSolid = IsSolid() || IsSolidFlagSet(FSOLID_TRIGGER);
+		if ( bIsSolid || m_pOuter->IsEFlagSet(EFL_USE_PARTITION_WHEN_NOT_SOLID) )
+		{
+			nMask |= PARTITION_ENGINE_NON_STATIC_EDICTS;
+		}
+
+		if ( bIsSolid )
+		{
+			// Insert it into the appropriate lists.
+			// We have to continually reinsert it because its solid type may have changed
+			if ( !IsSolidFlagSet(FSOLID_NOT_SOLID) )
+			{
+				nMask |= PARTITION_ENGINE_SOLID_EDICTS;
+			}
+			if ( IsSolidFlagSet(FSOLID_TRIGGER) )
+			{
+				nMask |=	PARTITION_ENGINE_TRIGGER_EDICTS;
+			}
+			int nMoveType = GetOuter()->GetMoveType();
+			if ( IsPushableMoveType( nMoveType )  )
+			{
+				nMask |= PARTITION_ENGINE_PUSHABLE;
+			}
+		}
+	}
+#endif
+	return nMask;
+}
+
 //-----------------------------------------------------------------------------
 // Updates the spatial partition
 //-----------------------------------------------------------------------------
@@ -1362,41 +1431,10 @@ void CCollisionProperty::UpdateServerPartitionMask( )
 	if ( handle == PARTITION_INVALID_HANDLE )
 		return;
 
+	uint nMask = ComputeServerPartitionMask();
 	// Remove it from whatever lists it may be in at the moment
 	// We'll re-add it below if we need to.
-	partition->Remove( handle );
-
-	// Don't bother with deleted things
-	if ( !m_pOuter->edict() )
-		return;
-
-	// don't add the world
-	if ( m_pOuter->entindex() == 0 )
-		return;		
-
-	// Make sure it's in the list of all entities
-	bool bIsSolid = IsSolid() || IsSolidFlagSet(FSOLID_TRIGGER);
-	if ( bIsSolid || m_pOuter->IsEFlagSet(EFL_USE_PARTITION_WHEN_NOT_SOLID) )
-	{
-		partition->Insert( PARTITION_ENGINE_NON_STATIC_EDICTS, handle );
-	}
-
-	if ( !bIsSolid )
-		return;
-
-	// Insert it into the appropriate lists.
-	// We have to continually reinsert it because its solid type may have changed
-	SpatialPartitionListMask_t mask = 0;
-	if ( !IsSolidFlagSet(FSOLID_NOT_SOLID) )
-	{
-		mask |=	PARTITION_ENGINE_SOLID_EDICTS;
-	}
-	if ( IsSolidFlagSet(FSOLID_TRIGGER) )
-	{
-		mask |=	PARTITION_ENGINE_TRIGGER_EDICTS;
-	}
-	Assert( mask != 0 );
-	partition->Insert( mask, handle );
+	partition->RemoveAndInsert( ~0, nMask, handle );
 #endif
 }
 
@@ -1447,14 +1485,18 @@ void CCollisionProperty::UpdatePartition( )
 			if ( BoundingRadius() != 0.0f )
 			{
 				Vector vecSurroundMins, vecSurroundMaxs;
+				ASSERT_COORD( m_vecSurroundingMins );
+				ASSERT_COORD( m_vecSurroundingMaxs );
 				WorldSpaceSurroundingBounds( &vecSurroundMins, &vecSurroundMaxs );
+				ASSERT_COORD( m_vecSurroundingMins );
+				ASSERT_COORD( m_vecSurroundingMaxs );
 				vecSurroundMins -= Vector( 1, 1, 1 );
 				vecSurroundMaxs += Vector( 1, 1, 1 );
 				partition->ElementMoved( GetPartitionHandle(), vecSurroundMins,  vecSurroundMaxs );
 			}
 			else
 			{
-				partition->ElementMoved( GetPartitionHandle(), GetCollisionOrigin(),  GetCollisionOrigin() );
+				partition->ElementMoved( GetPartitionHandle(), GetCollisionOrigin_Inline(),  GetCollisionOrigin_Inline() );
 			}
 		}
 	}

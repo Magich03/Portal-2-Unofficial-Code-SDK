@@ -6,7 +6,7 @@
 
 // Client-tracing
 #include "cbase.h"
-#include "vgui/IInput.h"
+#include "vgui/iinput.h"
 #include "view_shared.h"
 #include "cdll_client_int.h"
 #ifdef XBX_GetPrimaryUserId
@@ -22,24 +22,28 @@
 #include "basemodpanel.h"
 #include "transitionpanel.h"
 #include "vhybridbutton.h"
-#include "EngineInterface.h"
+#include "engineinterface.h"
 
-#include "VFooterPanel.h"
-#include "VGenericConfirmation.h"
-#include "VFlyoutMenu.h"
-#include "IGameUIFuncs.h"
+#include "vfooterpanel.h"
+#include "vgenericconfirmation.h"
+#include "vflyoutmenu.h"
+#include "igameuifuncs.h"
 
 // vgui controls
-#include <vgui/IVGui.h>
-#include "vgui/ISurface.h"
-#include "vgui/IInput.h"
-#include "vgui_controls/Tooltip.h"
-#include "vgui_controls/ImagePanel.h"
+#include <vgui/ivgui.h>
+#include "vgui/isurface.h"
+#include "vgui/iinput.h"
+#include "vgui_controls/tooltip.h"
+#include "vgui_controls/imagepanel.h"
 #include "vgui/ilocalize.h"
 
 #include "filesystem.h"
 #include "fmtstr.h"
 #include "gameconsole.h"
+
+#include "inputsystem/iinputsystem.h"
+#include "vgui/iinput.h"
+#include "input.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -305,15 +309,49 @@ void CBaseModFrame::OnKeyCodePressed(KeyCode keycode)
 
 	vgui::KeyCode code = GetBaseButtonCode( keycode );
 
+	if ( IsMouseCode( code ) || IsKeyCode( code ) )
+	{
+		::input->SetControllerModeActive( false );
+		::input->SetLastUsedInput( LASTINPUT_KBMOUSE );
+	}
+	else if ( IsJoystickCode( code ) )
+	{
+		if ( IsSteamControllerCode( code ) )
+		{
+			::input->SetControllerModeActive( true );
+			::input->SetLastUsedInput( LASTINPUT_STEAMCONTROLLER );
+		}
+	}
+
 	switch(code)
 	{
+	case STEAMCONTROLLER_LEFT_PAD_UP:
+	case STEAMCONTROLLER_LEFT_PAD_DOWN:
+	case STEAMCONTROLLER_LEFT_PAD_LEFT:
+	case STEAMCONTROLLER_LEFT_PAD_RIGHT:
+		if ( g_pInputSystem->IsSteamControllerActive() )
+		{
+			g_pInputSystem->PulseHapticOnSteamController( g_pInputSystem->GetSteamControllerIndexForSlot( lastUser ), k_ESteamControllerPad_Left, 400 );
+			BaseClass::OnKeyCodePressed(keycode);
+		}
+	case STEAMCONTROLLER_RIGHT_PAD_UP:
+	case STEAMCONTROLLER_RIGHT_PAD_DOWN:
+	case STEAMCONTROLLER_RIGHT_PAD_LEFT:
+	case STEAMCONTROLLER_RIGHT_PAD_RIGHT:
+		if ( g_pInputSystem->IsSteamControllerActive() )
+		{
+			g_pInputSystem->PulseHapticOnSteamController( g_pInputSystem->GetSteamControllerIndexForSlot( lastUser ), k_ESteamControllerPad_Right, 400 );
+			BaseClass::OnKeyCodePressed(keycode);
+		}
 	case KEY_XBUTTON_A:
+	case STEAMCONTROLLER_A:
 		if(m_OkButtonEnabled)
 		{
 			BaseClass::OnKeyCodePressed(keycode);
 		}
 		break;
 	case KEY_XBUTTON_B:
+	case STEAMCONTROLLER_B:
 		if(m_CancelButtonEnabled)
 		{
 			CBaseModPanel::GetSingleton().PlayUISound( UISOUND_BACK );
@@ -321,11 +359,13 @@ void CBaseModFrame::OnKeyCodePressed(KeyCode keycode)
 		}
 		break;
 	case KEY_XBUTTON_STICK1:
+	case STEAMCONTROLLER_LEFT_PAD_CLICK:
 #ifdef BASEMOD360UI_DEBUG
 		ToggleTitleSafeBorder();
 #endif
 		break;
 	case KEY_XBUTTON_STICK2:
+	case STEAMCONTROLLER_RIGHT_PAD_CLICK:
 #ifdef BASEMOD360UI_DEBUG
 		{
 			//DEBUG: Remove this later
@@ -376,6 +416,8 @@ void CBaseModFrame::OnKeyCodeTyped( vgui::KeyCode code )
 		break;
 
 	case KEY_ESCAPE:
+	case STEAMCONTROLLER_B:
+	case STEAMCONTROLLER_START:
 		// close active menu if there is one, else navigate back
 		if ( FlyoutMenu::GetActiveMenu() )
 		{
@@ -386,6 +428,12 @@ void CBaseModFrame::OnKeyCodeTyped( vgui::KeyCode code )
 			OnKeyCodePressed( ButtonCodeToJoystickButtonCode( KEY_XBUTTON_B, CBaseModPanel::GetSingleton().GetLastActiveUserId() ) );
 		}
 		break;
+	}
+
+	if ( IsMouseCode( code ) || IsKeyCode( code ) )
+	{
+		::input->SetControllerModeActive( false );
+		::input->SetLastUsedInput( LASTINPUT_KBMOUSE );
 	}
 
 	BaseClass::OnKeyTyped( code );

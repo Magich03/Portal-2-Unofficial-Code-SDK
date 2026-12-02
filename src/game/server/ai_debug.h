@@ -51,8 +51,10 @@ enum AIMsgFlags
 	AIMF_IGNORE_SELECTED = 0x01
 };
 
+#ifndef DBGFLAG_STRINGS_STRIP
 void DevMsg( CAI_BaseNPC *pAI, unsigned flags, const char *pszFormat, ... );
 void DevMsg( CAI_BaseNPC *pAI, const char *pszFormat, ... );
+#endif
 
 
 //-----------------------------------------------------------------------------

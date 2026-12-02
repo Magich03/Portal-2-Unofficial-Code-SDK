@@ -1,4 +1,4 @@
-//========= Copyright Valve Corporation, All rights reserved. ============//
+//====== Copyright 1996-2004, Valve Corporation, All rights reserved. =======
 //
 // Purpose: 
 //
@@ -154,16 +154,16 @@ CUtlString::CUtlString( const void* pMemory, int nSizeInBytes ) : m_Storage( pMe
 //-----------------------------------------------------------------------------
 void CUtlString::SetDirect( const char *pValue, int nChars )
 {
-    if ( nChars <= 0 )
-    {
-        m_Storage.Clear();
-        return;
-    }
-    // Native SetDirect reserves the terminator but records only nChars bytes.
-    // Length() therefore reports nChars - 1; retain that observable contract.
-    SetLength( nChars );
-    m_Storage.Set( pValue, nChars );
-    static_cast<char *>(m_Storage.Get())[nChars] = 0;
+	if ( nChars > 0 )
+	{
+		m_Storage.SetLength( nChars+1 );
+		m_Storage.Set( pValue, nChars );
+		m_Storage[nChars] = 0;
+	}
+	else
+	{
+		m_Storage.SetLength( 0 );
+	}
 }
 
 
@@ -228,10 +228,13 @@ void CUtlString::Purge()
 }
 
 
-
-
-
-
+void CUtlString::ToLower()
+{
+	for( int nLength = Length() - 1; nLength >= 0; nLength-- )
+	{
+		m_Storage[ nLength ] = tolower( m_Storage[ nLength ] );
+	}
+}
 
 
 CUtlString &CUtlString::operator=( const CUtlString &src )
@@ -326,7 +329,82 @@ CUtlString &CUtlString::operator+=( double rhs )
 	return operator+=( tmpBuf );
 }
 
+bool CUtlString::MatchesPattern( const CUtlString &Pattern, int nFlags ) const
+{
+	const char *pszSource = String();
+	const char *pszPattern = Pattern.String();
+	bool	bExact = true;
 
+	while( 1 )
+	{
+		if ( ( *pszPattern ) == 0 )
+		{
+			return ( (*pszSource ) == 0 );
+		}
+
+		if ( ( *pszPattern ) == '*' )
+		{
+			pszPattern++;
+
+			if ( ( *pszPattern ) == 0 )
+			{
+				return true;
+			}
+
+			bExact = false;
+			continue;
+		}
+
+		int nLength = 0;
+
+		while( ( *pszPattern ) != '*' && ( *pszPattern ) != 0 )
+		{
+			nLength++;
+			pszPattern++;
+		}
+
+		while( 1 )
+		{
+			const char *pszStartPattern = pszPattern - nLength;
+			const char *pszSearch = pszSource;
+
+			for( int i = 0; i < nLength; i++, pszSearch++, pszStartPattern++ )
+			{
+				if ( ( *pszSearch ) == 0 )
+				{
+					return false;
+				}
+
+				if ( ( *pszSearch ) != ( *pszStartPattern ) )
+				{
+					break;
+				}
+			}
+
+			if ( pszSearch - pszSource == nLength )
+			{
+				break;
+			}
+
+			if ( bExact == true )
+			{
+				return false;
+			}
+
+			if ( ( nFlags & PATTERN_DIRECTORY ) != 0 )
+			{
+				if ( ( *pszPattern ) != '/' && ( *pszSource ) == '/' )
+				{
+					return false;
+				}
+			}
+
+			pszSource++;
+		}
+
+		pszSource += nLength;
+	}
+}
 
 
 int CUtlString::Format( const char *pFormat, ... )
@@ -376,14 +454,14 @@ void CUtlString::StripTrailingSlash()
 	}
 }
 
-CUtlString CUtlString::Slice( int32 nStart, int32 nEnd )
+CUtlString CUtlString::Slice( int32 nStart, int32 nEnd ) const
 {
 	if ( nStart < 0 )
 		nStart = Length() - (-nStart % Length());
 	else if ( nStart >= Length() )
 		nStart = Length();
 
-	if ( nEnd == 0x7FFFFFFF )
+	if ( nEnd == INT32_MAX )
 		nEnd = Length();
 	else if ( nEnd < 0 )
 		nEnd = Length() - (-nEnd % Length());
@@ -406,17 +484,17 @@ CUtlString CUtlString::Slice( int32 nStart, int32 nEnd )
 }
 
 // Grab a substring starting from the left or the right side.
-CUtlString CUtlString::Left( int32 nChars )
+CUtlString CUtlString::Left( int32 nChars ) const
 {
 	return Slice( 0, nChars );
 }
 
-CUtlString CUtlString::Right( int32 nChars )
+CUtlString CUtlString::Right( int32 nChars ) const
 {
 	return Slice( -nChars );
 }
 
-CUtlString CUtlString::Replace( char cFrom, char cTo )
+CUtlString CUtlString::Replace( char cFrom, char cTo ) const
 {
 	CUtlString ret = *this;
 	int len = ret.Length();
@@ -429,20 +507,20 @@ CUtlString CUtlString::Replace( char cFrom, char cTo )
 	return ret;
 }
 
-CUtlString CUtlString::AbsPath( const char *pStartingDir )
+CUtlString CUtlString::AbsPath( const char *pStartingDir ) const
 {
 	char szNew[MAX_PATH];
 	V_MakeAbsolutePath( szNew, sizeof( szNew ), this->String(), pStartingDir );
 	return CUtlString( szNew );
 }
 
-CUtlString CUtlString::UnqualifiedFilename()
+CUtlString CUtlString::UnqualifiedFilename() const
 {
 	const char *pFilename = V_UnqualifiedFileName( this->String() );
 	return CUtlString( pFilename );
 }
 
-CUtlString CUtlString::DirName()
+CUtlString CUtlString::DirName() const
 {
 	CUtlString ret( this->String() );
 	V_StripLastDir( (char*)ret.m_Storage.Get(), ret.m_Storage.Length() );
@@ -457,12 +535,20 @@ CUtlString CUtlString::PathJoin( const char *pStr1, const char *pStr2 )
 	return CUtlString( szPath );
 }
 
+
+CUtlString CUtlString::operator+( const char *pOther ) const
+{
+	CUtlString s = *this;
+	s += pOther;
+	return s;
+}
+
+
 //-----------------------------------------------------------------------------
 // Purpose: concatenate the provided string to our current content
 //-----------------------------------------------------------------------------
-
-
-void CUtlString::Clear()
+void CUtlString::Append( const char *pchAddition )
 {
-	m_Storage.Clear();
+	CUtlString s = *this;
+	s += pchAddition;
 }

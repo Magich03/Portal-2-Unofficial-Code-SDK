@@ -5,7 +5,7 @@
 //=============================================================================//
 
 #include "cbase.h"
-#include "../../engine/iblackbox.h"
+#include "engine/iblackbox.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"

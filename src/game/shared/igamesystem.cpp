@@ -13,6 +13,8 @@
 #include "vprof.h"
 #if defined( _X360 )
 #include "xbox/xbox_console.h"
+#elif defined( _PS3 )
+#include "materialsystem/imaterialsystem.h" // for loading fontlib
 #endif
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -213,6 +215,7 @@ bool IGameSystem::InitAllSystems()
 	// Now remember that we are initted so new CAutoGameSystems will add themselves automatically.
 	s_bSystemsInitted = true;
 
+	// PS3: haul the fontlib into memory; some systems (eg vgui) need it.
 	for ( i = 0; i < s_GameSystems.Count(); ++i )
 	{
 		MDLCACHE_COARSE_LOCK();
@@ -220,16 +223,16 @@ bool IGameSystem::InitAllSystems()
 
 		IGameSystem *sys = s_GameSystems[i];
 
-#if defined( _X360 )
+#if defined( _GAMECONSOLE )
 		char sz[128];
 		Q_snprintf( sz, sizeof( sz ), "%s->Init():Start", sys->Name() );
-		XBX_rTimeStampLog( Plat_FloatTime(), sz );
+		COM_TimestampedLog( sz );
 #endif
 		bool valid = sys->Init();
 
-#if defined( _X360 )
+#if defined( _GAMECONSOLE )
 		Q_snprintf( sz, sizeof( sz ), "%s->Init():Finish", sys->Name() );
-		XBX_rTimeStampLog( Plat_FloatTime(), sz );
+		COM_TimestampedLog( sz );
 #endif
 		if ( !valid )
 			return false;
@@ -259,7 +262,7 @@ void IGameSystem::LevelInitPreEntityAllSystems( char const* pMapName )
 	int len = Q_strlen(pMapName) + 1;
 	s_pMapName = new char [ len ];
 	Q_strncpy( s_pMapName, pMapName, len );
-
+	
 	InvokeMethodTickProgress( &IGameSystem::LevelInitPreEntity, "LevelInitPreEntity" );
 }
 
@@ -313,10 +316,10 @@ void IGameSystem::UpdateAllSystems( float frametime )
 
 	int i;
 	int c = s_GameSystemsPerFrame.Count();
+	MDLCACHE_CRITICAL_SECTION();
 	for ( i = 0; i < c; ++i )
 	{
 		IGameSystemPerFrame *sys = s_GameSystemsPerFrame[i];
-		MDLCACHE_CRITICAL_SECTION();
 		sys->Update( frametime );
 	}
 }
@@ -358,14 +361,13 @@ void InvokeMethod( GameSystemFunc_t f, char const *timed /*=0*/ )
 {
 	NOTE_UNUSED( timed );
 
+	MDLCACHE_COARSE_LOCK();
+	MDLCACHE_CRITICAL_SECTION();
 	int i;
 	int c = s_GameSystems.Count();
 	for ( i = 0; i < c ; ++i )
 	{
 		IGameSystem *sys = s_GameSystems[i];
-
-		MDLCACHE_COARSE_LOCK();
-		MDLCACHE_CRITICAL_SECTION();
 
 		(sys->*f)();
 	}
@@ -412,7 +414,6 @@ void InvokePerFrameMethod( PerFrameGameSystemFunc_t f, char const *timed /*=0*/ 
 		// in hierarchy.
 		VPROF( sys->Name() );
 #endif
-		MDLCACHE_CRITICAL_SECTION();
 		(sys->*f)();
 	}
 }
@@ -424,6 +425,7 @@ void InvokeMethodReverseOrder( GameSystemFunc_t f )
 {
 	int i;
 	int c = s_GameSystems.Count();
+	MDLCACHE_CRITICAL_SECTION();
 	for ( i = c; --i >= 0; )
 	{
 		IGameSystem *sys = s_GameSystems[i];
@@ -435,7 +437,6 @@ void InvokeMethodReverseOrder( GameSystemFunc_t f )
 		// in hierarchy.
 		VPROF( sys->Name() );
 #endif
-		MDLCACHE_CRITICAL_SECTION();
 		(sys->*f)();
 	}
 }

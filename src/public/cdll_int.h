@@ -17,23 +17,16 @@
 #include "checksum_crc.h"
 #include "datamap.h"
 #include "tier1/bitbuf.h"
-#include "inputsystem/ButtonCode.h"
+#include "inputsystem/buttoncode.h"
 #include "modes.h"
 #include "string_t.h"
 #include "toolframework/itoolentity.h"
+#include "soundinfo.h"
+#include "bitvec.h"
 
-#if !defined( _X360 )
+#if !defined( _X360 ) && !defined( _PS3 )
 #include "xbox/xboxstubs.h"
 #endif
-
-#ifdef CLIENT_DLL
-#define HASPAINTMAP engine->HasPaintmap()
-#endif
-
-struct GenericMemoryStat_t;
-struct SpatializationInfo_t;
-struct WriteReplayScreenshotParams_t;
-class IReplayFactory;
 
 //-----------------------------------------------------------------------------
 // forward declarations
@@ -66,11 +59,14 @@ struct datamap_t;
 struct typedescription_t;
 class CStandardRecvProxies;
 struct client_textmessage_t;
-class IAchievementMgr;
 class ISPSharedMemory;
 class IDemoRecorder;
 struct AudioState_t;
 class CGamestatsData;
+class KeyValues;
+class IFileList;
+class IReplayFactory;
+struct WriteReplayScreenshotParams_t;
 class IMaterialProxy;
 struct InputEvent_t;
 
@@ -108,8 +104,10 @@ typedef struct player_info_s
 	bool			fakeplayer;
 	// true if player is the HLTV proxy
 	bool			ishltv;
+#if defined( REPLAY_ENABLED )
 	// true if player is the Replay proxy
 	bool			isreplay;
+#endif
 	// custom files CRC for this player
 	CRC32_t			customFiles[MAX_CUSTOM_FILES];
 	// this counter increases each time the server downloaded a new file
@@ -132,6 +130,14 @@ enum EngineInputContextId_t
 {
 	ENGINE_INPUT_CONTEXT_GAME = 0,
 	ENGINE_INPUT_CONTEXT_GAMEUI,
+};
+
+enum BindingLookupOption_t
+{
+	BINDINGLOOKUP_ALL = -1,
+	BINDINGLOOKUP_KEYBOARD_ONLY = 0,
+	BINDINGLOOKUP_JOYSTICK_ONLY,
+	BINDINGLOOKUP_STEAMCONTROLLER_ONLY,
 };
 
 
@@ -214,7 +220,7 @@ typedef void (*pfnDemoCustomDataCallback)( uint8 *pData, size_t iSize );
 #define VENGINE_CLIENT_RANDOM_INTERFACE_VERSION	"VEngineRandom001"
 
 // change this when the new version is incompatable with the old
-#define VENGINE_CLIENT_INTERFACE_VERSION		"VEngineClient013"
+#define VENGINE_CLIENT_INTERFACE_VERSION		"VEngineClient015"
 
 //-----------------------------------------------------------------------------
 // Purpose: Interface exposed from the engine to the client .dll
@@ -332,8 +338,8 @@ public:
 	// Get the current game directory ( e.g., hl2, tf2, cstrike, hl1 )
 	virtual const char			*GetGameDirectory( void ) = 0;
 
-	// Get the map, player and length information of a demo file
-	virtual void				GetDemoHeaderInfo( const char *pFileName, KeyValues *pDemoKV ) = 0;
+	// Get the header information from a demo file
+	virtual void				GetDemoHeaderInfo( const char *pFileName, KeyValues *pDemoKV /*CUtlString *pMapName, CUtlString *pPlayerName, float &flTime, int &nTicks, int &nFrames*/ ) = 0;
 
 	// Get access to the world to screen transformation matrix
 	virtual const VMatrix& 		WorldToScreenMatrix() = 0;
@@ -459,7 +465,20 @@ public:
 	virtual bool		IsTakingScreenshot( void ) = 0;
 	// Is this a HLTV broadcast ?
 	virtual bool		IsHLTV( void ) = 0;
+
+#if defined( REPLAY_ENABLED )
 	// Is this a Replay demo?
+	virtual bool		IsReplay( void ) = 0;
+	// Download a replay from the given URL
+	virtual void		DownloadReplay( int nReplayDownloadGroupId ) = 0;
+	// Is replay enabled?
+	virtual bool		IsReplayEnabled() = 0;
+	// Is replay recording?
+	virtual bool		IsReplayRecording() = 0;
+	// Get the replay recording tick from server
+	virtual int			GetReplayRecordingTick() = 0;
+#endif  // REPLAY_ENABLED
+
 	// is this level loaded as just the background to the main menu? (active, but unplayable)
 	virtual bool		IsLevelMainMenuBackground( void ) = 0;
 	// returns the name of the background level
@@ -533,7 +552,6 @@ public:
 	// Causes the engine to read in the user's configuration on disk
 	virtual void			ReadConfiguration( const int iController, const bool readDefault ) = 0; 
 
-
 	virtual bool			MapLoadFailed( void ) = 0;
 	virtual void			SetMapLoadFailed( bool bState ) = 0;
 	
@@ -542,16 +560,17 @@ public:
 	virtual void			SetMostRecentSaveGame( const char *lpszFilename ) = 0;
 
 	virtual void			StartXboxExitingProcess() = 0;
+
 	virtual bool			IsSaveInProgress() = 0;
 	virtual bool			IsAutoSaveDangerousInProgress() = 0;
+
 	virtual uint			OnStorageDeviceAttached( int iController ) = 0;
 	virtual void			OnStorageDeviceDetached( int iController ) = 0;
 
-	// get the path where saves go (with a trailing slash)
-	virtual const char		*GetSaveDirName() = 0;
+	virtual const char *	GetSaveDirName() = 0; // get a pointer to the path where saves should go (with a trailing slash already added)
 
 	// generic screenshot writing
-	virtual void		WriteScreenshot( const char *pFilename ) = 0;
+	virtual void			WriteScreenshot( const char *pFilename ) = 0;
 
 	virtual void			ResetDemoInterpolation( void ) = 0;
 
@@ -606,7 +625,6 @@ public:
 	virtual void SetMixLayerTriggerFactor( int nMixLayerIndex, int nMixGroupIndex, float flFactor ) = 0;
 	virtual void SetMixLayerTriggerFactor( const char *pMixLayerIndex, const char *pMixGroupIndex, float flFactor ) = 0;
 
-
 	virtual bool IsCreatingReslist() = 0;
 	virtual bool IsCreatingXboxReslist() = 0;
 
@@ -616,12 +634,18 @@ public:
 	virtual void SetGamestatsData( CGamestatsData *pGamestatsData ) = 0;
 	virtual CGamestatsData *GetGamestatsData() = 0;
 
+#if defined( USE_SDL ) || defined( OSX )
+	// we need to pull delta's from the cocoa mgr, the engine vectors this for us
+	virtual void GetMouseDelta( int &x, int &y, bool bIgnoreNextMouseDelta = false ) = 0;
+#endif
+
 	// Given the string pBinding which may be bound to a key, 
 	//  returns the string name of the key to which this string is bound. Returns NULL if no such binding exists
 	// Increment start count to iterate through multiple keys bound to the same binding
-	// iAllowJoystick defaults to -1 witch returns joystick and non-joystick binds, 0 returns only non-joystick, 1 returns only joystick
-	virtual	const char *Key_LookupBindingEx( const char *pBinding, int iUserId = -1, int iStartCount = 0, int iAllowJoystick = -1 ) = 0;
-	virtual int	Key_CodeForBinding( const char *pBinding, int iUserId = -1, int iStartCount = 0, int iAllowJoystick = -1 ) = 0;
+	virtual	const char *Key_LookupBindingEx( const char *pBinding, int iUserId = -1, int iStartCount = 0, BindingLookupOption_t nFlags = BINDINGLOOKUP_ALL ) = 0;
+
+	// returns key_code for specified binding
+	virtual int	Key_CodeForBinding( const char *pBinding, int iUserId = -1, int iStartCount = 0, BindingLookupOption_t nFlags = BINDINGLOOKUP_ALL ) = 0;
 
 	// Updates dynamic light state. Necessary for light cache to work properly for d- and elights
 	virtual void UpdateDAndELights( void ) = 0;
@@ -664,12 +688,11 @@ public:
 	//	pKeyValues	- key values to be serialized and sent to server
 	//				  the pointer is deleted inside the function: pKeyValues->deleteThis()
 	virtual void ServerCmdKeyValues( KeyValues *pKeyValues ) = 0;
-	// Paints a sphere on the surfaces of a brush model; the paint is a paint power index (PaintPowerType)
+	// Tells the engine what and where to paint
 	virtual bool SpherePaintSurface( const model_t *pModel, const Vector& vPosition, BYTE color, float flSphereRadius, float flPaintCoatPercent ) = 0;
 	virtual bool HasPaintmap() = 0;
 	// Enable paint in the engine for project Paint
 	virtual void EnablePaintmapRender() = 0;
-	// Returns the paint powers found inside a sphere on the surfaces of a brush model
 	virtual void SphereTracePaintSurface( const model_t *pModel, const Vector& vPosition, const Vector& vContactNormal, float flSphereRadius, CUtlVector<BYTE>& surfColors ) = 0;
 	virtual void RemoveAllPaint() = 0;
 	virtual void PaintAllSurfaces( BYTE color ) = 0;
@@ -688,31 +711,33 @@ public:
 
 	virtual void GetStartupImage( char *pOutBuff, int nOutBuffSize ) = 0;
 
+	// For the rare case when the client DLL needs to do something different if network backdoor is on.
 	virtual bool IsUsingLocalNetworkBackdoor() = 0;
 
 	virtual bool SaveGame( const char *pSaveFilename, bool bIsXSave, char *pOutName, int nOutNameSize, char *pOutComment, int nOutCommentSize ) = 0;
 
-	// Returns the engine's generic memory statistics
+	// Request 'generic' memory stats (returns a list of N named values; caller should assume this list will change over time)
 	virtual int GetGenericMemoryStats( GenericMemoryStat_t **ppMemoryStats ) = 0;
 
+	// On exit from a map, this becomes true once all map-related assets are flushed from memory:
 	virtual bool GameHasShutdownAndFlushedMemory() = 0;
 
+	//get the command_number from the most recent command the server acknowledged processing
 	virtual int GetLastAcknowledgedCommand( void ) = 0;
 
 	virtual void FinishContainerWrites( int iController ) = 0;
 
 	virtual void FinishAsyncSave() = 0;
-
+	
 	virtual int GetServerTick( void ) = 0;
 
-	// Get the current mod directory
+	// return the final directory in the game dir (i.e "cstrike", "hl2", rather than c:\blah\cstrike )
 	virtual const char *GetModDirectory( void ) = 0;
 
 	virtual void AudioLanguageChanged() = 0;
 
 	virtual bool IsAutoSaveInProgress() = 0;
-
-	// Sound operator stack variables
+	// Sos opvars
 	virtual bool SOSSetOpvarFloat( const char *pOpVarName, float flValue ) = 0;
 	virtual bool SOSGetOpvarFloat( const char *pOpVarName, float &flValue ) = 0;
 };
@@ -726,7 +751,7 @@ abstract_class IBaseClientDLL
 public:
 	// Connect appsystem components, get global interfaces, don't run any other init code
 	virtual int				Connect( CreateInterfaceFn appSystemFactory, CGlobalVarsBase *pGlobals ) = 0;
-	virtual void			Disconnect() = 0;
+	virtual void            Disconnect() = 0;
 
 	// run other init code here
 	virtual int				Init( CreateInterfaceFn appSystemFactory, CGlobalVarsBase *pGlobals ) = 0;
@@ -843,7 +868,7 @@ public:
 	virtual void			ReadRestoreHeaders( CSaveRestoreData * ) = 0;
 	virtual void			Restore( CSaveRestoreData *, bool ) = 0;
 	virtual void			DispatchOnRestore() = 0;
-
+	
 	// Hand over the StandardRecvProxies in the client DLL's module.
 	virtual CStandardRecvProxies* GetStandardRecvProxies() = 0;
 
@@ -872,26 +897,27 @@ public:
 	// Cache replay ragdolls
 	virtual bool			CacheReplayRagdolls( const char* pFilename, int nStartTick ) = 0;
 
-	// Send a message to the replay UI
+	// Send a message to the Replay UI
 	virtual void			ReplayUI_SendMessage( KeyValues *pMsg ) = 0;
 
 	// Get the client replay factory
 	virtual IReplayFactory *GetReplayFactory() = 0;
 
-	// Clear out the local player's replay pointer
+	// Clear out the local player's replay pointer so it doesn't get deleted
 	virtual void			ClearLocalPlayerReplayPtr() = 0;
 
 	// Get client screen dimensions
 	virtual int				GetScreenWidth() = 0;
 	virtual int				GetScreenHeight() = 0;
 
+	// Added interface
 	// save game screenshot writing
 	virtual void			WriteSaveGameScreenshotOfSize( const char *pFilename, int width, int height, bool bCreatePowerOf2Padded = false, bool bWriteVTF = false ) = 0;
 
 	// Write a .VTF screenshot to disk for the replay system
 	virtual void			WriteReplayScreenshot( WriteReplayScreenshotParams_t &params ) = 0;
 
-	// Reallocate memory for replay screenshots
+	// Reallocate memory for replay screenshots - called if user changes resolution or if the convar "replay_screenshotresolution" changes
 	virtual void			UpdateReplayScreenshotCache() = 0;
 
 	// Gets the current view
@@ -928,19 +954,19 @@ public:
 	// Function must return true if the key event was handled
 	virtual bool			HandleGameUIEvent( const InputEvent_t &event ) = 0;
 
-	// Lets the client override the engine's sound spatialization
+	// check if the client needs to alter non-entity associated sound locations (portal2, multiple sources, etc.)
 	virtual bool			GetSoundSpatialization( SpatializationInfo_t& info ) = 0;
 
-	// Called when a save starts, to show the save indicator
+	// sending a hint to the hud
 	virtual void			Hud_SaveStarted() = 0;
 
 	virtual void			ShutdownMovies() = 0;
 
-	virtual bool			IsPuzzleMakerBlockingInGameMenu( void ) = 0;
-	virtual bool			IsPuzzleMakerActive( void ) = 0;
-	virtual bool			IsPuzzleMakerCompiling( void ) = 0;
-	// The engine's quit and exit commands only quit when this returns true
-	virtual bool			PuzzleMakerRequestQuitGame( void ) = 0;
+	virtual bool IsPuzzleMakerBlockingInGameMenu( void ) = 0;
+	virtual bool IsPuzzleMakerActive( void ) = 0;
+	virtual bool IsPuzzleMakerCompiling( void ) = 0;
+	virtual bool PuzzleMakerRequestQuitGame( void ) = 0;
+
 };
 
 #define CLIENT_DLL_INTERFACE_VERSION		"VClient016"
@@ -958,19 +984,6 @@ public:
 
 #define CLIENT_DLL_SHARED_APPSYSTEMS		"VClientDllSharedAppSystems001"
 
-
-//-----------------------------------------------------------------------------
-// Purpose: Interface exposed from client back to materialsystem, currently just for recording into tools
-//-----------------------------------------------------------------------------
-abstract_class IClientMaterialSystem
-{
-public:
-	virtual HTOOLHANDLE GetCurrentRecordingEntity() = 0;
-	virtual void PostToolMessage( HTOOLHANDLE hEntity, KeyValues *pMsg ) = 0;
-	virtual void SetMaterialProxyData( void *pProxyData ) = 0;
-};
-
-#define VCLIENTMATERIALSYSTEM_INTERFACE_VERSION "VCLIENTMATERIALSYSTEM001"
 
 
 #endif // CDLL_INT_H

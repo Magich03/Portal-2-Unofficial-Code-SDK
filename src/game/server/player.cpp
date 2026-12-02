@@ -1,6 +1,6 @@
 //===== Copyright � 1996-2005, Valve Corporation, All rights reserved. ======//
 //
-// Purpose: Functions dealing with the player.
+
 //
 //===========================================================================//
 
@@ -30,18 +30,13 @@
 #include "ndebugoverlay.h"
 #include "baseviewmodel.h"
 #include "in_buttons.h"
-
-	#if defined( PORTAL )
-		#include "portal_player.h"
-		#include "physicsshadowclone.h"
-	#endif
-
 #include "client.h"
 #include "team.h"
 #include "particle_smokegrenade.h"
-#include "IEffects.h"
+#include "ieffects.h"
 #include "vstdlib/random.h"
-#include "engine/IEngineSound.h"
+#include "vstdlib/vstrtools.h"
+#include "engine/ienginesound.h"
 #include "movehelper_server.h"
 #include "igamemovement.h"
 #include "saverestoretypes.h"
@@ -50,13 +45,13 @@
 #include "vcollide_parse.h"
 #include "player_command.h"
 #include "vehicle_base.h"
-#include "AI_Criteria.h"
+#include "ai_criteria.h"
 #include "globals.h"
 #include "usermessages.h"
 #include "gamevars_shared.h"
 #include "world.h"
 #include "physobj.h"
-#include "KeyValues.h"
+#include "keyvalues.h"
 #include "coordsize.h"
 #include "vphysics/player_controller.h"
 #include "saverestore_utlvector.h"
@@ -67,7 +62,7 @@
 #include "nav_mesh.h"
 #include "env_zoom.h"
 #include "rumble_shared.h"
-#include "GameStats.h"
+#include "gamestats.h"
 #include "env_tonemap_controller.h"
 #include "npcevent.h"
 #include "datacache/imdlcache.h"
@@ -75,15 +70,14 @@
 #include "env_debughistory.h"
 #include "fogcontroller.h"
 #include "gameinterface.h"
-//#include "hl2orange.spa.h"
 #include "toolframework/itoolframework.h"
 #include "sendprop_priorities.h"
 #include "logic_playerproxy.h"
 #include "fogvolume.h"
+#include "iclient.h"
 
 #ifdef PORTAL2
 #include "weapon_portalgun.h"
-#include "portal_grabcontroller_shared.h"
 #endif
 
 #ifdef HL2_DLL
@@ -102,7 +96,7 @@ ConVar autoaim_max_deflect( "autoaim_max_deflect", "0.99" );
 ConVar	spec_freeze_time( "spec_freeze_time", "4.0", FCVAR_CHEAT | FCVAR_REPLICATED, "Time spend frozen in observer freeze cam." );
 ConVar	spec_freeze_traveltime( "spec_freeze_traveltime", "0.4", FCVAR_CHEAT | FCVAR_REPLICATED, "Time taken to zoom in to frame a target in observer freeze cam.", true, 0.01, false, 0 );
 
-ConVar sv_bonus_challenge( "sv_bonus_challenge", "0", FCVAR_REPLICATED, "Set to values other than 0 to select a bonus map challenge type." );
+ConVar sv_bonus_challenge( "sv_bonus_challenge", "0", FCVAR_REPLICATED | FCVAR_HIDDEN | FCVAR_DEVELOPMENTONLY, "Set to values other than 0 to select a bonus map challenge type." );
 
 ConVar sv_regeneration_wait_time ("sv_regeneration_wait_time", "1.0", FCVAR_REPLICATED );
 
@@ -142,10 +136,6 @@ extern CServerGameDLL g_ServerGameDLL;
 
 #define SLOWFREEZE_DURATION	2
 #define SLOWFREEZE_DAMAGE	1.0
-
-//----------------------------------------------------
-// Player Physics Shadow
-//----------------------------------------------------
 
 
 extern bool		g_fDrawLines;
@@ -275,7 +265,7 @@ BEGIN_DATADESC( CBasePlayer )
 
 	DEFINE_FIELD( m_vecAdditionalPVSOrigin, FIELD_POSITION_VECTOR ),
 	DEFINE_FIELD( m_vecCameraPVSOrigin, FIELD_POSITION_VECTOR ),
-	
+
 	DEFINE_FIELD( m_bDropEnabled, FIELD_BOOLEAN ),
 	DEFINE_FIELD( m_bDuckEnabled, FIELD_BOOLEAN ),
 	DEFINE_FIELD( m_hUseEntity, FIELD_EHANDLE ),
@@ -294,7 +284,7 @@ BEGIN_DATADESC( CBasePlayer )
 	DEFINE_ARRAY( m_szNetworkIDString, FIELD_CHARACTER, MAX_NETWORKID_LENGTH ),	
 	DEFINE_FIELD( m_oldOrigin, FIELD_POSITION_VECTOR ),
 	DEFINE_FIELD( m_vecSmoothedVelocity, FIELD_VECTOR ),
-	//DEFINE_FIELD( m_touchedPhysObject, FIELD_BOOLEAN ),
+	//DEFINE_FIELD( m_bTouchedPhysObject, FIELD_BOOLEAN ),
 	//DEFINE_FIELD( m_bPhysicsWasFrozen, FIELD_BOOLEAN ),
 	//DEFINE_FIELD( m_iPlayerSound, FIELD_INTEGER ),	// Don't restore, set in Precache()
 	DEFINE_FIELD( m_iTargetVolume, FIELD_INTEGER ),
@@ -617,6 +607,9 @@ CBasePlayer::CBasePlayer( )
 	m_nNumCrouches = 0;
 	m_bDuckToggled = false;
 	m_bPhysicsWasFrozen = false;
+	m_bDropEnabled = true;
+	m_bDuckEnabled = true;
+
 
 	m_movementCollisionNormal = Vector( 0, 0, 1 );
 
@@ -630,6 +623,8 @@ CBasePlayer::CBasePlayer( )
 
 	m_bSplitScreenPlayer = false;
 	m_hSplitOwner = NULL;
+
+	m_ClientPlatform = CROSSPLAYPLATFORM_THISPLATFORM;
 
 	m_hPostProcessCtrl.Set( NULL );
 	m_hColorCorrectionCtrl.Set( NULL );
@@ -689,11 +684,16 @@ void CBasePlayer::SetupVisibility( CBaseEntity *pViewEntity, unsigned char *pvs,
 	}
 
 	// Merge in PVS from split screen players
-	for ( int i = 1; i < MAX_SPLITSCREEN_PLAYERS; ++i )
+	CUtlVector< CHandle<CBasePlayer> > &splitPlayers = GetSplitScreenAndPictureInPicturePlayers();
+
+	for ( int i = 0; i < splitPlayers.Count(); i++ )
 	{
-		CBasePlayer *pl = (CBasePlayer *)ToBasePlayer( GetContainingEntity( engine->GetSplitScreenPlayerForEdict( entindex(), i ) ) );
+		CBasePlayer *pl = splitPlayers[i];
 		if ( !pl )
+		{
 			continue;
+		}
+
 		org = pl->EyePosition();
 		engine->AddOriginToPVS( org );
 	}
@@ -864,7 +864,6 @@ void CBasePlayer::DeathSound( const CTakeDamageInfo &info )
 		EmitSound( "Player.Death" );
 	}
 #endif
-
 	// play one of the suit death alarms
 	if ( IsSuitEquipped() )
 	{
@@ -1077,7 +1076,7 @@ bool CBasePlayer::ShouldTakeDamageInCommentaryMode( const CTakeDamageInfo &input
 		return true;
 
 #ifdef PORTAL
-	if (inputInfo.GetDamageType() & DMG_ACID)
+	if ( inputInfo.GetDamageType() & DMG_ACID )
 		return true;
 #endif
 
@@ -1378,7 +1377,7 @@ int CBasePlayer::OnTakeDamage( const CTakeDamageInfo &inputInfo )
 		}
 	}
 
-	float flPunch = -2;
+	float flPunch = RandomFloat( -2, -3.5f );
 
 	if( hl2_episodic.GetBool() && info.GetAttacker() && !FInViewCone( info.GetAttacker() ) )
 	{
@@ -1389,6 +1388,7 @@ int CBasePlayer::OnTakeDamage( const CTakeDamageInfo &inputInfo )
 	}
 
 	m_Local.m_vecPunchAngle.SetX( flPunch );
+	m_Local.m_vecPunchAngle.SetY( RandomFloat( 1, -1 ) );
 
 	if (fTookDamage && !ftrivial && fmajor && flHealthPrev >= 75) 
 	{
@@ -1479,6 +1479,7 @@ void CBasePlayer::OnDamagedByExplosion( const CTakeDamageInfo &info )
 	CSingleUserRecipientFilter user( this );
 	enginesound->SetPlayerDSP( user, effect, false );
 #endif
+
 }
 
 //=========================================================
@@ -1697,11 +1698,13 @@ void CBasePlayer::Event_Killed( const CTakeDamageInfo &info )
 
 	g_pGameRules->PlayerKilled( this, info );
 
+	#if !defined( _GAMECONSOLE ) && !defined( NO_STEAM )
 	gamestats->Event_PlayerKilled( this, info );
+	#endif
 
 	RumbleEffect( RUMBLE_STOP_ALL, 0, RUMBLE_FLAGS_NONE );
 
-	ClearUseEntity();
+	ForceDropOfCarriedPhysObjects();
 	
 	// this client isn't going to be thinking for a while, so reset the sound until they respawn
 	pSound = CSoundEnt::SoundPointerForIndex( CSoundEnt::ClientSoundIndex( edict() ) );
@@ -2569,7 +2572,6 @@ CBaseEntity * CBasePlayer::GetObserverTarget()
 
 void CBasePlayer::ObserverUse( bool bIsPressed )
 {
-#ifndef _XBOX
 #if defined( REPLAY_ENABLED )
 	if ( !HLTVDirector()->IsActive() && !ReplayDirector()->IsActive() )	
 #else
@@ -2656,7 +2658,6 @@ void CBasePlayer::ObserverUse( bool bIsPressed )
 		return;
 
 	SetAbsOrigin( tr.endpos ); */
-#endif
 }
 
 void CBasePlayer::JumptoPosition(const Vector &origin, const QAngle &angles)
@@ -2850,6 +2851,9 @@ bool CBasePlayer::IsUseableEntity( CBaseEntity *pEntity, unsigned int requiredCa
 
 	return false;
 }
+
+
+
 
 //-----------------------------------------------------------------------------
 // Purpose:	Server side of jumping rules.  Most jumping logic is already
@@ -3542,6 +3546,7 @@ void CBasePlayer::PlayerRunCommand(CUserCmd *ucmd, IMoveHelper *moveHelper)
 {
 	m_bTouchedPhysObject = false;
 
+
 	if ( pl.fixangle == FIXANGLE_NONE)
 	{
 		VectorCopy ( ucmd->viewangles, pl.v_angle );
@@ -3558,6 +3563,11 @@ void CBasePlayer::PlayerRunCommand(CUserCmd *ucmd, IMoveHelper *moveHelper)
 		ucmd->buttons = 0;
 		ucmd->impulse = 0;
 		VectorCopy ( pl.v_angle, ucmd->viewangles );
+	}
+	else if( !m_bDuckEnabled )
+	{
+		ucmd->buttons &= ~IN_DUCK;
+		m_bDuckToggled = false;
 	}
 	else
 	{
@@ -3578,7 +3588,7 @@ void CBasePlayer::PlayerRunCommand(CUserCmd *ucmd, IMoveHelper *moveHelper)
 			}
 		}
 	}
-
+	
 	PlayerMove()->RunCommand(this, ucmd, moveHelper);
 }
 
@@ -3747,17 +3757,12 @@ void CBasePlayer::PreThink(void)
 	{
 		m_Local.m_flFallVelocity = -GetAbsVelocity().z;
 	}
-	
+
 	if ( GetGroundEntity() )
 	{
 		m_flTimeLastTouchedGround = gpGlobals->curtime;
 	}
 
-	{
-		m_flTimeLastTouchedGround = gpGlobals->curtime;
-	}
-
-#ifndef _XBOX
 	CNavArea *area = TheNavMesh->GetNavArea( GetAbsOrigin() );
 	if (area && area != m_lastNavArea)
 	{
@@ -3785,7 +3790,6 @@ void CBasePlayer::PreThink(void)
 		//event->SetInt( "areaid", area->GetID() );
 		//gameeventmanager->FireEvent( event );
 	}
-#endif
 
 	// StudioFrameAdvance( );//!!!HACKHACK!!! Can't be hit by traceline when not animating?
 }
@@ -4376,6 +4380,9 @@ void FixPlayerCrouchStuck( CBasePlayer *pPlayer )
 #define SMOOTHING_FACTOR 0.9
 extern CMoveData *g_pMoveData;
 
+
+
+
 //-----------------------------------------------------------------------------
 // For debugging...
 //-----------------------------------------------------------------------------
@@ -4437,9 +4444,9 @@ void CBasePlayer::PostThink()
 				if ( m_hUseEntity->OnControls( this ) && 
 					( !GetActiveWeapon() || GetActiveWeapon()->IsEffectActive( EF_NODRAW ) ||
 					( GetActiveWeapon()->GetActivity() == ACT_VM_HOLSTER ) 
-#ifdef PORTAL // Portalgun view model stays up when holding an object -Jeep
-						|| FClassnameIs(GetActiveWeapon(), "weapon_portalgun")
-#endif //#ifdef PORTAL	
+	#ifdef PORTAL // Portalgun view model stays up when holding an object -Jeep
+					|| FClassnameIs( GetActiveWeapon(), "weapon_portalgun" ) 
+	#endif //#ifdef PORTAL			
 					) )
 				{  
 #if defined ( PORTAL2 )
@@ -4468,7 +4475,7 @@ void CBasePlayer::PostThink()
 
 			if ( GetFlags() & FL_ONGROUND )
 			{		
-				if (m_Local.m_flFallVelocity > 64 && !g_pGameRules->IsMultiplayer())
+				if (m_Local.m_flFallVelocity > 64 && !g_pGameRules->IsMultiplayer() && gpGlobals->frametime > 0 )
 				{
 					CSoundEnt::InsertSound ( SOUND_PLAYER, GetAbsOrigin(), m_Local.m_flFallVelocity, 0.2, this );
 					// Msg( "fall %f\n", m_Local.m_flFallVelocity );
@@ -4552,52 +4559,6 @@ void CBasePlayer::PostThink()
 		}
 	}
 }
-
-CBaseEntity *FindEntityClassForward(CBasePlayer *pMe, char *classname)
-{
-	trace_t tr;
-
-	Vector forward;
-	pMe->EyeVectors(&forward);
-	UTIL_TraceLine(pMe->EyePosition(),
-		pMe->EyePosition() + forward * MAX_COORD_RANGE,
-		MASK_SOLID, pMe, COLLISION_GROUP_NONE, &tr);
-	if (tr.fraction != 1.0 && tr.DidHitNonWorldEntity())
-	{
-		CBaseEntity *pHit = tr.m_pEnt;
-		if (FClassnameIs(pHit, classname))
-		{
-			return pHit;
-		}
-	}
-	return NULL;
-}
-
-//-----------------------------------------------------------------------------
-// Purpose: Finds the nearest entity in front of the player of the given
-//			classname, preferring collidable entities, but allows selection of 
-//			enities that are on the other side of walls or objects
-//
-// Input  :
-// Output :
-//-----------------------------------------------------------------------------
-CBaseEntity *FindPickerEntityClass(CBasePlayer *pPlayer, char *classname)
-{
-	// First try to trace a hull to an entity
-	CBaseEntity *pEntity = FindEntityClassForward(pPlayer, classname);
-
-	// If that fails just look for the nearest facing entity
-	if (!pEntity)
-	{
-		Vector forward;
-		Vector origin;
-		pPlayer->EyeVectors(&forward);
-		origin = pPlayer->WorldSpaceCenter();
-		pEntity = gEntList.FindEntityClassNearestFacing(origin, forward, 0.95, classname);
-	}
-	return pEntity;
-}
-
 
 // handles touching physics objects
 void CBasePlayer::Touch( CBaseEntity *pOther )
@@ -4758,7 +4719,9 @@ ReturnSpot:
 void CBasePlayer::InitialSpawn( void )
 {
 	m_iConnected = PlayerConnected;
+	#if !defined( _GAMECONSOLE ) && !defined( NO_STEAM )
 	gamestats->Event_PlayerConnected( this );
+	#endif
 }
 
 //-----------------------------------------------------------------------------
@@ -4862,8 +4825,7 @@ void CBasePlayer::Spawn( void )
 	
 	m_HackedGunPos		= Vector( 0, 32, 0 );
 
-	m_iBonusChallenge = sv_bonus_challenge.GetInt();
-	sv_bonus_challenge.SetValue( 0 );
+	m_iBonusChallenge = sv_bonus_challenge.GetInt();	
 
 	if ( m_iPlayerSound == SOUNDLIST_EMPTY )
 	{
@@ -4961,7 +4923,9 @@ void CBasePlayer::Precache( void )
 	VPROF( "CBasePlayer::Precache" );
 
 	BaseClass::Precache();
-	
+
+
+#ifndef DOTA_DLL
 #if !defined ( PORTAL2 )
 	PrecacheScriptSound( "Player.FallGib" );
 	PrecacheScriptSound( "Player.Death" );
@@ -4975,11 +4939,13 @@ void CBasePlayer::Precache( void )
 	enginesound->PrecacheSentenceGroup( "HEV" );
 
 	// These are always needed
-
+#ifndef TF_DLL
 	PrecacheParticleSystem( "slime_splash_01" );
 	PrecacheParticleSystem( "slime_splash_02" );
 	PrecacheParticleSystem( "slime_splash_03" );
+#endif
 
+#endif
 
 	// in the event that the player JUST spawned, and the level node graph
 	// was loaded, fix all of the node graph pointers before the game starts.
@@ -5133,7 +5099,7 @@ void CBasePlayer::OnRestore( void )
 	m_nVehicleViewSavedFrame = 0;
 
 	m_nBodyPitchPoseParam = LookupPoseParameter( "body_pitch" );
-	
+
 	if ( gpGlobals->eLoadType == MapLoad_Transition )
 	{
 		// HACK: (03/25/09) Then the player goes across a transition it doesn't spawn and register
@@ -5345,7 +5311,9 @@ bool CBasePlayer::GetInVehicle( IServerVehicle *pVehicle, int nRole )
 	SetMoveType( MOVETYPE_NOCLIP );
 
 	// This is a hack to fixup the player's stats since they really didn't "cheat" and enter noclip from the console
+	#if !defined( _GAMECONSOLE ) && !defined( NO_STEAM )
 	gamestats->Event_DecrementPlayerEnteredNoClip( this );
+	#endif
 
 	// Get the seat position we'll be at in this vehicle
 	Vector vSeatOrigin;
@@ -5462,6 +5430,7 @@ void CBasePlayer::LeaveVehicle( const Vector &vecExitPoint, const QAngle &vecExi
 }
 
 
+#ifndef DOTA_DLL
 //==============================================
 // !!!UNDONE:ultra temporary SprayCan entity to apply
 // decal frame at a time. For PreAlpha CD
@@ -5517,6 +5486,8 @@ void CSprayCan::Think( void )
 	// Just painted last custom frame.
 	UTIL_Remove( this );
 }
+
+#endif
 
 class	CBloodSplat : public CPointEntity
 {
@@ -5799,6 +5770,7 @@ void CBasePlayer::ImpulseCommands( )
 		}
 		break;
 
+#ifndef DOTA_DLL
 	case	201:// paint decal
 		
 		if ( gpGlobals->curtime < m_flNextDecalTime )
@@ -5823,6 +5795,7 @@ void CBasePlayer::ImpulseCommands( )
 		}
 
 		break;
+#endif
 	case	202:// player jungle sound 
 		if ( gpGlobals->curtime < m_flNextDecalTime )
 		{
@@ -6013,13 +5986,12 @@ void CBasePlayer::CheatImpulseCommands( int iImpulse )
 		gEvilImpulse101 = true;
 
 		EquipSuit();
-		
+
 		#if defined( PORTAL2 )
 			// Give the player portal 2 stuff!
 			GiveNamedItem( "weapon_camera" );
 			GiveNamedItem( "weapon_placement" );
 		#else // PORTAL2
-
 
 			// Give the player everything!
 			GiveAmmo( 255,	"Pistol");
@@ -6043,17 +6015,27 @@ void CBasePlayer::CheatImpulseCommands( int iImpulse )
 			GiveNamedItem( "weapon_ar2" );
 			GiveNamedItem( "weapon_shotgun" );
 			GiveNamedItem( "weapon_physcannon" );
-
+			#ifndef HL2_EP3 // No bugbait in EP3
 				GiveNamedItem( "weapon_bugbait" );
-
+			#endif
 			GiveNamedItem( "weapon_rpg" );
 			GiveNamedItem( "weapon_357" );
 			GiveNamedItem( "weapon_crossbow" );
 
-#endif // PORTAL2 
+			#ifdef HL2_EP3
+				GiveNamedItem( "weapon_icegun" );
+				GiveNamedItem( "weapon_weaponizer" );
+				GiveNamedItem( "weapon_teleport" );
+				GiveNamedItem( "weapon_pipebomblauncher" );
+				GiveNamedItem( "weapon_flechettegun" );
+				GiveNamedItem( "weapon_flamethrower" );
+				GiveNamedItem( "weapon_egon" );
+				GiveNamedItem( "weapon_gauss" );
+				GiveAmmo( 999, "Fuel" );
+				GiveAmmo( 100, "Uranium" );
+			#endif // HL2_EP3
 
-
-
+		#endif // PORTAL2 
 
 		if ( GetHealth() < 100 )
 		{
@@ -6521,7 +6503,7 @@ bool CBasePlayer::BumpWeapon( CBaseCombatWeapon *pWeapon )
 		{
 #ifdef HL2_DLL
 
-			if ( IsX360() )
+			if ( IsGameConsole() )
 			{
 				CFmtStr hint;
 				hint.sprintf( "#valve_hint_select_%s", pWeapon->GetClassname() );
@@ -6817,7 +6799,7 @@ bool CBasePlayer::ShouldAutoaim( void )
 		return false;
 
 	// autoaiming is only for easy and medium skill
-	return ( IsX360() || !g_pGameRules->IsSkillLevel(SKILL_HARD) );
+	return ( IsGameConsole() || !g_pGameRules->IsSkillLevel(SKILL_HARD) );
 }
 
 //-----------------------------------------------------------------------------
@@ -7424,6 +7406,7 @@ void CBasePlayer::UnlockPlayer( void )
 	m_iPlayerLocked = false;
 }
 
+
 CBaseEntity* CBasePlayer::GetUseEntity( void ) 
 { 
 	return m_hUseEntity;
@@ -7542,7 +7525,7 @@ BEGIN_DATADESC( CRevertSaved )
 
 END_DATADESC()
 
-CBaseEntity *CreatePlayerLoadSave( Vector vOrigin, float flDuration, float flHoldTime, float flLoadTime )
+CEG_NOINLINE CBaseEntity *CreatePlayerLoadSave( Vector vOrigin, float flDuration, float flHoldTime, float flLoadTime )
 {
 	CRevertSaved *pRevertSaved = (CRevertSaved *) CreateEntityByName( "player_loadsaved" );
 
@@ -7559,7 +7542,7 @@ CBaseEntity *CreatePlayerLoadSave( Vector vOrigin, float flDuration, float flHol
 	return pRevertSaved;
 }
 
-
+CEG_PROTECT_FUNCTION( CreatePlayerLoadSave );
 
 void CRevertSaved::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
 {
@@ -7606,7 +7589,16 @@ void CRevertSaved::LoadThink( void )
 {
 	if ( !gpGlobals->deathmatch )
 	{
-		engine->ServerCommand("reload\n");
+		CBasePlayer *pPlayer = UTIL_GetLocalPlayer();
+		if ( pPlayer && pPlayer->GetBonusChallenge() > 0 )
+		{
+			// Single player challenge needs to respawn this way so we don't lose the session
+			engine->ChangeLevel( gpGlobals->mapname.ToCStr(), NULL );
+		}
+		else
+		{
+			engine->ServerCommand("reload\n");
+		}
 	}
 }
 
@@ -7837,7 +7829,7 @@ REGISTER_SEND_PROXY_NON_MODIFIED_POINTER( SendProxy_SendNonLocalDataTable );
 	IMPLEMENT_SERVERCLASS_ST( CBasePlayer, DT_BasePlayer )
 
 		SendPropDataTable(SENDINFO_DT(pl), &REFERENCE_SEND_TABLE(DT_PlayerState), SendProxy_DataTableToDataTable),
-		
+
 		SendPropInt		(SENDINFO(m_afPhysicsFlags), 6, SPROP_UNSIGNED ),
 		SendPropEHandle(SENDINFO(m_hVehicle)),
 		SendPropEHandle(SENDINFO(m_hUseEntity)),
@@ -7866,9 +7858,18 @@ REGISTER_SEND_PROXY_NON_MODIFIED_POINTER( SendProxy_SendNonLocalDataTable );
 		SendPropEHandle		( SENDINFO(m_hPostProcessCtrl) ),
 		SendPropEHandle		( SENDINFO(m_hColorCorrectionCtrl) ),
 
-		SendPropEHandle( SENDINFO_STRUCTELEM( m_PlayerFog.m_hCtrl ) ),
-		
+		SendPropEHandle( SENDINFO_STRUCTELEM( fogplayerparams_t, m_PlayerFog, m_hCtrl ) ),
+
 		SendPropInt( SENDINFO( m_vphysicsCollisionState ) ),
+#if defined( DEBUG_MOTION_CONTROLLERS )
+		SendPropVector( SENDINFO( m_Debug_vPhysPosition ), 0, SPROP_NOSCALE ),
+		SendPropVector( SENDINFO( m_Debug_vPhysVelocity ), 0, SPROP_NOSCALE ),
+		SendPropVector( SENDINFO( m_Debug_LinearAccel ), 0, SPROP_NOSCALE ),
+
+		SendPropVector( SENDINFO( m_vNewVPhysicsPosition ), 0, SPROP_NOSCALE ),
+		SendPropVector( SENDINFO( m_vNewVPhysicsVelocity ), 0, SPROP_NOSCALE ),
+#endif
+		
 
 		SendPropEHandle	(SENDINFO( m_hViewEntity)),
 		SendPropBool	(SENDINFO( m_bShouldDrawPlayerWhileUsingViewEntity )),
@@ -8001,6 +8002,7 @@ void CBasePlayer::VPhysicsDestroyObject()
 	BaseClass::VPhysicsDestroyObject();
 }
 
+
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
@@ -8128,7 +8130,27 @@ void CBasePlayer::ModifyOrAppendPlayerCriteria( AI_CriteriaSet& set )
 
 	set.AppendCriteria( "playerspeed", UTIL_VarArgs( "%.3f", GetAbsVelocity().Length() ) );
 
-
+#ifdef HL2_EP3
+	CBaseEntity *pHeldObject = GetPlayerHeldEntity( this );
+	if( !pHeldObject )
+	{
+		pHeldObject = PhysCannonGetHeldEntity( GetActiveWeapon() );
+	}
+	
+	if ( pHeldObject )
+	{
+		if ( pHeldObject->GetEntityName() == NULL_STRING )
+		{
+			set.AppendCriteria( "playerheldentity", pHeldObject->GetClassname() );
+		}
+		else
+		{
+			set.AppendCriteria( "playerheldentity", STRING( pHeldObject->GetEntityName() ) );
+		}
+		
+		set.AppendCriteria( "playerheldmodel", STRING( pHeldObject->GetModelName() ) );
+	}
+#endif
 
 	AppendContextToCriteria( set, "player" );
 }
@@ -8322,7 +8344,7 @@ void CBasePlayer::InputSetFogController( inputdata_t &inputdata )
 
 	if ( pFogController )
 	{
-		m_PlayerFog.m_hCtrl.Set( pFogController );
+		SetFogController( pFogController );
 	}
 }
 
@@ -8490,7 +8512,7 @@ void CBasePlayer::SetPlayerName( const char *name )
 	{
 		Assert( strlen(name) > 0 );
 
-		Q_strncpy( m_szNetname, name, sizeof(m_szNetname) );
+		V_UTF8_strncpy( m_szNetname, name, sizeof(m_szNetname) );
 	}
 }
 
@@ -8958,7 +8980,9 @@ void CBasePlayer::Event_KilledOther( CBaseEntity *pVictim, const CTakeDamageInfo
 	BaseClass::Event_KilledOther( pVictim, info );
 	if ( pVictim != this )
 	{
+		#if !defined( _GAMECONSOLE ) && !defined( NO_STEAM )
 		gamestats->Event_PlayerKilledOther( this, pVictim, info );
+		#endif
 	}
 }
 
@@ -9050,6 +9074,16 @@ int CBasePlayer::GetSplitScreenPlayerSlot()
 
 	Assert( 0 );
 	return 0;
+}
+
+void CBasePlayer::SetCrossPlayPlatform( CrossPlayPlatform_t clientPlatform )
+{
+	m_ClientPlatform = clientPlatform;
+}
+
+CrossPlayPlatform_t CBasePlayer::GetCrossPlayPlatform( void ) const
+{
+	return m_ClientPlatform;
 }
 
 bool CBasePlayer::EnsureSplitScreenTeam()
@@ -9246,3 +9280,30 @@ void CBasePlayer::UpdateFXVolume( void )
 	}
 }
 
+#if !defined(NO_STEAM)
+//-----------------------------------------------------------------------------
+// Purpose: 
+//-----------------------------------------------------------------------------
+bool CBasePlayer::GetSteamID( CSteamID *pID )
+{
+	const CSteamID *pClientID = engine->GetClientSteamID( edict() );
+	if ( pClientID )
+	{
+		*pID = *pClientID;
+		return true;
+	}
+
+	return false;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: 
+//-----------------------------------------------------------------------------
+uint64 CBasePlayer::GetSteamIDAsUInt64( void )
+{
+	CSteamID steamIDForPlayer;
+	if ( GetSteamID( &steamIDForPlayer ) )
+		return steamIDForPlayer.ConvertToUint64();
+	return 0;
+}
+#endif // NO_STEAM

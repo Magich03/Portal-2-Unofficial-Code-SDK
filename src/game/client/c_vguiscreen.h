@@ -13,9 +13,9 @@
 #endif
 
 
-#include <vgui_controls/EditablePanel.h>
-#include "C_BaseEntity.h"
-#include "PanelMetaClassMgr.h"
+#include <vgui_controls/editablepanel.h>
+#include "c_baseentity.h"
+#include "panelmetaclassmgr.h"
 
 class KeyValues;
 
@@ -35,7 +35,6 @@ struct VGuiScreenInitData_t
 #define DECLARE_VGUI_SCREEN_FACTORY( _PanelClass, _nameString )	\
 	DECLARE_PANEL_FACTORY( _PanelClass, VGuiScreenInitData_t, _nameString )
 
-
 //-----------------------------------------------------------------------------
 // Base class for vgui screen panels
 //-----------------------------------------------------------------------------
@@ -44,8 +43,13 @@ class CVGuiScreenPanel : public vgui::EditablePanel
 	DECLARE_CLASS_GAMEROOT( CVGuiScreenPanel, vgui::EditablePanel );
 
 public:
+
+	static CUtlVector< CVGuiScreenPanel* >* ScreenList( void ) { return &ms_ScreenList; }
+
 	CVGuiScreenPanel( vgui::Panel *parent, const char *panelName );
 	CVGuiScreenPanel( vgui::Panel *parent, const char *panelName, vgui::HScheme hScheme );
+	virtual ~CVGuiScreenPanel();
+
 	virtual bool Init( KeyValues* pKeyValues, VGuiScreenInitData_t* pInitData );
 	vgui::Panel *CreateControlByName(const char *controlName);
 	virtual void OnCommand( const char *command );
@@ -55,6 +59,8 @@ protected:
 
 private:
 	EHANDLE	m_hEntity;
+
+	static CUtlVector< CVGuiScreenPanel* > ms_ScreenList;
 };
 
 //-----------------------------------------------------------------------------
@@ -109,6 +115,8 @@ public:
 
 	C_BasePlayer *GetPlayerOwner( void );
 	bool IsInputOnlyToOwner( void );
+
+	int GetScreenFlags( void ) const;
 
 private:
 	// Vgui screen management

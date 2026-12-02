@@ -1,127 +1,472 @@
+//===== Copyright © 1996-2006, Valve Corporation, All rights reserved. ======//
+//
+// Purpose: sheet code for particles and other sprite functions
+//
+//===========================================================================//
+
 #include "bitmap/psheet.h"
+#include "tier1/utlstringmap.h"
 #include "tier1/utlbuffer.h"
-#include "mathlib/mathlib.h"
-#include <cmath>
-#include <cstdint>
-#include <vector>
+#include "tier2/fileutils.h"
 
-CSheet::CSheet() = default;
+// MOC_TODO: These probably shouldn't be here - maybe we should put CSheetExtended somewhere else, like materialsystem?
+#include "materialsystem/imesh.h"
+#include "materialsystem/imaterial.h"
+#include "materialsystem/imaterialvar.h"
+#include "materialsystem/itexture.h"
 
-CSheet::~CSheet()
+// memdbgon must be the last include file in a .cpp file!!!
+#include "tier0/memdbgon.h"
+
+
+CSheet::CSheet( void )
 {
-    for (int i = 0; i < m_SheetInfo.Count(); ++i)
-        if (!m_SheetInfo[i].m_bSequenceIsCopyOfAnotherSequence)
-            delete[] m_SheetInfo[i].m_pSamples;
 }
 
-CSheet::CSheet(CUtlBuffer &buf)
+CSheet::CSheet( CUtlBuffer &buf )
 {
-    const int version = buf.GetInt();
-    const int count = buf.GetInt();
-    if (!buf.IsValid() || version < 0 || version > 1 || count < 0 || count > 65536)
-        return;
-    const int images = version == 0 ? 1 : MAX_IMAGES_PER_FRAME_ON_DISK;
-    m_SheetInfo.SetCount(count < 64 ? 64 : count);
-    for (int i = 0; i < m_SheetInfo.Count(); ++i) m_SheetInfo[i] = SheetInfo_t{};
+	// lets read a sheet
+	buf.ActivateByteSwappingIfBigEndian();
+	int nVersion = buf.GetInt();								// version#
+	int nNumCoordsPerFrame = (nVersion)?MAX_IMAGES_PER_FRAME_ON_DISK:1;
 
-    for (int sequence = 0; sequence < count; ++sequence)
-    {
-        const int index = buf.GetInt();
-        const int flags = buf.GetInt();
-        const int frames = buf.GetInt();
-        const float span = buf.GetFloat();
-        if (!buf.IsValid() || index < 0 || index >= 65536 || frames < 1 || frames > 32767 ||
-            !std::isfinite(span) || span < 1.0f || span >= 2147483648.0f)
-            return;
-        const int oldCount = m_SheetInfo.Count();
-        if (index >= oldCount)
-        {
-            m_SheetInfo.SetCount(index + 1);
-            for (int i = oldCount; i <= index; ++i) m_SheetInfo[i] = SheetInfo_t{};
-        }
+	int nNumSequences = buf.GetInt();
+	int nNumToAllocate = nNumSequences;
+	// The old hardcoded arrays were 64.
+	// We will allocate 64 for now to handle content issues with 
+	// rendering system trying to get at empty sequences.
+	if ( nNumToAllocate < 64 )
+		 nNumToAllocate = 64;
 
-        std::vector<SheetSequenceSample_t> input(frames);
-        std::vector<float> positions(frames), values(frames);
-        float elapsed = 0.0f;
-        // The native reader truncates the on-disk span before normalization.
-        const float inverseSpan = 1.0f / static_cast<int>(span);
-        for (int frame = 0; frame < frames; ++frame)
-        {
-            const float duration = buf.GetFloat();
-            if (!std::isfinite(duration) || duration <= 0.0f) return;
-            positions[frame] = (inverseSpan * elapsed) * SEQUENCE_SAMPLE_COUNT;
-            values[frame] = static_cast<float>(frame);
-            for (int image = 0; image < images; ++image)
-            {
-                const float left = buf.GetFloat(), top = buf.GetFloat();
-                const float right = buf.GetFloat(), bottom = buf.GetFloat();
-                if (image < MAX_IMAGES_PER_FRAME_IN_MEMORY)
-                {
-                    auto &uv = input[frame].m_TextureCoordData[image];
-                    uv.m_fLeft_U0 = left; uv.m_fTop_V0 = top;
-                    uv.m_fRight_U0 = right; uv.m_fBottom_V0 = bottom;
-                }
-            }
-            if (!buf.IsValid()) return;
-            if (images == 1) input[frame].CopyFirstFrameToOthers();
-            elapsed += duration;
-            if (!std::isfinite(elapsed)) return;
-        }
+	m_SheetInfo.EnsureCapacity( nNumSequences );
+	for ( int i = 0; i < nNumToAllocate; ++i )
+	{
+		m_SheetInfo.AddToTail();
+		m_SheetInfo[i].m_pSamples = NULL;
+		m_SheetInfo[i].m_SeqFlags = 0;
+		m_SheetInfo[i].m_bSequenceIsCopyOfAnotherSequence = 0;
+		m_SheetInfo[i].m_nNumFrames = 0;
+		m_SheetInfo[i].m_flFrameSpan = 0.0f;
+	}
 
-        auto &info = m_SheetInfo[index];
-        delete[] info.m_pSamples;
-        info = SheetInfo_t{};
-        info.m_SeqFlags = static_cast<uint8>(flags);
-        info.m_nNumFrames = static_cast<int16>(frames);
-        info.m_flFrameSpan = elapsed;
-        const int samples = frames == 1 ? 1 : SEQUENCE_SAMPLE_COUNT;
-        info.m_pSamples = new SheetSequenceSample_t[samples]{};
-        for (int i = 0; i < samples; ++i)
-        {
-            float a, b, blend;
-            GetInterpolationData(positions.data(), values.data(), frames, SEQUENCE_SAMPLE_COUNT,
-                static_cast<float>(i), !(flags & SEQ_FLAG_CLAMP), &a, &b, &blend);
-            auto &sample = info.m_pSamples[i];
-            sample.m_fBlendFactor = blend;
-            for (int image = 0; image < MAX_IMAGES_PER_FRAME_IN_MEMORY; ++image)
-            {
-                const auto &first = input[static_cast<int>(a)].m_TextureCoordData[image];
-                const auto &second = input[static_cast<int>(b)].m_TextureCoordData[image];
-                sample.m_TextureCoordData[image] = {first.m_fLeft_U0, first.m_fTop_V0,
-                    first.m_fRight_U0, first.m_fBottom_V0, second.m_fLeft_U0, second.m_fTop_V0,
-                    second.m_fRight_U0, second.m_fBottom_V0};
-            }
-        }
-    }
+	while ( nNumSequences-- )
+	{
+		int nSequenceIndex = buf.GetInt();
+		if ( nSequenceIndex < 0 )
+		{
+			Warning( "Invalid sequence number (%d)!!!\n", nSequenceIndex );
+			return;
+		}
+		else if ( nSequenceIndex >= m_SheetInfo.Count() )
+		{
+			// This can happen if users delete intermediate sequences.
+			// For example you can wind up with n sequences if you delete a sequence between 0 and n
+			// In this case we will pad out the vector.
+			int i = -1;
+			while ( i < nSequenceIndex )
+			{
+				i = m_SheetInfo.AddToTail();
+				m_SheetInfo[i].m_pSamples = NULL;
+				m_SheetInfo[i].m_SeqFlags = 0;
+				m_SheetInfo[i].m_bSequenceIsCopyOfAnotherSequence = 0;
+				m_SheetInfo[i].m_nNumFrames = 0;
+				m_SheetInfo[i].m_flFrameSpan = 0.0f;
+			}
+		}
 
-    int first = -1;
-    for (int i = 0; i < m_SheetInfo.Count(); ++i)
-        if (m_SheetInfo[i].m_pSamples) { first = i; break; }
-    if (first == -1) return;
-    for (int i = 0; i < m_SheetInfo.Count(); ++i)
-        if (!m_SheetInfo[i].m_pSamples)
-        {
-            auto &info = m_SheetInfo[i];
-            info.m_pSamples = m_SheetInfo[first].m_pSamples;
-            info.m_SeqFlags = m_SheetInfo[first].m_SeqFlags;
-            info.m_nNumFrames = m_SheetInfo[first].m_nNumFrames;
-            info.m_bSequenceIsCopyOfAnotherSequence = true;
-            // Native aliases keep their initialized zero frame span.
-        }
+		m_SheetInfo[nSequenceIndex].m_SeqFlags = (uint8)(0xFF & buf.GetInt()); // reading an int, but not worth storing it all
+		int nFrameCount = buf.GetInt();
+		// Save off how many frames we have for this sequence
+		m_SheetInfo[nSequenceIndex].m_nNumFrames = nFrameCount;
+		Assert( nFrameCount >= 0 );
+		bool bSingleFrameSequence = ( nFrameCount == 1 );
+
+		int nTimeSamples = bSingleFrameSequence ? 1 : SEQUENCE_SAMPLE_COUNT;
+
+		m_SheetInfo[nSequenceIndex].m_pSamples = new SheetSequenceSample_t[ nTimeSamples ];
+
+		int fTotalSequenceTime = ( int )buf.GetFloat();
+		float InterpKnot[SEQUENCE_SAMPLE_COUNT];
+		float InterpValue[SEQUENCE_SAMPLE_COUNT];
+		SheetSequenceSample_t Samples[SEQUENCE_SAMPLE_COUNT];
+		float fCurTime = 0.;
+		for( int nFrm = 0 ; nFrm < nFrameCount; nFrm++ )
+		{
+			float fThisDuration = buf.GetFloat();
+			InterpValue[ nFrm ] = nFrm;
+			InterpKnot [ nFrm ] = SEQUENCE_SAMPLE_COUNT*( fCurTime/ fTotalSequenceTime );
+			SheetSequenceSample_t &seq = Samples[ nFrm ];
+			seq.m_fBlendFactor = 0.0f;
+			for(int nImage = 0 ; nImage< nNumCoordsPerFrame; nImage++ )
+			{
+				SequenceSampleTextureCoords_t &s=seq.m_TextureCoordData[nImage];
+				s.m_fLeft_U0	= buf.GetFloat();
+				s.m_fTop_V0		= buf.GetFloat();
+				s.m_fRight_U0	= buf.GetFloat();
+				s.m_fBottom_V0	= buf.GetFloat();
+			}
+			if ( nNumCoordsPerFrame == 1 )
+				seq.CopyFirstFrameToOthers();
+			fCurTime += fThisDuration;
+			m_SheetInfo[nSequenceIndex].m_flFrameSpan = fCurTime; 
+		}
+		// now, fill in the whole table
+		for( int nIdx = 0; nIdx < nTimeSamples; nIdx++ )
+		{
+			float flIdxA, flIdxB, flInterp;
+			GetInterpolationData( InterpKnot, InterpValue, nFrameCount,
+								  SEQUENCE_SAMPLE_COUNT,
+								  nIdx, 
+								  ! ( m_SheetInfo[nSequenceIndex].m_SeqFlags & SEQ_FLAG_CLAMP ),
+								  &flIdxA, &flIdxB, &flInterp );
+			SheetSequenceSample_t sA = Samples[(int) flIdxA];
+			SheetSequenceSample_t sB = Samples[(int) flIdxB];
+			SheetSequenceSample_t &oseq = m_SheetInfo[nSequenceIndex].m_pSamples[nIdx];
+
+			oseq.m_fBlendFactor = flInterp;
+			for(int nImage = 0 ; nImage< MAX_IMAGES_PER_FRAME_IN_MEMORY; nImage++ )
+			{
+				SequenceSampleTextureCoords_t &src0=sA.m_TextureCoordData[nImage];
+				SequenceSampleTextureCoords_t &src1=sB.m_TextureCoordData[nImage];
+				SequenceSampleTextureCoords_t &o=oseq.m_TextureCoordData[nImage];
+				o.m_fLeft_U0 = src0.m_fLeft_U0;
+				o.m_fTop_V0	= src0.m_fTop_V0;
+				o.m_fRight_U0 = src0.m_fRight_U0;
+				o.m_fBottom_V0 = src0.m_fBottom_V0;
+				o.m_fLeft_U1 = src1.m_fLeft_U0;
+				o.m_fTop_V1	= src1.m_fTop_V0;
+				o.m_fRight_U1 = src1.m_fRight_U0;
+				o.m_fBottom_V1 = src1.m_fBottom_V0;
+			}
+		}
+	}
+	// now, fill in all unseen sequences with copies of the first seen sequence to prevent crashes
+	// while editing
+	int nFirstSequence = -1;
+	for(int i= 0 ; i < m_SheetInfo.Count(); i++)
+	{
+		if ( m_SheetInfo[i].m_pSamples )
+		{
+			nFirstSequence = i;
+			break;
+		}
+	}
+
+	if ( nFirstSequence != -1 )
+	{
+		for(int i=0 ; i < m_SheetInfo.Count(); i++)
+		{
+			if ( m_SheetInfo[i].m_pSamples == NULL )
+			{
+				m_SheetInfo[i].m_pSamples = m_SheetInfo[nFirstSequence].m_pSamples;
+				m_SheetInfo[i].m_SeqFlags = m_SheetInfo[nFirstSequence].m_SeqFlags;
+				m_SheetInfo[i].m_nNumFrames = m_SheetInfo[nFirstSequence].m_nNumFrames;
+				Assert( m_SheetInfo[i].m_nNumFrames >= 1 );
+				m_SheetInfo[i].m_bSequenceIsCopyOfAnotherSequence = true;
+			}
+		}
+	}
 }
 
-const SheetSequenceSample_t *CSheet::GetSampleForSequence(float age, float scale, int sequence, bool forceLoop)
+CSheet::~CSheet( void )
 {
-    if (!m_SheetInfo.IsValidIndex(sequence)) return nullptr;
-    const auto &info = m_SheetInfo[sequence];
-    if (!info.m_pSamples || info.m_nNumFrames == 1) return info.m_pSamples;
-    const double position = static_cast<double>(age) * scale;
-    if (!std::isfinite(position) || position < -2147483648.0 || position >= 2147483648.0)
-        return nullptr;
-    unsigned index = static_cast<unsigned>(static_cast<int>(position));
-    if ((info.m_SeqFlags & SEQ_FLAG_CLAMP) && !forceLoop)
-        index = index < SEQUENCE_SAMPLE_COUNT ? index : SEQUENCE_SAMPLE_COUNT - 1;
-    else
-        index &= SEQUENCE_SAMPLE_COUNT - 1;
-    return info.m_pSamples + index;
+	for( int i = 0; i < m_SheetInfo.Count(); i++ )
+	{
+		if ( m_SheetInfo[i].m_pSamples && ( !m_SheetInfo[i].m_bSequenceIsCopyOfAnotherSequence ) )
+		{
+			delete[] m_SheetInfo[i].m_pSamples;
+		}
+	}
+}
+
+const SheetSequenceSample_t *CSheet::GetSampleForSequence( float flAge, float flAgeScale, int nSequence, bool bForceLoop )
+{
+	if ( m_SheetInfo[nSequence].m_nNumFrames == 1 )
+		return (const SheetSequenceSample_t *) &m_SheetInfo[nSequence].m_pSamples[0];
+
+	flAge *= flAgeScale;
+	unsigned int nFrame = ( int )flAge;
+
+	if ( ( m_SheetInfo[nSequence].m_SeqFlags & SEQ_FLAG_CLAMP ) && !bForceLoop )
+	{
+		nFrame = MIN( nFrame, SEQUENCE_SAMPLE_COUNT-1 );
+	}
+	else
+	{
+		nFrame &= SEQUENCE_SAMPLE_COUNT-1;
+	}
+
+	return (const SheetSequenceSample_t *) &m_SheetInfo[nSequence].m_pSamples[nFrame];
+}
+
+
+//////////////////////////////////////////////////////////////////////////
+
+CSheetExtended::CSheetExtended( IMaterial* pMaterial )
+{
+	m_Material.Init( pMaterial );
+	m_pSheetData = NULL;
+	LoadFromMaterial(pMaterial);
+}
+
+CSheetExtended::~CSheetExtended()
+{
+	delete m_pSheetData;
+}
+
+void CSheetExtended::LoadFromMaterial( IMaterial* pMaterial )
+{
+	if ( pMaterial == NULL )
+		return;
+
+	bool bFound = false;
+	IMaterialVar *pVar = pMaterial->FindVar( "$basetexture", &bFound );
+	if ( !pVar || !bFound || !pVar->IsDefined() )
+		return;
+
+	ITexture *pTex = pVar->GetTextureValue();
+	if ( !pTex || pTex->IsError() )
+		return;
+
+	size_t nBytes;
+	void const *pSheetData = pTex->GetResourceData( VTF_RSRC_SHEET, &nBytes );
+
+	if ( pSheetData )
+	{
+		CUtlBuffer bufLoad( pSheetData, nBytes, CUtlBuffer::READ_ONLY );
+		LoadFromBuffer( bufLoad );
+	}
+}
+
+void CSheetExtended::LoadFromBuffer( CUtlBuffer& buf )
+{
+	m_pSheetData = new CSheet(buf);
+}
+
+int CSheetExtended::GetSheetSequenceCount()
+{
+	if ( m_pSheetData == NULL )
+	{
+		return 0;
+	}
+
+	int nUniqueSequences = 0;
+
+	for ( int i = 0; i < m_pSheetData->m_SheetInfo.Count(); ++i )
+	{
+		if ( !m_pSheetData->m_SheetInfo[i].m_bSequenceIsCopyOfAnotherSequence )
+		{
+			nUniqueSequences++;
+		}
+	}
+
+	return nUniqueSequences;
+}
+
+int CSheetExtended::GetNthSequenceIndex( int nSequenceNumber )
+{
+	if ( m_pSheetData == NULL )
+	{
+		return 0;
+	}
+
+	int nCountValidSequences = 0;
+	for ( int i = 0; i < m_pSheetData->m_SheetInfo.Count(); ++i )
+	{
+		if ( !m_pSheetData->m_SheetInfo[i].m_bSequenceIsCopyOfAnotherSequence )
+		{
+			if ( nCountValidSequences == nSequenceNumber )
+			{
+				return i;
+			}
+			else
+			{
+				nCountValidSequences++;
+			}
+		}
+	}
+
+	return 0;
+}
+
+static SheetSequenceSample_t s_DefaultSheetSequence = 
+{
+	0.0f, 0.0f, 1.0f, 1.0f,
+	0.0f, 0.0f, 1.0f, 1.0f,
+	0.0f, 0.0f, 1.0f, 1.0f,
+	0.0f, 0.0f, 1.0f, 1.0f,
+
+	1.0f,
+};
+
+const SheetSequenceSample_t *CSheetExtended::GetSampleForSequence( float flAge, float flAgeScale, int nSequence, bool bForceLoop )
+{
+	if ( m_pSheetData == NULL )
+		return &s_DefaultSheetSequence;
+	return m_pSheetData->GetSampleForSequence( flAge, flAgeScale, nSequence, bForceLoop );
+}
+
+float CSheetExtended::GetSequenceTimeSpan( int nSequenceIndex )
+{
+	if ( m_pSheetData == NULL )
+	{
+		return 0.f;
+	}
+	
+	return m_pSheetData->m_SheetInfo[nSequenceIndex].m_flFrameSpan;
+}
+
+bool CSheetExtended::ValidSheetData()
+{
+	return (m_pSheetData != NULL);
+}
+
+bool CSheetExtended::SequenceHasAlphaData( int nSequenceIndex )
+{
+	return !(m_pSheetData->m_SheetInfo[nSequenceIndex].m_SeqFlags & SEQ_FLAG_NO_ALPHA);
+}
+
+bool CSheetExtended::SequenceHasColorData( int nSequenceIndex )
+{
+	return !(m_pSheetData->m_SheetInfo[nSequenceIndex].m_SeqFlags & SEQ_FLAG_NO_COLOR);
+}
+
+inline void TexCoords0( CMeshBuilder& meshBuilder, int nChannel, const SequenceSampleTextureCoords_t* pSample )
+{
+	meshBuilder.TexCoord4f( nChannel, pSample->m_fLeft_U0, pSample->m_fTop_V0, pSample->m_fRight_U0, pSample->m_fBottom_V0 );
+}
+
+inline void TexCoords1( CMeshBuilder& meshBuilder, int nChannel, const SequenceSampleTextureCoords_t* pSample )
+{
+	meshBuilder.TexCoord4f( nChannel, pSample->m_fLeft_U1, pSample->m_fTop_V1, pSample->m_fRight_U1, pSample->m_fBottom_V1 );
+}
+
+inline void SpriteCardVert( CMeshBuilder& meshBuilder,
+						    const Vector &vCenter, 
+						    const float flRadius,
+							const SheetSequenceSample_t * pSample,
+						    const SequenceSampleTextureCoords_t *pSample0,
+						    const SequenceSampleTextureCoords_t *pSecondTexture0,
+							const SheetSequenceSample_t *pSample1Data,
+						    const SequenceSampleTextureCoords_t *pSample1,
+							float flChannel3U, float flChannel3V )
+{
+	meshBuilder.Position3fv( vCenter.Base() );
+	TexCoords0( meshBuilder, 0, pSample0 );
+	TexCoords1( meshBuilder, 1, pSample0 );
+	meshBuilder.TexCoord4f( 2, pSample->m_fBlendFactor, 0.0f, flRadius, 0.0f );
+	meshBuilder.TexCoord2f( 3, flChannel3U, flChannel3V );
+	TexCoords0( meshBuilder, 4, pSecondTexture0 );
+
+	if ( pSample1 )
+	{
+		TexCoords0( meshBuilder, 5, pSample1 );
+		TexCoords1( meshBuilder, 6, pSample1 );
+		meshBuilder.TexCoord4f( 7, pSample1Data->m_fBlendFactor, 0, 0, 0 );
+	}
+}
+
+void CSheetExtended::DrawSheet( IMesh *pMesh, const Vector &vCenter, float flRadius, int nSheetSequence, float flAge, float flSheetPreviewSpeed, bool bLoopSheetPreview, int nSecondarySequence, bool bOverrideSpriteCard )
+{
+	// nSecondarySequence
+	bool bSpriteCardMaterial = false;
+
+	bSpriteCardMaterial = !bOverrideSpriteCard && m_Material && m_Material->IsSpriteCard();
+
+	const SheetSequenceSample_t *pSample = GetSampleForSequence( flAge, flSheetPreviewSpeed, nSheetSequence, bLoopSheetPreview );
+	const SequenceSampleTextureCoords_t *pSample0 = &(pSample->m_TextureCoordData[0]);
+	const SequenceSampleTextureCoords_t *pSecondTexture0 = &(pSample->m_TextureCoordData[1]);
+	const SheetSequenceSample_t *pSample1Data = NULL;
+	const SequenceSampleTextureCoords_t *pSample1 = NULL;
+	
+	if ( (nSecondarySequence != -1) && IsMaterialDualSequence( m_Material ) )
+	{
+		const float SECONDARY_AGE_MULTIPLIER = 0.1f; // hardcoded 'best guess' at relative speed, since we don't want a whole UI for a second speed
+		float flSecondaryAge = flAge * SECONDARY_AGE_MULTIPLIER;
+		pSample1Data = GetSampleForSequence( flSecondaryAge, flSheetPreviewSpeed, nSecondarySequence, bLoopSheetPreview );
+		pSample1 = &(pSample1Data->m_TextureCoordData[0]);
+	}
+
+	CMeshBuilder meshBuilder;
+	meshBuilder.Begin( pMesh, MATERIAL_QUADS, 1 );
+
+	if ( bSpriteCardMaterial )
+	{
+		SpriteCardVert( meshBuilder, vCenter, flRadius, pSample, pSample0, pSecondTexture0, pSample1Data, pSample1, 0, 0 );
+	}
+	else
+	{
+		meshBuilder.Position3fv( (vCenter + Vector(-flRadius,-flRadius,0)).Base() );
+		meshBuilder.TexCoord2f( 0, pSample0->m_fLeft_U0, pSample0->m_fTop_V0 );
+	}
+	meshBuilder.Color4ub( 255, 255, 255, 255 );
+	meshBuilder.AdvanceVertex();
+
+	if ( bSpriteCardMaterial )
+	{
+		SpriteCardVert( meshBuilder, vCenter, flRadius, pSample, pSample0, pSecondTexture0, pSample1Data, pSample1, 1, 0 );
+	}
+	else
+	{
+		meshBuilder.Position3fv( (vCenter + Vector(+flRadius,-flRadius,0)).Base() );
+		meshBuilder.TexCoord2f( 0, pSample0->m_fRight_U0, pSample0->m_fTop_V0 );
+	}
+	meshBuilder.Color4ub( 255, 255, 255, 255 );
+	meshBuilder.AdvanceVertex();
+
+	if ( bSpriteCardMaterial )
+	{
+		SpriteCardVert( meshBuilder, vCenter, flRadius, pSample, pSample0, pSecondTexture0, pSample1Data, pSample1, 1, 1 );
+	}
+	else
+	{
+		meshBuilder.Position3fv( (vCenter + Vector(+flRadius,+flRadius,0)).Base() );
+		meshBuilder.TexCoord2f( 0, pSample0->m_fRight_U0, pSample0->m_fBottom_V0 );
+	}
+	meshBuilder.Color4ub( 255, 255, 255, 255 );
+	meshBuilder.AdvanceVertex();
+
+	if ( bSpriteCardMaterial )
+	{
+		SpriteCardVert( meshBuilder, vCenter, flRadius, pSample, pSample0, pSecondTexture0, pSample1Data, pSample1, 0, 1 );
+	}
+	else
+	{
+		meshBuilder.Position3fv( (vCenter + Vector(-flRadius,+flRadius,0)).Base() );
+		meshBuilder.TexCoord2f( 0, pSample0->m_fLeft_U0, pSample0->m_fBottom_V0 );
+	}
+	meshBuilder.Color4ub( 255, 255, 255, 255 );
+	meshBuilder.AdvanceVertex();
+
+	meshBuilder.End();
+	pMesh->Draw();
+}
+
+bool CSheetExtended::IsMaterialDualSequence( IMaterial* pMat )
+{
+	if ( !pMat )
+	{
+		return false;
+	}
+
+	bool bFound = false;
+	IMaterialVar *pVar = pMat->FindVar( "$DUALSEQUENCE", &bFound );
+
+	return ( pVar && bFound && pVar->IsDefined() && pVar->GetIntValue() );
+}
+
+bool CSheetExtended::IsMaterialSeparateAlphaColorMaterial( IMaterial* pMat )
+{
+	if ( !pMat || !IsMaterialDualSequence(pMat) )
+	{
+		return false;
+	}
+
+	bool bFound = false;
+	IMaterialVar *pVar = pMat->FindVar( "$SEQUENCE_BLEND_MODE", &bFound );
+
+	if ( !pVar || !bFound || !pVar->IsDefined() )
+		return false;
+
+	return (pVar->GetIntValue() == 1);
 }

@@ -9,28 +9,28 @@
 
 #define PROTECTED_THINGS_DISABLE
 
-#include <vgui/Cursor.h>
-#include <vgui/IInput.h>
-#include <vgui/ILocalize.h>
-#include <vgui/IPanel.h>
-#include <vgui/IScheme.h>
-#include <vgui/ISystem.h>
-#include <vgui/ISurface.h>
-#include <vgui/IVGui.h>
-#include <vgui/KeyCode.h>
+#include <vgui/cursor.h>
+#include <vgui/iinput.h>
+#include <vgui/ilocalize.h>
+#include <vgui/ipanel.h>
+#include <vgui/ischeme.h>
+#include <vgui/isystem.h>
+#include <vgui/isurface.h>
+#include <vgui/ivgui.h>
+#include <vgui/keycode.h>
 #include <keyvalues.h>
-#include <vgui/MouseCode.h>
+#include <vgui/mousecode.h>
 
-#include <vgui_controls/Button.h>
-#include <vgui_controls/Controls.h>
-#include <vgui_controls/ImageList.h>
-#include <vgui_controls/ImagePanel.h>
-#include <vgui_controls/Label.h>
-#include <vgui_controls/ListPanel.h>
-#include <vgui_controls/ScrollBar.h>
-#include <vgui_controls/TextImage.h>
-#include <vgui_controls/Menu.h>
-#include <vgui_controls/Tooltip.h>
+#include <vgui_controls/button.h>
+#include <vgui_controls/controls.h>
+#include <vgui_controls/imagelist.h>
+#include <vgui_controls/imagepanel.h>
+#include <vgui_controls/label.h>
+#include <vgui_controls/listpanel.h>
+#include <vgui_controls/scrollbar.h>
+#include <vgui_controls/textimage.h>
+#include <vgui_controls/menu.h>
+#include <vgui_controls/tooltip.h>
 
 // memdbgon must be the last include file in a .cpp file
 #include "tier0/memdbgon.h"
@@ -860,7 +860,7 @@ int ListPanel::FindColumn(const char *columnName)
 //			data->GetName() is used to uniquely identify an item
 //			data sub items are matched against column header name to be used in the table
 //-----------------------------------------------------------------------------
-int ListPanel::AddItem( const KeyValues *item, uintp userData, bool bScrollToItem, bool bSortOnAdd)
+int ListPanel::AddItem( const KeyValues *item, unsigned int userData, bool bScrollToItem, bool bSortOnAdd)
 {
 	FastSortListPanelItem *newitem = new FastSortListPanelItem;
 	newitem->kv = item->MakeCopy();
@@ -896,7 +896,7 @@ int ListPanel::AddItem( const KeyValues *item, uintp userData, bool bScrollToIte
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
-void ListPanel::SetUserData( int itemID, uintp userData )
+void ListPanel::SetUserData( int itemID, unsigned int userData )
 {
 	if ( !m_DataItems.IsValidIndex(itemID) )
 		return;
@@ -907,7 +907,7 @@ void ListPanel::SetUserData( int itemID, uintp userData )
 //-----------------------------------------------------------------------------
 // Purpose: Finds the first itemID with a matching userData
 //-----------------------------------------------------------------------------
-int ListPanel::GetItemIDFromUserData( uintp userData )
+int ListPanel::GetItemIDFromUserData( unsigned int userData )
 {
 	FOR_EACH_LL( m_DataItems, itemID )
 	{
@@ -1062,7 +1062,7 @@ ListPanelItem *ListPanel::GetItemData( int itemID )
 //-----------------------------------------------------------------------------
 // Purpose: returns user data for itemID
 //-----------------------------------------------------------------------------
-uintp ListPanel::GetItemUserData(int itemID)
+unsigned int ListPanel::GetItemUserData(int itemID)
 {
 	if ( !m_DataItems.IsValidIndex(itemID) )
 		return 0;
@@ -2364,6 +2364,7 @@ void ListPanel::OnKeyCodePressed(KeyCode code)
 		}
 		break;
 	case KEY_XBUTTON_A:
+	case STEAMCONTROLLER_A:
 		PostActionSignal( new KeyValues("ListPanelItemChosen", "itemID", m_SelectedItems[0] ));
 		break;
 	default:

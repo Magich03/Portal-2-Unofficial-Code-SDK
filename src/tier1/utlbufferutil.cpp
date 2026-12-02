@@ -52,19 +52,19 @@ static void SerializeFloat( CUtlBuffer &buf, float f )
 {
 	Assert( buf.IsText() );
 
-	// Keep the familiar fixed representation when it preserves the value.
-	// SOA snapshot integer bits can appear as very small floats, for which
-	// ten decimal places are insufficient. Nine significant digits suffice
-	// to round-trip every finite binary32 value.
+	// FIXME: Print this in a way that we never lose precision
 	char pTemp[256];
 	int nLen = Q_snprintf( pTemp, sizeof(pTemp), "%.10f", f );
 	while ( nLen > 0 && pTemp[nLen-1] == '0' )
-		pTemp[--nLen] = 0;
+	{
+		--nLen;
+		pTemp[nLen] = 0;
+	}
 	if ( nLen > 0 && pTemp[nLen-1] == '.' )
-		pTemp[--nLen] = 0;
-	const float restored = static_cast<float>( strtod( pTemp, NULL ) );
-	if ( memcmp( &restored, &f, sizeof(f) ) != 0 )
-		Q_snprintf( pTemp, sizeof(pTemp), "%.9g", f );
+	{
+		--nLen;
+		pTemp[nLen] = 0;
+	}
 	buf.PutString( pTemp );
 }
 

@@ -17,7 +17,7 @@ CMemoryLog g_MemoryLog;
 
 const char *GetMapName( void )
 {
-	static char mapName[32];
+	static char mapName[ MAX_MAP_NAME ];
 	mapName[0] = 0;
 	if ( gpGlobals->mapname.ToCStr() )
 		V_strncpy( mapName, gpGlobals->mapname.ToCStr(), sizeof( mapName ) );

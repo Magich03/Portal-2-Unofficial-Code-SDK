@@ -21,7 +21,7 @@ public:
 	DECLARE_CLIENTCLASS();
 	DECLARE_PREDICTABLE();
 
-	virtual int DrawModel( int flags, const RenderableInstance_t& instance );
+	virtual int DrawModel( int flags, const RenderableInstance_t &instance );
 
 private:
 
@@ -192,14 +192,14 @@ void ComputeRenderInfo( mstudiobbox_t *pHitBox, const matrix3x4_t &hitboxToWorld
 // Input  : flags - 
 // Output : int
 //-----------------------------------------------------------------------------
-int C_WeaponPhysCannon::DrawModel( int flags, const RenderableInstance_t& instance )
+int C_WeaponPhysCannon::DrawModel( int flags, const RenderableInstance_t &instance )
 {
 	// If we're not ugrading, don't do anything special
 	if ( m_bIsCurrentlyUpgrading == false && m_bWasUpgraded == false )
 		return BaseClass::DrawModel( flags, instance );
 
 	if ( gpGlobals->frametime == 0 )
-		return BaseClass::DrawModel( flags, instance);
+		return BaseClass::DrawModel( flags, instance );
 
 	if ( !m_bReadyToDraw )
 		return 0;

@@ -12,7 +12,7 @@
 #include "ai_agent.h"
 #include "ai_behavior.h"
 #include "player_pickup.h"
-#include "IEffects.h"
+#include "ieffects.h"
 
 class CAI_BaseNPC;
 

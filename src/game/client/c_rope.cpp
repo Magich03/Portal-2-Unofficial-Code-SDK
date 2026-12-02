@@ -15,7 +15,7 @@
 #include "tier0/vprof.h"
 #include "c_te_effect_dispatch.h"
 #include "collisionutils.h"
-#include <KeyValues.h>
+#include <keyvalues.h>
 #include <bitbuf.h>
 #include "utllinkedlist.h"
 #include "materialsystem/imaterialsystemhardwareconfig.h"
@@ -65,7 +65,7 @@ IMPLEMENT_CLIENTCLASS_DT_NOBASE( C_RopeKeyframe, DT_RopeKeyframe, CRopeKeyframe 
 	RecvPropInt( RECVINFO( m_iParentAttachment ) ),
 
 #if 1
-// #ifndef _X360 -- X360 client and Win32 XLSP dedicated server need equivalent SendTables
+// #ifndef _GAMECONSOLE -- X360 client and Win32 XLSP dedicated server need equivalent SendTables
 	RecvPropInt( RECVINFO( m_nMinCPULevel ) ), 
 	RecvPropInt( RECVINFO( m_nMaxCPULevel ) ), 
 	RecvPropInt( RECVINFO( m_nMinGPULevel ) ), 
@@ -142,7 +142,7 @@ public:
 
 	void ResetRenderCache( void );
 	void AddToRenderCache( C_RopeKeyframe *pRope );
-	void DrawRenderCache( bool bShadowDepth );
+	void DrawRenderCache( IMatRenderContext *pRenderContext, bool bShadowDepth );
 	
 	enum { MAX_ROPE_RENDERCACHE	= 128 };
 
@@ -248,22 +248,29 @@ void CRopeManager::AddToRenderCache( C_RopeKeyframe *pRope )
 	m_aRenderCache[iRenderCache].m_aCache[m_aRenderCache[iRenderCache].m_nCacheCount] = pRope;
 	++m_aRenderCache[iRenderCache].m_nCacheCount;
 }
-#define OUTPUT_2SPLINE_VERTS( t, u )									\
-	meshBuilder.Color4ub( nRed, nGreen, nBlue, nAlpha );	\
-	meshBuilder.Position3f( (t), u, 0 );					\
-	meshBuilder.TexCoord4fv( 0, vecP0.Base() );				\
-	meshBuilder.TexCoord4fv( 1, vecP1.Base() );				\
-	meshBuilder.TexCoord4fv( 2, vecP2.Base() );				\
-	meshBuilder.TexCoord4fv( 3, vecP3.Base() );				\
-	meshBuilder.AdvanceVertexF<VTX_HAVEPOS | VTX_HAVECOLOR, 5>(); \
-	meshBuilder.Color4ub( nRed, nGreen, nBlue, nAlpha );	\
-	meshBuilder.Position3f( (t), u, 1 );					\
-	meshBuilder.TexCoord4fv( 0, vecP0.Base() );				\
-	meshBuilder.TexCoord4fv( 1, vecP1.Base() );				\
-	meshBuilder.TexCoord4fv( 2, vecP2.Base() );				\
-	meshBuilder.TexCoord4fv( 3, vecP3.Base() );				\
-	meshBuilder.AdvanceVertexF<VTX_HAVEPOS | VTX_HAVECOLOR, 5>(); 
+#define OUTPUT_2SPLINE_VERTS( v, t, u )							\
+	meshBuilder.Color4ub( v, nRed, nGreen, nBlue, nAlpha );		\
+	meshBuilder.Position3f( v, (t), u, 0 );						\
+	meshBuilder.TexCoord4fv( v, 0, vecP0.Base() );				\
+	meshBuilder.TexCoord4fv( v, 1, vecP1.Base() );				\
+	meshBuilder.TexCoord4fv( v, 2, vecP2.Base() );				\
+	meshBuilder.TexCoord4fv( v, 3, vecP3.Base() );				\
+	meshBuilder.Color4ub( v + 1, nRed, nGreen, nBlue, nAlpha );	\
+	meshBuilder.Position3f( v + 1, (t), u, 1 );					\
+	meshBuilder.TexCoord4fv( v + 1, 0, vecP0.Base() );			\
+	meshBuilder.TexCoord4fv( v + 1, 1, vecP1.Base() );			\
+	meshBuilder.TexCoord4fv( v + 1, 2, vecP2.Base() );			\
+	meshBuilder.TexCoord4fv( v + 1, 3, vecP3.Base() );			\
+	v += 2;
 
+#define OUTPUT_SPLINE_QUAD( i, c )								\
+	meshBuilder.FastIndex( i, c );								\
+	meshBuilder.FastIndex( i + 1, c + 1 );						\
+	meshBuilder.FastIndex( i + 2, c + 2 );						\
+	meshBuilder.FastIndex( i + 3, c + 1 );						\
+	meshBuilder.FastIndex( i + 4, c + 3 );						\
+	meshBuilder.FastIndex( i + 5, c + 2 );						\
+	i += 6;														
 
 void CRopeManager::DrawRenderCache_NonQueued( bool bShadowDepth, RopeRenderData_t *pRenderCache, int nRenderCacheCount, const Vector &vCurrentViewForward, const Vector &vCurrentViewOrigin, C_RopeKeyframe::BuildRopeQueuedData_t *pBuildRopeQueuedData, CThreadFastMutex *pRopeDataMutex )
 {
@@ -284,6 +291,7 @@ void CRopeManager::DrawRenderCache_NonQueued( bool bShadowDepth, RopeRenderData_
 	CMatRenderContextPtr pRenderContext( materials );
 
 	// UNDONE: needs to use the queued data
+	do
 	{
 		AUTO_LOCK_FM( *pRopeDataMutex );
 		int defaultSubdiv = rope_subdiv.GetInt();
@@ -322,12 +330,21 @@ void CRopeManager::DrawRenderCache_NonQueued( bool bShadowDepth, RopeRenderData_
 			int meshVertCount = MIN(nTotalVerts, nMaxVertices);
 			int meshIndexCount = MIN(nTotalIndices, nMaxIndices);
 			meshBuilder.Begin( pMesh, MATERIAL_TRIANGLES, meshVertCount, meshIndexCount );
+			if ( meshBuilder.m_ActualVertexSize == 0 )
+			{
+				// We're likely in alt+tab, and since we're using fast vertex/index routines, we need to see if we're writing into valid vertex data
+				meshBuilder.End();
+				break;
+			}
+
 			int nCurIDX = 0;
 
 			int availableVerts = meshVertCount;
 			int availableIndices = meshIndexCount;
 			float flLastU = 1.0f;
 
+			int nVertices = 0;
+			int nIndices = 0;
 			for ( int iCache = 0; iCache < nCacheCount; ++iCache )
 			{
 				C_RopeKeyframe *pRope = pRenderCache[iRenderCache].m_aCache[iCache];
@@ -403,6 +420,8 @@ void CRopeManager::DrawRenderCache_NonQueued( bool bShadowDepth, RopeRenderData_
 					{
 						if ( ! nSegmentsAvailableInBuffer )
 						{
+							meshBuilder.AdvanceVerticesF<VTX_HAVEPOS | VTX_HAVECOLOR, 5>( nVertices );
+							meshBuilder.AdvanceIndices( nIndices );
 							meshBuilder.End();
 							pMesh->Draw();
 							nTotalVerts -= (meshVertCount - availableVerts);
@@ -410,10 +429,12 @@ void CRopeManager::DrawRenderCache_NonQueued( bool bShadowDepth, RopeRenderData_
 							meshVertCount = MIN(nTotalVerts, nMaxVertices);
 							meshIndexCount = MIN(nTotalIndices, nMaxIndices);
 							meshBuilder.Begin( pMesh, MATERIAL_TRIANGLES, meshVertCount, meshIndexCount );
+							nVertices = 0;
+							nIndices = 0;
 							availableVerts = meshVertCount;
 							availableIndices = meshIndexCount;
 							// copy the last emitted points
-							OUTPUT_2SPLINE_VERTS( flT, flLastU );
+							OUTPUT_2SPLINE_VERTS( nVertices, flT, flLastU );
 
 							nSegmentsAvailableInBuffer = MIN( ( availableVerts - 2 ) / nNumVerticesPerSegment,
 								availableIndices / nNumIndicesPerSegment );
@@ -428,17 +449,12 @@ void CRopeManager::DrawRenderCache_NonQueued( bool bShadowDepth, RopeRenderData_
 							nRed = FastFToC( (vColor0.x * omt) + (vColor1.x*flT) );
 							nGreen = FastFToC( (vColor0.y * omt) + (vColor1.y*flT) );
 							nBlue = FastFToC( (vColor0.z * omt) + (vColor1.z*flT) );
-							OUTPUT_2SPLINE_VERTS( flT, flU );
+							OUTPUT_2SPLINE_VERTS( nVertices, flT, flU );
 							flT += m_flTStep;
 							flU += flDU;
 							if ( ! bFirstPoint )
 							{
-								meshBuilder.FastIndex( nCurIDX );
-								meshBuilder.FastIndex( nCurIDX+1 );
-								meshBuilder.FastIndex( nCurIDX+2 );
-								meshBuilder.FastIndex( nCurIDX+1 );
-								meshBuilder.FastIndex( nCurIDX+3 );
-								meshBuilder.FastIndex( nCurIDX+2 );
+								OUTPUT_SPLINE_QUAD( nIndices, nCurIDX );
 								nCurIDX += 2;
 							}
 							bFirstPoint = false;
@@ -471,22 +487,20 @@ void CRopeManager::DrawRenderCache_NonQueued( bool bShadowDepth, RopeRenderData_
 					} while( --nSegmentsToRender );
 
 					// output last piece
-					OUTPUT_2SPLINE_VERTS( 1.0, flU );
-					meshBuilder.FastIndex( nCurIDX );
-					meshBuilder.FastIndex( nCurIDX+1 );
-					meshBuilder.FastIndex( nCurIDX+2 );
-					meshBuilder.FastIndex( nCurIDX+1 );
-					meshBuilder.FastIndex( nCurIDX+3 );
-					meshBuilder.FastIndex( nCurIDX+2 );
+					OUTPUT_2SPLINE_VERTS( nVertices, 1.0, flU );
+					OUTPUT_SPLINE_QUAD( nIndices, nCurIDX );
 					nCurIDX += 4;
 					flLastU = flU;
 				}
 			}
 
+			meshBuilder.AdvanceVerticesF<VTX_HAVEPOS | VTX_HAVECOLOR, 5>( nVertices );
+			meshBuilder.AdvanceIndices( nIndices );
 			meshBuilder.End();
 			pMesh->Draw();
 		}
 	}
+	while( false ); //wrap in a single execution loop for bail out scenarios
 
 	m_RopeQueuedRenderCaches_Mutex.Lock();
 	if( pBuildRopeQueuedData && (m_RopeQueuedRenderCaches.Count() != 0) )
@@ -503,7 +517,7 @@ ConVar r_queued_ropes( "r_queued_ropes", "1" );
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-void CRopeManager::DrawRenderCache( bool bShadowDepth )
+void CRopeManager::DrawRenderCache( IMatRenderContext *pRenderContext, bool bShadowDepth )
 {
 	int iRenderCacheCount = m_aRenderCache.Count();
 
@@ -517,7 +531,6 @@ void CRopeManager::DrawRenderCache( bool bShadowDepth )
 	Vector vForward = CurrentViewForward();
 	Vector vOrigin = CurrentViewOrigin();
 
-	CMatRenderContextPtr pRenderContext(materials);
 	ICallQueue *pCallQueue;
 	if( r_queued_ropes.GetBool() && (pCallQueue = pRenderContext->GetCallQueue()) != NULL )
 	{
@@ -1290,7 +1303,7 @@ bool C_RopeKeyframe::ShouldDraw()
 	if( !(m_RopeFlags & ROPE_SIMULATE) )
 		return false;
 
-	if ( !IsX360() )
+	if ( !IsGameConsole() )
 	{
 		CPULevel_t nCPULevel = GetCPULevel();
 		bool bNoDraw = ( GetMinCPULevel() && GetMinCPULevel()-1 > nCPULevel );

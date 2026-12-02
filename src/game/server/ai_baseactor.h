@@ -1,4 +1,4 @@
-//========= Copyright Â© 1996-2005, Valve Corporation, All rights reserved. ============//
+//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: Hooks and classes for the support of humanoid NPCs with 
 //			groovy facial animation capabilities, aka, "Actors"
@@ -10,7 +10,7 @@
 
 #include "ai_basehumanoid.h"
 #include "ai_speech.h"
-#include "AI_Interest_Target.h"
+#include "ai_interest_target.h"
 #include <limits.h>
 
 
@@ -148,7 +148,7 @@ public:
 
 	virtual void			GatherConditions( void );
 
-	bool					ValidHeadTarget(const Vector& lookTargetDir, float flDist);
+	bool					ValidHeadTarget( const Vector &lookTargetDir, float flDist );
 	void					AccumulateIdealYaw( float flYaw, float flIntensity );
 	bool					SetAccumulatedYawAndUpdate( void );
 
@@ -170,7 +170,7 @@ public:
 
 	// called from GatherConditions() for now because can't think of a better
 	// place to poll it from. Returns true if speaking was tried.
-	bool UpdateRemarkableSpeech();
+	bool UpdateRemarkableSpeech() RESTRICT;
 
 	inline void EnableRemarkables( bool bEnabled ) { m_bRemarkablePolling = bEnabled; }
 
@@ -209,7 +209,7 @@ public:
 
 public:
 	//---------------------------------
-	virtual void			Teleport( const Vector *newPosition, const QAngle *newAngles, const Vector *newVelocity, bool bUseSlowHighAccuracyContacts = false );
+	virtual void			Teleport( const Vector *newPosition, const QAngle *newAngles, const Vector *newVelocity, bool bUseSlowHighAccuracyContacts = true );
 	void					InvalidateBoneCache( void );
 
 	DECLARE_DATADESC();

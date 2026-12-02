@@ -6,11 +6,11 @@
 
 #include "cbase.h"
 #include "vchallengemodedialog.h"
-#include "VFooterPanel.h"
-#include "VGenericPanelList.h"
-//#include "vgui_controls/ImagePanel.h"
-#include "vgui/ISurface.h"
-#include "vgui/IVGui.h"
+#include "vfooterpanel.h"
+#include "vgenericpanellist.h"
+//#include "vgui_controls/imagepanel.h"
+#include "vgui/isurface.h"
+#include "vgui/ivgui.h"
 #include "vgui/ilocalize.h"
 #include "vgui_controls/scrollbar.h"
 #include "shareddefs.h"
@@ -209,6 +209,7 @@ void CMapListItem::OnKeyCodePressed( vgui::KeyCode code )
 	switch( GetBaseButtonCode( code ) )
 	{
 	case KEY_XBUTTON_A:
+	case STEAMCONTROLLER_A:
 	case KEY_ENTER:
 		ActivateSelectedItem();
 		return;
@@ -577,7 +578,7 @@ void CChallengeModeDialog::OnKeyCodePressed( vgui::KeyCode code )
 			CMapListItem* pListItem = static_cast< CMapListItem* >( m_pChapterList->GetSelectedPanelItem() );
 			if ( pListItem )
 			{
-				if ( code == KEY_XBUTTON_A )
+				if ( code == KEY_XBUTTON_A || code == STEAMCONTROLLER_A )
 				{
 					//pListItem->OnKeyCodePressed( code );
 					NavigateRight();
@@ -590,7 +591,7 @@ void CChallengeModeDialog::OnKeyCodePressed( vgui::KeyCode code )
 			CMapListItem* pListItem = static_cast< CMapListItem* >( m_pMapList->GetSelectedPanelItem() );
 			if ( pListItem )
 			{
-				if ( code == KEY_XBUTTON_A )
+				if ( code == KEY_XBUTTON_A || code == STEAMCONTROLLER_A )
 				{
 					pListItem->OnKeyCodePressed( code );
 					return;

@@ -153,6 +153,9 @@ END_DATADESC()
 
 
 IMPLEMENT_SERVERCLASS_ST(CBaseToggle, DT_BaseToggle)
+	SendPropVector( SENDINFO( m_vecFinalDest ) ),
+	SendPropInt( SENDINFO( m_movementType ) ),
+	SendPropFloat( SENDINFO( m_flMoveTargetTime ) ),
 END_SEND_TABLE()
 
 
@@ -230,6 +233,7 @@ void CBaseToggle::LinearMove( const Vector &vecDest, float flSpeed )
 
 	// set m_flNextThink to trigger a call to LinearMoveDone when dest is reached
 	SetMoveDoneTime( flTravelTime );
+	m_flMoveTargetTime = gpGlobals->curtime + flTravelTime;
 
 	// scale the destdelta vector by the time spent traveling to get velocity
 	SetLocalVelocity( vecDestDelta / flTravelTime );

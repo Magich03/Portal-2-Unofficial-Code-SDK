@@ -53,11 +53,6 @@ void CC_DropPrimary( void )
 
 static ConCommand dropprimary("dropprimary", CC_DropPrimary, "dropprimary: Drops the primary weapon of the player.");
 
-// link to the correct class.
-#if !defined ( HL2MP ) && !defined ( PORTAL )
-LINK_ENTITY_TO_CLASS( player, C_BaseHLPlayer );
-#endif
-
 //-----------------------------------------------------------------------------
 // Constructor
 //-----------------------------------------------------------------------------
@@ -641,3 +636,10 @@ bool C_BaseHLPlayer::CreateMove( float flInputSampleTime, CUserCmd *pCmd )
 
 	return bResult;
 }
+
+bool C_BaseHLPlayer::ShouldRegenerateOriginFromCellBits() const
+{
+	// uses cells for local players too
+	return true;
+}
+

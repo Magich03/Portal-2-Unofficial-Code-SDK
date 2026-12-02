@@ -4,16 +4,16 @@
 //
 //=============================================================================//
 
-#include "OptionsSubAudio.h"
+#include "optionssubaudio.h"
 
-#include "CvarSlider.h"
-#include "EngineInterface.h"
-#include "ModInfo.h"
-#include "vgui_controls/ComboBox.h"
-#include "vgui_controls/QueryBox.h"
-#include "tier1/KeyValues.h"
+#include "cvarslider.h"
+#include "engineinterface.h"
+#include "modinfo.h"
+#include "vgui_controls/combobox.h"
+#include "vgui_controls/querybox.h"
+#include "tier1/keyvalues.h"
 #include "tier1/convar.h"
-#include "vgui/IInput.h"
+#include "vgui/iinput.h"
 #ifndef NO_STEAM
 #include "steam/steam_api.h"
 #endif
@@ -402,7 +402,7 @@ void COptionsSubAudioThirdPartyCreditsDlg::Activate()
 void COptionsSubAudioThirdPartyCreditsDlg::OnKeyCodeTyped(vgui::KeyCode code)
 {
 	// force ourselves to be closed if the escape key it pressed
-	if (code == KEY_ESCAPE)
+	if (code == KEY_ESCAPE || code == STEAMCONTROLLER_B || code == STEAMCONTROLLER_START )
 	{
 		Close();
 	}

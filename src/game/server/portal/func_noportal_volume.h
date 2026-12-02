@@ -20,6 +20,7 @@ class CFuncNoPortalVolume : public CBaseEntity
 {
 public:
 	DECLARE_CLASS( CFuncNoPortalVolume, CBaseEntity );
+	DECLARE_SERVERCLASS();
 
 	CFuncNoPortalVolume();
 	~CFuncNoPortalVolume();
@@ -43,7 +44,7 @@ public:
 	DECLARE_DATADESC();
 
 private:
-	bool					m_bActive;			// are we currently blocking portals
+	CNetworkVar( bool, m_bActive );			// are we currently blocking portals
 	unsigned int			m_iListIndex;		// what is my index into the global noportal_volume list
 	
 	

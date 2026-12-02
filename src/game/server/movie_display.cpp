@@ -5,7 +5,7 @@
 //=====================================================================================//
 
 #include "cbase.h"
-#include "EnvMessage.h"
+#include "envmessage.h"
 #include "fmtstr.h"
 #include "vguiscreen.h"
 #include "filesystem.h"
@@ -262,7 +262,7 @@ void CMovieDisplay::Precache( void )
 	if ( m_bForcePrecache )
 	{
 		DevMsg( "Precaching vgui_movie_display %s with movie %s\n", m_iName->ToCStr(), m_szMovieFilename.Get() );
-		// PrecacheMovie( m_szMovieFilename ); asw engine limitation, we dont need precaching anyways
+		PrecacheMovie( m_szMovieFilename );
 	}
 }
 

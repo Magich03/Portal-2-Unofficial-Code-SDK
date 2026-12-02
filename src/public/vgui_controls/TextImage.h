@@ -13,8 +13,8 @@
 #endif
 
 #include <vgui/vgui.h>
-#include <vgui/ILocalize.h>
-#include <vgui_controls/Image.h>
+#include <vgui/ilocalize.h>
+#include <vgui_controls/image.h>
 
 #include <utlvector.h>
 #include <utlsortvector.h>

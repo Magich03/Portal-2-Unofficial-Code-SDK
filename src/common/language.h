@@ -32,12 +32,22 @@ enum ELanguage
 	k_Lang_Finnish,
 	k_Lang_Norwegian,
 	k_Lang_Swedish,
+	k_Lang_Romanian,
+	k_Lang_Turkish,
+	k_Lang_Hungarian,
+	k_Lang_Czech,
+	k_Lang_Brazilian,
+	k_Lang_Bulgarian,
 	k_Lang_MAX
 };
 
-ELanguage PchLanguageToELanguage(const char *pchShortName);
+ELanguage PchLanguageToELanguage(const char *pchShortName, ELanguage eDefault = k_Lang_English );
+ELanguage PchLanguageICUCodeToELanguage( const char *pchICUCode, ELanguage eDefault = k_Lang_English );
 const char *GetLanguageShortName( ELanguage eLang );
+const char *GetLanguageICUName( ELanguage eLang );
 const char *GetLanguageVGUILocalization( ELanguage eLang );
-const char *GetLanguageName( ELanguage eLang );
+const char *GetLangugeCLocaleName( ELanguage eLang );
+int GetLanguageCodeID(ELanguage eLang);
 
 #endif /* LANG_H */
+

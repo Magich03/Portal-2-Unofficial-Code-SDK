@@ -6,9 +6,9 @@
 //
 //=============================================================================//
 #include "cbase.h"
-#include "EventLog.h"
+#include "eventlog.h"
 #include "team.h"
-#include "KeyValues.h"
+#include "keyvalues.h"
 #include "nav.h"
 #include "nav_area.h"
 

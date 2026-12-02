@@ -4,14 +4,16 @@
 //
 //=====================================================================================//
 
-#include "VFooterPanel.h"
-#include "vgui/IPanel.h"
-#include "vgui_controls/ImagePanel.h"
-#include "vgui_controls/Controls.h"
-#include "vgui/ISurface.h"
+#include "vfooterpanel.h"
+#include "vgui/ipanel.h"
+#include "vgui_controls/imagepanel.h"
+#include "vgui_controls/controls.h"
+#include "vgui/isurface.h"
 #include "vgui/ilocalize.h"
 #include "tier1/fmtstr.h"
 #include "transitionpanel.h"
+#include "inputsystem/iinputsystem.h"
+#include "input.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -36,7 +38,6 @@ public:
 
 protected:
 	virtual void PaintBackground( void );
-	virtual void Paint( void );
 	virtual void ApplySchemeSettings( vgui::IScheme *pScheme );
 
 private:
@@ -97,21 +98,8 @@ void CFooterBitmapButton::ApplySchemeSettings( vgui::IScheme *pScheme )
 	m_AltBorderDepressedColor = GetSchemeColor( "FooterPanel.BorderDepressedColorAlt", pScheme );
 }
 
-void CFooterBitmapButton::Paint()
-{
-	// don't draw if controller is active
-	if (BASEMODPANEL_SINGLETON.IsControllerActive())
-		return;
-
-	BaseClass::Paint();
-}
-
 void CFooterBitmapButton::PaintBackground( void )
 {
-	// don't draw if controller is active
-	if (BASEMODPANEL_SINGLETON.IsControllerActive())
-		return;
-
 	int x, y, wide, tall;
 	GetBounds( x, y, wide, tall );
 
@@ -189,6 +177,9 @@ CBaseModFooterPanel::CBaseModFooterPanel( vgui::Panel *parent, const char *panel
 
 	m_bUsesAlternateTiles = false;
 
+	m_bWasControllerActive = false;
+	m_bWasSteamController = false;
+
 #ifdef _PS3
 	m_pAvatarImage = NULL;
 	m_xuidAvatarImage = 0ull;
@@ -221,7 +212,10 @@ void CBaseModFooterPanel::ApplySchemeSettings( vgui::IScheme *pScheme )
 	SetPaintBackgroundEnabled( true );
 
 	const char *pButtonFont = pScheme->GetResourceString( "FooterPanel.ButtonFont" );
-	m_hButtonFont = pScheme->GetFont( pButtonFont, true );
+	const char *pButtonFontSC = pScheme->GetResourceString( "FooterPanel.ButtonFontSC" );
+	m_hButtonControllerFont = pScheme->GetFont( pButtonFont, true );
+	m_hButtonSCControllerFont = pScheme->GetFont( pButtonFontSC, true );
+	DetermineButtonFont();
 
 	const char *pTextFont = pScheme->GetResourceString( "FooterPanel.TextFont" );
 	m_hButtonTextLargeFont = pScheme->GetFont( pTextFont, true );
@@ -254,15 +248,18 @@ void CBaseModFooterPanel::ApplySchemeSettings( vgui::IScheme *pScheme )
 	m_nButtonPaddingX = atoi( pScheme->GetResourceString( "FooterPanel.ButtonPaddingX" ) );
 	m_nButtonPaddingX = vgui::scheme()->GetProportionalScaledValue( m_nButtonPaddingX );
 
-	for ( int i = 0; i < MAX_FOOTER_BUTTONS; i++ )
+	if ( !IsGameConsole() )
 	{
-		m_pButtons[i]->SetFont( m_hButtonTextFont );
-		m_pButtons[i]->SetArmedSound( CBaseModPanel::GetSingleton().GetUISoundName( UISOUND_FOCUS ) );
-		m_pButtons[i]->SetCommand( CFmtStr( "Btn%d", i ) );
-
-		if ( m_nTextOffsetX || m_nTextOffsetY )
+		for ( int i = 0; i < MAX_FOOTER_BUTTONS; i++ )
 		{
-			m_pButtons[i]->SetTextInset( m_nTextOffsetX, m_nTextOffsetY );
+			m_pButtons[i]->SetFont( m_hButtonTextFont );
+			m_pButtons[i]->SetArmedSound( CBaseModPanel::GetSingleton().GetUISoundName( UISOUND_FOCUS ) );
+			m_pButtons[i]->SetCommand( CFmtStr( "Btn%d", i ) );
+
+			if ( m_nTextOffsetX || m_nTextOffsetY )
+			{
+				m_pButtons[i]->SetTextInset( m_nTextOffsetX, m_nTextOffsetY );
+			}
 		}
 	}
 
@@ -291,6 +288,18 @@ void CBaseModFooterPanel::ApplySchemeSettings( vgui::IScheme *pScheme )
 	m_bInitialized = true;
 }
 
+void CBaseModFooterPanel::DetermineButtonFont( void )
+{
+	if ( !IsGameConsole() && g_pInputSystem->IsSteamControllerActive() )
+	{
+		m_hButtonFont = m_hButtonSCControllerFont;
+	}
+	else
+	{
+		m_hButtonFont = m_hButtonControllerFont;
+	}
+}
+
 void CBaseModFooterPanel::FixLayout()
 {
 	if ( !m_bInitialized )
@@ -306,74 +315,85 @@ void CBaseModFooterPanel::FixLayout()
 
 	int nButtonWide, nButtonTall;
 
+	DetermineButtonFont();
 	DetermineFooterFont();
 
 	// Determine if we're an alternate tile type
 	CBaseModFrame *pFrame = BASEMODPANEL_SINGLETON.GetWindow( BASEMODPANEL_SINGLETON.GetActiveWindowType() );
-	m_bUsesAlternateTiles = ( pFrame && pFrame->UsesAlternateTiles() );	
+	
+	bool bControllerIsActive = ::input->ControllerModeActive() || g_pInputSystem->IsSteamControllerActive();
+	m_bUsesAlternateTiles = ( pFrame && pFrame->UsesAlternateTiles() ) || ( bControllerIsActive );	
 
-	Button_t buttonOrder[MAX_FOOTER_BUTTONS] = { FB_NONE };
-	GetButtonOrder( pFooterData->m_Format, buttonOrder );
-
-	for ( int i = 0; i < ARRAYSIZE( buttonOrder ); i++ )
+	if ( !IsGameConsole() )
 	{
-		CFooterBitmapButton *pButton = m_pButtons[i];
-		if ( !pButton )
-			continue;
+		Button_t buttonOrder[MAX_FOOTER_BUTTONS] = { FB_NONE };
+		GetButtonOrder( pFooterData->m_Format, buttonOrder );
 
-		Button_t nButton = buttonOrder[i];
-		pButton->SetVisible( ( nButton & pFooterData->m_Buttons ) != 0 );
-		pButton->SetUsesAlternateTiles( m_bUsesAlternateTiles );
+		for ( int i = 0; i < ARRAYSIZE( buttonOrder ); i++ )
+		{
+			CFooterBitmapButton *pButton = m_pButtons[i];
+			if ( !pButton )
+				continue;
 
-		if ( !( nButton & pFooterData->m_Buttons ) )
-			continue;
+			Button_t nButton = buttonOrder[i];
+			pButton->SetVisible( ( nButton & pFooterData->m_Buttons ) != 0 && !bControllerIsActive );
+			pButton->SetUsesAlternateTiles( m_bUsesAlternateTiles );
 
-		if ( nButton & FB_ABUTTON )
-		{
-			pButton->SetText( pFooterData->m_AButtonText.Get() );
-		}
-		else if ( nButton & FB_BBUTTON )
-		{
-			pButton->SetText( pFooterData->m_BButtonText.Get() );
-		}
-		else if ( nButton & FB_XBUTTON )
-		{
-			pButton->SetText( pFooterData->m_XButtonText.Get() );
-		}
-		else if ( nButton & FB_YBUTTON )
-		{
-			pButton->SetText( pFooterData->m_YButtonText.Get() );
-		}
-		else if ( nButton & FB_DPAD )
-		{
-			pButton->SetText( pFooterData->m_DPadButtonText.Get() );
-		}
-		else if ( nButton & FB_LSHOULDER )
-		{
-			pButton->SetText( pFooterData->m_LShoulderButtonText.Get() );
-		}
+			if ( !( nButton & pFooterData->m_Buttons ) )
+				continue;
 
-		pButton->GetContentSize( nButtonWide, nButtonTall );
-		pButton->SetBounds( x, pFooterData->m_nY, nButtonWide + m_nButtonPaddingX, nButtonTall );
+			if ( nButton & FB_ABUTTON )
+			{
+				pButton->SetText( pFooterData->m_AButtonText.Get() );
+			}
+			else if ( nButton & FB_BBUTTON )
+			{
+				pButton->SetText( pFooterData->m_BButtonText.Get() );
+			}
+			else if ( nButton & FB_XBUTTON )
+			{
+				pButton->SetText( pFooterData->m_XButtonText.Get() );
+			}
+			else if ( nButton & FB_YBUTTON )
+			{
+				pButton->SetText( pFooterData->m_YButtonText.Get() );
+			}
+			else if ( nButton & FB_DPAD )
+			{
+				pButton->SetText( pFooterData->m_DPadButtonText.Get() );
+			}
+			else if ( nButton & FB_LSHOULDER )
+			{
+				pButton->SetText( pFooterData->m_LShoulderButtonText.Get() );
+			}
 
-		pButton->SetContentAlignment( vgui::Label::a_center );
-		if ( bIsEnglish )
-		{
-			pButton->SetAllCaps( true );
+			pButton->GetContentSize( nButtonWide, nButtonTall );
+			pButton->SetBounds( x, pFooterData->m_nY, nButtonWide + m_nButtonPaddingX, nButtonTall );
+
+			pButton->SetContentAlignment( vgui::Label::a_center );
+			if ( bIsEnglish )
+			{
+				pButton->SetAllCaps( true );
+			}
+
+			// Setup our text color (and all of our other items)
+			Color textColor = ( m_bUsesAlternateTiles ) ? m_TextColorAlt : m_TextColor;
+			pButton->SetDefaultColor( textColor, Color(0,0,0,0) );
+			pButton->SetDepressedColor( textColor, Color(0,0,0,0) );
+			pButton->SetArmedColor( textColor, Color(0,0,0,0) );
+
+			x += nButtonWide + m_nButtonPaddingX + m_nButtonGapX;
 		}
-
-		// Setup our text color (and all of our other items)
-		Color textColor = ( m_bUsesAlternateTiles ) ? m_TextColorAlt : m_TextColor;
-		pButton->SetDefaultColor( textColor, Color(0,0,0,0) );
-		pButton->SetDepressedColor( textColor, Color(0,0,0,0) );
-		pButton->SetArmedColor( textColor, Color(0,0,0,0) );
-
-		x += nButtonWide + m_nButtonPaddingX + m_nButtonGapX;
 	}
 }
 
 void CBaseModFooterPanel::DetermineFooterFont()
 {
+	if ( !IsGameConsole() )
+	{
+		return;
+	}
+	
 	if ( !m_bInitialized )
 	{
 		return;
@@ -626,9 +646,8 @@ void CBaseModFooterPanel::DrawButtonAndText( int &x, int &y, const char *pButton
 			yText += -( textTall / 2 ) + m_nTextOffsetY;
 		}
 
-		// Current Portal 2 swaps these when using a controller so they contrast better
-		Color textColor = ( m_bUsesAlternateTiles ) ? m_TextColor : m_TextColorAlt;
-		Color inGameTextColor = ( m_bUsesAlternateTiles ) ? m_InGameTextColor : m_InGameTextColorAlt;
+		Color textColor = ( m_bUsesAlternateTiles ) ? m_TextColorAlt : m_TextColor;
+		Color inGameTextColor = ( m_bUsesAlternateTiles ) ? m_InGameTextColorAlt : m_InGameTextColor;
 
 		vgui::surface()->DrawSetTextPos( xText, yText );
 		vgui::surface()->DrawSetTextColor( GameUI().IsInLevel() ? inGameTextColor : textColor );
@@ -674,8 +693,17 @@ void CBaseModFooterPanel::PaintBackground()
 		return;
 	}
 
-	if ( !BASEMODPANEL_SINGLETON.IsControllerActive() )
+	bool bControllerIsActive = ::input->ControllerModeActive() || g_pInputSystem->IsSteamControllerActive();
+
+	if ( IsPC() )
 	{
+		if ( m_bWasControllerActive != bControllerIsActive || m_bWasSteamController != g_pInputSystem->IsSteamControllerActive() )
+		{
+			FixLayout();
+			m_bWasControllerActive = bControllerIsActive;
+			m_bWasSteamController = g_pInputSystem->IsSteamControllerActive();
+		}
+
 		WINDOW_TYPE wt = CBaseModPanel::GetSingleton().GetActiveWindowType();
 		CBaseModFrame *pWindow = CBaseModPanel::GetSingleton().GetWindow( wt );
 		if ( pWindow )
@@ -717,7 +745,8 @@ void CBaseModFooterPanel::PaintBackground()
 			}
 		}
 	}
-	else
+
+	if ( IsGameConsole() || ( bControllerIsActive && !CBaseModPanel::GetSingleton().GetTransitionEffectPanel()->IsEffectActive() ) ) 
 	{
 		Button_t buttonOrder[MAX_FOOTER_BUTTONS] = { FB_NONE };
 		GetButtonOrder( pFooterData->m_Format, buttonOrder );
@@ -935,7 +964,7 @@ void CBaseModFooterPanel::SetButtonText( Button_t button, const char *pText, boo
 
 void CBaseModFooterPanel::OnCommand( const char *pCommand )
 {
-	if ( BASEMODPANEL_SINGLETON.IsControllerActive() )
+	if ( IsGameConsole() )
 		return;
 
 	CBaseModFrame *pWindow = CBaseModPanel::GetSingleton().GetWindow( CBaseModPanel::GetSingleton().GetActiveWindowType() );
@@ -975,6 +1004,8 @@ void CBaseModFooterPanel::OnCommand( const char *pCommand )
 
 			pWindow->OnKeyCodePressed( ButtonCodeToJoystickButtonCode( keyCode, CBaseModPanel::GetSingleton().GetLastActiveUserId() ) );
 		}
+		::input->SetControllerModeActive( false );
+		::input->SetLastUsedInput( LASTINPUT_KBMOUSE );
 	}
 }
 
@@ -1037,7 +1068,6 @@ void CBaseModFooterPanel::GetButtonOrder( FooterFormat_t format, Button_t button
 void CBaseModFooterPanel::OnMousePressed( vgui::MouseCode code )
 {
 	BaseClass::OnMousePressed( code );
-
 	CBaseModFrame *pWindow = CBaseModPanel::GetSingleton().GetWindow( CBaseModPanel::GetSingleton().GetActiveWindowType() );
 	if ( pWindow )
 	{

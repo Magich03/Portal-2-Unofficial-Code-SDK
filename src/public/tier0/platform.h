@@ -1,17 +1,13 @@
-//===== Copyright © 1996-2005, Valve Corporation, All rights reserved. ======//
+//===== Copyright 1996-2005, Valve Corporation, All rights reserved. ======//
 //
 // Purpose:
 //
-// $NoKeywords: $
+// $NoKeywords: $ 
 //
 //===========================================================================//
 
 #ifndef PLATFORM_H
 #define PLATFORM_H
-
-#ifdef COMPILER_MSVC
-#pragma once
-#endif
 
 #if defined( LINUX ) && ((__GNUC__ * 100) + __GNUC_MINOR__) >= 406
 // based on some Jonathan Wakely macros on the net...
@@ -27,38 +23,145 @@
 #define GCC_DIAG_POP()
 #endif
 
-#if defined( _X360 )
-#define NO_STEAM
-#define NO_VOICE
-// for the 360, the ppc platform and the rtos are tightly coupled
-// setup the 360 environment here !once! for much less leaf module include wackiness
-// these are critical order and purposely appear *before* anything else
-#define _XBOX
-#include <xaudio2.h>
-#include <xbdm.h>
-#include <xgraphics.h>
-#include <xui.h>
-#include <pmcpbsetup.h>
-#include <xmahardwareabstraction.h>
-#undef _XBOX
+#ifdef LINUX
+#pragma GCC diagnostic ignored "-Wconversion-null"	// passing NULL to non-pointer argument 1
+#pragma GCC diagnostic ignored "-Wpointer-arith"	// NULL used in arithmetic. Ie, vpanel == NULL where VPANEL is uint.
+#endif
+
+
+#ifdef SN_TARGET_PS3
+
+#define _PS3 1
+#define COMPILER_PS3 1
+#define PLATFORM_PS3 1
+
+// There are 2 compilers for the PS3: GCC and the SN Systems compiler.
+// They are mostly similar, but in a few places we need to distinguish between the two.
+#if defined( __SNC__ )
+#define COMPILER_SNC 1
+#elif defined( __GCC__ )
+#define COMPILER_GCC 1
+#else
+#error "Unrecognized PS3 compiler; either __SNC__ or __GCC__ must be defined"
+#endif
+
+#endif // SN_TARGET_PS3 
+
+#ifdef __GCC__
+#define COMPILER_GCC 1
+#endif
+
+#if defined( _X360 ) || defined( _PS3 )
+#define PLATFORM_PPC 1
+#endif
+
+
+#ifdef COMPILER_MSVC
+#pragma once
+#endif
+
+#if defined (_PS3)
+	#include <ppu_intrinsics.h>
+
+	// We want to force the assert to be redefined, because the STD assert might have been 
+	// included and redefined. ps3_assert.h will do a check for assert being redefined.
+	// #include "ps3/ps3_assert.h"
+	#ifndef COMPILER_PS3
+	#error "for PS3, VPC must define COMPILER_PS3 macro just like it does for COMPILER_MSVCX360 macro"
+	#endif
+	#if !defined( COMPILER_SNC ) && !defined( COMPILER_GCC )
+	#error "for PS3, VPC must define COMPILER_SNC or COMPILER_GCC macro, depending on the target compiler, just like it does for COMPILER_MSVCX360 macro"
+	#endif
+
+#elif defined( _X360 )
+	#define NO_STEAM
+	#define NO_VOICE
+	// for the 360, the ppc platform and the rtos are tightly coupled
+	// setup the 360 environment here !once! for much less leaf module include wackiness
+	// these are critical order and purposely appear *before* anything else
+	#define _XBOX
+	#include <xaudio2.h>
+	#include <xbdm.h>
+	#include <xgraphics.h>
+	#include <xui.h>
+	#include <pmcpbsetup.h>
+	#include <xmahardwareabstraction.h>
+	#undef _XBOX
 
 #endif
 
 #include "wchartypes.h"
-#include "tier0/annotations.h"
 #include "tier0/valve_off.h"
-#include <malloc.h>
-#include <limits.h>
-#include <float.h>
-#include <stdlib.h>
-#include <string.h>
 
-#ifdef COMPILER_GCC
-#include <new>
+#ifdef _PS3
+
+	#include "ps3/ps3_platform.h"
+
+	#define NO_STEAM_GAMECOORDINATOR
+
 #else
-#include <new.h>
+
+	#include <malloc.h>
+	#include <memory.h>
+	#include <limits.h>
+	#include <float.h>
+	#include <stdlib.h>
+	#include <string.h>
+#ifdef OSX
+	#include <signal.h>
 #endif
 
+#endif
+
+// This macro 
+#if defined( _PS3 ) && defined ( COMPILER_SNC )
+
+// There are known bugs in the PS3 optimizer.  The following macros allow us to lower optimization for a subset of a file
+// If you run into build problems with optimization on, try turning off optimization for the selected file.  If that
+// fixes the problem, use process of elimination and the below macros to find the bare minimum that needs to be
+// unoptimized and report the compiler issue to Sony as well.
+//
+// The correlation between optimization levels and numbers passed to the _Pragma xopt and postopt calls is as follows:
+// See: Control-group reference tables / -Xshow
+// .... xopt
+// -O1 0
+// -O2 5
+// -O3 5
+//
+// These macros MUST be used in pairs - Otherwise, the compiler will barf 'At end of source: error 67: expected a "}"'
+
+// xopt disables some of the miscellaneous optimizations
+#if __option(xopt)
+#define SN_OPT_DISABLE	extern "C++" { _Pragma("control %push xopt=0")
+#define SN_OPT_ENABLE	_Pragma("control %pop xopt") }
+#else // !__option(xopt)
+#define SN_OPT_DISABLE
+#define SN_OPT_ENABLE
+#endif // !__option(xopt)
+
+// postopt disables the main optimizer
+#if __option(postopt) > 0
+#define SN_MAIN_OPT_DISABLE extern "C++" { _Pragma("control %push postopt=0")
+#define SN_MAIN_OPT_ENABLE _Pragma("control %pop postopt") }
+#else // !__option(postopt) > 0
+#define SN_MAIN_OPT_DISABLE
+#define SN_MAIN_OPT_ENABLE
+#endif // !__option(postopt) > 0
+
+#else // ! ( _PS3 && COMPILER_SNC )
+#define SN_OPT_DISABLE
+#define SN_OPT_ENABLE
+#define SN_MAIN_OPT_DISABLE
+#define SN_MAIN_OPT_ENABLE
+#endif // ! ( _PS3 && COMPILER_SNC )
+
+#ifdef __cplusplus
+#if defined( COMPILER_GCC ) || defined( COMPILER_PS3 )
+	#include <new>
+#else
+	#include <new.h>
+#endif
+#endif
 
 //-----------------------------------------------------------------------------
 // Old-school defines we don't want to use moving forward
@@ -70,24 +173,14 @@
 #if !defined( _X360 )
 #define SUPPORT_PACKED_STORE
 #endif
-#define BINK_ENABLED_FOR_X360
 
-#if defined( _MSC_VER )
-#define OVERRIDE override
-// warning C4481: nonstandard extension used: override specifier 'override'
-#pragma warning(disable : 4481)
-#elif defined( __clang__ )
-#define OVERRIDE override
-// warning: 'override' keyword is a C++11 extension [-Wc++11-extensions]
-// Disabling this warning is less intrusive than enabling C++11 extensions
-#pragma GCC diagnostic ignored "-Wc++11-extensions"
-#else
-#define OVERRIDE
+#if defined( BINK_VIDEO ) && ( defined( _X360 ) || defined( _PS3 ) )
+#define BINK_ENABLED_FOR_CONSOLE
 #endif
 
-// Deprecating, infavor of IsX360() which will revert to IsXbox()
-// after confidence of xbox 1 code flush
-#define IsXbox()	false
+#if !defined( PORTAL2 )
+//#define PORTAL2
+#endif
 
 // C functions for external declarations that call the appropriate C++ methods
 #ifndef EXPORT
@@ -98,15 +191,11 @@
 	#endif
 #endif
 
-#ifdef PLATFORM_POSIX
-typedef unsigned int DWORD;
-typedef unsigned short WORD;
-typedef void * HINSTANCE;
-#define _MAX_PATH PATH_MAX
-#endif
-
 #endif // CROSS_PLATFORM_VERSION < 1
 
+#if defined(_STATIC_LINKED)
+#include "staticlink/system.h"
+#endif
 
 //-----------------------------------------------------------------------------
 // NOTE: All compiler defines are set up in the base VPC scripts
@@ -122,63 +211,121 @@ typedef void * HINSTANCE;
 // Set up platform defines.
 //-----------------------------------------------------------------------------
 #ifdef _WIN32
-	#define IsPlatformLinux()	false
-	#define IsPlatformPosix()	false
-	#define IsPlatformOSX()		false
-	#define IsPlatformPS3()		false
-	#define IsPlatformWindows() true
+	#define IsPlatformLinux()	0
+	#define IsPlatformPosix()	0
+	#define IsPlatformOSX()		0
+	#define IsOSXOpenGL()		0
+	#define IsPlatformPS3()		0
+	#define IsPlatformPS3_PPU()	0
+	#define IsPlatformPS3_SPU()	0
 	#define PLATFORM_WINDOWS	1
+    #define PLATFORM_OPENGL 0
 
 	#ifndef _X360
-		#define IsPlatformX360() false
-		#define IsPlatformWindowsPC() true
+		#define IsPlatformX360() 0
+		#define IsPlatformWindowsPC() 1
 		#define PLATFORM_WINDOWS_PC 1
 
 		#ifdef _WIN64
-			#define IsPlatformWindowsPC64() true
-			#define IsPlatformWindowsPC32() false
+			#define IsPlatformWindowsPC64() 1
+			#define IsPlatformWindowsPC32() 0
 			#define PLATFORM_WINDOWS_PC64 1
 		#else
-			#define IsPlatformWindowsPC64() false
-			#define IsPlatformWindowsPC32() true
+			#define IsPlatformWindowsPC64() 0
+			#define IsPlatformWindowsPC32() 1
 			#define PLATFORM_WINDOWS_PC32 1
 		#endif
 
 	#else // _X360
 
-		#define IsPlatformWindowsPC()	false
-		#define IsPlatformWindowsPC64() false
-		#define IsPlatformWindowsPC32() false
-		#define IsPlatformX360()		true
+		#define IsPlatformWindowsPC()	0
+		#define IsPlatformWindowsPC64() 0
+		#define IsPlatformWindowsPC32() 0
+		#define IsPlatformX360()		1
 		#define PLATFORM_X360 1
 
 	#endif // _X360
+#elif defined(_PS3)
 
+// Adding IsPlatformOpenGL() to help fix a bunch of code that was using IsPosix() to infer if the DX->GL translation layer was being used.
+#if defined( DX_TO_GL_ABSTRACTION )
+#define IsPlatformOpenGL() true
+#else
+#define IsPlatformOpenGL() false
+#endif
+
+#define IsPlatformX360()		0
+#define IsPlatformPS3()			1
+#ifdef SPU
+#define IsPlatformPS3_PPU()		0
+#define IsPlatformPS3_SPU()		1
+#else
+#define IsPlatformPS3_PPU()		1
+#define IsPlatformPS3_SPU()		0
+#endif
+#define IsPlatformWindowsPC()	0
+#define IsPlatformWindowsPC64()	0
+#define IsPlatformWindowsPC32()	0
+#define IsPlatformPosix()		1
+#define PLATFORM_POSIX 1
+#define PLATFORM_OPENGL 0
+
+#define IsPlatformLinux() 0
+#define IsPlatformOSX() 0
+#define IsOSXOpenGL() 0
+
+	
 #elif defined(POSIX)
-	#define IsPlatformX360()		false
-	#define IsPlatformPS3()			false
-	#define IsPlatformWindows()		false
-	#define IsPlatformWindowsPC()	false
-	#define IsPlatformWindowsPC64()	false
-	#define IsPlatformWindowsPC32()	false
-	#define IsPlatformPosix()		true
+	#define IsPlatformX360()		0
+	#define IsPlatformPS3()			0
+	#define IsPlatformPS3_PPU()		0
+	#define IsPlatformPS3_SPU()		0
+	#define IsPlatformWindowsPC()	0
+	#define IsPlatformWindowsPC64()	0
+	#define IsPlatformWindowsPC32()	0
+	#define IsPlatformPosix()		1
 	#define PLATFORM_POSIX 1
 
-	#if defined( LINUX )
-		#define IsPlatformLinux() true
-		#define IsPlatformOSX() false
+	#if defined( LINUX ) && !defined( OSX ) // for havok we define both symbols, so don't let the osx build wander down here
+		#define IsPlatformLinux() 1
+		#define IsPlatformOSX() 0
+		#define IsOSXOpenGL() 0
+		#define PLATFORM_OPENGL 0
 		#define PLATFORM_LINUX 1
 	#elif defined ( OSX )
-		#define IsPlatformLinux() false
-		#define IsPlatformOSX() true
+		#define IsPlatformLinux() 0
+		#define IsPlatformOSX() 1
+		#define IsOSXOpenGL() 1
 		#define PLATFORM_OSX 1
+	    #define PLATFORM_OPENGL 1
 	#else
-		#define IsPlatformLinux() false
-		#define IsPlatformOSX() false
+		#define IsPlatformLinux() 0
+		#define IsPlatformOSX() 0
+		#define IsOSXOpenGL() 0
+		#define PLATFORM_OPENGL 0
 	#endif
 
 #else
 	#error
+#endif
+
+// IsXXXX platform pseudo-functions
+#if ( defined( PLATFORM_WINDOWS ) && ( PLATFORM_WINDOWS ) )
+#define IsPlatformWindows() 1
+#else
+#define IsPlatformWindows() 0
+#endif
+
+#ifndef _PS3
+//#include <malloc.h>
+//#include <new.h>
+#else
+#include <stdlib.h>     // For malloc()
+#include <alloca.h>     // for alloca()
+#define _alloca alloca
+	#ifdef __cplusplus
+		#include <new>
+	#endif
 #endif
 
 
@@ -212,19 +359,25 @@ typedef void * HINSTANCE;
 
 #endif // CROSS_PLATFORM_VERSION < 2
 
+// VXConsole is enabled for...
+#if defined(_X360) || defined(_PS3)
+#define USE_VXCONSOLE 1
+#define HasVxConsole() 1
+#else
+#define HasVxConsole() 0
+#endif
 
 //-----------------------------------------------------------------------------
 // Set up platform type defines.
 //-----------------------------------------------------------------------------
-#ifdef PLATFORM_X360
-	#ifndef _CONSOLE
-		#define _CONSOLE
+#if defined( PLATFORM_X360 ) || defined( _PS3 )
+	#ifndef _GAMECONSOLE
+		#define _GAMECONSOLE
 	#endif
-	#define IsPC()		false
-	#define IsConsole() true
+	#define IsPC()		0
+	#define IsGameConsole() 1
 #else
-	#define IsPC()		true
-	#define IsConsole() false
+	#define IsPC()		1
 	#define IsGameConsole() 0
 #endif
 
@@ -234,23 +387,23 @@ typedef void * HINSTANCE;
 // Set up build configuration defines.
 //-----------------------------------------------------------------------------
 #ifdef _CERT
-#define IsCert() true
+#define IsCert() 1
 #else
-#define IsCert() false
+#define IsCert() 0
 #endif
 
 #ifdef _DEBUG
-#define IsRelease() false
-#define IsDebug() true
+#define IsRelease() 0
+#define IsDebug() 1
 #else
-#define IsRelease() true
-#define IsDebug() false
+#define IsRelease() 1
+#define IsDebug() 0
 #endif
 
 #ifdef _RETAIL
-#define IsRetail() true
+#define IsRetail() 1
 #else
-#define IsRetail() false
+#define IsRetail() 0
 #endif
 
 
@@ -297,8 +450,115 @@ typedef signed char					int8;
 		typedef unsigned int		uintp;
 	#endif
 	typedef void *HWND;
-
 #endif // else COMPILER_MSVC
+
+#if defined(_PS3) && !defined(NO_SIMD)
+typedef union __attribute__ ((aligned (16)))
+{
+	float m128_f32[4];
+} l_m128;
+
+typedef __vector float __vector4;
+typedef __vector4 __m128;
+
+const __m128 VMX_ZERO=(vector float)(0.0f);
+const __m128 VMX_ONE_HALF=(vector float)(0.5f);
+const __m128 VMX_ONE=(vector float)(1.0f);
+
+// Syntaxic sugar for multiply
+inline __attribute__ ((always_inline)) __m128 __vec_mul(const __m128 a, const __m128 b) 
+{
+	return vec_madd(a,b,VMX_ZERO);
+}
+
+// Refined reciprocal function
+inline __attribute__ ((always_inline)) __m128 __vec_rec(const __m128 a) 
+{
+	//Get the reciprocal estimate
+	vector float estimate = vec_re( a );
+
+	//One round of Newton-Raphson refinement
+	return vec_madd( vec_nmsub( estimate, a, VMX_ONE ), estimate, estimate );
+}
+
+// refined reciprocal square root
+inline __attribute__ ((always_inline)) __m128 __vec_rsqrt(const __m128 a) 
+{
+	//Get the square root reciprocal estimate
+	__m128 estimate = vec_rsqrte( a );
+
+	//One round of Newton-Raphson refinement
+	__m128 estimateSquared = __vec_mul( estimate, estimate);
+	__m128 halfEstimate = __vec_mul( estimate, VMX_ONE_HALF);
+	return vec_madd( vec_nmsub( a, estimateSquared, VMX_ONE ), halfEstimate, estimate );
+}
+
+// refined square root
+inline __attribute__ ((always_inline)) __m128 __vec_sqrt(const __m128 a) 
+{
+	return __vec_mul( a, __vec_rsqrt( a ));
+}
+
+// estimate square root
+inline __attribute__ ((always_inline)) __m128 __vec_sqrtest(const __m128 a) 
+{	
+	return __vec_mul( a, vec_rsqrte( a ));
+}
+
+// Syntaxic sugar for multiply
+inline __attribute__ ((always_inline)) __m128 __vec_div(const __m128 a, const __m128 b) 
+{
+	return __vec_mul( a, __vec_rec( b ));
+}
+
+// load an unaligned array of float in a vector of floats
+inline __attribute__ ((always_inline)) __m128 __vec_ld_unaligned(const float* in) 
+{
+	return vec_perm(vec_ld(0,in), 
+					vec_ld(sizeof(__m128),in),
+					vec_lvsl( 0, in ));
+}
+
+// load an unaligned array of 3 floats in a vector of floats, last member being 0.
+inline __attribute__ ((always_inline)) __m128 __vec_ld_unaligned3(const float* in) 
+{
+	return vec_and(__vec_ld_unaligned(in),(__m128)(vector unsigned int)(0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF ,0));
+}
+
+// stores a vector of floats in an unaligned array of float
+inline __attribute__ ((always_inline)) void __vec_st_unaligned(__m128 in, float* out) 
+{
+	__m128 temp0 = vec_ld(0,out);
+	__m128 temp1 = vec_ld(16,out);
+	vector unsigned char align = vec_lvsr(0,out);
+	vector unsigned char mask  = vec_perm ((vector unsigned char)(0), (vector unsigned char)(0xFF), align);
+
+	in  = vec_perm ( in, in, align); 
+	temp0 = vec_sel  ( temp0,  in, (vector bool)mask);
+	temp1 = vec_sel  (  in, temp1, (vector bool)mask);
+	vec_st ( temp0,  0, out);
+	vec_st ( temp1, 16, out);
+}
+
+// stores x,y,z from a vector of floats in an unaligned array of 3 floats
+inline __attribute__ ((always_inline)) void __vec_st_unaligned3(__m128 in, float* out) 
+{
+	__m128 temp0 = vec_ld(0,out);
+	__m128 temp1 = vec_ld(16,out);
+	vector unsigned char align = vec_lvsr(0,out);
+	vector unsigned char mask  = vec_perm ((vector unsigned char)(0), 
+										   (vector unsigned char)(0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0,0,0,0), 
+										   align);
+
+	in  = vec_perm ( in, in, align); 
+	temp0 = vec_sel  ( temp0,  in, (vector bool)mask);
+	temp1 = vec_sel  (  in, temp1, (vector bool)mask);
+	vec_st ( temp0,  0, out);
+	vec_st ( temp1, 16, out);
+}
+
+#endif // defined(NO_SIMD)
+
 
 typedef float				float32;
 typedef double				float64;
@@ -306,7 +566,20 @@ typedef double				float64;
 // for when we don't care about how many bits we use
 typedef unsigned int		uint;
 
+#ifdef PLATFORM_POSIX
+#if !defined( _PS3 )
+typedef unsigned int DWORD;
+typedef unsigned int *LPDWORD;
+#endif
+typedef unsigned short WORD;
+typedef void * HINSTANCE;
+#define _MAX_PATH PATH_MAX
+#endif
 
+// MSVC CRT uses 0x7fff while gcc uses MAX_INT, leading to mismatches between platforms
+// As a result, we pick the least common denominator here.  This should be used anywhere
+// you might typically want to use RAND_MAX
+#define VALVE_RAND_MAX 0x7fff
 // Maximum and minimum representable values
 #ifndef PLATFORM_OSX
 
@@ -341,8 +614,9 @@ typedef unsigned int		uint;
 
 #ifdef GNUC
 #undef offsetof
+// Note: can't use builtin offsetof because many use cases (esp. in templates) wouldn't compile due to restrictions on the builtin offsetof
 //#define offsetof( type, var ) __builtin_offsetof( type, var ) 
-#define offsetof(s,m)	(size_t)&(((s *)0)->m)
+#define offsetof(s,m)	( (size_t)&(((s *)0x1000000)->m) - 0x1000000u )
 #else
 #include <stddef.h>
 #undef offsetof
@@ -352,13 +626,6 @@ typedef unsigned int		uint;
 
 #define  FLOAT32_MIN		FLT_MIN
 #define  FLOAT64_MIN		DBL_MIN
-
-	// On OSX, SIGTRAP doesn't really stop the thread cold when debugging.
-	// So if being debugged, use INT3 which is precise.
-#ifdef OSX
-#define DebuggerBreak()  if ( Plat_IsInDebugSession() ) __asm { int 3 } else { raise(SIGTRAP); }
-#else
-#endif
 
 //-----------------------------------------------------------------------------
 // Long is evil because it's treated differently by different compilers
@@ -443,9 +710,12 @@ typedef unsigned int		uint;
 	#define DEFAULT_VC_WARNING( x ) __pragma(warning(default:4310) )
 
 
-#elif defined ( COMPILER_GCC )
+#elif defined ( COMPILER_GCC ) || defined( COMPILER_SNC )
 
-	#if (CROSS_PLATFORM_VERSION >= 1) && !defined( PLATFORM_64BITS )
+	#if defined( COMPILER_SNC )
+		#define  STDCALL
+		#define  __stdcall
+	#elif (CROSS_PLATFORM_VERSION >= 1) && !defined( PLATFORM_64BITS ) && !defined( COMPILER_PS3 )
 		#define  STDCALL			__attribute__ ((__stdcall__))
 	#else
 		#define  STDCALL
@@ -456,7 +726,13 @@ typedef unsigned int		uint;
 	#ifdef _LINUX_DEBUGGABLE
 		#define  FORCEINLINE
 	#else
-		#define  FORCEINLINE		inline
+		#ifdef _PS3
+			// [IESTYN 7/29/2010] As of SDK 3.4.0, this causes bad code generation in NET_Tick::ReadFromBuffer in netmessages.cpp,
+			//                    which caused (seeming) random network packet corruption. It probably causes other bugs too.
+			#define  FORCEINLINE inline /* __attribute__ ((always_inline)) */
+		#else
+			#define  FORCEINLINE inline __attribute__ ((always_inline))
+		#endif
 	#endif
 
 	// GCC 3.4.1 has a bug in supporting forced inline of templated functions
@@ -469,26 +745,42 @@ typedef unsigned int		uint;
 
 	#define NULLTERMINATED			
 
+#if defined( COMPILER_SNC )
+	#define TEMPLATE_STATIC static
+#else
 	#define TEMPLATE_STATIC
+#endif
 
 	// Used for dll exporting and importing
-	#define DLL_EXPORT				extern "C" __attribute__ ((visibility("default")))
-	#define DLL_IMPORT				extern "C"
+	#ifdef COMPILER_SNC
+		#define DLL_DECLARATION_DEFAULT_VISIBILITY 
+	#else
+		#define DLL_DECLARATION_DEFAULT_VISIBILITY __attribute__ ((visibility("default")))
+	#endif
+	#define DLL_EXPORT				extern "C" DLL_DECLARATION_DEFAULT_VISIBILITY 
+	#define DLL_IMPORT				extern "C" 
 
 	// Can't use extern "C" when DLL exporting a class
-	#define DLL_CLASS_EXPORT		__attribute__ ((visibility("default")))
+#ifndef _PS3
+	#define  __stdcall			__attribute__ ((__stdcall__))
+#endif
+	#define DLL_CLASS_EXPORT		DLL_DECLARATION_DEFAULT_VISIBILITY 
 	#define DLL_CLASS_IMPORT
 
 	// Can't use extern "C" when DLL exporting a global
-	#define DLL_GLOBAL_EXPORT		__attribute__((visibility("default")))
+	#define DLL_GLOBAL_EXPORT		DLL_DECLARATION_DEFAULT_VISIBILITY 
 	#define DLL_GLOBAL_IMPORT		extern
 
-	#define HINT(THE_HINT)			0
+	#define HINT(THE_HINT)			__builtin_expect( THE_HINT, 1 )
 	#define DECL_ALIGN(x)			__attribute__( ( aligned( x ) ) )
 	#define CONSTRUCT_EARLY			__attribute__((init_priority(101)))
 	#define SELECTANY				__attribute__((weak))
-	#define RESTRICT
-	#define RESTRICT_FUNC
+#ifdef __llvm__
+    #define RESTRICT
+#else
+	#define RESTRICT				__restrict__
+#endif
+	#define RESTRICT_FUNC			RESTRICT_FUNC_NOT_YET_DEFINED_FOR_THIS_COMPILER
 	#define FMTFUNCTION( fmtargnumber, firstvarargnumber ) __attribute__ (( format( printf, fmtargnumber, firstvarargnumber )))
 	#define NOINLINE				__attribute__ ((noinline))
 
@@ -506,7 +798,7 @@ typedef unsigned int		uint;
 
 #endif
 
-#if defined( GNUC )
+#if defined( GNUC )	&& !defined( COMPILER_PS3 ) // use pre-align on PS3
 // gnuc has the align decoration at the end
 #define ALIGN4
 #define ALIGN8 
@@ -514,6 +806,7 @@ typedef unsigned int		uint;
 #define ALIGN32
 #define ALIGN128
 
+#undef ALIGN16_POST
 #define ALIGN4_POST DECL_ALIGN(4)
 #define ALIGN8_POST DECL_ALIGN(8)
 #define ALIGN16_POST DECL_ALIGN(16)
@@ -521,6 +814,7 @@ typedef unsigned int		uint;
 #define ALIGN128_POST DECL_ALIGN(128)
 #else
 // MSVC has the align at the start of the struct
+// PS3 SNC supports both
 #define ALIGN4 DECL_ALIGN(4)
 #define ALIGN8 DECL_ALIGN(8)
 #define ALIGN16 DECL_ALIGN(16)
@@ -533,7 +827,6 @@ typedef unsigned int		uint;
 #define ALIGN32_POST
 #define ALIGN128_POST
 #endif
-
 
 // This can be used to declare an abstract (interface only) class.
 // Classes marked abstract should not be instantiated.  If they are, and access violation will occur.
@@ -614,14 +907,35 @@ typedef unsigned int		uint;
 #pragma warning( disable : 4312 )	// conversion from 'unsigned int' to 'memhandle_t' of greater size
 #endif
 #endif
-
+#elif defined( COMPILER_SNC )
+#pragma diag_suppress=1700	   // warning 1700: class "%s" has virtual functions but non-virtual destructor
+// Uncomment the following line if you want to investigate a specific compiler remark without all the noise:
+// #pragma diag_suppress=1700, 83, 162, 182, 192, 194, 229, 238, 262, 341, 382, 401, 402, 403, 481, 817, 828, 833, 1363, 1771, 1774, 1779, 1780, 1783, 1785, 1786, 1788
 #endif
+
+#ifdef _MSC_VER
+	// Use this to specify that a function is an override of a virtual function.
+	// This lets the compiler catch cases where you meant to override a virtual
+	// function but you accidentally changed the function signature and created
+	// an overloaded function. Usage in function declarations is like this:
+	// int GetData() const OVERRIDE;
+	#define OVERRIDE override
+	#pragma warning(disable : 4481) // warning C4481: nonstandard extension used: override specifier 'override'
+#else
+	#define OVERRIDE
+#endif
+
+//-----------------------------------------------------------------------------
+// Convert int<-->pointer, avoiding 32/64-bit compiler warnings:
+//-----------------------------------------------------------------------------
+#define INT_TO_POINTER( i ) (void *)( ( i ) + (char *)NULL )
+#define POINTER_TO_INT( p ) ( (int)(uint64)( p ) )
 
 
 //-----------------------------------------------------------------------------
 // Stack-based allocation related helpers
 //-----------------------------------------------------------------------------
-#if defined( COMPILER_GCC )
+#if defined( COMPILER_GCC ) || defined( COMPILER_SNC )
 
 	#define stackalloc( _size )		alloca( ALIGN_VALUE( _size, 16 ) )
 
@@ -640,7 +954,6 @@ typedef unsigned int		uint;
 
 #define  stackfree( _p )			0
 
-
 //-----------------------------------------------------------------------------
 // Used to break into the debugger
 //-----------------------------------------------------------------------------
@@ -651,13 +964,38 @@ typedef unsigned int		uint;
 #elif COMPILER_MSVCX360
 	#define DebuggerBreak()		DebugBreak()
 #elif COMPILER_GCC
-	#if defined( PLATFORM_CYGWIN ) || defined( PLATFORM_POSIX )
+	#if defined( _PS3 )
+		#define DebuggerBreak() {  __asm volatile ("tw 31,1,1"); } 
+	#elif defined( OSX )
+		#define DebuggerBreak()  if ( Plat_IsInDebugSession() ) __asm ( "int $3" ); else { raise(SIGTRAP); }
+	#elif defined( PLATFORM_CYGWIN ) || defined( PLATFORM_POSIX )
 		#define DebuggerBreak()		__asm__( "int $0x3;")
 	#else
 		#define DebuggerBreak()		asm( "int3" )
 	#endif
+#elif defined( COMPILER_SNC ) && defined( COMPILER_PS3 )
+static bool sPS3_SuppressAssertsInThisFile = false; // you can throw this in the debugger to temporarily disable asserts inside any particular .cpp module. 
+	#define DebuggerBreak() if (!sPS3_SuppressAssertsInThisFile) __builtin_snpause(); // <sergiy> from SNC Migration Guide, tw 31,1,1
+#else
+#error DebuggerBreak() is not defined for this platform!
 #endif
 
+#if defined( _X360 ) || defined( _PS3 )
+	#if defined( fsel )
+	#error
+	#endif
+#else 
+
+FORCEINLINE float fsel(float fComparand, float fValGE, float fLT)
+{
+	return fComparand >= 0 ? fValGE : fLT;
+}
+FORCEINLINE double fsel(double fComparand, double fValGE, double fLT)
+{
+	return fComparand >= 0 ? fValGE : fLT;
+}
+
+#endif
 
 //-----------------------------------------------------------------------------
 // DLL export for platform utilities
@@ -686,7 +1024,7 @@ typedef unsigned int		uint;
 //-----------------------------------------------------------------------------
 // Returns true if debugger attached, false otherwise
 //-----------------------------------------------------------------------------
-#if defined( PLATFORM_WINDOWS )
+#if defined( PLATFORM_WINDOWS ) || defined( _PS3 )
 PLATFORM_INTERFACE void Plat_DebugString( const tchar * );
 #else
 #define Plat_DebugString(s) ((void)0)
@@ -729,6 +1067,31 @@ PLATFORM_INTERFACE void Plat_MessageBox( const char *pTitle, const tchar *pMessa
 #define _chdir chdir
 #define _access access
 
+#define strcmpi stricmp
+#define stricmp strcasecmp
+#define _alloca alloca
+#define GetProcAddress dlsym
+#define _chdir chdir
+#ifndef _PS3
+#define _strnicmp strnicmp
+#endif
+#define strnicmp strncasecmp
+#define _snwprintf swprintf
+#define swprintf_s swprintf
+#define wcsicmp _wcsicmp
+#define _wcsicmp wcscmp
+#define _tempnam tempnam
+#define strtok_s strtok_r
+#define _mkdir(dir) mkdir( dir, S_IRWXU | S_IRWXG | S_IRWXO )
+#define _wtoi(arg) wcstol(arg, NULL, 10)
+#define _wtoi64(arg) wcstoll(arg, NULL, 10)
+
+#ifndef _PS3
+typedef uint32 HMODULE;
+#endif
+typedef void *HANDLE;
+#define __cdecl
+
 #if !defined( _snprintf )	// some vpc's define this on the command line
 #define _snprintf snprintf
 #endif
@@ -739,6 +1102,12 @@ PLATFORM_INTERFACE void Plat_MessageBox( const char *pTitle, const tchar *pMessa
 
 #endif // PLATFORM_POSIX
 
+#ifdef PLATFORM_WINDOWS
+#ifndef SOCKLEN_T
+#define SOCKLEN_T
+typedef int socklen_t;
+#endif
+#endif
 
 //-----------------------------------------------------------------------------
 // Generally useful platform-independent macros (move to another file?)
@@ -818,13 +1187,40 @@ PLATFORM_INTERFACE void Plat_MessageBox( const char *pTitle, const tchar *pMessa
 
 #elif defined ( COMPILER_GCC )
 
+// Works for PS3 
 	inline void SetupFPUControlWord()
 	{
+#ifdef _PS3
+// TODO: PS3 compiler spits out the following errors:
+// C:/tmp/ccIN0aaa.s: Assembler messages:
+// C:/tmp/ccIN0aaa.s(80): Error: Unrecognized opcode: `fnstcw'
+// C:/tmp/ccIN0aaa.s(93): Error: Unrecognized opcode: `fldcw'
+#else
 		__volatile unsigned short int __cw;
 		__asm __volatile ("fnstcw %0" : "=m" (__cw));
 		__cw = __cw & 0x0FCC0;	// keep infinity control, keep rounding mode
 		__cw = __cw | 0x023F;	// set 53-bit, no exceptions
 		__asm __volatile ("fldcw %0" : : "m" (__cw));
+#endif
+	}
+
+#elif defined ( COMPILER_SNC )
+
+// Works for PS3 
+	inline void SetupFPUControlWord()
+	{
+#ifdef _PS3
+// TODO: PS3 compiler spits out the following errors:
+// C:/tmp/ccIN0aaa.s: Assembler messages:
+// C:/tmp/ccIN0aaa.s(80): Error: Unrecognized opcode: `fnstcw'
+// C:/tmp/ccIN0aaa.s(93): Error: Unrecognized opcode: `fldcw'
+#else
+		__volatile unsigned short int __cw;
+		__asm __volatile ("fnstcw %0" : "=m" (__cw));
+		__cw = __cw & 0x0FCC0;	// keep infinity control, keep rounding mode
+		__cw = __cw | 0x023F;	// set 53-bit, no exceptions
+		__asm __volatile ("fldcw %0" : : "m" (__cw));
+#endif
 	}
 
 #elif defined( COMPILER_MSVCX360 )
@@ -842,7 +1238,7 @@ PLATFORM_INTERFACE void Plat_MessageBox( const char *pTitle, const tchar *pMessa
 			return ( pResult[1] == 1 );
 		}
 	#else
-		#define IsFPUControlWordSet() true
+		#define IsFPUControlWordSet() 1
 	#endif
 
 	inline void SetupFPUControlWord()
@@ -853,15 +1249,17 @@ PLATFORM_INTERFACE void Plat_MessageBox( const char *pTitle, const tchar *pMessa
 
 		// Favour compatibility over speed (make sure the VPU set to Java-compliant mode)
 		// NOTE: the VPU *always* uses round-to-nearest
-		__vector4  a = { 0.0f, 0.0f, 0.0f, 0.0f };
-		a;				//	Avoid compiler warning
-		__asm
+			__vector4  a = { 0.0f, 0.0f, 0.0f, 0.0f };
+			a;				//	Avoid compiler warning
+			__asm
 		{
 			mtvscr a;	// Clear the Vector Status & Control Register to zero
 		}
 	}
 
 #endif // COMPILER_MSVCX360
+
+
 
 
 //-----------------------------------------------------------------------------
@@ -962,7 +1360,7 @@ inline T DWordSwapC( T dw )
 // The typically used methods.
 //-------------------------------------
 
-#if defined( _SGI_SOURCE ) || defined( PLATFORM_X360 )
+#if defined( _SGI_SOURCE ) || defined( PLATFORM_X360 ) || defined( _PS3 )
 #define	PLAT_BIG_ENDIAN 1
 #else
 #define PLAT_LITTLE_ENDIAN 1
@@ -1037,25 +1435,46 @@ inline void SwapFloat( float *pOut, const float *pIn )		{ SafeSwapFloat( pOut, p
 
 #endif
 
-#if COMPILER_MSVCX360
-	inline uint32 LoadLittleDWord( uint32 *base, unsigned int dwordIndex )
-	{
-		return __loadwordbytereverse( dwordIndex<<2, base );
-	}
+#if PLAT_BIG_ENDIAN
+	#if defined( _PS3 )
+		inline uint32 LoadLittleDWord( uint32 *base, unsigned int dwordIndex )
+		{
+			return __lwbrx( base + dwordIndex );
+		}
 
-	inline void StoreLittleDWord( uint32 *base, unsigned int dwordIndex, uint32 dword )
-	{
-		__storewordbytereverse( dword, dwordIndex<<2, base );
-	}
-	inline uint64 LoadLittleInt64( uint64 *base, unsigned int nWordIndex )
-	{
-		return __loaddoublewordbytereverse( nWordIndex<<2, base );
-	}
+		inline void StoreLittleDWord( uint32 *base, unsigned int dwordIndex, uint32 dword )
+		{
+			__stwbrx( base + dwordIndex, dword );
+		}
+		inline uint64 LoadLittleInt64( uint64 *base, unsigned int nWordIndex )
+		{
+			return __ldbrx( base + nWordIndex );
+		}
 
-	inline void StoreLittleInt64( uint64 *base, unsigned int nWordIndex, uint64 nWord )
-	{
-		__storedoublewordbytereverse( nWord, nWordIndex<<2, base );
-	}
+		inline void StoreLittleInt64( uint64 *base, unsigned int nWordIndex, uint64 nWord )
+		{
+			__stdbrx( base + nWordIndex, nWord );
+		}
+	#else
+		inline uint32 LoadLittleDWord( uint32 *base, unsigned int dwordIndex )
+		{
+			return __loadwordbytereverse( dwordIndex<<2, base );
+		}
+
+		inline void StoreLittleDWord( uint32 *base, unsigned int dwordIndex, uint32 dword )
+		{
+			__storewordbytereverse( dword, dwordIndex<<2, base );
+		}
+		inline uint64 LoadLittleInt64( uint64 *base, unsigned int nWordIndex )
+		{
+			return __loaddoublewordbytereverse( nWordIndex<<2, base );
+		}
+
+		inline void StoreLittleInt64( uint64 *base, unsigned int nWordIndex, uint64 nWord )
+		{
+			__storedoublewordbytereverse( nWord, nWordIndex<<2, base );
+		}
+	#endif
 #else
 	inline uint32 LoadLittleDWord( uint32 *base, unsigned int dwordIndex )
 	{
@@ -1077,19 +1496,10 @@ PLATFORM_INTERFACE void				Plat_SetBenchmarkMode( bool bBenchmarkMode );
 PLATFORM_INTERFACE bool				Plat_IsInBenchmarkMode();
 
 
-inline uint64 CastPtrToUint64( const void *p )
-{
-	return (uint64)( (uintp)p );
-}
-
-inline int64 CastPtrToInt64( const void *p )
-{
-	return (int64)( (uintp)p );
-}
-
 PLATFORM_INTERFACE double			Plat_FloatTime();		// Returns time in seconds since the module was loaded.
 PLATFORM_INTERFACE uint32			Plat_MSTime();			// Time in milliseconds.
 PLATFORM_INTERFACE uint64			Plat_GetClockStart();	// Snapshot of the clock when app started.
+PLATFORM_INTERFACE uint64			Timer_GetTimeUS();
 
 // Get the local calendar time.
 // Same as time() followed by localtime(), but non-crash-prone and threadsafe.
@@ -1102,13 +1512,45 @@ PLATFORM_INTERFACE void				Plat_ConvertToLocalTime( uint64 nTime, struct tm *pNo
 PLATFORM_INTERFACE void				Plat_GetTimeString( struct tm *pTime, char *pOut, int nMaxBytes );
 
 // converts a time_t to a struct tm without the local time conversion of ConvertToLocalTime
-PLATFORM_INTERFACE void Plat_gmtime( uint64 nTime, struct tm *pTime );
-
+PLATFORM_INTERFACE void				Plat_gmtime( uint64 nTime, struct tm *pTime );
+PLATFORM_INTERFACE time_t			Plat_timegm( struct tm *timeptr );
 
 // Get the process' executable filename.
 PLATFORM_INTERFACE void				Plat_GetModuleFilename( char *pOut, int nMaxBytes );
 
 PLATFORM_INTERFACE void				Plat_ExitProcess( int nCode );
+
+#if defined( _WIN32 ) && defined( _MSC_VER ) && ( _MSC_VER >= 1400 )
+extern "C" unsigned __int64 __rdtsc();
+#pragma intrinsic(__rdtsc)
+#endif
+
+inline uint64 Plat_Rdtsc()
+{
+#if defined( _X360 )
+	return ( uint64 )__mftb32();
+#elif defined( _WIN64 )
+	return ( uint64 )__rdtsc();
+#elif defined( _WIN32 )
+#if defined( _MSC_VER ) && ( _MSC_VER >= 1400 )
+	return ( uint64 )__rdtsc();
+#else
+	__asm rdtsc;
+	__asm ret;
+#endif
+#elif defined( __i386__ )
+	uint64 val;
+	__asm__ __volatile__ ( "rdtsc" : "=A" (val) );
+	return val;
+#elif defined( __x86_64__ )
+	uint32 lo, hi;
+	__asm__ __volatile__ ( "rdtsc" : "=a" (lo), "=d" (hi));
+	return ( ( ( uint64 )hi ) << 32 ) | lo;
+#else
+#error
+#endif
+}
+
 
 // b/w compatibility
 #define Sys_FloatTime Plat_FloatTime
@@ -1198,19 +1640,13 @@ PLATFORM_INTERFACE bool Plat_FastVerifyHardwareKey();
 PLATFORM_INTERFACE void* Plat_SimpleLog( const tchar* file, int line );
 
 
-#if _X360
+#if defined( _X360 )
 #define Plat_FastMemset XMemSet
 #define Plat_FastMemcpy XMemCpy
 #else
 #define Plat_FastMemset memset
 #define Plat_FastMemcpy memcpy
 #endif
-
-//-----------------------------------------------------------------------------
-// Returns true if running on a 64 bit (windows) OS
-//-----------------------------------------------------------------------------
-PLATFORM_INTERFACE bool Is64BitOS();
-
 
 //-----------------------------------------------------------------------------
 // XBOX Components valid in PC compilation space
@@ -1245,6 +1681,7 @@ PLATFORM_INTERFACE bool Is64BitOS();
 #define WM_XMP_STATECHANGED					(WM_USER + 121)
 #define WM_XMP_PLAYBACKBEHAVIORCHANGED		(WM_USER + 122)
 #define WM_XMP_PLAYBACKCONTROLLERCHANGED	(WM_USER + 123)
+#define WM_SYS_SHUTDOWNREQUEST				(WM_USER + 124)
 
 #if defined( _PS3 )
 #define PLATFORM_EXT ".ps3"
@@ -1280,6 +1717,8 @@ inline const char *GetPlatformExt( void )
 //-----------------------------------------------------------------------------
 #if defined( PLATFORM_X360 )
 #include "xbox/xbox_core.h"
+#elif defined( PLATFORM_PS3 )
+#include "ps3/ps3_core.h"
 #endif
 
 //-----------------------------------------------------------------------------
@@ -1320,6 +1759,12 @@ template <class T, typename ARG1, typename ARG2, typename ARG3, typename ARG4, t
 inline T* Construct( T* pMemory, ARG1 a1, ARG2 a2, ARG3 a3, ARG4 a4, ARG5 a5 )
 {
 	return ::new( pMemory ) T( a1, a2, a3, a4, a5 );
+}
+
+template <class T, class P>
+inline void ConstructOneArg( T* pMemory, P const& arg)
+{
+	::new( pMemory ) T(arg);
 }
 
 template <class T>
@@ -1476,7 +1921,7 @@ RETURN_TYPE FASTCALL __Function_##NAME<nArgument>::Run ARGS
 //-----------------------------------------------------------------------------
 // Dynamic libs support
 //-----------------------------------------------------------------------------
-#if defined( PLATFORM_WINDOWS )
+#if 0 // LINUXTODO : Bring this back for windows ?
 
 PLATFORM_INTERFACE void *Plat_GetProcAddress( const char *pszModule, const char *pszName );
 
@@ -1529,7 +1974,7 @@ PLATFORM_INTERFACE PlatOSVersion_t Plat_GetOSVersion();
 // under linux right now. It should be possible to implement this functionality in windows via a
 // thread, if desired.
 
-#ifdef _POSIX
+#if defined( POSIX ) && !defined( _PS3 )
 
 PLATFORM_INTERFACE void BeginWatchdogTimer( int nSecs );
 PLATFORM_INTERFACE void EndWatchdogTimer( void );
@@ -1621,12 +2066,14 @@ FORCEINLINE uint64 RotateBitsRight64( uint64 nValue, int nRotateBits )
 	return ( nValue >> nRotateBits ) | ( nValue << ( ( - nRotateBits ) & 63 ) );
 }
 #endif
-
+PLATFORM_INTERFACE const char * GetPlatformSpecificFileName(const char * FileName);
 
 #include "tier0/valve_on.h"
 
 #if defined(TIER0_DLL_EXPORT)
-extern int V_tier0_stricmp(const char *s1, const char *s2 );
+extern "C" int V_tier0_stricmp(const char *s1, const char *s2 );
+#undef stricmp
+#undef strcmpi
 #define stricmp(s1,s2) V_tier0_stricmp( s1, s2 )
 #define strcmpi(s1,s2) V_tier0_stricmp( s1, s2 )
 #else
@@ -1641,22 +2088,28 @@ int	V_strncasecmp (const char *s1, const char *s2, int n);
 //   returns <0 if strings do not match even in a case-insensitive way
 int	_V_stricmp_NegativeForUnequal	  ( const char *s1, const char *s2 );
 
+#undef stricmp
+#undef strcmpi
 #define stricmp(s1,s2) _V_stricmp(s1, s2)
 #define strcmpi(s1,s2) _V_stricmp(s1, s2)
+#undef strnicmp
 #define strnicmp V_strncasecmp 
 #endif
 
-// Portable alternative to __alignof
-template<class T> struct AlignOf_t { AlignOf_t(){} AlignOf_t & operator=(const AlignOf_t &) { return *this; } byte b; T t; };
-
-// !!! NOTE: if you get a compile error here, you are using VALIGNOF on an abstract type :NOTE !!!
-#define VALIGNOF_PORTABLE( type ) ( sizeof( AlignOf_t<type> ) - sizeof( type ) )
-
-#if defined( COMPILER_GCC ) || defined( COMPILER_MSVC )
-#define VALIGNOF( type ) __alignof( type )
-#define VALIGNOF_TEMPLATE_SAFE( type ) VALIGNOF_PORTABLE( type )
-#else
-#error "PORT: Code only tested with MSVC! Must validate with new compiler, and use built-in keyword if available."
+// ----------------------------------------------------------------------------
+// Stubbed out defines to let things build without Analyze
+// ----------------------------------------------------------------------------
+#ifndef ANALYZE_SUPPRESS
+	#define ANALYZE_SUPPRESS(wnum)
+	#define ANALYZE_SUPPRESS2(wnum1, wnum2)
+	#define ANALYZE_SUPPRESS3(wnum1, wnum2, wnum3)
+	#define ANALYZE_SUPPRESS4(wnum1, wnum2, wnum3, wnum4)
+	#define ANALYZE_UNSUPPRESS()
+	#define PRINTF_FORMAT_STRING
+	#define SCANF_FORMAT_STRING
+	#define INOUT_Z_CAP(x)
+	#define OUT_Z_CAP(x)
+	#define OUT_Z_BYTECAP(x)
 #endif
 
 #endif /* PLATFORM_H */

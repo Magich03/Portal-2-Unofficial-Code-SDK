@@ -15,12 +15,12 @@
 #include "iviewrender.h"
 #include "hud_basechat.h"
 #include "weapon_selection.h"
-#include <vgui/IVGUI.h>
-#include <vgui/Cursor.h>
-#include <vgui/IPanel.h>
+#include <vgui/ivgui.h>
+#include <vgui/cursor.h>
+#include <vgui/ipanel.h>
 #include "engine/ienginesound.h"
 #include <keyvalues.h>
-#include <vgui_controls/AnimationController.h>
+#include <vgui_controls/animationcontroller.h>
 #include "vgui_int.h"
 #include "hud_macros.h"
 #include "hltvcamera.h"
@@ -32,16 +32,15 @@
 #include "c_team.h"
 #include "c_rumble.h"
 #include "fmtstr.h"
-#include "achievementmgr.h"
 #include "c_playerresource.h"
-#include <vgui/ILocalize.h>
+#include <vgui/ilocalize.h>
 #if defined( _X360 )
 #include "xbox/xbox_console.h"
 #endif
 #include "matchmaking/imatchframework.h"
 
 #ifdef PORTAL2
-#include "c_portal_player.h"
+#include "c_basehlplayer.h"
 #endif // PORTAL2
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -61,6 +60,8 @@ extern bool IsInCommentaryMode( void );
 
 CON_COMMAND( hud_reloadscheme, "Reloads hud layout and animation scripts." )
 {
+	g_pFullFileSystem->SyncDvdDevCache();
+
 	for ( int hh = 0; hh < MAX_SPLITSCREEN_PLAYERS; ++hh )
 	{
 		ACTIVE_SPLITSCREEN_PLAYER_GUARD_VGUI( hh );
@@ -95,7 +96,7 @@ CON_COMMAND_F( crash, "Crash the client. Optional parameter -- type of crash:\n 
 	case 1:
 		*((int *)NULL) = 42;
 		break;
-#if defined( _X360 )
+#if defined( _GAMECONSOLE )
 	case 2:
 		XBX_CrashDump( false );
 		break;
@@ -211,6 +212,16 @@ void ClientModeShared::ReloadSchemeWithRoot( vgui::VPANEL pRoot )
 	{
 		ClearKeyValuesCache();
 	}
+
+	for ( int i = 0; i < CVGuiScreenPanel::ScreenList()->Count(); ++i )
+	{
+		CVGuiScreenPanel *pVGuiScreenPanel = (*CVGuiScreenPanel::ScreenList())[ i ];
+		if ( pVGuiScreenPanel )
+		{
+			pVGuiScreenPanel->InvalidateLayout( true, true );
+		}
+	}
+
 	// Msg( "Reload scheme [%d]\n", GET_ACTIVE_SPLITSCREEN_SLOT() );
 }
 
@@ -236,11 +247,9 @@ void ClientModeShared::Init()
 	ListenForGameEvent( "teamplay_broadcast_audio" );
 	ListenForGameEvent( "achievement_earned" );
 
-#ifndef _XBOX
 	HLTVCamera()->Init();
 #if defined( REPLAY_ENABLED )
 	ReplayCamera()->Init();
-#endif
 #endif
 
 	m_CursorNone = vgui::dc_none;
@@ -323,6 +332,8 @@ void ClientModeShared::OverrideView( CViewSetup *pSetup )
 
 		Vector camForward, camRight, camUp;
 		AngleVectors( camAngles, &camForward, &camRight, &camUp );
+
+		pSetup->origin = pPlayer->GetThirdPersonViewPosition();
 
 		VectorMA( pSetup->origin, -cam_ofs[ ROLL ], camForward, pSetup->origin );
 
@@ -962,6 +973,7 @@ void ClientModeShared::FireGameEvent( IGameEvent *event )
 		if ( IsGameConsole() )
 			return;
 #endif
+
 		if ( this == GetFullscreenClientMode() )
 			return;
 		C_BasePlayer *pPlayer = USERID2PLAYER( event->GetInt("userid") );
@@ -1002,8 +1014,6 @@ void ClientModeShared::FireGameEvent( IGameEvent *event )
 		if ( IsGameConsole() )
 			return;
 #endif
-		if ( this == GetFullscreenClientMode() )
-			return;
 		if ( !hudChat )
 			return;
 		if ( PlayerNameNotSetYet(event->GetString("name")) )
@@ -1056,7 +1066,7 @@ void ClientModeShared::FireGameEvent( IGameEvent *event )
 			}
 			else
 			{
-				_snwprintf ( wszTeam, sizeof( wszTeam ) / sizeof( wchar_t ), L"%d", team );
+				Q_snwprintf ( wszTeam, sizeof( wszTeam ) / sizeof( wchar_t ), L"%d", team );
 			}
 
 			if ( !IsInCommentaryMode() )
@@ -1167,7 +1177,7 @@ void ClientModeShared::FireGameEvent( IGameEvent *event )
 	}
 	else if ( Q_strcmp( "server_cvar", eventname ) == 0 )
 	{
-		if ( IsX360() && !developer.GetBool() )
+		if ( IsGameConsole() && !developer.GetBool() )
 			return;
 
 		if ( this == GetFullscreenClientMode() )
@@ -1204,12 +1214,8 @@ void ClientModeShared::FireGameEvent( IGameEvent *event )
 
 		if ( !IsInCommentaryMode() )
 		{
-			CAchievementMgr *pAchievementMgr = dynamic_cast<CAchievementMgr *>( GetAchievementMgr() );
-			if ( !pAchievementMgr )
-				return;
-
-			IAchievement *pAchievement = pAchievementMgr->GetAchievementByID( iAchievement, GetSplitScreenPlayerSlot() );
-			if ( pAchievement )
+			char const *szAchievementName = NULL; // should arrive as part of event instead of achievement ID
+			if ( szAchievementName )
 			{
 				if ( !pPlayer->IsDormant() )
 				{
@@ -1228,7 +1234,7 @@ void ClientModeShared::FireGameEvent( IGameEvent *event )
 					wchar_t wszPlayerName[MAX_PLAYER_NAME_LENGTH];
 					g_pVGuiLocalize->ConvertANSIToUnicode( g_PR->GetPlayerName( iPlayerIndex ), wszPlayerName, sizeof( wszPlayerName ) );
 
-					const wchar_t *pchLocalizedAchievement = ACHIEVEMENT_LOCALIZED_NAME_FROM_STR( pAchievement->GetName() );
+					const wchar_t *pchLocalizedAchievement = g_pVGuiLocalize->Find( CFmtStr( "#%s_T", szAchievementName ) );
 					if ( pchLocalizedAchievement )
 					{
 						wchar_t wszLocalizedString[128];

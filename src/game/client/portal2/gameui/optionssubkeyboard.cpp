@@ -5,29 +5,29 @@
 //===========================================================================//
 
 
-#include "OptionsSubKeyboard.h"
-#include "EngineInterface.h"
-#include "VControlsListPanel.h"
+#include "optionssubkeyboard.h"
+#include "engineinterface.h"
+#include "vcontrolslistpanel.h"
 
-#include "vgui_controls/Button.h"
-#include "vgui_controls/Label.h"
-#include "vgui_controls/ListPanel.h"
-#include "vgui_controls/QueryBox.h"
+#include "vgui_controls/button.h"
+#include "vgui_controls/label.h"
+#include "vgui_controls/listpanel.h"
+#include "vgui_controls/querybox.h"
 
-#include "vgui/Cursor.h"
-#include "vgui/IVGui.h"
-#include "vgui/ISurface.h"
-#include "tier1/KeyValues.h"
+#include "vgui/cursor.h"
+#include "vgui/ivgui.h"
+#include "vgui/isurface.h"
+#include "tier1/keyvalues.h"
 #include "tier1/convar.h"
-#include "vgui/KeyCode.h"
-#include "vgui/MouseCode.h"
-#include "vgui/ISystem.h"
-#include "vgui/IInput.h"
+#include "vgui/keycode.h"
+#include "vgui/mousecode.h"
+#include "vgui/isystem.h"
+#include "vgui/iinput.h"
 
-#include "FileSystem.h"
-#include "tier1/UtlBuffer.h"
+#include "filesystem.h"
+#include "tier1/utlbuffer.h"
 #include "igameuifuncs.h"
-#include "vstdlib/IKeyValuesSystem.h"
+#include "vstdlib/ikeyvaluessystem.h"
 #include "tier2/tier2.h"
 #include "inputsystem/iinputsystem.h"
 #include "gameui_util.h"
@@ -434,7 +434,7 @@ void COptionsSubKeyboard::FillInCurrentBindings( void )
 	{
 		ButtonCode_t bc = ( ButtonCode_t )i;
 
-		bool bIsJoystickCode = IsJoystickCode( bc );
+		bool bIsJoystickCode = IsJoystickCode( bc ) || IsSteamControllerCode( bc );
 		// Skip Joystick buttons for the "other" user
 		if ( bIsJoystickCode && GetJoystickForCode( bc ) != m_nSplitScreenUser )
 			continue;
@@ -569,7 +569,7 @@ void COptionsSubKeyboard::ApplyAllBindings( void )
 		if ( keyname && keyname[ 0 ] )
 		{
 			ButtonCode_t code = g_pInputSystem->StringToButtonCode( keyname );
-			if ( IsJoystickCode( code ) )
+			if ( IsJoystickCode( code ) || IsSteamControllerCode( code ) )
 			{
 				code = ButtonCodeToJoystickButtonCode( code, m_nSplitScreenUser );
 			}
@@ -874,7 +874,7 @@ public:
 	void OnKeyCodeTyped(KeyCode code)
 	{
 		// force ourselves to be closed if the escape key it pressed
-		if (code == KEY_ESCAPE)
+		if (code == KEY_ESCAPE || code == STEAMCONTROLLER_B || code == STEAMCONTROLLER_START  )
 		{
 			Close();
 		}

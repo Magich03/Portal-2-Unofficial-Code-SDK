@@ -1,4 +1,4 @@
-//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
+//========= Copyright (c) 1996-2005, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: 
 //
@@ -21,7 +21,7 @@
 // the message a server sends when a clients steam login is expired
 #define INVALID_STEAM_TICKET "Invalid STEAM UserID Ticket\n"
 #define INVALID_STEAM_LOGON "No Steam logon\n"
-#define INVALID_STEAM_VACBANSTATE "oh god damn holy shit you fucked up big time (VAC banned from secure server)\n"
+#define INVALID_STEAM_VACBANSTATE "VAC banned from secure server\n"
 #define INVALID_STEAM_LOGGED_IN_ELSEWHERE "This Steam account is being used in another location\n"
 
 // This is the default, see shareddefs.h for mod-specific value, which can override this
@@ -50,9 +50,7 @@
 #define MAX_PLAYERS_PER_CLIENT		1	// One player per PC
 #endif
 
-// Retail Portal 2's engine shares levellist_t / saverestorelevelinfo_t with
-// the server, sized with 128 byte map names.
-#define MAX_MAP_NAME				128
+#define MAX_MAP_NAME				128	
 #define	MAX_NETWORKID_LENGTH		64  // num chars for a network (i.e steam) ID
 
 // BUGBUG: Reconcile with or derive this from the engine's internal definition!
@@ -95,7 +93,7 @@
 
 // a client can have up to 4 customization files (logo, sounds, models, txt).
 #define MAX_CUSTOM_FILES		4		// max 4 files
-#define MAX_CUSTOM_FILE_SIZE	131072	
+#define MAX_CUSTOM_FILE_SIZE	524288	// Half a megabyte
 
 //
 // Constants shared by the engine and dlls
@@ -130,11 +128,10 @@
 #define FL_STATICPROP			(1<<18)	// Eetsa static prop!		
 #ifdef PORTAL2
 #define FL_AFFECTED_BY_PAINT	(1<<19)
-#define FL_UNPAINTABLE			(1<<20) // Unpaintable entities!
 #else
 #define FL_GRAPHED				(1<<19) // worldgraph has this ent listed as something that blocks a connection
-#define FL_GRENADE				(1<<20)
 #endif
+#define FL_GRENADE				(1<<20)
 #define FL_STEPMOVEMENT			(1<<21)	// Changes the SV_Movestep() behavior to not do any processing
 #define FL_DONTTOUCH			(1<<22)	// Doesn't generate touch functions, generates Untouch() for anything it was touching when this flag was set
 #define FL_BASEVELOCITY			(1<<23)	// Base velocity has been applied this frame (used to convert base velocity into momentum)
@@ -145,7 +142,11 @@
 #define FL_DISSOLVING			(1<<28) // We're dissolving!
 #define FL_TRANSRAGDOLL			(1<<29) // In the process of turning into a client side ragdoll.
 #define FL_UNBLOCKABLE_BY_PLAYER (1<<30) // pusher that can't be blocked by the player
+#ifdef PORTAL2
+#define FL_UNPAINTABLE			(1<<31) // Unpaintable entities!
+#else
 #define FL_FREEZING				(1<<31) // We're becoming frozen!
+#endif
 
 // edict->movetype values
 enum MoveType_t
@@ -256,10 +257,10 @@ enum
 										// the parent is not in the PVS.
 	EF_ITEM_BLINK			= 0x100,	// blink an item so that the user notices it.
 	EF_PARENT_ANIMATES		= 0x200,	// always assume that the parent entity is animating
-	EF_NOSHADOWDEPTH		= 0x800,	// Receive projected shadows, but don't cast them
-	EF_NOFLASHLIGHT			= 0x2000,	// Cast projected shadows, but don't receive them
-	EF_SHADOWDEPTH_NOCACHE = 0x1000,
-	EF_MARKED_FOR_FAST_REFLECTION = 0x400,	// marks an entity for reflection rendering when using $reflectonlymarkedentities material variable
+	EF_MARKED_FOR_FAST_REFLECTION	= 0x400,	// marks an entity for reflection rendering when using $reflectonlymarkedentities material variable
+	EF_NOSHADOWDEPTH		= 0x800,	// Indicates this entity does not render into the shadow depthmap
+	EF_SHADOWDEPTH_NOCACHE	= 0x1000,	// Indicates this entity cannot be cached in shadow depthmap and should render every frame
+	EF_NOFLASHLIGHT         = 0x2000,
 	EF_MAX_BITS = 14
 };
 
@@ -381,7 +382,7 @@ enum Collision_Group_t
 	COLLISION_GROUP_PUSHAWAY,		// Nonsolid on client and server, pushaway in player code
 
 	COLLISION_GROUP_NPC_ACTOR,		// Used so NPCs in scripts ignore the player.
-	COLLISION_GROUP_NPC_SCRIPTED,	// Used for NPCs in scripts that should not collide with each other
+	COLLISION_GROUP_NPC_SCRIPTED,	// USed for NPCs in scripts that should not collide with each other
 	COLLISION_GROUP_PZ_CLIP,
 
 #ifdef PORTAL2

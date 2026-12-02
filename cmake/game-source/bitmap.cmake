@@ -1,0 +1,70 @@
+set(P2_SOURCES
+    "${PROJECT_SOURCE_DIR}/src/bitmap/bitmap.cpp"
+    "${PROJECT_SOURCE_DIR}/src/bitmap/colorconversion.cpp"
+    "${PROJECT_SOURCE_DIR}/src/common/debug_lib_check.cpp"
+    "${PROJECT_SOURCE_DIR}/src/bitmap/floatbitmap.cpp"
+    "${PROJECT_SOURCE_DIR}/src/bitmap/floatbitmap2.cpp"
+    "${PROJECT_SOURCE_DIR}/src/bitmap/floatbitmap3.cpp"
+    "${PROJECT_SOURCE_DIR}/src/bitmap/floatbitmap4.cpp"
+    "${PROJECT_SOURCE_DIR}/src/bitmap/floatbitmap_bilateralfilter.cpp"
+    "${PROJECT_SOURCE_DIR}/src/bitmap/floatcubemap.cpp"
+    "${PROJECT_SOURCE_DIR}/src/bitmap/image_block_alpha.cpp"
+    "${PROJECT_SOURCE_DIR}/src/bitmap/image_block_color.cpp"
+    "${PROJECT_SOURCE_DIR}/src/bitmap/image_encode_dxt.cpp"
+    "${PROJECT_SOURCE_DIR}/src/bitmap/imagebyteswap.cpp"
+    "${PROJECT_SOURCE_DIR}/src/bitmap/imageformat.cpp"
+    "${PROJECT_SOURCE_DIR}/src/bitmap/psd.cpp"
+    "${PROJECT_SOURCE_DIR}/src/bitmap/psheet.cpp"
+    "${PROJECT_SOURCE_DIR}/src/bitmap/resample.cpp"
+    "${PROJECT_SOURCE_DIR}/src/bitmap/texturepacker.cpp"
+    "${PROJECT_SOURCE_DIR}/src/bitmap/tgaloader.cpp"
+    "${PROJECT_SOURCE_DIR}/src/bitmap/tgawriter.cpp"
+)
+set(P2_INCLUDES
+    "${PROJECT_SOURCE_DIR}/src/common"
+    "${PROJECT_SOURCE_DIR}/src/public"
+    "${PROJECT_SOURCE_DIR}/src/public/tier0"
+    "${PROJECT_SOURCE_DIR}/src/public/tier1"
+    "${PROJECT_SOURCE_DIR}/src/dx9sdk/include"
+)
+set(P2_DEFINITIONS
+    "WIN32"
+    "_WIN32"
+    "NDEBUG"
+    "_LIB"
+    "_CRT_SECURE_NO_DEPRECATE"
+    "_CRT_NONSTDC_NO_DEPRECATE"
+    "COMPILER_MSVC32"
+    "COMPILER_MSVC"
+    "_DLL_EXT=.dll"
+    "LIBNAME=bitmap"
+    "BINK_VIDEO"
+    "AVI_VIDEO"
+    "WMV_VIDEO"
+    "_EXTERNAL_DLL_EXT=.dll"
+    "VPCGAMECAPS=PORTAL2"
+    "PROJECTDIR=${PROJECT_SOURCE_DIR}/src/bitmap"
+    "VPCGAME=portal2"
+    "SOURCE1=1"
+    "USE_SLOWTIME=1"
+)
+set(P2_LIBRARIES
+    "${PROJECT_SOURCE_DIR}/src/lib/public/ati_compress_mt_vc8.lib"
+)
+set(P2_OPTIONS
+    "/W3"
+    "/MP2"
+    "/fp:fast"
+    "/GR"
+    "/arch:SSE2"
+    "/Gy"
+    "/Gw"
+    "/Zc:forScope"
+    "/wd4316"
+    "/GS-"
+    "/TP"
+)
+set(P2_NO_PCH
+    "${PROJECT_SOURCE_DIR}/src/common/debug_lib_check.cpp"
+)
+

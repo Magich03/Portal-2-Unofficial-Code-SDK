@@ -6,7 +6,7 @@
 //===========================================================================//
 
 #include "cbase.h"
-#include "C_Point_Camera.h"
+#include "c_point_camera.h"
 #include "toolframework/itoolframework.h"
 #include "toolframework_client.h"
 #include "tier1/keyvalues.h"
@@ -23,10 +23,8 @@ IMPLEMENT_CLIENTCLASS_DT( C_PointCamera, DT_PointCamera, CPointCamera )
 	RecvPropFloat( RECVINFO( m_flFogStart ) ), 
 	RecvPropFloat( RECVINFO( m_flFogEnd ) ), 
 	RecvPropFloat( RECVINFO( m_flFogMaxDensity ) ), 
-	RecvPropBool( RECVINFO( m_bActive ) ),
-	RecvPropBool( RECVINFO( m_bUseScreenAspectRatio ) ),
-	RecvPropBool( RECVINFO( m_bNoSky ) ),
-	RecvPropFloat( RECVINFO( m_fBrightness ) ), 
+	RecvPropInt( RECVINFO( m_bActive ) ),
+	RecvPropInt( RECVINFO( m_bUseScreenAspectRatio ) ),
 END_RECV_TABLE()
 
 C_EntityClassList<C_PointCamera> g_PointCameraList;

@@ -32,6 +32,9 @@ public:
 	int			CountMovedEntities() { return m_rgMoved.Count(); }
 	void		StoreMovedEntities( physicspushlist_t &list );
 	void		BeginPush( CBaseEntity *pRootEntity );
+	// updates physics for all pushers that moved this tick
+	void		UpdatePusherPhysicsEndOfTick();
+	void		QueueChildUpdate( CBaseEntity *pChild ) { m_rgUpdatedChildren.AddToTail(pChild); }
 
 protected:
 
@@ -121,6 +124,8 @@ protected:
 	float							m_rootPusherStartLocaltime;
 	float							m_flMoveTime;
 
+	CUtlVector<PhysicsPusherInfo_t>	m_rgUpdatedPushers;
+	CUtlVector<CBaseEntity *>	m_rgUpdatedChildren;
 	friend class CPushBlockerEnum;
 };
 

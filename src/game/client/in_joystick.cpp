@@ -24,7 +24,7 @@
 #include "vgui/cursor.h"
 #include "tier0/icommandline.h"
 #include "inputsystem/iinputsystem.h"
-#include "inputsystem/ButtonCode.h"
+#include "inputsystem/buttoncode.h"
 #include "math.h"
 #include "tier1/convar_serverbounded.h"
 #include "c_baseplayer.h"
@@ -32,6 +32,9 @@
 #include "inputsystem/iinputstacksystem.h"
 #if defined( _X360 )
 #include "xbox/xbox_win32stubs.h"
+#elif defined( _PS3 )
+#include "ps3/ps3_core.h"
+#include "ps3/ps3_win32stubs.h"
 #else
 #include "../common/xbox/xboxstubs.h"
 #endif
@@ -48,7 +51,7 @@
 // Control like a mouse, spinner, trackball
 #define JOY_RELATIVE_AXIS	0x00000010		
 
-static ConVar joy_variable_frametime( "joy_variable_frametime", IsX360() ? "0" : "1", 0 );
+static ConVar joy_variable_frametime( "joy_variable_frametime", IsGameConsole() ? "0" : "1", 0 );
 
 // Axis mapping
 static ConVar joy_name( "joy_name", "joystick", FCVAR_ARCHIVE );
@@ -67,11 +70,12 @@ static ConVar joy_pitchthreshold( "joy_pitchthreshold", "0.15", FCVAR_ARCHIVE );
 static ConVar joy_yawthreshold( "joy_yawthreshold", "0.15", FCVAR_ARCHIVE );
 static ConVar joy_forwardsensitivity( "joy_forwardsensitivity", "-1", FCVAR_ARCHIVE );
 static ConVar joy_sidesensitivity( "joy_sidesensitivity", "1", FCVAR_ARCHIVE );
-static ConVar joy_pitchsensitivity( "joy_pitchsensitivity", "1", FCVAR_ARCHIVE | FCVAR_ARCHIVE_XBOX | FCVAR_SS );
-static ConVar joy_yawsensitivity( "joy_yawsensitivity", "-1", FCVAR_ARCHIVE | FCVAR_ARCHIVE_XBOX | FCVAR_SS );
+static ConVar joy_pitchsensitivity( "joy_pitchsensitivity", "1", FCVAR_ARCHIVE | FCVAR_ARCHIVE_GAMECONSOLE | FCVAR_SS );
+static ConVar joy_yawsensitivity( "joy_yawsensitivity", "-1", FCVAR_ARCHIVE | FCVAR_ARCHIVE_GAMECONSOLE | FCVAR_SS );
 
 // Advanced sensitivity and response
-#ifdef _X360 //tmuaer
+static ConVar joy_legacy( "joy_legacy", "0", FCVAR_ARCHIVE | FCVAR_ARCHIVE_GAMECONSOLE | FCVAR_SS, "Turn on/off 'Legacy' mapping for control sticks." );
+#ifdef _GAMECONSOLE //tmuaer
 static ConVar joy_response_move( "joy_response_move", "9", FCVAR_ARCHIVE, "'Movement' stick response mode: 0=Linear, 1=quadratic, 2=cubic, 3=quadratic extreme, 4=power function(i.e., pow(x,1/sensitivity)), 5=two-stage" );
 #else
 static ConVar joy_response_move( "joy_response_move", "1", FCVAR_ARCHIVE, "'Movement' stick response mode: 0=Linear, 1=quadratic, 2=cubic, 3=quadratic extreme, 4=power function(i.e., pow(x,1/sensitivity)), 5=two-stage" );
@@ -100,8 +104,12 @@ static ConVar joy_display_input("joy_display_input", "0", FCVAR_ARCHIVE);
 static ConVar joy_wwhack2( "joy_wingmanwarrior_turnhack", "0", FCVAR_ARCHIVE, "Wingman warrior hack related to turn axes." );
 ConVar joy_autosprint("joy_autosprint", "0", 0, "Automatically sprint when moving with an analog joystick" );
 
-static ConVar joy_invertx("joy_invertx", "0", FCVAR_ARCHIVE | FCVAR_ARCHIVE_XBOX | FCVAR_SS, "Whether to invert the X axis of the joystick for looking." );
-static ConVar joy_inverty("joy_inverty", "0", FCVAR_ARCHIVE | FCVAR_ARCHIVE_XBOX | FCVAR_SS, "Whether to invert the Y axis of the joystick for looking." );
+static ConVar joy_invertx( "joy_invertx", "0", FCVAR_ARCHIVE | FCVAR_ARCHIVE_GAMECONSOLE | FCVAR_SS, "Whether to invert the X axis of the joystick for looking." );
+static ConVar joy_inverty("joy_inverty", "0", FCVAR_ARCHIVE | FCVAR_ARCHIVE_GAMECONSOLE | FCVAR_SS, "Whether to invert the Y axis of the joystick for looking." );
+static ConVar joy_vibration( "joy_vibration", "1", FCVAR_ARCHIVE | FCVAR_SS, "Controller vibration." );
+
+static ConVar sc_joystick_inner_deadzone_scale( "sc_joystick_inner_deadzone_scale", "1", FCVAR_ARCHIVE, "Scale of the default inner deadzone" );
+static ConVar sc_joystick_outer_deadzone_scale( "sc_joystick_outer_deadzone_scale", "0.75", FCVAR_ARCHIVE, "Scale of the default outer pegged amount" );
 
 // XBox Defaults
 static ConVar joy_yawsensitivity_default( "joy_yawsensitivity_default", "-1.25", FCVAR_NONE );
@@ -109,18 +117,20 @@ static ConVar joy_pitchsensitivity_default( "joy_pitchsensitivity_default", "-1.
 static ConVar sv_stickysprint_default( "sv_stickysprint_default", "0", FCVAR_NONE );
 static ConVar joy_lookspin_default( "joy_lookspin_default", "0.35", FCVAR_NONE );
 
-static ConVar joy_cfg_preset( "joy_cfg_preset", "0", FCVAR_ARCHIVE | FCVAR_ARCHIVE_XBOX | FCVAR_SS );
-static ConVar joy_cfg_custom_bindingsA( "joy_cfg_custom_bindingsA", "0", FCVAR_ARCHIVE | FCVAR_ARCHIVE_XBOX | FCVAR_SS );
-static ConVar joy_cfg_custom_bindingsB( "joy_cfg_custom_bindingsB", "0", FCVAR_ARCHIVE | FCVAR_ARCHIVE_XBOX | FCVAR_SS );
+static ConVar joy_cfg_custom_bindingsA( "joy_cfg_custom_bindingsA", "0", FCVAR_ARCHIVE | FCVAR_ARCHIVE_GAMECONSOLE | FCVAR_SS );
+static ConVar joy_cfg_custom_bindingsB( "joy_cfg_custom_bindingsB", "0", FCVAR_ARCHIVE | FCVAR_ARCHIVE_GAMECONSOLE | FCVAR_SS );
+static ConVar joy_cfg_preset( "joy_cfg_preset", "1", FCVAR_ARCHIVE | FCVAR_ARCHIVE_GAMECONSOLE | FCVAR_SS );
 
 void joy_movement_stick_Callback( IConVar *var, const char *pOldString, float flOldValue )
 {
 	engine->ClientCmd( "joyadvancedupdate silent\n" );
 }
-static ConVar joy_movement_stick("joy_movement_stick", "0", FCVAR_ARCHIVE | FCVAR_ARCHIVE_XBOX | FCVAR_SS, "Which stick controls movement (0 is left stick)", joy_movement_stick_Callback );
-static ConVar joy_legacy("joy_legacy", "0", FCVAR_ARCHIVE | FCVAR_ARCHIVE_XBOX | FCVAR_SS, "Turn on/off 'Legacy' mapping for control sticks");
+static ConVar joy_movement_stick("joy_movement_stick", "0", FCVAR_ARCHIVE | FCVAR_ARCHIVE_GAMECONSOLE | FCVAR_SS, "Which stick controls movement (0 is left stick)", joy_movement_stick_Callback );
 
 static ConVar joy_xcontroller_cfg_loaded( "joy_xcontroller_cfg_loaded", "0", 0, "If 0, the 360controller.cfg file will be executed on startup & option changes." );
+static ConVar joy_steamcontroller_cfg_loaded( "joy_steamcontroller_cfg_loaded", "0", 0, "If 0, the steam controller .cfg file will be executed on startup & option changes." );
+
+ConVar joy_no_accel_jump( "joy_no_accel_jump", "0", FCVAR_ARCHIVE );
 
 extern ConVar lookspring;
 extern ConVar cl_forwardspeed;
@@ -469,7 +479,11 @@ static float ResponseCurveLookAccelerated( int nSlot, float x, int axis, float o
 		// this axis is pressed farther than the acceleration filter
 		// Take the lowmap value, or the input, whichever is higher, since 
 		// we don't necesarily know whether this is the axis which is pegged
-		x = MAX( joy_lowmap.GetFloat(), x );
+		if( !joy_no_accel_jump.GetBool() )
+		{
+			x = MAX( joy_lowmap.GetFloat(), x );
+		}
+
 		bDoAcceleration = true;
 	}
 	else
@@ -526,6 +540,13 @@ static float ResponseCurveLook( int nSlot, int curve, float x, int axis, float o
 	}
 }
 
+const char *g_inputTypeToNameTable[] =
+{
+	"joystick", //INPUT_TYPE_GENERIC_JOYSTICK
+	"Xbox360 controller", //INPUT_TYPE_X360
+	"Steam Controller", //INPUT_TYPE_STEAMCONTROLLER
+};
+
 //-----------------------------------------------------------------------------
 // Purpose: Advanced joystick setup
 //-----------------------------------------------------------------------------
@@ -537,15 +558,21 @@ void CInput::Joystick_Advanced( bool bSilent )
 	int	i;
 	DWORD dwTemp;
 
-	if ( IsX360() )
+	if ( IsGameConsole() )
 	{
 		// Xbox always uses a joystick
 		in_joystick.SetValue( 1 );
 	}
-
 	for ( int hh = 0; hh < MAX_SPLITSCREEN_PLAYERS; ++hh )
 	{
 		ACTIVE_SPLITSCREEN_PLAYER_GUARD( hh );
+		
+		if ( IsPC() )
+		{ 
+			// If we're trying to set a joystick with a named type and that type doesn't match what we've set internally, skip it.
+			if ( Q_stricmp( joy_name.GetString(), "joystick" ) && Q_stricmp( joy_name.GetString(), g_inputTypeToNameTable[inputsystem->GetControllerTypeForSlot(hh)] ) )
+				continue;
+		}
 
 		PerUserInput_t &user = GetPerUser();
 
@@ -614,24 +641,39 @@ void CInput::Joystick_Advanced( bool bSilent )
 			}
 		}
 	}
-	
+
+#ifndef _GAMECONSOLE
 #if defined( SWARM_DLL ) || defined( PORTAL )
-	// If we have an xbox controller, load the cfg file if it hasn't been loaded.
-	ConVarRef var( "joy_xcontroller_found" );
-	if ( var.IsValid() && var.GetBool() && in_joystick.GetBool() )
+	// Load the xbox controller cfg file if it hasn't been loaded.
+	if ( in_joystick.GetBool() )
 	{
 		if ( joy_xcontroller_cfg_loaded.GetBool() == false )
 		{
-			if ( IsPC() )
-			{
-				engine->ClientCmd( "exec 360controller_pc.cfg" );
-			}
-			else if ( IsX360() )
-			{
-				engine->ClientCmd( "exec 360controller_xbox.cfg" );
-			}
-
+			engine->ClientCmd( "exec joy_configuration" PLATFORM_EXT ".cfg" );
 			joy_xcontroller_cfg_loaded.SetValue( 1 );
+		}
+		
+		if ( IsPC() && g_pInputSystem->IsSteamControllerActive() )
+		{
+			if ( joy_steamcontroller_cfg_loaded.GetBool() == false )
+			{
+				engine->ClientCmd( "exec joy_configuration_sc.cfg" );
+				static SplitScreenConVarRef s_joy_legacy( "joy_legacy" );
+				if ( s_joy_legacy.IsValid() )
+				{
+					int nSetting = s_joy_legacy.GetInt( engine->GetActiveSplitScreenPlayerSlot() );
+
+					if ( nSetting > 0 )
+					{
+						engine->ExecuteClientCmd( "exec joy_configuration_sc_analog.cfg" ); 
+					}
+					else
+					{
+						engine->ExecuteClientCmd( "exec joy_configuration_sc_absolute.cfg" ); 
+					}
+				}
+				joy_steamcontroller_cfg_loaded.SetValue( 1 );
+			}
 		}
 	}
 	else if ( joy_xcontroller_cfg_loaded.GetBool() )
@@ -639,7 +681,7 @@ void CInput::Joystick_Advanced( bool bSilent )
 		engine->ClientCmd( "exec undo360controller.cfg" );
 		joy_xcontroller_cfg_loaded.SetValue( 0 );
 	}
-#else // SWARM_DLL 
+#else // !SWARM_DLL && !PORTAL
 	if ( IsPC() )
 	{
 		// If we have an xcontroller on the PC, load the cfg file if it hasn't been loaded.
@@ -659,6 +701,7 @@ void CInput::Joystick_Advanced( bool bSilent )
 		}
 	}
 #endif // SWARM_DLL
+#endif // _GAMECONSOLE
 }
 
 
@@ -728,7 +771,7 @@ float CInput::ScaleAxisValue( const float axisValue, const float axisThreshold )
 	// has a (potentially) unique threshold value.  If all axes were restricted to a single threshold
 	// as they are on the Xbox, this function could move to inputsystem and be slightly more optimal.
 	float result = 0.f;
-	if ( IsPC() )
+	if ( IsPC() && !( inputsystem->IsSteamControllerActive() ) )
 	{
 		if ( axisValue < -axisThreshold )
 		{
@@ -739,9 +782,12 @@ float CInput::ScaleAxisValue( const float axisValue, const float axisThreshold )
 			result = ( axisValue - axisThreshold ) / ( MAX_BUTTONSAMPLE - axisThreshold );
 		}
 	}
+	else if ( inputsystem->IsSteamControllerActive() && ( sc_joystick_inner_deadzone_scale.GetFloat() != 1.0f || sc_joystick_outer_deadzone_scale.GetFloat() != 1.0f ) )
+	{
+		result = RemapValClamped( axisValue, Sign( axisValue ) * axisThreshold * sc_joystick_inner_deadzone_scale.GetFloat(), Sign( axisValue ) * MAX_BUTTONSAMPLE * sc_joystick_outer_deadzone_scale.GetFloat(), 0, Sign( axisValue ) * 1.0f );
+	}
 	else
 	{
-		// IsXbox
 		result =  axisValue * ( 1.f / MAX_BUTTONSAMPLE );
 	}
 
@@ -755,6 +801,28 @@ void CInput::Joystick_SetSampleTime(float frametime)
 	{
 		m_PerUser[ i ].m_flRemainingJoystickSampleTime = frametime;
 	}
+}
+
+float CInput::Joystick_GetPitch( void )
+{
+	if ( !ControllerModeActive() )
+		return 0.0f;
+
+	int nSlot = GET_ACTIVE_SPLITSCREEN_SLOT();
+	PerUserInput_t &user = GetPerUser( nSlot );
+
+	return user.m_flPreviousJoystickPitch;
+}
+
+float CInput::Joystick_GetYaw( void )
+{
+	if ( !ControllerModeActive() )
+		return 0.0f;
+
+	int nSlot = GET_ACTIVE_SPLITSCREEN_SLOT();
+	PerUserInput_t &user = GetPerUser( nSlot );
+
+	return user.m_flPreviousJoystickYaw;
 }
 
 void CInput::Joystick_Querry( float &forward, float &side, float &pitch, float &yaw )
@@ -841,6 +909,30 @@ void CInput::JoyStickSampleAxes( float &forward, float &side, float &pitch, floa
 		gameAxes[idx].controlType = user.m_rgAxes[i].ControlMap;
 	}
 
+	// Before these axes are allowed to return values must bring them back to mostly centered
+	if ( user.m_bForceJoystickRecentering[ 0 ] )
+	{
+		if ( fabsf( gameAxes[GAME_AXIS_FORWARD].value ) < 0.1f && fabsf( gameAxes[GAME_AXIS_SIDE].value ) < 0.1f )
+		{
+			user.m_bForceJoystickRecentering[ 0 ] = false;
+		}
+
+		gameAxes[GAME_AXIS_FORWARD].value = 0.0f;
+		gameAxes[GAME_AXIS_SIDE].value = 0.0f;
+	}
+
+	// Before these axes are allowed to return values must bring them back to mostly centered
+	if ( user.m_bForceJoystickRecentering[ 1 ] )
+	{
+		if ( fabsf( gameAxes[GAME_AXIS_PITCH].value ) < 0.1f && fabsf( gameAxes[GAME_AXIS_YAW].value ) < 0.1f )
+		{
+			user.m_bForceJoystickRecentering[ 1 ] = false;
+		}
+
+		gameAxes[GAME_AXIS_PITCH].value = 0.0f;
+		gameAxes[GAME_AXIS_YAW].value = 0.0f;
+	}
+
 	// Re-map the axis values if necessary, based on the joystick configuration
 	if ( (joy_advanced.GetInt() == 0) && (in_jlook.GetPerUser( nSlot ).state & 1) )
 	{
@@ -863,8 +955,8 @@ void CInput::JoyStickSampleAxes( float &forward, float &side, float &pitch, floa
 		gameAxes[GAME_AXIS_YAW].value = 0;
 	}
 
-	static SplitScreenConVarRef joy_legacy("joy_legacy");
-	if( joy_legacy.IsValid() && joy_legacy.GetBool( nSlot ) )
+	static SplitScreenConVarRef s_joy_legacy("joy_legacy");
+	if( s_joy_legacy.IsValid() && s_joy_legacy.GetInt( nSlot ) == 1  )
 	{
 		axis_t swap = gameAxes[GAME_AXIS_YAW];
 		gameAxes[GAME_AXIS_YAW] = gameAxes[GAME_AXIS_SIDE];
@@ -886,6 +978,7 @@ void CInput::JoyStickSampleAxes( float &forward, float &side, float &pitch, floa
 		pitch *= -1.0f;
 	}
 
+	// If we're inverting our joystick, do so
 	static SplitScreenConVarRef s_joy_invertx( "joy_invertx" );
 	if ( s_joy_invertx.IsValid() && s_joy_invertx.GetBool( nSlot ) )
 	{
@@ -1056,7 +1149,7 @@ void CInput::JoyStickForwardSideControl( float forward, float side, float &joyFo
 	joyForwardMove = joySideMove = 0.0f;
 
 	// apply forward and side control
-	if ( joy_response_move.GetInt() > 6 && joy_circle_correct.GetBool() )
+	if ( joy_circle_correct.GetBool() )
 	{
 		// ok the 360 controller is scaled to a circular area.  our movement is scaled to the square two axis, 
 		// so diagonal needs to be scaled properly to full speed.
@@ -1070,17 +1163,23 @@ void CInput::JoyStickForwardSideControl( float forward, float side, float &joyFo
 			{
 				bInWalk = false;
 			}
-			float scaledVal = ResponseCurve( joy_response_move.GetInt(), scale, PITCH, joy_forwardsensitivity.GetFloat() );
-			val = scaledVal*(forward/scale);
+			float scaledVal = ResponseCurve( joy_response_move.GetInt(), scale, PITCH, fabsf( joy_forwardsensitivity.GetFloat() ) );
+			val = scaledVal * ( ( forward * Sign( joy_forwardsensitivity.GetFloat() ) ) / scale );
 			joyForwardMove += val * cl_forwardspeed.GetFloat();
-			val = scaledVal*(side/scale);
-			joySideMove += val * cl_sidespeed.GetFloat();
-		}
 
-		// big hack here, if we are not moving past the joy_sensitive_step2 thresh hold then walk.
-		if ( bInWalk )
-		{
-			IN_ForceSpeedDown();
+			scaledVal = ResponseCurve( joy_response_move.GetInt(), scale, PITCH, fabsf( joy_sidesensitivity.GetFloat() ) );
+			val = scaledVal  * ( ( side * Sign( joy_sidesensitivity.GetFloat() ) ) / scale );
+			joySideMove += val * cl_sidespeed.GetFloat();
+
+			// big hack here, if we are not moving past the joy_sensitive_step2 thresh hold then walk.
+			if ( bInWalk )
+			{
+				IN_ForceSpeedDown();
+			}
+			else
+			{
+				IN_ForceSpeedUp();
+			}
 		}
 		else
 		{
@@ -1140,25 +1239,18 @@ void CInput::JoyStickMove( float frametime, CUserCmd *cmd )
 #endif
 
 	int nSlot = GET_ACTIVE_SPLITSCREEN_SLOT();
-
-#if defined( INCLUDE_SCALEFORM )
-	if ( g_pScaleformUI->SlotDeniesInputToGame( SF_SS_SLOT( nSlot ) ) )
-		return;
-#endif
-
 	PerUserInput_t &user = GetPerUser( nSlot );
 
 	// Sample the axes, apply the input, and consume sample time.
 	if ( user.m_flRemainingJoystickSampleTime > 0 )
 	{
 		frametime = MIN(user.m_flRemainingJoystickSampleTime, frametime);
-		user.m_flRemainingJoystickSampleTime -= frametime;
+		user.m_flRemainingJoystickSampleTime -= frametime;	
 
 		float forward, side, pitch, yaw;
 		bool bAbsoluteYaw, bAbsolutePitch;
-
 		JoyStickSampleAxes( forward, side, pitch, yaw, bAbsoluteYaw, bAbsolutePitch );
-		
+
 		if ( !m_bControllerMode )
 		{
 			if ( fabsf(forward) > 0.1f || fabsf(side) > 0.1f || fabsf(pitch) > 0.1f || fabsf(yaw) > 0.1f )
@@ -1187,20 +1279,12 @@ void CInput::JoyStickMove( float frametime, CUserCmd *cmd )
 
 	if ( JoyStickActive() )
 	{
-		// If we are using a motion controller, then we use the pointing device for updating the look direction.
-		/*if( inputsystem->MotionControllerActive())
-		{
-			MotionControllerMove( frametime, cmd );
-		}
-		else*/ // No motion controller support
-		{
-			JoyStickTurn( cmd,
-				user.m_flPreviousJoystickYaw,
-				user.m_flPreviousJoystickPitch,
-				frametime,
-				user.m_bPreviousJoystickUseAbsoluteYaw,
-				user.m_bPreviousJoystickUseAbsolutePitch );
-		}
+		JoyStickTurn( cmd,
+			user.m_flPreviousJoystickYaw,
+			user.m_flPreviousJoystickPitch,
+			frametime,
+			user.m_bPreviousJoystickUseAbsoluteYaw,
+			user.m_bPreviousJoystickUseAbsolutePitch );
 
 		JoyStickApplyMovement( cmd,
 			user.m_flPreviousJoystickForwardMove,
@@ -1208,6 +1292,7 @@ void CInput::JoyStickMove( float frametime, CUserCmd *cmd )
 	}
 }
 
+ConVar joy_debug_output ( "joy_debug_ouput", 0 );
 //--------------------------------------------------------------
 // Applies the calculated forward/side movement to the UserCmd
 //--------------------------------------------------------------
@@ -1233,6 +1318,14 @@ void CInput::JoyStickApplyMovement( CUserCmd *cmd, float joyForwardMove, float j
 		cmd->forwardmove += joyForwardMove;
 		cmd->sidemove += joySideMove;
 	}
+
+ 	if ( joy_debug_output.GetBool() && ( joyForwardMove != 0 || joySideMove != 0 ) )
+ 	{
+ 		char str[256];
+ 		Q_snprintf(str,sizeof(str),"x: %d\ny: %d\n",(int)joyForwardMove, (int)joySideMove );
+ 		NDebugOverlay::ScreenText( 0.5f, 0.5f, str, 255, 255, 255, 250, 0.0f );
+ 	}
+
 
 	if ( IsPC() )
 	{

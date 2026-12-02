@@ -18,22 +18,24 @@
 #include "portal_gamerules.h"
 #include "gamerules.h"
 #include "teamplay_gamerules.h"
-#include "EntityList.h"
+#include "entitylist.h"
 #include "physics.h"
 #include "game.h"
 #include "player_resource.h"
-#include "engine/IEngineSound.h"
+#include "engine/ienginesound.h"
+
+#include "paint_bot_temp.h"
+#include "paint_database.h"
 
 #include "tier0/vprof.h"
-#include "paint/paint_database.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
 void Host_Say( edict_t *pEdict, bool teamonly );
 
-extern CBaseEntity*	FindPickerEntityClass( CBasePlayer *pPlayer, char *classname );
 extern bool			g_fGameOver;
+
 
 /*
 ===========
@@ -47,7 +49,6 @@ void ClientPutInServer( edict_t *pEdict, const char *playername )
 	// Allocate a CBasePlayer for pev, and call spawn
 	CPortal_Player *pPlayer = CPortal_Player::CreatePlayer( "player", pEdict );
 	pPlayer->PlayerData()->netname = AllocPooledString( playername );
-	pPlayer->SetPlayerName(playername);
 }
 
 
@@ -60,16 +61,20 @@ void ClientActive( edict_t *pEdict, bool bLoadGame )
 
 	if ( !bLoadGame )
 	{
-		pPlayer->Spawn();
+		DispatchSpawn( pPlayer );
+		pPlayer->Activate();
 	}
 }
 
-void ClientFullyConnect(edict_t *pEntity)
+
+void ClientFullyConnect( edict_t *pEntity )
 {
-	// Like retail: give the client the current paintmap (e.g. after a save load).
-	CPortal_Player *pPlayer = dynamic_cast<CPortal_Player *>( CBaseEntity::Instance( pEntity ) );
-	if ( pPlayer && pPlayer->IsPlayer() )
-		PaintDatabase.SendPaintDataTo( pPlayer );
+	CPortal_Player *pPortalPlayer = ToPortalPlayer( pEntity->GetIServerEntity()->GetBaseEntity() );
+	if ( pPortalPlayer )
+	{
+		PaintDatabase.SendPaintDataTo( pPortalPlayer );
+		pPortalPlayer->OnFullyConnected();
+	}
 }
 
 
@@ -85,7 +90,7 @@ const char *GetGameDescription()
 	if ( g_pGameRules ) // this function may be called before the world has spawned, and the game rules initialized
 		return g_pGameRules->GetGameDescription();
 	else
-		return "PORTAL 2";
+		return "Half-Life 2";
 }
 
 //-----------------------------------------------------------------------------
@@ -100,7 +105,11 @@ CBaseEntity* FindEntity( edict_t *pEdict, char *classname)
 	// If no name was given set bits based on the picked
 	if (FStrEq(classname,"")) 
 	{
-		return (FindPickerEntityClass( static_cast<CBasePlayer*>(GetContainingEntity(pEdict)), classname ));
+		CBasePlayer *pPlayer = static_cast<CBasePlayer*>(GetContainingEntity(pEdict));
+		if ( pPlayer )
+		{
+			return pPlayer->FindPickerEntityClass( classname );
+		}
 	}
 	return NULL;
 }
@@ -108,25 +117,13 @@ CBaseEntity* FindEntity( edict_t *pEdict, char *classname)
 //-----------------------------------------------------------------------------
 // Purpose: Precache game-specific models & sounds
 //-----------------------------------------------------------------------------
+PRECACHE_REGISTER_BEGIN( GLOBAL, ClientGamePrecache )
+	PRECACHE( MODEL, "models/portals/portal1.mdl" );
+	PRECACHE( MODEL, "models/portals/portal2.mdl" );
+PRECACHE_REGISTER_END()
+
 void ClientGamePrecache( void )
 {
-	CBaseEntity::PrecacheModel("models/player.mdl");
-	CBaseEntity::PrecacheModel( "models/gibs/agibs.mdl" );
-	CBaseEntity::PrecacheModel("models/weapons/v_hands.mdl");
-
-	CBaseEntity::PrecacheScriptSound( "HUDQuickInfo.LowAmmo" );
-	CBaseEntity::PrecacheScriptSound( "HUDQuickInfo.LowHealth" );
-
-	CBaseEntity::PrecacheScriptSound( "Missile.ShotDown" );
-	CBaseEntity::PrecacheScriptSound( "Bullets.DefaultNearmiss" );
-	CBaseEntity::PrecacheScriptSound( "Bullets.GunshipNearmiss" );
-	CBaseEntity::PrecacheScriptSound( "Bullets.StriderNearmiss" );
-	
-	CBaseEntity::PrecacheScriptSound( "Geiger.BeepHigh" );
-	CBaseEntity::PrecacheScriptSound( "Geiger.BeepLow" );
-
-	CBaseEntity::PrecacheModel( "models/portals/portal1.mdl" );
-	CBaseEntity::PrecacheModel( "models/portals/portal2.mdl" );
 }
 
 
@@ -157,6 +154,9 @@ void GameStartFrame( void )
 		return;
 
 	gpGlobals->teamplay = (teamplay.GetInt() != 0);
+
+	// run all paint bots
+	Bot_RunAll();
 }
 
 //=========================================================
@@ -164,9 +164,105 @@ void GameStartFrame( void )
 //=========================================================
 void InstallGameRules()
 {
-	if (gpGlobals->maxClients == 1)
+	if ( !IsGameRulesMultiplayer() )
+	{
 		CreateGameRulesObject( "CPortalGameRules" );
+	}
 	else
+	{
 		CreateGameRulesObject( "CPortalMPGameRules" );
+	}
 }
 
+
+class CRemoteBugHelper : public CAutoGameSystem
+{
+public:
+	virtual char const *Name() { return "RemoteBugHelper"; }
+
+	virtual bool Init() 
+	{
+		char pszFilePath[ MAX_PATH ];
+		Q_snprintf( pszFilePath, sizeof( pszFilePath ), "scripts/remotebugips.txt" );
+
+		m_pKV = new KeyValues( "RemoteMachineIPs" );
+
+		if ( !m_pKV->LoadFromFile( g_pFullFileSystem, pszFilePath, "GAME" ) )
+		{
+			m_pKV = NULL;
+		}
+
+		return true;
+	}
+
+	virtual void Shutdown()
+	{
+		if ( m_pKV )
+		{
+			m_pKV->deleteThis();
+		}
+	}
+
+	KeyValues *m_pKV;
+};
+
+static CRemoteBugHelper g_RemoteDebugHelper;
+
+
+void RemoteBugOnUsage()
+{
+	Msg( "\nTo start a remote bug on a viper machine, type 'viper_bug <machinealias>' where <machinealias> is one of the machine names in scripts/remotebugips.txt\n" );
+	
+	Msg( "Valid machine aliases are:\n" );
+	KeyValues *pMachines = g_RemoteDebugHelper.m_pKV;
+	if ( pMachines )
+	{
+		KeyValues *pEntry = NULL;
+		for ( pEntry = pMachines->GetFirstSubKey(); pEntry; pEntry = pEntry->GetNextKey() )
+		{
+			if ( pEntry->GetName() )
+			{
+				Msg( "%s\n", pEntry->GetName() );		
+			}
+		}
+	}
+}
+
+CON_COMMAND( viper_bug, "Starts a remote bug on machine aliased <name>. See scripts/remotebugids.txt for alias list.\n")
+{
+	if ( args.ArgC() != 2 )
+	{
+		RemoteBugOnUsage();
+		return;
+	}
+
+	KeyValues *pMachines = g_RemoteDebugHelper.m_pKV;
+	if ( pMachines )
+	{
+		KeyValues *pEntry = NULL;
+		CUtlString strIP;
+		bool bFound = false;
+		for ( pEntry = pMachines->GetFirstSubKey(); pEntry; pEntry = pEntry->GetNextKey() )
+		{
+			if ( V_stricmp( pEntry->GetName(), args[1] ) == 0 )
+			{
+				strIP = pEntry->GetString();	
+				bFound = true;
+				break;
+			}
+		}
+
+		if ( bFound == false  )
+		{
+			Warning( "No machine named %s in scripts/remotebugips.txt\n", args[1] );
+			RemoteBugOnUsage();
+			return;
+		}
+
+		char buf[512];
+		V_snprintf( buf, sizeof( buf ), "rcon_address %s\n", strIP.Get() ); 
+		engine->ServerCommand( buf );
+		engine->ServerCommand( "rcon_password p2\n" );
+		engine->ServerCommand( "remote_bug\n" );
+	}
+}

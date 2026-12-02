@@ -9,7 +9,7 @@
 #include "baseanimating.h"
 #include "studio.h"
 #include "bone_setup.h"
-#include "EntityFreezing.h"
+#include "entityfreezing.h"
 //#include "particle_parse.h"
 
 // memdbgon must be the last include file in a .cpp file!!!

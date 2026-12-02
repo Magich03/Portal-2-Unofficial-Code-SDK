@@ -17,7 +17,6 @@
 #include "materialsystem/imaterial.h"
 #include "materialsystem/imaterialsystem.h"
 
-
 typedef int ShaderAPITextureHandle_t;
 #define INVALID_SHADERAPI_TEXTURE_HANDLE 0
 
@@ -120,7 +119,10 @@ enum StandardTextureId_t
 
 	TEXTURE_PAINT,
 
-	TEXTURE_MAX_STD_TEXTURES = TEXTURE_SSAO_NOISE_2D + 1
+	// Stereo-ized texture that contains eye-dependent stereo constants.
+	TEXTURE_STEREO_PARAM_MAP,
+	
+	TEXTURE_MAX_STD_TEXTURES
 };
 
 enum TextureFilterMode_t
@@ -170,6 +172,9 @@ public:
 	// Get the dimensions of the back buffer.
 	virtual void GetBackBufferDimensions( int& width, int& height ) const = 0;
 
+	// Get information about the physical and pixel aspect ratios of the backbuffer.
+	virtual const AspectRatioInfo_t &GetAspectRatioInfo( void ) const = 0;
+
 	// Get the dimensions of the current render target
 	virtual void GetCurrentRenderTargetDimensions( int& nWidth, int& nHeight ) const = 0;
 
@@ -187,17 +192,14 @@ public:
 	virtual bool InEditorMode() const = 0;
 
 	// Binds a standard texture
-	virtual void BindStandardTexture( Sampler_t sampler, StandardTextureId_t id ) = 0;
+	virtual void BindStandardTexture( Sampler_t sampler, TextureBindFlags_t nBindFlags, StandardTextureId_t id ) = 0;
 
 	virtual ITexture *GetRenderTargetEx( int nRenderTargetID ) const = 0;
 
 	virtual void SetToneMappingScaleLinear( const Vector &scale ) = 0;
 	virtual const Vector &GetToneMappingScaleLinear( void ) const = 0;
-
-	// Sets the ambient light color
-	virtual void SetAmbientLightColor( float r, float g, float b ) = 0;
-
 	virtual void SetFloatRenderingParameter(int parm_number, float value) = 0;
+
 	virtual void SetIntRenderingParameter(int parm_number, int value) = 0 ;
 	virtual void SetVectorRenderingParameter(int parm_number, Vector const &value) = 0 ;
 
@@ -263,6 +265,8 @@ public:
 
 	virtual bool SinglePassFlashlightModeEnabled( void ) = 0;
 
+	virtual void GetActualProjectionMatrix( float *pMatrix ) = 0;
+
 	virtual void SetDepthFeatheringPixelShaderConstant( int iConstant, float fDepthBlendScale ) = 0;
 
 	virtual void GetFlashlightShaderInfo( bool *pShadowsEnabled, bool *pUberLight ) const = 0;
@@ -270,19 +274,27 @@ public:
 	virtual float GetFlashlightAmbientOcclusion( ) const = 0;
 
 	// allows overriding texture filtering mode on an already bound texture.
-	virtual void SetTextureFilterMode( Sampler_t sampler, TextureFilterMode_t nMode ) = 0;
+	virtual void SetTextureFilterMode( Sampler_t sampler, TextureFilterMode_t nMode, bool bHasMips = true ) = 0;
 
 	virtual TessellationMode_t GetTessellationMode() const = 0;
 
 	virtual float GetSubDHeight() = 0;
 
-#ifdef _X360
-	// Enables X360-specific command predication.
+#if defined( _GAMECONSOLE )
+	// Enables console-specific command predication.
 	// Set values to 'true' if batches should be rendered in the z-pass and/or the render pass.
 	// Disabling predication returns to default values, which allows D3D to control predication
 	virtual void EnablePredication( bool bZPass, bool bRenderPass ) = 0;
 	virtual void DisablePredication() = 0;
-#endif // _X360
+#endif // _GAMECONSOLE
+
+	virtual bool IsRenderingPaint() const = 0;
+
+	virtual bool IsStereoActiveThisFrame() const = 0;
+
+	// Cascaded shadow mapping (env_cascade_light). bLightMapScale: the light color premultiplied by its w.
+	virtual bool IsCascadedShadowMapping() const = 0;
+	virtual const CascadedShadowMappingState_t &GetCascadedShadowMappingState( ITexture **pDepthTextureAtlas, bool bLightMapScale = false ) const = 0;
 };
 
 // end class IShaderDynamicAPI

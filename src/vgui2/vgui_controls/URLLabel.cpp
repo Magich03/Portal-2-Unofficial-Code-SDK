@@ -7,14 +7,14 @@
 
 #include <stdio.h>
 
-#include "vgui/ISurface.h"
-#include "vgui/ISystem.h"
-#include "vgui/MouseCode.h"
-#include "vgui/Cursor.h"
+#include "vgui/isurface.h"
+#include "vgui/isystem.h"
+#include "vgui/mousecode.h"
+#include "vgui/cursor.h"
 #include "keyvalues.h"
 
-#include "vgui_controls/URLLabel.h"
-#include "vgui_controls/TextImage.h"
+#include "vgui_controls/urllabel.h"
+#include "vgui_controls/textimage.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"

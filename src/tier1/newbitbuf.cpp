@@ -1,4 +1,4 @@
-//========= Copyright Valve Corporation, All rights reserved. ============//
+//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: 
 //
@@ -12,6 +12,7 @@
 #include "mathlib/mathlib.h"
 #include "tier1/strtools.h"
 #include "bitvec.h"
+#include "vstdlib/random.h"
 
 // FIXME: Can't use this until we get multithreaded allocations in tier0 working for tools
 // This is used by VVIS and fails to link
@@ -24,14 +25,20 @@
 #endif
 
 #include "stdio.h"
-#include <algorithm>
 
+#ifndef NDEBUG
+static volatile char const *pDebugString;
+#define DEBUG_LINK_CHECK pDebugString = "tier1.lib built debug!"
+#else
+#define DEBUG_LINK_CHECK
+#endif
 
 void CBitWrite::StartWriting( void *pData, int nBytes, int iStartBit, int nBits )
 {
 	// Make sure it's dword aligned and padded.
+	DEBUG_LINK_CHECK;
 	Assert( (nBytes % 4) == 0 );
-	Assert(((uintp)pData & 3) == 0);
+	Assert(((unsigned long)pData & 3) == 0);
 	Assert( iStartBit == 0 );
 	m_pData = (uint32 *) pData;
 	m_pDataOut = m_pData;
@@ -138,7 +145,7 @@ bool CBitWrite::WriteBits(const void *pInData, int nBits)
 	// write remaining bits
 	if ( nBitsLeft )
 	{
-		WriteUBitLong( *pOut & ((1u << nBitsLeft) - 1u), nBitsLeft, false );
+		WriteUBitLong( *pOut, nBitsLeft, false );
 	}
 
 	return !IsOverflowed();
@@ -157,8 +164,8 @@ void CBitWrite::WriteBitCoord (const float f)
 
 
 	// Send the bit flags that indicate whether we have an integer part and/or a fraction part.
-	WriteOneBit( intval != 0 );
-	WriteOneBit( fractval != 0 );
+	WriteOneBit( intval );
+	WriteOneBit( fractval );
 
 	if ( intval || fractval )
 	{
@@ -183,8 +190,9 @@ void CBitWrite::WriteBitCoord (const float f)
 
 void CBitWrite::WriteBitCoordMP (const float f, EBitCoordType coordType )
 {
-	const bool bIntegral = coordType == kCW_Integral;
-	const bool bLowPrecision = coordType == kCW_LowPrecision;
+	bool bIntegral = ( coordType == kCW_Integral );
+	bool bLowPrecision = ( coordType == kCW_LowPrecision );  
+
 	int		signbit = (f <= -( bLowPrecision ? COORD_RESOLUTION_LOWPRECISION : COORD_RESOLUTION ));
 	int		intval = (int)fabsf(f);
 	int		fractval = bLowPrecision ? 
@@ -198,7 +206,7 @@ void CBitWrite::WriteBitCoordMP (const float f, EBitCoordType coordType )
 	if ( bIntegral )
 	{
 		// Send the sign bit
-		WriteOneBit( intval != 0 );
+		WriteOneBit( intval );
 		if ( intval )
 		{
 			WriteOneBit( signbit );
@@ -218,7 +226,7 @@ void CBitWrite::WriteBitCoordMP (const float f, EBitCoordType coordType )
 	else
 	{
 		// Send the bit flags that indicate whether we have an integer part and/or a fraction part.
-		WriteOneBit( intval != 0 );
+		WriteOneBit( intval );
 		// Send the sign bit
 		WriteOneBit( signbit );
 
@@ -240,11 +248,37 @@ void CBitWrite::WriteBitCoordMP (const float f, EBitCoordType coordType )
 	}
 }
 
+void CBitWrite::WriteBitCellCoord( const float f, int bits, EBitCoordType coordType )
+{
+	Assert( f >= 0.0f ); // cell coords can't be negative
+	Assert( f < ( 1 << bits ) );
+
+	bool bIntegral = ( coordType == kCW_Integral );
+	bool bLowPrecision = ( coordType == kCW_LowPrecision );  
+
+	int		intval = (int)fabsf(f);
+	int		fractval = bLowPrecision ? 
+		( abs((int)(f*COORD_DENOMINATOR_LOWPRECISION)) & (COORD_DENOMINATOR_LOWPRECISION-1) ) :
+		( abs((int)(f*COORD_DENOMINATOR)) & (COORD_DENOMINATOR-1) );
+
+	if ( bIntegral )
+	{
+		WriteUBitLong( (unsigned int)intval, bits );
+	}
+	else
+	{
+		WriteUBitLong( (unsigned int)intval, bits );
+		WriteUBitLong( (unsigned int)fractval, bLowPrecision ? COORD_FRACTIONAL_BITS_MP_LOWPRECISION : COORD_FRACTIONAL_BITS );
+	}
+}
+
+
+
 void CBitWrite::SeekToBit( int nBit )
 {
 	TempFlush();
 	m_pDataOut = m_pData + ( nBit / 32 );
-	m_nOutBufWord = *( m_pDataOut );
+	m_nOutBufWord = LoadLittleDWord( m_pDataOut, 0 );
 	m_nOutBitsAvail = 32 - ( nBit & 31 );
 }
 
@@ -385,7 +419,7 @@ bool CBitRead::Seek( int nPosition )
 			m_nBitsAvail = 1;
 		}
 		m_nInBufWord >>= ( nAdjPosition & 31 );
-		m_nBitsAvail = std::min( m_nBitsAvail, 32 - ( nAdjPosition & 31 ) );	// in case grabnextdword overflowed
+		m_nBitsAvail = MIN( m_nBitsAvail, 32 - ( nAdjPosition & 31 ) );	// in case grabnextdword overflowed
 	}
 	return bSucc;
 }
@@ -393,8 +427,9 @@ bool CBitRead::Seek( int nPosition )
 
 void CBitRead::StartReading( const void *pData, int nBytes, int iStartBit, int nBits )
 {
+	DEBUG_LINK_CHECK;
 // Make sure it's dword aligned and padded.
-	Assert(((uintp)pData & 3) == 0);
+	Assert(((unsigned long)pData & 3) == 0);
 	m_pData = (uint32 *) pData;
 	m_pDataIn = m_pData;
 	m_nDataBytes = nBytes;
@@ -427,6 +462,41 @@ bool CBitRead::ReadString( char *pStr, int maxLen, bool bLine, int *pOutNumChars
 		if ( val == 0 )
 			break;
 		else if ( bLine && val == '\n' )
+			break;
+
+		if ( iChar < (maxLen-1) )
+		{
+			pStr[iChar] = val;
+			++iChar;
+		}
+		else
+		{
+			bTooSmall = true;
+		}
+	}
+
+	// Make sure it's null-terminated.
+	Assert( iChar < maxLen );
+	pStr[iChar] = 0;
+
+	if ( pOutNumChars )
+		*pOutNumChars = iChar;
+
+	return !IsOverflowed() && !bTooSmall;
+}
+
+bool CBitRead::ReadWString( wchar_t *pStr, int maxLen, bool bLine, int *pOutNumChars )
+{
+	Assert( maxLen != 0 );
+
+	bool bTooSmall = false;
+	int iChar = 0;
+	while(1)
+	{
+		wchar val = ReadShort();
+		if ( val == 0 )
+			break;
+		else if ( bLine && val == L'\n' )
 			break;
 
 		if ( iChar < (maxLen-1) )
@@ -487,7 +557,7 @@ void CBitRead::ReadBits(void *pOutData, int nBits)
 
 	
 	// align output to dword boundary
-	while( ((uintp)pOut & 3) != 0 && nBitsLeft >= 8 )
+	while( ((unsigned long)pOut & 3) != 0 && nBitsLeft >= 8 )
 	{
 		*pOut = (unsigned char)ReadUBitLong(8);
 		++pOut;
@@ -500,8 +570,8 @@ void CBitRead::ReadBits(void *pOutData, int nBits)
 		// read dwords
 		while ( nBitsLeft >= 32 )
 		{
-			*((uint32*)pOut) = ReadUBitLong(32);
-			pOut += sizeof(uint32);
+			*((unsigned long*)pOut) = ReadUBitLong(32);
+			pOut += sizeof(unsigned long);
 			nBitsLeft -= 32;
 		}
 	}
@@ -581,8 +651,9 @@ float CBitRead::ReadBitCoord (void)
 
 float CBitRead::ReadBitCoordMP( EBitCoordType coordType )
 {
-	const bool bIntegral = coordType == kCW_Integral;
-	const bool bLowPrecision = coordType == kCW_LowPrecision;
+	bool bIntegral = ( coordType == kCW_Integral );
+	bool bLowPrecision = ( coordType == kCW_LowPrecision );  
+
 	int		intval=0,fractval=0,signbit=0;
 	float	value = 0.0;
 
@@ -641,6 +712,35 @@ float CBitRead::ReadBitCoordMP( EBitCoordType coordType )
 	// Fixup the sign if negative.
 	if ( signbit )
 		value = -value;
+
+	return value;
+}
+
+float CBitRead::ReadBitCellCoord( int bits, EBitCoordType coordType )
+{
+#if defined( BB_PROFILING )
+	VPROF( "bf_write::ReadBitCoordMP" );
+#endif
+	bool bIntegral = ( coordType == kCW_Integral );
+	bool bLowPrecision = ( coordType == kCW_LowPrecision );  
+
+	int		intval=0,fractval=0;
+	float	value = 0.0;
+
+	if ( bIntegral )
+	{
+		value = ReadUBitLong( bits );
+	}
+	else
+	{
+		intval = ReadUBitLong( bits );
+
+		// If there's a fraction, read it in
+		fractval = ReadUBitLong( bLowPrecision ? COORD_FRACTIONAL_BITS_MP_LOWPRECISION : COORD_FRACTIONAL_BITS );
+
+		// Calculate the correct floating point value
+		value = intval + ((float)fractval * ( bLowPrecision ? COORD_RESOLUTION_LOWPRECISION : COORD_RESOLUTION ) );
+	}
 
 	return value;
 }
@@ -718,54 +818,425 @@ void CBitRead::ReadBitAngles( QAngle& fa )
 	fa.Init( tmp.x, tmp.y, tmp.z );
 }
 
+//--------------------------------------------------------------------------------------------------------------------------------------------------------------------
+//--------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
-void CBitWrite::WriteBitCellCoord(float value, int bits, EBitCoordType type)
+/*
+
+// Tests
+
+#define TEST_BITBUF
+
+#ifndef TEST_BITBUF
+
+void TestBitBufs()
 {
-    const unsigned int whole = static_cast<unsigned int>(fabsf(value));
-    WriteUBitLong(whole, bits);
-    if (type != kCW_Integral)
-    {
-        const int fractionalBits = type == kCW_LowPrecision ? 3 : 5;
-        const int scale = 1 << fractionalBits;
-        const unsigned int fraction = abs(static_cast<int>(value * scale)) & (scale - 1);
-        WriteUBitLong(fraction, fractionalBits);
-    }
-}
-float CBitRead::ReadBitCellCoord(int bits, EBitCoordType type)
-{
-    const unsigned int whole = ReadUBitLong(bits);
-    if (type == kCW_Integral) return static_cast<float>(whole);
-    const int fractionalBits = type == kCW_LowPrecision ? 3 : 5;
-    const unsigned int fraction = ReadUBitLong(fractionalBits);
-    return static_cast<float>(static_cast<double>(static_cast<int>(whole)) +
-        static_cast<double>(fraction) / (1 << fractionalBits));
 }
 
-bool CBitRead::ReadWString(wchar_t* text, int maxLen, bool line, int* numChars)
+#else //TEST_BITBUF
+
+enum EBitBufTestFields
 {
-    static_assert(sizeof(wchar_t) == 2, "Validate native wide-string ABI before porting");
-    Assert(maxLen > 0);
-    bool truncated = false;
-    int count = 0;
-    for (;;)
-    {
-        const wchar_t value = static_cast<wchar_t>(ReadShort());
-        if (!value || (line && value == L'\n')) break;
-        if (count < maxLen - 1) text[count++] = value;
-        else truncated = true;
-    }
-    text[count] = 0;
-    if (numChars) *numChars = count;
-    return !IsOverflowed() && !truncated;
+	kBBTF_ULONG,
+	kBBTF_BYTES,
+#if 0
+//	kBBTF_UBVAR,
+	kBBTF_FLOAT,
+	kBBTF_CHAR,
+	kBBTF_BYTE,
+	kBBTF_SHORT,
+	kBBTF_STRING,
+	kBBTF_LONGLONG,
+#endif
+
+	kBBTF_Count
+};
+
+static char bitbuf_string[] = "Life's but a walking shadow, a poor player.";
+static char bitsbuf[ sizeof( bitbuf_string ) ];
+
+template < class TWriter >
+float TestBitBufferWriter( void *buffer, int bufsize, int seed, int numtests, bool log = false )
+{
+	CFastTimer timer;
+
+	timer.Start();
+
+	TWriter writer( "TestBufferWriter", buffer, bufsize );
+
+	// Fill it up with the writer
+	RandomSeed( seed );
+
+	int bitTotal = 0;
+
+	for ( int i = 0; i < numtests; ++i )
+	{
+		if ( writer.IsOverflowed() )
+		{
+			printf("writer:  OVERFLOW!" );
+		}
+
+		if ( writer.GetNumBitsWritten() != bitTotal )
+		{
+			printf("writer:  bitTotal MISMATCH!\n");
+		}
+
+		int testtype = RandomInt( 0, kBBTF_Count - 1 );
+		switch ( testtype )
+		{
+		case kBBTF_ULONG:
+			{
+				int bits = RandomInt( 0, ( sizeof( unsigned long ) << 3 ) - 1 );
+				unsigned long n = (unsigned long)RandomInt( 0, 0x7fff );
+				if ( bits )
+				{
+					n &= (1 << bits) - 1;
+				}
+				else
+				{
+					bits = 32;
+				}
+				if (log) printf("\t%3d: write ULONG:  %u, %d bits\n", i, n, bits );
+
+				writer.WriteUBitLong( n, bits );
+
+				bitTotal += bits;
+			}
+			break;
+
+		case kBBTF_BYTES:
+			{
+				int bytes = RandomInt( 1, sizeof( bitsbuf )  );
+				if (log) printf("\t%3d: write BYTES:  %d bytes\n", i, bytes );
+				writer.WriteBytes( bitsbuf, bytes );
+
+				bitTotal += bytes << 3;
+			}
+			break;
+#if 0
+
+		case kBBTF_SLONG:
+			{
+				int bits = RandomInt( 2, sizeof( long ) << 3 );
+				long n = (long)RandomInt( 0, 0x7fff ) & ( ( 1 << ( bits - 1 ) ) - 1 );
+				if ( RandomInt( 0, 1 ) < 1 )
+				{
+					n = -n;
+				}
+				if (log) printf("\t%3d: write SLONG:  %d, %d bits\n", i, n, bits );
+
+				writer.WriteSBitLong( n, bits );
+
+				bitTotal += bits;
+			}
+			break;
+
+
+		case kBBTF_UBVAR:
+			{
+				unsigned int n = (unsigned int)RandomInt( 0, 0x7fff );
+				if (log) printf("\t%3d: write UBVAR:  %u\n", i, n );
+				writer.WriteUBitVar( n );
+			}
+			break;
+
+		case kBBTF_FLOAT:
+			{
+				float n = RandomFloat( 0.0f, FLT_MAX );
+				if (log) printf("\t%3d: write FLOAT:  %f\n", i, n );
+				writer.WriteFloat( n );
+
+				bitTotal += sizeof(float)<<3;;
+			}
+			break;
+
+		case kBBTF_CHAR:
+			{
+				char n = (char)RandomInt( 0, 0x7f );
+				if (log) printf("\t%3d: write CHAR:  %d\n", i, n );
+				writer.WriteChar( n );
+				bitTotal += sizeof(char)<<3;;
+			}
+			break;
+
+		case kBBTF_BYTE:
+			{
+				unsigned char n = (unsigned char)RandomInt( 0, 0xff );
+				if (log) printf("\t%3d: write BYTE:  %d\n", i, n );
+				writer.WriteByte( n );
+				bitTotal += sizeof(unsigned char)<<3;;
+			}
+			break;
+
+		case kBBTF_SHORT:
+			{
+				short n = (short)RandomInt( 0, 0x7fff );
+				if (log) printf("\t%3d: write SHORT:  %d\n", i, n );
+				writer.WriteShort( n );
+				bitTotal += sizeof(short)<<3;;
+			}
+			break;
+
+
+		case kBBTF_STRING:
+			{
+				writer.WriteString( bitbuf_string );
+				if (log) printf("\t%3d: write STRING\n", i );
+				bitTotal += (sizeof(char)<<3) * ( strlen( bitbuf_string ) + 1 );
+			}
+			break;
+
+		case kBBTF_LONGLONG:
+			{
+				int64 low = RandomInt( 0, 0x7fff );
+				int64 high = RandomInt( 0, 0x7fff );
+				int64 n = (high << 32) | low;
+				if (log) printf("\t%3d: write LONGLONG:  %lld\n", i, n );
+				writer.WriteLongLong( n );
+				bitTotal += sizeof(int64)<<3;
+			}
+			break;
+#endif
+		}
+	}
+
+	writer.GetData(); // insure a flush
+
+	timer.End();
+
+	return timer.GetDuration().GetMicrosecondsF();
 }
 
-// The native header declares this overload but the archived library omits it.
-// Use the CBitWrite unsigned 16-bit wire format, preserving UTF-16 code units.
-bool CBitWrite::WriteString(const wchar_t* text)
+template < class TReader >
+float TestBitBufferReader( void *buffer, int bufsize, int seed, int numtests, bool log = false )
 {
-    static_assert(sizeof(wchar_t) == 2, "Validate native wide-string ABI before porting");
-    if (text)
-        while (*text) WriteUBitLong(*text++, 16);
-    WriteUBitLong(0, 16);
-    return !IsOverflowed();
+	CFastTimer timer;
+
+	timer.Start();
+
+	TReader reader( "TestBufferReader", buffer, bufsize );
+
+	// And let's read it back to ensure it all got written correctly
+	// Fill it up with the writer
+	RandomSeed( seed );
+
+	for ( int i = 0; i < numtests; ++i )
+	{
+		int testtype = RandomInt( 0, kBBTF_Count - 1 );
+		switch ( testtype )
+		{
+		case kBBTF_ULONG:
+			{
+				int bits = RandomInt( 0, ( sizeof( unsigned long ) << 3 ) - 1 );
+				unsigned long n = (unsigned long)RandomInt( 0, 0x7fff );
+				if ( bits )
+				{
+					n &= (1 << bits) - 1;
+				}
+				else
+				{
+					bits = 32;
+				}
+
+				unsigned long v = reader.ReadUBitLong( bits );
+
+				if (log) printf("\t%3d: read ULONG: %u, %d bits, GOT: %u\n", i, n, bits, v );
+				if ( v != n )
+				{
+					printf("\t%3d: Mismatched ULONG: read %u instead of %u\n", i, v, n );
+				}
+			}
+			break;
+
+		case kBBTF_BYTES:
+			{
+				int bytes = RandomInt( 1, sizeof( bitsbuf ) );
+
+				char readbuf[ sizeof( bitsbuf ) ];
+				reader.ReadBytes( readbuf, bytes );
+
+				if (log) printf("\t%3d: read BYTES: %d bytes\n", i, bytes );
+				if ( Q_memcmp( bitsbuf, readbuf, bytes ) )
+				{
+					printf("\t%3d: Mismatched BYTES\n", i);
+				}
+			}
+			break;
+#if 0
+
+		case kBBTF_BYTE:
+			{
+				unsigned char n = (unsigned char)RandomInt( 0, 0xff );
+
+				unsigned char v = reader.ReadByte();
+				if (log) printf("\t%3d: read BYTE: %d, GOT: %d\n", i, n, v );
+				if ( v != n )
+				{
+					printf("\t%3d: Mismatched BYTE: read %d instead of %d\n", i, v, n );
+				}
+			}
+			break;
+
+		case kBBTF_SLONG:
+			{
+				int bits = RandomInt( 2, sizeof( long ) << 3 );
+				long n = (long)RandomInt( 0, 0x7fff ) & ( ( 1 << ( bits - 1 ) ) - 1 );
+				if ( RandomInt( 0, 1 ) < 1 )
+				{
+					n = -n;
+				}
+
+				long v = reader.ReadSBitLong( bits );
+				if (log) printf("\t%3d: read SLONG: %d, %d bits, GOT: %d\n", i, n, bits, v );
+				if ( v != n )
+				{
+					printf("\t%3d: Mismatched SLONG: read %d instead of %d\n", i, v, n );
+				}
+			}
+			break;
+		case kBBTF_UBVAR:
+			{
+				unsigned int n = (unsigned int)RandomInt( 0, 0x7fff );
+
+				unsigned int v = reader.ReadUBitVar();
+				if (log) printf("\t%3d: read UBVAR: %u, GOT: %u\n", i, n, v );
+				if ( v != n )
+				{
+					printf("\t%3d: Mismatched UBVAR: read %u instead of %u\n", i, v, n );
+				}
+			}
+			break;
+		case kBBTF_FLOAT:
+			{
+				float n = RandomFloat( 0.0f, FLT_MAX );
+
+				float v = reader.ReadFloat();
+				if (log) printf("\t%3d: read FLOAT: %f, GOT: %f\n", i, n, v );
+//				if ( v != n )
+//				{
+//					printf("\t%3d: Mismatched FLOAT: read %f instead of %f (d=%f)\n", i, v, n, v - n );
+//				}
+			}
+			break;
+
+		case kBBTF_CHAR:
+			{
+				char n = (char)RandomInt( 0, 0x7f );
+
+				char v = reader.ReadChar();
+				if (log) printf("\t%3d: read CHAR: %d, GOT: %d\n", i, n, v );
+				if ( v != n )
+				{
+					printf("\t%3d: Mismatched CHAR: read %d instead of %d\n", i, v, n );
+				}
+			}
+			break;
+
+		case kBBTF_SHORT:
+			{
+				short n = (short)RandomInt( 0, 0x7fff );
+
+				short v = reader.ReadShort();
+				if (log) printf("\t%3d: read SHORT: %d, GOT: %d\n", i, n, v );
+				if ( v != n )
+				{
+					printf("\t%3d: Mismatched SHORT: read %d instead of %d\n", i, v, n );
+				}
+			}
+			break;
+
+		case kBBTF_STRING:
+			{
+				char readbuf[ sizeof( bitbuf_string ) ];
+				reader.ReadString( readbuf, sizeof( readbuf ) );
+				if (log) printf("\t%3d: read STRING\n", i );
+				if ( Q_strcmp( bitbuf_string, readbuf ) )
+				{
+					printf("\t%3d: Mismatched STRING\n", i);
+				}
+			}
+			break;
+
+		case kBBTF_LONGLONG:
+			{
+				int64 low = RandomInt( 0, 0x7fff );
+				int64 high = RandomInt( 0, 0x7fff );
+				int64 n = (high << 32) | low;
+
+				int64 v = reader.ReadLongLong();
+				if (log) printf("\t%3d: read LONGLONG: %lld, GOT: %lld\n", i, n, v );
+				if ( v != n )
+				{
+					printf("\t%3d: Mismatched LONGLONG: read %lld instead of %lld\n", i, v, n );
+				}
+			}
+			break;
+#endif
+		}
+	}
+
+	timer.End();
+
+	return timer.GetDuration().GetMicrosecondsF();
 }
+
+//-----------------------------------------------------------------------------
+
+void TestBitBufs()
+{
+	const int repeatCount = 1024;
+	const int testItemCount = 1024;
+	const bool debugWriteReads = false;
+
+	size_t bufsize = 1024*1024;
+	unsigned char *buffer = (unsigned char *)malloc( bufsize );
+
+	{
+		bf_write bitsbuf_writer( bitsbuf, sizeof(bitsbuf) );
+		bitsbuf_writer.WriteBytes( bitbuf_string, sizeof(bitsbuf) );
+	}
+
+	{
+		CFastTimer timer;
+		printf("TestBuffer< bf_write, bf_read >: START\n" );
+		timer.Start();
+		float avgTotalWrite = 0.0f;
+		float avgTotalRead = 0.0f;
+		int seed = 1;
+		for ( int count = 0; count < repeatCount; ++count, ++seed )
+		{
+			V_memset( buffer, 0, bufsize );
+
+			avgTotalWrite += TestBitBufferWriter< bf_write >( buffer, bufsize, seed, testItemCount, debugWriteReads );
+			avgTotalRead += TestBitBufferReader< bf_read >( buffer, bufsize, seed, testItemCount, debugWriteReads );
+		}
+		timer.End();
+		printf("TestBuffer< bf_write, bf_read >: END: %d times, total %4.4fus, average write %4.4f, average read %4.4f\n", 
+			   repeatCount, timer.GetDuration().GetMicrosecondsF(), avgTotalWrite / repeatCount, avgTotalRead / repeatCount );
+	}
+	if ( 1 )
+	{
+		CFastTimer timer;
+		printf("TestBuffer< CBitWrite, bf_read >: START\n" );
+		timer.Start();
+		float avgTotalWrite = 0.0f;
+		float avgTotalRead = 0.0f;
+		int seed = 1;
+		for ( int count = 0; count < repeatCount; ++count, ++seed )
+		{
+			V_memset( buffer, 0, bufsize );
+
+			avgTotalWrite += TestBitBufferWriter< CBitWrite >( buffer, bufsize, seed, testItemCount, debugWriteReads );
+			avgTotalRead += TestBitBufferReader< bf_read >( buffer, bufsize, seed, testItemCount, debugWriteReads );
+		}
+		timer.End();
+		printf("TestBuffer< CBitWrite, bf_read >: END: %d times, total %4.4fus, average write %4.4f, average read %4.4f\n", 
+			repeatCount, timer.GetDuration().GetMicrosecondsF(), avgTotalWrite / repeatCount, avgTotalRead / repeatCount );
+	}
+
+	free( buffer );
+}
+
+#endif //TEST_BITBUF
+*/
+

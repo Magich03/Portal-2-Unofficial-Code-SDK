@@ -1,4 +1,4 @@
-//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
+//========= Copyright (c) 1996-2005, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: Defines and structures for the BSP file format.
 //
@@ -17,6 +17,7 @@
 #include "datamap.h"
 #include "mathlib/bumpvects.h"
 #include "mathlib/compressed_light_cube.h"
+#include "datalinker_interface.h"
 
 // little-endian "VBSP"
 #define IDBSPHEADER	(('P'<<24)+('S'<<16)+('B'<<8)+'V')		
@@ -301,10 +302,10 @@ enum
 	LUMP_BRUSHSIDES					= 19,	// *
 	LUMP_AREAS						= 20,	// *
 	LUMP_AREAPORTALS				= 21,	// *
-	LUMP_PROPCOLLISION				= 22,	// static props convex hull lists
-	LUMP_PROPHULLS					= 23,	// static prop convex hulls
-	LUMP_PROPHULLVERTS				= 24,	// static prop collision verts
-	LUMP_PROPTRIS					= 25,	// static prop per hull triangle index start/count
+	LUMP_FACEBRUSHES				= 22,	// * Index of the brush each face came from
+	LUMP_FACEBRUSHLIST				= 23,	// *
+	LUMP_UNUSED1					= 24,	// *
+	LUMP_UNUSED2					= 25,	// *
 
 	LUMP_DISPINFO					= 26,
 	LUMP_ORIGINALFACES				= 27,
@@ -394,9 +395,79 @@ struct BSPHeader_t
 	int			mapRevision;				// the map's revision (iteration, version) number (added BSPVERSION 6)
 };
 
+//-----------------------------------------------------------------------------
+// PUNT (LunchHouse's Portal 2 based engine) maps. Taken from the 2021 and 2023 PUNT engine.dll:
+//   BSP 32: the header has 66 lumps (the map revision follows them); lump 64 holds 60 bytes of
+//           parallax data per cubemap, lump 65 the cubemap volume planes (floats).
+//           The static prop game lump is version 12 (see StaticPropLumpPuntV12_t).
+//   BSP 33: as 32, with texinfo widened from 72 to 80 bytes.
+// Every other lump has the Portal 2 layout. The engine loads these next to BSP 19-21; the
+// tools keep writing BSPVERSION unless asked for a PUNT map.
+//-----------------------------------------------------------------------------
+#define PUNT_MINBSPVERSION		32
+#define PUNT_BSPVERSION			33
+#define HEADER_LUMPS_PUNT		66
+
+enum
+{
+	LUMP_CUBEMAP_DETAILS			= 64,	// PUNT: 60 bytes per LUMP_CUBEMAPS entry (parallax cubemaps)
+	LUMP_CUBEMAP_VOLUMES			= 65,	// PUNT: cubemap volume data (floats)
+};
+
+// A header with room for both layouts. Read sizeof( BSPHeaderLoaded_t ) bytes from the start of
+// any BSP and call BSPHeaderNormalize: for a 64-lump file the map revision was read into
+// lumps[64].fileofs and is moved to mapRevision, and lumps 64/65 are cleared.
+struct BSPHeaderLoaded_t
+{
+	int			ident;
+	int			m_nVersion;
+	lump_t		lumps[HEADER_LUMPS_PUNT];
+	int			mapRevision;
+};
+
+inline bool BSPVersionIsPunt( int nVersion )
+{
+	return nVersion >= PUNT_MINBSPVERSION && nVersion <= PUNT_BSPVERSION;
+}
+
+inline bool BSPVersionIsLoadable( int nVersion )
+{
+	return ( nVersion >= MINBSPVERSION && nVersion <= BSPVERSION ) || BSPVersionIsPunt( nVersion );
+}
+
+inline int BSPHeaderLumpCount( int nVersion )
+{
+	return BSPVersionIsPunt( nVersion ) ? HEADER_LUMPS_PUNT : HEADER_LUMPS;
+}
+
+inline void BSPHeaderNormalize( BSPHeaderLoaded_t &header )
+{
+	if ( !BSPVersionIsPunt( header.m_nVersion ) )
+	{
+		header.mapRevision = header.lumps[HEADER_LUMPS].fileofs;
+		for ( int i = HEADER_LUMPS; i < HEADER_LUMPS_PUNT; i++ )
+		{
+			header.lumps[i].fileofs = header.lumps[i].filelen = header.lumps[i].version = 0;
+			header.lumps[i].fourCC[0] = header.lumps[i].fourCC[1] = header.lumps[i].fourCC[2] = header.lumps[i].fourCC[3] = 0;
+		}
+	}
+}
+
+// Size of one texinfo record on disk (texinfo_t is the 72-byte layout).
+inline int BSPTexinfoDiskSize( int nVersion )
+{
+	return nVersion >= 33 ? 80 : 72;
+}
+
 // level feature flags
 #define LVLFLAGS_BAKED_STATIC_PROP_LIGHTING_NONHDR 0x00000001	// was processed by vrad with -staticproplighting, no hdr data
 #define LVLFLAGS_BAKED_STATIC_PROP_LIGHTING_HDR    0x00000002   // was processed by vrad with -staticproplighting, in hdr
+// CS:GO / PUNT 2023 map flags
+#define LVLFLAGS_LIGHTMAP_ALPHA                    0x00000004   // lightmap alpha data is interleaved in the lighting lump
+#define LVLFLAGS_BAKED_STATIC_PROP_LIGHTING_3      0x00000008   // was processed by vrad with -staticproplighting3
+#define LVLFLAGS_LIGHTMAP_ALPHA_3                  0x00000010   // 3 sets of lightmap alpha data (CSM sun amount per bump basis) are interleaved in the lighting lump
+#define LVLFLAGS_BAKED_STATIC_PROP_LIGHTING_3_NO_SUN  0x00000020 // static prop lighting streams do not contain direct sunlight
+#define LVLFLAGS_LIGHTSTYLES_WITH_CSM              0x00000040   // the alpha data follows every lightstyle (not only the first)
 
 struct dflagslump_t
 {
@@ -474,7 +545,6 @@ struct DiskPhysics2Polytope_t
 	int32 offsetInertia;
 };
 
-/*
 struct DiskPhysics2LevelMesh_t
 {
 	DECLARE_BYTESWAP_DATADESC();
@@ -503,7 +573,6 @@ struct dphyslevelV0_t
 	DataLinker::OffsetAndSize_t< DataLinker::Offset_t<char> > levelStaticModels;
 	int32 nReserved2[8];
 };
-*/
 
 
 // contains the binary blob for each displacement surface's virtual hull
@@ -872,6 +941,13 @@ struct dfaceid_t
 	unsigned short	hammerfaceid;
 };
 
+struct dfacebrushlist_t
+{
+	DECLARE_BYTESWAP_DATADESC();
+	unsigned short	m_nFaceBrushCount;		// number of brushes that contributed a side to this face
+	unsigned short	m_nFaceBrushStart;		// first brush. NOTE: if m_nFaceBrushCount is 1, this is a brush index!
+};
+
 
 // NOTE: Only 7-bits stored on disk!!!
 #define LEAF_FLAGS_SKY			0x01		// This leaf has 3D sky in its PVS
@@ -881,6 +957,9 @@ struct dfaceid_t
 
 #if defined( _X360 )
 #pragma bitfield_order( push, lsb_to_msb )
+#elif defined( _PS3 )
+#pragma ms_struct on
+#pragma reverse_bitfields on
 #endif
 #pragma warning( disable:4201 )	// C4201: nonstandard extension used: nameless struct/union
 struct dleaf_version_0_t
@@ -939,6 +1018,9 @@ struct dleaf_t
 #pragma warning( default:4201 )	// C4201: nonstandard extension used: nameless struct/union
 #if defined( _X360 )
 #pragma bitfield_order( pop )
+#elif defined( _PS3 )
+#pragma ms_struct off
+#pragma reverse_bitfields off
 #endif
 
 // each leaf contains N samples of the ambient lighting

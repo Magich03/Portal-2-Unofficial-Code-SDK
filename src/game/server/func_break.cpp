@@ -13,19 +13,17 @@
 #include "explode.h"
 #include "in_buttons.h"
 #include "physics.h"
-#include "IEffects.h"
+#include "ieffects.h"
 #include "vstdlib/random.h"
-#include "engine/IEngineSound.h"
-#include "SoundEmitterSystem/isoundemittersystembase.h"
+#include "engine/ienginesound.h"
+#include "soundemittersystem/isoundemittersystembase.h"
 #include "globals.h"
 #include "util.h"
 #include "physics_impact_damage.h"
 #include "tier0/icommandline.h"
 
 #ifdef PORTAL
-#include "portal_shareddefs.h"
-#include "portal_util_shared.h"
-#include "prop_portal_shared.h"
+	#include "prop_portal_shared.h"
 #endif
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -280,7 +278,7 @@ void CBreakable::ParsePropData( void )
 	if ( !Q_strncmp( STRING(m_iszPropData), "None", 4 ) )
 		return;
 
-	g_PropDataSystem.ParsePropFromBase( this, STRING(m_iszPropData) );
+	g_PropDataSystem.ParsePropFromBase( this, this, STRING(m_iszPropData) );
 }
 
 //-----------------------------------------------------------------------------
@@ -302,13 +300,13 @@ const char *CBreakable::MaterialSound( Materials precacheMaterial )
 	case matWood:
 		return "Breakable.MatWood";
 	case matFlesh:
-	case matWeb:
 		return "Breakable.MatFlesh";
 	case matComputer:
 		return "Breakable.Computer";
 	case matUnbreakableGlass:
 	case matGlass:
 		return "Breakable.MatGlass";
+	case matMetalPanel:
 	case matMetal:
 		return "Breakable.MatMetal";
 	case matCinderBlock:
@@ -361,6 +359,10 @@ void CBreakable::Precache( void )
 	case matUnbreakableGlass:
 	case matGlass:
 		pGibName = "GlassChunks";
+		break;
+
+	case matMetalPanel:
+		pGibName = "MetalPanelChunks";
 		break;
 
 	case matMetal:
@@ -469,6 +471,7 @@ void CBreakable::DamageSound( void )
 		soundname = "Breakable.MatWood";
 		break;
 
+	case matMetalPanel:
 	case matMetal:
 		soundname = "Breakable.MatMetal";
 		break;
@@ -828,21 +831,21 @@ void CBreakable::ResetOnGroundFlags(void)
 	// !!! HACK  This should work!
 	// Tell touching portals to fizzle
 	int iPortalCount = CProp_Portal_Shared::AllPortals.Count();
-	if (iPortalCount != 0)
+	if( iPortalCount != 0 )
 	{
 		Vector vMin, vMax;
-		CollisionProp()->WorldSpaceAABB(&vMin, &vMax);
+		CollisionProp()->WorldSpaceAABB( &vMin, &vMax );
 
-		Vector vBoxCenter = (vMin + vMax) * 0.5f;
-		Vector vBoxExtents = (vMax - vMin) * 0.5f;
+		Vector vBoxCenter = ( vMin + vMax ) * 0.5f;
+		Vector vBoxExtents = ( vMax - vMin ) * 0.5f;
 
 		CProp_Portal **pPortals = CProp_Portal_Shared::AllPortals.Base();
-		for (int i = 0; i != iPortalCount; ++i)
+		for( int i = 0; i != iPortalCount; ++i )
 		{
 			CProp_Portal *pTempPortal = pPortals[i];
-			if (UTIL_IsBoxIntersectingPortal(vBoxCenter, vBoxExtents, pTempPortal))
+			if( UTIL_IsBoxIntersectingPortal( vBoxCenter, vBoxExtents, pTempPortal ) )
 			{
-				pTempPortal->DoFizzleEffect(PORTAL_FIZZLE_KILLED, false);
+				pTempPortal->DoFizzleEffect( PORTAL_FIZZLE_KILLED, false );
 				pTempPortal->Fizzle();
 			}
 		}
@@ -900,12 +903,12 @@ void CBreakable::Die( void )
 		break;
 
 	case matMetal:
+	case matMetalPanel:
 		soundname = "Breakable.Metal";
 		cFlag = BREAK_METAL;
 		break;
 
 	case matFlesh:
-	case matWeb:
 		soundname = "Breakable.Flesh";
 		cFlag = BREAK_FLESH;
 		break;

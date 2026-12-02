@@ -4,7 +4,7 @@
 //
 //===========================================================================//
 #include "mathlib/vector.h"
-#include "meshutils/simplify.h"
+#include "simplify.h"
 #include "tier1/utlpriorityqueue.h"
 #include "mathlib/cholesky.h"
 #include "tier1/utlhash.h"

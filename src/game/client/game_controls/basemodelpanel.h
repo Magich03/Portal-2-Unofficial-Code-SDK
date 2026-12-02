@@ -11,11 +11,11 @@
 #pragma once
 #endif
 
-#include <vgui/IScheme.h>
-#include <vgui_controls/ImagePanel.h>
-#include <vgui_controls/EditablePanel.h>
-#include "GameEventListener.h"
-#include "KeyValues.h"
+#include <vgui/ischeme.h>
+#include <vgui_controls/imagepanel.h>
+#include <vgui_controls/editablepanel.h>
+#include "gameeventlistener.h"
+#include "keyvalues.h"
 
 class C_SceneEntity;
 

@@ -15,7 +15,7 @@
 class IMatchFramework;
 class IMatchSession;
 
-#include "appframework/iAppSystem.h"
+#include "appframework/iappsystem.h"
 
 #include "tier1/interface.h"
 #include "keyvalues.h"
@@ -38,6 +38,7 @@ class IMatchSession;
 #include "imatchvoice.h"
 #include "isearchmanager.h"
 #include "idatacenter.h"
+#include "idlcmanager.h"
 
 abstract_class IMatchFramework : public IAppSystem
 {

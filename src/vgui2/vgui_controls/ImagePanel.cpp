@@ -7,15 +7,15 @@
 
 #include <stdio.h>
 
-#include <vgui/IBorder.h>
-#include <vgui/ISurface.h>
-#include <vgui/IScheme.h>
-#include <vgui/IBorder.h>
+#include <vgui/iborder.h>
+#include <vgui/isurface.h>
+#include <vgui/ischeme.h>
+#include <vgui/iborder.h>
 #include <keyvalues.h>
 
-#include <vgui_controls/ImagePanel.h>
-#include <vgui_controls/Image.h>
-#include <vgui_controls/Controls.h>
+#include <vgui_controls/imagepanel.h>
+#include <vgui_controls/image.h>
+#include <vgui_controls/controls.h>
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include <tier0/memdbgon.h>

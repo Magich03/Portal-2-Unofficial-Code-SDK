@@ -8,7 +8,7 @@
 #define __VCONTROLLEROPTIONSBUTTONS_H__
 
 #include "basemodui.h"
-#include "VFlyoutMenu.h"
+#include "vflyoutmenu.h"
 
 class VControlsListPanel;
 
@@ -27,6 +27,7 @@ public:
 	~ControllerOptionsButtons();
 
 	void ResetCustomToDefault();
+	int GetLastUsedControllerType( void ) { return m_nLastUsedControllerType; }
 
 	// Trap row selection message
 	MESSAGE_FUNC_INT( ItemSelected, "ItemSelected", itemID );
@@ -71,6 +72,8 @@ private:
 
 	bool m_bCustomizingButtons;
 	bool m_bDirtyCustomConfig;
+
+	int m_nLastUsedControllerType;
 };
 
 extern void ResetControllerConfig();

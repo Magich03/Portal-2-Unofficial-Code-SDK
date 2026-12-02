@@ -10,7 +10,7 @@
 #include "viewport_panel_names.h"
 #include <vgui_controls/frame.h>
 #include <game/client/iviewport.h>
-#include <vgui_controls/EditablePanel.h>
+#include <vgui_controls/editablepanel.h>
 #include "hudelement.h"
 
 class CRadialButton;
@@ -172,12 +172,14 @@ public:
 	void ClearLockInTime( void ) { m_fSelectionLockInTime = 0.0f; }
 	void SetDemoCursorPos( int cursorX, int cursorY ) { m_demoCursorX = cursorX; m_demoCursorY = cursorY; }
 
+	bool GetSteamControllerModeShiftState( int nSlot ) { return m_bSteamControllerModeShifted[nSlot]; }
+	void SetSteamControllerModeShiftState( int nSlot, bool bShiftState )	{ m_bSteamControllerModeShifted[nSlot] = bShiftState; }
+
 	ButtonDir GetArmedDir( void ) const { return m_armedButtonDir; }
 
 	bool m_bFirstCentering;
 
-	// static float m_fLastPingTime[ MAX_SPLITSCREEN_PLAYERS ][ 2 ]; fix this once MAX_SPLITSCREEN_PLAYERS is set back!
-	static float m_fLastPingTime[MAX_SPLITSCREEN_PLAYERS][ 2 ];
+	static float m_fLastPingTime[ MAX_SPLITSCREEN_PLAYERS ][ 2 ];
 	static int m_nNumPings[ MAX_SPLITSCREEN_PLAYERS ][ 2 ];
 
 	void SetRadialMenuEnabled( bool bEnable ) { m_bEnabled = bEnable; }
@@ -237,6 +239,7 @@ protected:
 	int m_demoCursorY;
 
 	bool m_bQuickPingForceClose;
+	bool m_bSteamControllerModeShifted[2];
 };
 
 bool IsRadialMenuOpen( void );

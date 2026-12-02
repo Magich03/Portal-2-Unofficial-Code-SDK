@@ -11,8 +11,7 @@
 #pragma once
 #endif
 
-#include "mathlib/vector.h"
-#include "tier1/utlvector.h"
+#include "utlvector.h"
 
 //-----------------------------------------------------------------------------
 // NOTE: Polygons are assumed to be wound clockwise unless otherwise noted.

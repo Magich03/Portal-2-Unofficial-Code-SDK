@@ -1,9 +1,8 @@
-//========= Copyright Valve Corporation, All rights reserved. ============//
+//===== Copyright © 1996-2005, Valve Corporation, All rights reserved. ======//
 //
-// Purpose: 
+//  Purpose: Catapult
 //
-// $NoKeywords: $
-//=============================================================================//
+//===========================================================================//
 
 #include "cbase.h"
 
@@ -11,22 +10,23 @@
 
 #if defined( GAME_DLL )
 #include "trigger_catapult.h"
-#include "portal_player.h"				// tf_player -> portal_player
 #include "vcollide_parse.h"
 #include "props.h"
-#include "portal_gamestats.h" 			// Re-added
-#include "npc_portal_turret_floor.h"	// Re-added
+
+#include "portal_player.h"
+#include "saverestore_utlvector.h"
+#include "portal_gamestats.h"
+#include "npc_portal_turret_floor.h"
+
 #else
 #include "c_trigger_catapult.h"
+#include "c_portal_player.h"
 #endif
 
-#include "cegclientwrapper.h"       	// Re-added for CEG stuff
+
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
-
-
-
 
 
 ConVar catapult_physics_drag_boost( "catapult_physics_drag_boost", "2.1", FCVAR_REPLICATED );
@@ -54,15 +54,15 @@ CEG_NOINLINE Vector CTriggerCatapult::CalculateLaunchVector( CBaseEntity *pVicti
 	}
 
 	float flSpeed = (pVictim->IsPlayer()) ? (float)m_flPlayerVelocity : (float)m_flPhysicsVelocity;	// u/sec
-	float flGravity = GetCurrentGravity();
-	
+	float flGravity = sv_gravity.GetFloat();
+	CEG_GCV_PRE();
+	static const float CEG_CATAPULT_LAUNCH_VELOCITY_MULTIPLIER = CEG_GET_CONSTANT_VALUE( CatapultLaunchVelocityMultiplier );
+	CEG_GCV_POST();
+
 	Vector vecVelocity = (vecTargetPos - vecSourcePos);
 
 	// throw at a constant time
 	float time = vecVelocity.Length( ) / flSpeed;
-
-
-	const float CEG_CATAPULT_LAUNCH_VELOCITY_MULTIPLIER = /*CEG_GET_CONSTANT_VALUE( CatapultLaunchVelocityMultiplier );*/ 1.0; // Returns CBaseCombatWeapon (or C_BaseCombatWeapon)::WeaponAutoAimScale which is just 1.0
 	vecVelocity = vecVelocity * (CEG_CATAPULT_LAUNCH_VELOCITY_MULTIPLIER / time);
 
 	// adjust upward toss to compensate for gravity loss
@@ -97,7 +97,7 @@ Vector CTriggerCatapult::CalculateLaunchVectorPreserve( Vector vecInitialVelocit
 	float flHeight = vecDiff.z;
 	float flDist = vecDiff.Length2D();
 	float flVelocity = (pVictim->IsPlayer() || bForcePlayer ) ? (float)m_flPlayerVelocity : (float)m_flPhysicsVelocity;
-	float flGravity = -1.0f*GetCurrentGravity();
+	float flGravity = -1.0f*sv_gravity.GetFloat();
 
 
 	if( flDist == 0.f )
@@ -202,7 +202,7 @@ void CTriggerCatapult::LaunchByTarget( CBaseEntity *pVictim, CBaseEntity *pTarge
 			OnLaunchedVictim( pVictim );
 
 #if defined( GAME_DLL ) && !defined( _GAMECONSOLE ) && !defined( NO_STEAM )
-			//g_PortalGameStats.Event_Catapult_LaunchByTarget( pPlayer, vecVelocity ); // TODO: Fix
+			g_PortalGameStats.Event_Catapult_LaunchByTarget( pPlayer, vecVelocity );
 #endif
 		}
 	}
@@ -286,7 +286,7 @@ void CTriggerCatapult::LaunchByDirection( CBaseEntity *pVictim  )
 		}
 
 #if defined( GAME_DLL ) && !defined( _GAMECONSOLE ) && !defined( NO_STEAM )
-		//g_PortalGameStats.Event_Catapult_LaunchByDirection( ToPortalPlayer(pVictim), vecPush ); // TODO: Fix
+		g_PortalGameStats.Event_Catapult_LaunchByDirection( ToPortalPlayer(pVictim), vecPush );
 #endif
 	}
 #if defined( GAME_DLL )
@@ -327,10 +327,10 @@ void CTriggerCatapult::LaunchByDirection( CBaseEntity *pVictim  )
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
-void CTriggerCatapult::OnLaunchedVictim(CBaseEntity* pVictim)
+void CTriggerCatapult::OnLaunchedVictim( CBaseEntity *pVictim )
 {
 #if defined( CLIENT_DLL )
-	if ( !GetPredictable() || !pVictim->GetPredictable() )
+	if( !GetPredictable() || !pVictim->GetPredictable() )
 		return;
 #endif
 
@@ -340,10 +340,10 @@ void CTriggerCatapult::OnLaunchedVictim(CBaseEntity* pVictim)
 
 	if ( pVictim->IsPlayer() )
 	{
-		CPortal_Player* pPlayer = static_cast< CPortal_Player* >( pVictim );
+		CPortal_Player *pPlayer = static_cast< CPortal_Player* >( pVictim );
 		int nRefireIndex = pPlayer->entindex();
 #if defined( GAME_DLL )
-		m_flRefireDelay[ nRefireIndex ] = gpGlobals->curtime + 0.1f; // HACK!
+		m_flRefireDelay.GetForModify( nRefireIndex ) = gpGlobals->curtime + 0.1f; // HACK!
 #else
 		m_flRefireDelay[ nRefireIndex ] = gpGlobals->curtime + 0.1f; // HACK!
 #endif
@@ -351,21 +351,21 @@ void CTriggerCatapult::OnLaunchedVictim(CBaseEntity* pVictim)
 	else
 	{
 #if defined( GAME_DLL )
-		m_flRefireDelay[0] = gpGlobals->curtime + 0.1f; // HACK!
-		// TODO: Fix
-		//if ( pVictim->ClassMatches( "npc_portal_turret_floor" ) ) // Line 356
-		//{
-		//	CNPC_Portal_FloorTurret* pVictim = static_cast<CNPC_Portal_FloorTurret*>(pVictim);
-		//	if ( pVictim->GetPreviousHeldOwner() ) // Line 359
-		//	{
-		//		UTIL_RecordAchievementEvent( "ACH.LAUNCH_TURRET", pVictim->GetPreviousHeldOwner() ); // Line 361
-		//	}
-		//}
+		m_flRefireDelay.GetForModify( 0 ) = gpGlobals->curtime + 0.1f; // HACK!
+
+		if ( FClassnameIs( pVictim, "npc_portal_turret_floor" ) )
+		{
+			CNPC_Portal_FloorTurret *pTurret = assert_cast< CNPC_Portal_FloorTurret* >( pVictim );
+			if ( pTurret && pTurret->GetPreviousHeldOwner() )
+			{
+				UTIL_RecordAchievementEvent( "ACH.LAUNCH_TURRET", pTurret->GetPreviousHeldOwner() );
+			}
+		}
 #else
-		m_flRefireDelay[0] = gpGlobals->curtime + 0.1f; // HACK!
+		m_flRefireDelay[ 0 ] = gpGlobals->curtime + 0.1f; // HACK!
 #endif
 	}
-} // Line 368
+}
 
 
 
@@ -373,8 +373,8 @@ void CTriggerCatapult::OnLaunchedVictim(CBaseEntity* pVictim)
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
-void CTriggerCatapult::StartTouch( CBaseEntity *pOther )
-{ // Line 377
+CEG_NOINLINE void CTriggerCatapult::StartTouch( CBaseEntity *pOther )
+{
 	if ( pOther == NULL )
 		return;
 
@@ -498,7 +498,7 @@ void CTriggerCatapult::StartTouch( CBaseEntity *pOther )
 					DevMsg( 1, "Catapult \"%s\" ignoring object \"%s\" because its velocity is outside of the threshold. (Object Velocity: %.1f -- Object needed to be between %.1f and %.1f \n", STRING(GetEntityName()), pOther->GetClassname(), flVictimSpeed, flLaunchSpeed - (flLaunchSpeed * m_flLowerThreshold ), flLaunchSpeed + (flLaunchSpeed * m_flUpperThreshold ) );
 					// since we attempted a fling set the refire delay
 #if defined( GAME_DLL )
-					m_flRefireDelay[ nRefireIndex ] = gpGlobals->curtime + 0.1f; // HACK!
+					m_flRefireDelay.GetForModify( nRefireIndex ) = gpGlobals->curtime + 0.1f; // HACK!
 #else
 					m_flRefireDelay[ nRefireIndex ] = gpGlobals->curtime + 0.1f; // HACK!
 #endif
@@ -508,7 +508,7 @@ void CTriggerCatapult::StartTouch( CBaseEntity *pOther )
 			{
 				// we're facing the wrong way.  set the refire delay.
 #if defined( GAME_DLL )
-				m_flRefireDelay[ nRefireIndex ] = gpGlobals->curtime + 0.1f; // HACK!
+				m_flRefireDelay.GetForModify( nRefireIndex ) = gpGlobals->curtime + 0.1f; // HACK!
 #else
 				m_flRefireDelay[ nRefireIndex ] = gpGlobals->curtime + 0.1f; // HACK!
 #endif
@@ -580,3 +580,4 @@ void CTriggerCatapult::StartTouch( CBaseEntity *pOther )
 		}
 	}
 }
+

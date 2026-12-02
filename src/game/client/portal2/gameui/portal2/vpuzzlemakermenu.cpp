@@ -9,15 +9,18 @@
 #if defined( PORTAL2_PUZZLEMAKER )
 
 #include "vpuzzlemakermenu.h"
-#include "VFooterPanel.h"
-#include "VHybridButton.h"
-#include "EngineInterface.h"
-#include "IGameUIFuncs.h"
+#include "vfooterpanel.h"
+#include "vhybridbutton.h"
+#include "engineinterface.h"
+#include "igameuifuncs.h"
 #include "gameui_util.h"
-#include "vgui/ISurface.h"
-#include "VGenericConfirmation.h"
+#include "vgui/isurface.h"
+#include "vgenericconfirmation.h"
 #include "vpuzzlemakerbetatests.h"
 #include "transitionpanel.h"
+#include "inputsystem/iinputsystem.h"
+#include "vgui/iinput.h"
+#include "iinput.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -163,6 +166,19 @@ void CPuzzleMakerMenu::Activate()
 		}
 	}
 
+	if ( g_pInputSystem->IsSteamControllerActive() )
+	{
+		g_pInputSystem->ActivateSteamControllerActionSetForSlot( STEAM_CONTROLLER_HANDLE_ALL_CONTROLLERS, GAME_ACTION_SET_PUZZLEMAKER );
+
+		if ( ::input->GetLastUsedInput() == LASTINPUT_STEAMCONTROLLER )
+		{
+			// Start the mouse in a reasonable position
+			int w, h;
+			engine->GetScreenSize( w, h );
+			g_pInputSystem->SetCursorPosition( w >> 1, h >> 1 );
+		}
+	}
+
 	UpdateFooter();
 }
 
@@ -189,13 +205,20 @@ void CPuzzleMakerMenu::OnKeyCodePressed( KeyCode code )
 	switch ( GetBaseButtonCode( code ) )
 	{
 	case KEY_XBUTTON_B:
+	case STEAMCONTROLLER_B:
 		BaseClass::OnKeyCodePressed( code );
 		break;
 
 	default:
 		BaseClass::OnKeyCodePressed(code);
+		if ( g_pInputSystem->IsSteamControllerActive() )
+		{
+			::input->SetLastUsedInput( LASTINPUT_STEAMCONTROLLER );
+		}
 		break;
 	}
+
+
 }
 
 void CPuzzleMakerMenu::FixFooter()
@@ -306,6 +329,14 @@ void CPuzzleMakerMenu::UpdateSpinner( void )
 
 vgui::Panel *CPuzzleMakerMenu::NavigateBack( void )
 {
+	if ( g_pInputSystem->IsSteamControllerActive() )
+	{
+		g_pInputSystem->ActivateSteamControllerActionSetForSlot( STEAM_CONTROLLER_HANDLE_ALL_CONTROLLERS, GAME_ACTION_SET_FPSCONTROLS );
+
+		int w, h;
+		engine->GetScreenSize( w, h );
+		g_pInputSystem->SetCursorPosition( w * 0.25, h >> 1 );
+	}
 	BASEMODPANEL_SINGLETON.SetCommunityMapQueueMode( QUEUEMODE_INVALID );
 	BASEMODPANEL_SINGLETON.SetForceUseAlternateTileSet( false );
 	BASEMODPANEL_SINGLETON.GetTransitionEffectPanel()->SetExpectedDirection( false, WT_EDITORMAINMENU );

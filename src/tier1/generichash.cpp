@@ -1,4 +1,4 @@
-//========= Copyright Valve Corporation, All rights reserved. ============//
+//======= Copyright © 2005, , Valve Corporation, All rights reserved. =========
 //
 // Purpose: Variant Pearson Hash general purpose hashing algorithm described
 //			by Cargill in C++ Report 1994.  Generates a 16-bit result.
@@ -142,14 +142,12 @@ unsigned FASTCALL HashStringCaselessConventional( const char *pszKey )
 //-----------------------------------------------------------------------------
 unsigned FASTCALL HashInt( const int n )
 {
-	unsigned		even, odd;
-	even  = g_nRandomValues[n & 0xff];
-	odd   = g_nRandomValues[((n >> 8) & 0xff)];
-
-	even  = g_nRandomValues[odd ^ (n >> 24)];
-	odd   = g_nRandomValues[even ^ ((n >> 16) & 0xff)];
-	even  = g_nRandomValues[odd ^ ((n >> 8) &  0xff)];
-	odd   = g_nRandomValues[even  ^ (n & 0xff)];
+	register unsigned		even, odd;
+	odd   = g_nRandomValues[(((unsigned)n >> 8) & 0xff)];
+	even  = g_nRandomValues[odd ^ ((unsigned)n >> 24)];
+	odd   = g_nRandomValues[even ^ ((unsigned)n >> 16) & 0xff];
+	even  = g_nRandomValues[odd ^ ((unsigned)n >> 8) & 0xff];
+	odd   = g_nRandomValues[even  ^ ((unsigned)n & 0xff)];
 
 	return (even << 8) | odd;
 }
@@ -159,17 +157,15 @@ unsigned FASTCALL HashInt( const int n )
 //-----------------------------------------------------------------------------
 unsigned FASTCALL Hash4( const void *pKey )
 {
-	const uint32 *	p = (const uint32 *) pKey;
-	unsigned		even,
-					odd,
-					n;
+	register const uint32 *	p = (const uint32 *) pKey;
+	register unsigned		even,
+							odd,
+							n;
 	n     = *p;
-	even  = g_nRandomValues[n & 0xff];
 	odd   = g_nRandomValues[((n >> 8) & 0xff)];
-
 	even  = g_nRandomValues[odd ^ (n >> 24)];
-	odd   = g_nRandomValues[even ^ ((n >> 16) & 0xff)];
-	even  = g_nRandomValues[odd ^ ((n >> 8) &  0xff)];
+	odd   = g_nRandomValues[even ^ (n >> 16) & 0xff];
+	even  = g_nRandomValues[odd ^ (n >> 8) & 0xff];
 	odd   = g_nRandomValues[even  ^ (n & 0xff)];
 
 	return (even << 8) | odd;
@@ -181,23 +177,21 @@ unsigned FASTCALL Hash4( const void *pKey )
 //-----------------------------------------------------------------------------
 unsigned FASTCALL Hash8( const void *pKey )
 {
-	const uint32 *	p = (const uint32 *) pKey;
-	unsigned		even,
-					odd,
-					n;
+	register const uint32 *	p = (const uint32 *) pKey;
+	register unsigned		even,
+							odd,
+							n;
 	n     = *p;
-	even  = g_nRandomValues[n & 0xff];
 	odd   = g_nRandomValues[((n >> 8) & 0xff)];
-
 	even  = g_nRandomValues[odd ^ (n >> 24)];
-	odd   = g_nRandomValues[even ^ ((n >> 16) & 0xff)];
-	even  = g_nRandomValues[odd ^ ((n >> 8) &  0xff)];
+	odd   = g_nRandomValues[even ^ (n >> 16) & 0xff];
+	even  = g_nRandomValues[odd ^ (n >> 8) &  0xff];
 	odd   = g_nRandomValues[even  ^ (n & 0xff)];
 
 	n     = *(p+1);
 	even  = g_nRandomValues[odd ^ (n >> 24)];
-	odd   = g_nRandomValues[even  ^ ((n >> 16) & 0xff)];
-	even  = g_nRandomValues[odd ^ ((n >> 8) &  0xff)];
+	odd   = g_nRandomValues[even  ^ (n >> 16) & 0xff];
+	even  = g_nRandomValues[odd ^ (n >> 8) & 0xff];
 	odd   = g_nRandomValues[even  ^ (n & 0xff)];
 
 	return (even << 8) | odd;
@@ -209,29 +203,28 @@ unsigned FASTCALL Hash8( const void *pKey )
 //-----------------------------------------------------------------------------
 unsigned FASTCALL Hash12( const void *pKey )
 {
-	const uint32 *	p = (const uint32 *) pKey;
-	unsigned		even,
-					odd,
-					n;
+	register const uint32 *	p = (const uint32 *) pKey;
+	register unsigned		even,
+							odd,
+							n;
 	n     = *p;
-	even  = g_nRandomValues[n & 0xff];
 	odd   = g_nRandomValues[((n >> 8) & 0xff)];
 
 	even  = g_nRandomValues[odd ^ (n >> 24)];
-	odd   = g_nRandomValues[even ^ ((n >> 16) & 0xff)];
-	even  = g_nRandomValues[odd ^ ((n >> 8) &  0xff)];
+	odd   = g_nRandomValues[even ^ (n >> 16) & 0xff];
+	even  = g_nRandomValues[odd ^ (n >> 8) &  0xff];
 	odd   = g_nRandomValues[even  ^ (n & 0xff)];
 
 	n     = *(p+1);
 	even  = g_nRandomValues[odd ^ (n >> 24)];
-	odd   = g_nRandomValues[even  ^ ((n >> 16) & 0xff)];
-	even  = g_nRandomValues[odd ^ ((n >> 8) &  0xff)];
+	odd   = g_nRandomValues[even  ^ (n >> 16) & 0xff];
+	even  = g_nRandomValues[odd ^ (n >> 8) &  0xff];
 	odd   = g_nRandomValues[even  ^ (n & 0xff)];
 
 	n     = *(p+2);
 	even  = g_nRandomValues[odd ^ (n >> 24)];
-	odd   = g_nRandomValues[even  ^ ((n >> 16) & 0xff)];
-	even  = g_nRandomValues[odd ^ ((n >> 8) &  0xff)];
+	odd   = g_nRandomValues[even  ^ (n >> 16) & 0xff];
+	even  = g_nRandomValues[odd ^ (n >> 8) &  0xff];
 	odd   = g_nRandomValues[even  ^ (n & 0xff)];
 
 	return (even << 8) | odd;
@@ -243,35 +236,34 @@ unsigned FASTCALL Hash12( const void *pKey )
 //-----------------------------------------------------------------------------
 unsigned FASTCALL Hash16( const void *pKey )
 {
-	const uint32 *	p = (const uint32 *) pKey;
-	unsigned		even,
-					odd,
-					n;
+	register const uint32 *	p = (const uint32 *) pKey;
+	register unsigned		even,
+							odd,
+							n;
 	n     = *p;
-	even  = g_nRandomValues[n & 0xff];
 	odd   = g_nRandomValues[((n >> 8) & 0xff)];
 
 	even  = g_nRandomValues[odd ^ (n >> 24)];
-	odd   = g_nRandomValues[even ^ ((n >> 16) & 0xff)];
-	even  = g_nRandomValues[odd ^ ((n >> 8) &  0xff)];
+	odd   = g_nRandomValues[even ^ (n >> 16) & 0xff];
+	even  = g_nRandomValues[odd ^ (n >> 8) &  0xff];
 	odd   = g_nRandomValues[even  ^ (n & 0xff)];
 
 	n     = *(p+1);
 	even  = g_nRandomValues[odd ^ (n >> 24)];
-	odd   = g_nRandomValues[even  ^ ((n >> 16) & 0xff)];
-	even  = g_nRandomValues[odd ^ ((n >> 8) &  0xff)];
+	odd   = g_nRandomValues[even  ^ (n >> 16) & 0xff];
+	even  = g_nRandomValues[odd ^ (n >> 8) & 0xff];
 	odd   = g_nRandomValues[even  ^ (n & 0xff)];
 
 	n     = *(p+2);
 	even  = g_nRandomValues[odd ^ (n >> 24)];
-	odd   = g_nRandomValues[even  ^ ((n >> 16) & 0xff)];
-	even  = g_nRandomValues[odd ^ ((n >> 8) &  0xff)];
+	odd   = g_nRandomValues[even  ^ (n >> 16) & 0xff];
+	even  = g_nRandomValues[odd ^ (n >> 8) &  0xff];
 	odd   = g_nRandomValues[even  ^ (n & 0xff)];
 
 	n     = *(p+3);
 	even  = g_nRandomValues[odd ^ (n >> 24)];
-	odd   = g_nRandomValues[even  ^ ((n >> 16) & 0xff)];
-	even  = g_nRandomValues[odd ^ ((n >> 8) &  0xff)];
+	odd   = g_nRandomValues[even  ^ (n >> 16) & 0xff];
+	even  = g_nRandomValues[odd ^ (n >> 8) &  0xff];
 	odd   = g_nRandomValues[even  ^ (n & 0xff)];
 
 	return (even << 8) | odd;
@@ -364,7 +356,7 @@ uint32 MurmurHash2( const void * key, int len, uint32 seed )
 #define TOLOWERU( c ) ( ( uint32 ) ( ( ( c >= 'A' ) && ( c <= 'Z' ) )? c + 32 : c ) )
 uint32 MurmurHash2LowerCase( char const *pString, uint32 nSeed )
 {
-	int nLen = ( int )strlen( pString );
+	int nLen = strlen( pString );
 	char *p = ( char * ) stackalloc( nLen + 1 );
 	for( int i = 0; i < nLen ; i++ )
 	{

@@ -8,7 +8,7 @@
 #ifndef IVGUIMATINFO_H
 #define IVGUIMATINFO_H
 
-#include "IVguiMatInfoVar.h"
+#include "ivguimatinfovar.h"
 
 // wrapper for IMaterial
 class IVguiMatInfo

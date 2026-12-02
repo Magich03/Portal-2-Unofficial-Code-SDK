@@ -4,15 +4,15 @@
 //
 //=====================================================================================//
 
-#include "VInGameChapterSelect.h"
-#include "VFooterPanel.h"
-#include "EngineInterface.h"
-#include "VDropDownMenu.h"
+#include "vingamechapterselect.h"
+#include "vfooterpanel.h"
+#include "engineinterface.h"
+#include "vdropdownmenu.h"
 
-#include "VHybridButton.h"
-#include "VGameSettings.h"
-#include "vgui_controls/ImagePanel.h"
-#include "vgui/ILocalize.h"
+#include "vhybridbutton.h"
+#include "vgamesettings.h"
+#include "vgui_controls/imagepanel.h"
+#include "vgui/ilocalize.h"
 #include "gameui_util.h"
 #include "fmtstr.h"
 

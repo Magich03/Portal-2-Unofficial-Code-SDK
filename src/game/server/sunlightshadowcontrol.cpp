@@ -106,7 +106,7 @@ END_SEND_TABLE()
 
 CSunlightShadowControl::CSunlightShadowControl()
 {
-#if defined( _X360 )
+#if defined( _GAMECONSOLE )
 	Q_strcpy( m_TextureName.GetForModify(), "effects/flashlight_border" );
 #else
 	Q_strcpy( m_TextureName.GetForModify(), "effects/flashlight001" );
@@ -156,7 +156,7 @@ bool CSunlightShadowControl::KeyValue( const char *szKeyName, const char *szValu
 	}
 	else if ( FStrEq( szKeyName, "texturename" ) )
 	{
-#if defined( _X360 )
+#if defined( _GAMECONSOLE )
 		if ( Q_strcmp( szValue, "effects/flashlight001" ) == 0 )
 		{
 			// Use this as the default for Xbox

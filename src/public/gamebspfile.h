@@ -36,6 +36,7 @@ enum
 	GAMELUMP_DETAIL_PROP_LIGHTING_VERSION = 0,
 	GAMELUMP_STATIC_PROPS_MIN_VERSION = 4,
 	GAMELUMP_STATIC_PROPS_VERSION = 9,
+	GAMELUMP_STATIC_PROPS_PUNT_VERSION = 12,	// PUNT (BSP 32/33): 256-character model names, StaticPropLumpPuntV12_t
 	GAMELUMP_STATIC_PROP_LIGHTING_VERSION = 0,
 	GAMELUMP_DETAIL_PROP_LIGHTING_HDR_VERSION = 0,
 };
@@ -126,25 +127,22 @@ enum
 	// These are automatically computed
 	STATIC_PROP_FLAG_FADES	= 0x1,
 	STATIC_PROP_USE_LIGHTING_ORIGIN	= 0x2,
-	STATIC_PROP_NO_DRAW = 0x4,	// computed at run time based on dx level
-
+	
 	// These are set in WC
+	STATIC_PROP_NO_FLASHLIGHT = 0x4,	// computed at run time based on dx level
 	STATIC_PROP_IGNORE_NORMALS	= 0x8,
 	STATIC_PROP_NO_SHADOW	= 0x10,
-	STATIC_PROP_UNUSED		= 0x20,
+	STATIC_PROP_MARKED_FOR_FAST_REFLECTION = 0x20,
 
-	STATIC_PROP_NO_PER_VERTEX_LIGHTING = 0x40,				// in vrad, compute lighting at
-															// lighting origin, not for each vertex
+	STATIC_PROP_NO_PER_VERTEX_LIGHTING = 0x40,				// in vrad, compute smoother lighting by ignoring occlusion
 	
 	STATIC_PROP_NO_SELF_SHADOWING = 0x80,					// disable self shadowing in vrad
 
-	STATIC_PROP_WC_MASK		= 0xd8,							// all flags settable in hammer (?)
+	STATIC_PROP_WC_MASK		= 0xdc,							// all flags settable in hammer (?)
 };
 
-enum
-{
-	STATIC_PROP_SCREEN_SPACE_FADE_OBSOLETE	= 0x20,	// only keeping these here to be able to report errors
-};
+// PUNT static prop lump (version 12) model names
+#define STATIC_PROP_NAME_LENGTH_PUNT 256
 
 struct StaticPropDictLump_t
 {
@@ -274,6 +272,33 @@ struct StaticPropLump_t
 	color32			m_DiffuseModulation;	// per instance color and alpha modulation
 	bool			m_bDisableX360;
 };
+
+// PUNT static prop record (lump version 12, 76 bytes), from the 2021 PUNT CStaticProp::Init:
+// version 9 with m_Flags widened to an int, which moves everything after it by 4 bytes.
+// The lighting origin is garbage unless STATIC_PROP_USE_LIGHTING_ORIGIN is set.
+struct StaticPropLumpPuntV12_t
+{
+	Vector			m_Origin;
+	QAngle			m_Angles;
+	unsigned short	m_PropType;
+	unsigned short	m_FirstLeaf;
+	unsigned short	m_LeafCount;
+	unsigned char	m_Solid;
+	unsigned char	m_Unused;
+	int				m_Flags;
+	int				m_Skin;
+	float			m_FadeMinDist;
+	float			m_FadeMaxDist;
+	Vector			m_LightingOrigin;
+	float			m_flForcedFadeScale;
+	unsigned char	m_nMinCPULevel;
+	unsigned char	m_nMaxCPULevel;
+	unsigned char	m_nMinGPULevel;
+	unsigned char	m_nMaxGPULevel;
+	color32			m_DiffuseModulation;
+	bool			m_bDisableX360;
+};
+COMPILE_TIME_ASSERT( sizeof( StaticPropLumpPuntV12_t ) == 76 );
 
 struct StaticPropLeafLump_t
 {

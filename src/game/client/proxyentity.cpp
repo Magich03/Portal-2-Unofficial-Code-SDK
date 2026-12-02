@@ -6,7 +6,7 @@
 //=============================================================================//
 #include "cbase.h"
 #include "proxyentity.h"
-#include "IClientRenderable.h"
+#include "iclientrenderable.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"

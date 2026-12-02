@@ -20,7 +20,7 @@
 #include "world.h"
 #include "hierarchy.h"
 #include "physics_saverestore.h"
-#include "PhysicsCloneArea.h"
+#include "physicsclonearea.h"
 #include "portal_gamestats.h"
 #include "weapon_portalgun.h"
 #include "portal_placement.h"
@@ -30,12 +30,10 @@
 #include "func_portal_orientation.h"
 #include "env_debughistory.h"
 #include "tier1/callqueue.h"
+#include "baseprojector.h"
 #include "tier1/convar.h"
 #include "iextpropportallocator.h"
 #include "matchmaking/imatchframework.h"
-
-//TODO:
-//#include "baseprojector.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -80,10 +78,17 @@ END_SEND_TABLE()
 
 LINK_ENTITY_TO_CLASS( prop_portal, CProp_Portal );
 
+
+
 CProp_Portal::CProp_Portal( void )
-{	
-	ms_DefaultPortalHalfHeight = DEFAULT_PORTAL_HALF_HEIGHT;
-		
+{
+	if( !ms_DefaultPortalSizeInitialized )
+	{
+		ms_DefaultPortalSizeInitialized = true; // for CEG protection
+		CEG_GCV_PRE();
+		ms_DefaultPortalHalfHeight = CEG_GET_CONSTANT_VALUE( DefaultPortalHalfHeight ); // only protecting one to reduce the cost of first-portal check
+		CEG_GCV_POST();
+	}
 	m_FizzleEffect = PORTAL_FIZZLE_KILLED;
 	CProp_Portal_Shared::AllPortals.AddToTail( this );
 }
@@ -667,7 +672,6 @@ void CProp_Portal::NewLocation( const Vector &vOrigin, const QAngle &qAngles )
 
 void CProp_Portal::PreTeleportTouchingEntity( CBaseEntity *pOther )
 {
-
 	if( m_NotifyOnPortalled )
 		m_NotifyOnPortalled->OnPrePortalled( pOther, true );
 
@@ -680,7 +684,6 @@ void CProp_Portal::PreTeleportTouchingEntity( CBaseEntity *pOther )
 
 void CProp_Portal::PostTeleportTouchingEntity( CBaseEntity *pOther )
 {
-
 	if( m_NotifyOnPortalled )
 		m_NotifyOnPortalled->OnPostPortalled( pOther, true );
 
@@ -746,7 +749,7 @@ void CProp_Portal::ActivatePortal( void )
 	UpdatePortalTeleportMatrix();
 
 	UpdatePortalLinkage();
-	
+
 	CBaseProjector::TestAllForProjectionChanges();
 }
 

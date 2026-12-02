@@ -5,8 +5,8 @@
 //===========================================================================//
 
 #include "cbase.h"
-#include "materialsystem/IMaterialSystem.h"
-#include "materialsystem/IMaterialVar.h"
+#include "materialsystem/imaterialsystem.h"
+#include "materialsystem/imaterialvar.h"
 #include "materialsystem/imaterialsystemhardwareconfig.h"
 #include "rendertexture.h"
 #include "view_scene.h"
@@ -22,6 +22,7 @@ ConVar r_updaterefracttexture( "r_updaterefracttexture", "1", FCVAR_CHEAT );
 ConVar r_depthoverlay( "r_depthoverlay", "0", FCVAR_CHEAT, "Replaces opaque objects with their grayscaled depth values. r_showz_power scales the output." );
 
 
+// frame we last updated the refract texture in (compared to gpGlobals->framecount)
 int g_viewscene_refractUpdateFrame = 0;
 
 // an index which is incremented once per portal render
@@ -32,7 +33,7 @@ int g_nRefractUpdatePortalRender = 0;
 
 bool g_bAllowMultipleRefractUpdatesPerScenePerFrame = false;
 
-#if defined( _X360 )
+#if defined( _GAMECONSOLE )
 class CAllowMultipleRefractsLogic : public CAutoGameSystem
 {
 public:
@@ -103,7 +104,7 @@ void UpdateFullScreenDepthTexture( void )
 	Rect_t viewportRect;
 	pRenderContext->GetViewport( viewportRect.x, viewportRect.y, viewportRect.width, viewportRect.height );
 
-	if ( IsX360() )
+	if ( IsGameConsole() )
 	{	
 		pRenderContext->CopyRenderTargetToTextureEx( pDepthTex, -1, &viewportRect, &viewportRect );
 	}

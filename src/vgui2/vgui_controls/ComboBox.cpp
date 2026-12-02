@@ -7,19 +7,19 @@
 
 #define PROTECTED_THINGS_DISABLE
 
-#include "vgui/Cursor.h"
-#include "vgui/IInput.h"
-#include "vgui/ILocalize.h"
-#include "vgui/IScheme.h"
-#include "vgui/ISurface.h"
-#include "vgui/IPanel.h"
+#include "vgui/cursor.h"
+#include "vgui/iinput.h"
+#include "vgui/ilocalize.h"
+#include "vgui/ischeme.h"
+#include "vgui/isurface.h"
+#include "vgui/ipanel.h"
 #include "keyvalues.h"
 
-#include "vgui_controls/Button.h"
-#include "vgui_controls/ComboBox.h"
-#include "vgui_controls/Menu.h"
-#include "vgui_controls/MenuItem.h"
-#include "vgui_controls/TextImage.h"
+#include "vgui_controls/button.h"
+#include "vgui_controls/combobox.h"
+#include "vgui_controls/menu.h"
+#include "vgui_controls/menuitem.h"
+#include "vgui_controls/textimage.h"
 
 #include <ctype.h>
 
@@ -98,7 +98,7 @@ ComboBox::ComboBox(Panel *parent, const char *panelName, int numLines, bool allo
 	m_pDropDown->SetTypeAheadMode( Menu::TYPE_AHEAD_MODE );
 
 	// button to Activate menu
-	m_pButton = new ComboBoxButton(this, NULL, "u");
+	m_pButton = new ComboBoxButton(this, "Button", "u");
 	m_pButton->SetCommand("ButtonClicked");
 	m_pButton->AddActionSignalTarget(this);
 
@@ -107,6 +107,8 @@ ComboBox::ComboBox(Panel *parent, const char *panelName, int numLines, bool allo
 	m_bHighlight = false;
 	m_iDirection = Menu::DOWN;
 	m_iOpenOffsetY = 0;
+	m_bPreventTextChangeMessage = false;
+	m_szBorderOverride[0] = '\0';
 }
 
 //-----------------------------------------------------------------------------
@@ -264,6 +266,26 @@ void ComboBox::ActivateItemByRow(int row)
 }
 
 //-----------------------------------------------------------------------------
+// Purpose: Activate the item in the menu list, without sending a TextChanged message
+// Input  : itemID - itemID from AddItem in list of dropdown items
+//-----------------------------------------------------------------------------
+void ComboBox::SilentActivateItemByRow(int row)
+{
+	// Nasty hack: Run menu's activate code, but don't have it send a message to us.
+	m_pDropDown->RemoveActionSignalTarget( this );
+	m_pDropDown->ActivateItemByRow(row);
+	m_pDropDown->AddActionSignalTarget( this );
+
+	// Now manually call our set text, with a wrapper to ensure we don't send the Text Changed message
+	wchar_t name[ 256 ];
+	GetItemText( row, name, sizeof( name ) );
+
+	m_bPreventTextChangeMessage = true;
+	OnSetText( name );
+	m_bPreventTextChangeMessage = false;
+}
+
+//-----------------------------------------------------------------------------
 // Purpose: Allows a custom menu to be used with the combo box
 //-----------------------------------------------------------------------------
 void ComboBox::SetMenu( Menu *menu )
@@ -394,7 +416,24 @@ void ComboBox::ApplySchemeSettings(IScheme *pScheme)
 {
 	BaseClass::ApplySchemeSettings(pScheme);
 
-	SetBorder(pScheme->GetBorder("ComboBoxBorder"));
+	SetBorder( pScheme->GetBorder( m_szBorderOverride[0] ? m_szBorderOverride : "ComboBoxBorder" ) );
+}
+
+void ComboBox::ApplySettings( KeyValues *pInResourceData )
+{
+	BaseClass::ApplySettings( pInResourceData );
+
+	const char *pBorderOverride = pInResourceData->GetString( "border_override", NULL );
+	if ( pBorderOverride )
+	{
+		V_strncpy( m_szBorderOverride, pBorderOverride, sizeof( m_szBorderOverride ) );
+	}
+
+	KeyValues *pKVButton = pInResourceData->FindKey( "Button" );
+	if ( pKVButton && m_pButton )
+	{
+		m_pButton->ApplySettings( pKVButton );
+	}
 }
 
 //-----------------------------------------------------------------------------
@@ -484,7 +523,7 @@ void ComboBox::OnSetText(const wchar_t *newtext)
 		// try lookup in localization tables
 		StringIndex_t unlocalizedTextSymbol = g_pVGuiLocalize->FindIndex(cbuf + 1);
 		
-		if (unlocalizedTextSymbol != INVALID_STRING_INDEX)
+		if (unlocalizedTextSymbol != INVALID_STRING_INDEX )
 		{
 			// we have a new text value
 			text = g_pVGuiLocalize->GetValueByIndex(unlocalizedTextSymbol);
@@ -500,9 +539,13 @@ void ComboBox::OnSetText(const wchar_t *newtext)
 		SetText(text);
 
 		// fire off that things have changed
-		PostActionSignal(new KeyValues("TextChanged", "text", text));
+		if ( !m_bPreventTextChangeMessage )
+		{
+			PostActionSignal(new KeyValues("TextChanged", "text", text));
+		}
 		Repaint();
 	}
+
 	// close the box
 	HideMenu();
 }
@@ -627,6 +670,13 @@ void ComboBox::DoClick()
 	// make sure we're at the top of the draw order (and therefore our children as well)
 	// this important to make sure the menu will be drawn in the foreground
 	MoveToFront();
+
+	// !KLUDGE! Force alpha to solid.  Otherwise,
+	// we run into weird VGUI problems with pops
+	// and the stencil test
+	Color c = m_pDropDown->GetBgColor();
+	c[3] = 255;
+	m_pDropDown->SetBgColor( c );
 
 	// notify
 	OnShowMenu(m_pDropDown);
@@ -763,6 +813,9 @@ void ComboBox::OnKeyCodePressed(KeyCode code)
     case KEY_XBUTTON_UP:
 	case KEY_XSTICK1_UP:
 	case KEY_XSTICK2_UP:
+	case STEAMCONTROLLER_DPAD_UP:
+	case STEAMCONTROLLER_LEFT_PAD_UP:
+	case STEAMCONTROLLER_RIGHT_PAD_UP:
 		if(m_pDropDown->IsVisible())
 		{
 			MoveAlongMenuItemList(-1);
@@ -775,6 +828,9 @@ void ComboBox::OnKeyCodePressed(KeyCode code)
     case KEY_XBUTTON_DOWN:
 	case KEY_XSTICK1_DOWN:
 	case KEY_XSTICK2_DOWN:
+	case STEAMCONTROLLER_DPAD_DOWN:
+	case STEAMCONTROLLER_LEFT_PAD_DOWN:
+	case STEAMCONTROLLER_RIGHT_PAD_DOWN:
 		if(m_pDropDown->IsVisible())
 		{
 			MoveAlongMenuItemList(1);

@@ -56,7 +56,7 @@ public:
 		m_pCreateEventFn= createEventFn;
 		m_pRecvTable	= pRecvTable;
 		m_pMapClassname = NULL;
-		
+
 		// Link it in
 		m_pNext				= g_pClientClassHead;
 		g_pClientClassHead	= this;

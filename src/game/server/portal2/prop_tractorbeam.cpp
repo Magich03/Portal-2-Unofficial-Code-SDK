@@ -1,268 +1,280 @@
-#include "cbase.h"
-#include "prop_tractorbeam.h"
+//========= Copyright © Valve Corporation, All rights reserved. ============//
+//
+// Purpose: 
+//
+//==========================================================================//
+
+#include "cbase.h"					// for pch
 #include "soundenvelope.h"
-#include "trigger_tractorbeam_shared.h"
+#include "prop_tractorbeam.h"
+#include "portal_util_shared.h"
+#include "saverestore_utlvector.h"	// save restore vector member
+#include "info_placement_helper.h"	// we make a placement helper at the endpoint of the first projected wall
+#include "trigger_tractorbeam.h"
+#include "projected_entity_ambient_sound_proxy.h"
 
+// memdbgon must be the last include file in a .cpp file!!!
+#include "tier0/memdbgon.h"
 
-IMPLEMENT_SERVERCLASS_ST( ProjectedEntityAmbientSoundProxy, DT_ProjectedEntityAmbientSoundProxy )
-END_SEND_TABLE()
+#define TRACTOR_BEAM_PROJECTOR_MODEL_NAME "models/props/tractor_beam_emitter.mdl"
+#define TRACTOR_BEAM_PROJECTOR_128_MODEL_NAME "models/props_ingame/tractor_beam_128.mdl"
+#define BASE_ROT_UNITS	120.0f
 
-LINK_ENTITY_TO_CLASS( projected_entity_ambient_sound_proxy, ProjectedEntityAmbientSoundProxy )
+char CPropTractorBeamProjector::s_AmbientBeamMusic[64] = { '\0' };
 
-ProjectedEntityAmbientSoundProxy::ProjectedEntityAmbientSoundProxy()
-{
-
-}
-
-ProjectedEntityAmbientSoundProxy::~ProjectedEntityAmbientSoundProxy()
-{
-
-}
-
-int ProjectedEntityAmbientSoundProxy::UpdateTransmitState( void )
-{
-	return SetTransmitState( FL_EDICT_DONTSEND );
-}
-
-ProjectedEntityAmbientSoundProxy *ProjectedEntityAmbientSoundProxy::Create( CBaseEntity *pAttachTo )
-{
-	ProjectedEntityAmbientSoundProxy *pSoundProxy = (ProjectedEntityAmbientSoundProxy *)CreateEntityByName( "projected_entity_ambient_sound_proxy" );
-	Assert( pSoundProxy );
-	pSoundProxy->AttachToEntity( pAttachTo );
-
-	return pSoundProxy;
-}
-
-void ProjectedEntityAmbientSoundProxy::AttachToEntity( CBaseEntity *pAttachTo )
-{
-	SetParent( pAttachTo );
-	SetLocalOrigin( vec3_origin );
-	SetLocalAngles( vec3_angle );
-}
-
+//------------------------------------------------------------------------------
+// Save/load
+//------------------------------------------------------------------------------
 BEGIN_DATADESC( CPropTractorBeamProjector )
 
 	DEFINE_INPUTFUNC( FIELD_FLOAT, "SetLinearForce", InputSetLinearForce ),
 	
-	DEFINE_KEYFIELD( m_flLinearForce, FIELD_FLOAT, "linearForce" ),
+	DEFINE_KEYFIELD( m_flLinearForce,	FIELD_FLOAT, "linearForce" ),
 	DEFINE_KEYFIELD( m_bNoEmitterParticles, FIELD_BOOLEAN, "noemitterparticles" ),
 	DEFINE_KEYFIELD( m_bUse128Model, FIELD_BOOLEAN, "use128model" ),
-
 	DEFINE_SOUNDPATCH( m_sndMechanical ),
 	DEFINE_SOUNDPATCH( m_sndAmbientSound ),
 	DEFINE_SOUNDPATCH( m_sndAmbientMusic ),
-
-	DEFINE_FIELD( m_hAmbientSoundProxy, FIELD_EHANDLE ),
+	DEFINE_FIELD( m_hAmbientSoundProxy, FIELD_EHANDLE )
 
 END_DATADESC()
 
-LINK_ENTITY_TO_CLASS( prop_tractor_beam, CPropTractorBeamProjector )
+LINK_ENTITY_TO_CLASS( prop_tractor_beam, CPropTractorBeamProjector );
 
 IMPLEMENT_SERVERCLASS_ST( CPropTractorBeamProjector, DT_PropTractorBeamProjector )
-
-	// Route enabled changes to the projector-specific client animation proxy.
 	SendPropExclude( "DT_BaseProjector", "m_bEnabled" ),
 
-	SendPropFloat( SENDINFO( m_flLinearForce ) ),
-	//SendPropBool( SENDINFO( bDisableAutoReprojection ) ),
-
-	SendPropVector( SENDINFO( m_vEndPos ) ),
+	SendPropFloat( SENDINFO( m_flLinearForce ), 0, SPROP_NOSCALE ),
+	SendPropVector( SENDINFO( m_vEndPos), 0, SPROP_NOSCALE ),
 	SendPropBool( SENDINFO( m_bEnabled ) ),
 	SendPropBool( SENDINFO( m_bNoEmitterParticles ) ),
-
 END_SEND_TABLE()
 
 CPropTractorBeamProjector::CPropTractorBeamProjector()
+	: m_sndMechanical( NULL ),
+	  m_sndAmbientMusic( NULL ),
+	  m_hAmbientSoundProxy( NULL ),
+	  m_bUse128Model( false )
 {
-	m_bUse128Model = false;
-	m_sndMechanical = NULL;
-	m_sndAmbientMusic = NULL;
-	m_hAmbientSoundProxy = NULL;
 }
 
 CPropTractorBeamProjector::~CPropTractorBeamProjector()
 {
 	CSoundEnvelopeController &controller = CSoundEnvelopeController::GetController();
-
-	if ( m_sndMechanical )
+	if( m_sndMechanical )
 	{
 		controller.Shutdown( m_sndMechanical );
 		controller.SoundDestroy( m_sndMechanical );
 	}
-	
-	if ( m_sndAmbientMusic )
+
+	// Stop the ambient music
+	if( m_sndAmbientMusic )
 	{
 		controller.Shutdown( m_sndAmbientMusic );
 		controller.SoundDestroy( m_sndAmbientMusic );
 	}
-	
-	UTIL_Remove( m_hAmbientSoundProxy );
+
+	// Remove sound proxy entity
+	if( m_hAmbientSoundProxy != NULL )
+		UTIL_Remove( m_hAmbientSoundProxy );
 }
 
-void CPropTractorBeamProjector::Spawn()
+//-----------------------------------------------------------------------------
+// Purpose: 
+//-----------------------------------------------------------------------------
+void CPropTractorBeamProjector::Spawn( void )
 {
 	BaseClass::Spawn();
-	Precache();
-	AddEffects( EF_NOFLASHLIGHT );
-	
-	if ( m_bUse128Model )
-		SetModel( "models/props_ingame/tractor_beam_128.mdl" );
-	else
-		SetModel( "models/props/tractor_beam_emitter.mdl" );
 
+	Precache();
+
+	AddEffects( EF_MARKED_FOR_FAST_REFLECTION );
+	if ( m_bUse128Model )
+	{
+		SetModel( TRACTOR_BEAM_PROJECTOR_128_MODEL_NAME );
+	}
+	else
+	{
+		SetModel( TRACTOR_BEAM_PROJECTOR_MODEL_NAME );
+	}
 	SetSolid( SOLID_VPHYSICS );
+
+	// FIXME: This is just a raw reference, make this a better system!
 	ResetSequence( 2 );
+
+	// Let the client drive our animations
 	UseClientSideAnimation();
 
-	m_hAmbientSoundProxy = ProjectedEntityAmbientSoundProxy::Create( this );
+	// Use an ambient sound proxy
+	if( m_hAmbientSoundProxy == NULL )
+		m_hAmbientSoundProxy = ProjectedEntityAmbientSoundProxy::Create( this );
 
-	SetFadeDistance( -1.0, 0.0 );
-	SetGlobalFadeScale( 0.0 );
+	// Never let crucial game components fade out!
+	SetFadeDistance( -1.0f, 0.0f );
+	SetGlobalFadeScale( 0.0f );
+
+	// Never have a shadow because we're always set into the wall
 	AddEffects( EF_NOSHADOW );
 }
 
-void CPropTractorBeamProjector::Precache()
+//-----------------------------------------------------------------------------
+// Purpose: 
+//-----------------------------------------------------------------------------
+void CPropTractorBeamProjector::Precache( void )
 {
+	// Precache the model
 	if ( m_bUse128Model )
-		PrecacheModel("models/props_ingame/tractor_beam_128.mdl");
+	{
+		PrecacheModel( TRACTOR_BEAM_PROJECTOR_128_MODEL_NAME );
+	}
 	else
-		PrecacheModel("models/props/tractor_beam_emitter.mdl");
-
-	PrecacheParticleSystem("tractor_beam_arm");
-	PrecacheParticleSystem("tractor_beam_core");
-	PrecacheScriptSound("VFX.TbeamEmitterSpinLp");
-	PrecacheScriptSound("VFX.TBeamPosPolarity");
-	PrecacheScriptSound("VFX.TBeamNegPolarity");
-
-
-	V_snprintf( s_AmbientBeamMusic, sizeof( s_AmbientBeamMusic ), "music.%s_tbout", gpGlobals->mapname.ToCStr() );
-	if ( PrecacheScriptSound( s_AmbientBeamMusic ) == -1 )
 	{
-		V_snprintf( s_AmbientBeamMusic, 64, "music.sp_all_maps_tbout");
-		PrecacheScriptSound( s_AmbientBeamMusic );
+		PrecacheModel( TRACTOR_BEAM_PROJECTOR_MODEL_NAME );
 	}
-	UTIL_PrecacheOther("trigger_tractorbeam");
+
+	PrecacheParticleSystem( "tractor_beam_arm" );
+	PrecacheParticleSystem( "tractor_beam_core" );
+	PrecacheScriptSound( "VFX.TbeamEmitterSpinLp" );
+	PrecacheScriptSound( "VFX.TBeamPosPolarity" );
+	PrecacheScriptSound( "VFX.TBeamNegPolarity" );
+
+	V_snprintf( s_AmbientBeamMusic, sizeof( s_AmbientBeamMusic ), "music.%s_tbout", STRING( gpGlobals->mapname ) );
+	HSOUNDSCRIPTHASH tempMusicHash = PrecacheScriptSound( s_AmbientBeamMusic );
+	if( tempMusicHash == SOUNDEMITTER_INVALID_HASH )
+	{
+		V_snprintf( s_AmbientBeamMusic, sizeof( s_AmbientBeamMusic ), "music.sp_all_maps_tbout" );
+		tempMusicHash = PrecacheScriptSound( s_AmbientBeamMusic );
+		Assert( tempMusicHash != SOUNDEMITTER_INVALID_HASH );
+	}
+
+	// Precache for triggers
+	UTIL_PrecacheOther( "trigger_tractorbeam" );
 }
 
-void CPropTractorBeamProjector::Project( void )
-{
-	BaseClass::Project();
-
-	m_vEndPos = m_hFirstChild->GetEndPoint();
-
-	CSoundEnvelopeController &controller = CSoundEnvelopeController::GetController();
-	if ( !m_sndMechanical )
-	{
-		EmitSound_t ep;
-		ep.m_nSpeakerEntity = -1;
-		ep.m_hSoundScriptHash = SOUNDEMITTER_INVALID_HASH;
-		ep.m_nFlags = 0;
-		ep.m_nPitch = 100;
-		//memset(&ep.m_pOrigin, 0, 12);
-		ep.m_bEmitCloseCaption = 1;
-		ep.m_bWarnOnDirectWaveReference = 0;
-		//memset(&ep.m_UtlVecSoundOrigin, 0, sizeof(ep.m_UtlVecSoundOrigin));
-		//ep.m_nSoundEntryVersion = 1;
-		ep.m_nChannel = 6;
-		ep.m_pSoundName = "VFX.TbeamEmitterSpinLp";
-		ep.m_flVolume = 1.0;
-		ep.m_SoundLevel = SNDLVL_NORM;
-		ep.m_pOrigin = &GetAbsOrigin();
-
-		CReliableBroadcastRecipientFilter filter;
-		filter.AddRecipientsByPAS( GetAbsOrigin() );
-
-		m_sndMechanical = controller.SoundCreate( filter, entindex(), ep );
-		
-		//CUtlVector<ITriggerTractorBeamAutoList *, CUtlMemory<ITriggerTractorBeamAutoList *, int>>::~CUtlVector<ITriggerTractorBeamAutoList *, CUtlMemory<ITriggerTractorBeamAutoList *, int>>((CUtlVector<__m128, CUtlMemory<__m128, int> > *)&ep.m_UtlVecSoundOrigin);
-	}
-	controller.Play( m_sndMechanical, 0.1, 100.0 );
-	controller.SoundChangeVolume( m_sndMechanical, 1.0, 0.75 );
-	if ( !m_sndAmbientMusic )
-	{
-		CReliableBroadcastRecipientFilter filter;
-		filter.AddAllPlayers();
-		filter.MakeReliable();
-		
-		m_sndAmbientMusic = controller.SoundCreate( filter, m_hAmbientSoundProxy->entindex(), s_AmbientBeamMusic );
-	}
-	controller.Play( m_sndAmbientMusic, 1.0, 100.0 );
-
-	const char *soundName = IsReversed() ? "VFX.TBeamNegPolarity" : "VFX.TBeamPosPolarity";
-
-	bool bIsSameSound = false;
-	if ( m_sndAmbientSound )
-	{
-		const char *pszAmbientSoundName = controller.SoundGetScriptName( m_sndAmbientSound ).ToCStr();
-		if (!pszAmbientSoundName)
-			pszAmbientSoundName = "";
-	
-		bIsSameSound = V_strcmp(pszAmbientSoundName, soundName) != 0;
-	}
-	if ( !m_sndAmbientSound || bIsSameSound )
-	{
-		if ( !m_sndAmbientSound )
-		{
-			controller.Shutdown( m_sndAmbientSound );
-			controller.SoundDestroy( m_sndAmbientSound );
-			m_sndAmbientSound = NULL;
-		}
-
-		CReliableBroadcastRecipientFilter filter;
-		filter.AddAllPlayers();
-		filter.MakeReliable();
-
-		m_sndAmbientSound = controller.SoundCreate( filter, m_hAmbientSoundProxy->entindex(), soundName );
-
-		controller.Play( m_sndAmbientSound, 1.0, 100.0, 0 );
-	}
-}
-
-void CPropTractorBeamProjector::Shutdown( void )
-{
-	BaseClass::Shutdown();
-	
-	CSoundEnvelopeController &controller = CSoundEnvelopeController::GetController();
-
-	if ( m_sndMechanical )
-		controller.SoundFadeOut( m_sndMechanical, 1.5 );
-
-	if ( m_sndAmbientMusic )
-	{
-		controller.Shutdown( m_sndAmbientMusic );
-		controller.SoundDestroy( m_sndAmbientMusic );
-		m_sndAmbientMusic = NULL;
-	}
-	if ( m_sndAmbientSound )
-	{
-		controller.Shutdown( m_sndAmbientSound );
-		controller.SoundDestroy( m_sndAmbientSound );
-		m_sndAmbientSound = NULL;
-	}
-}
-
-bool CPropTractorBeamProjector::IsReversed( void )
-{
-	return m_flLinearForce < 0.0;
-}
-
-
+//-----------------------------------------------------------------------------
+// Purpose: Create the proper intermediate entity
+//-----------------------------------------------------------------------------
 CBaseProjectedEntity *CPropTractorBeamProjector::CreateNewProjectedEntity( void )
 {
 	return CProjectedTractorBeamEntity::CreateNewInstance();
 }
 
-void CPropTractorBeamProjector::InputSetLinearForce( inputdata_t &inputdata )
+//-----------------------------------------------------------------------------
+// Purpose: 
+//-----------------------------------------------------------------------------
+void CPropTractorBeamProjector::InputSetLinearForce( inputdata_t &indata )
 {
-	m_flLinearForce = inputdata.value.Float();
-	
-	if ( m_flLinearForce == 0.0)
+	// Change the force we'll propagate to our projected entities
+	m_flLinearForce = indata.value.Float();
+
+	if ( m_flLinearForce == 0.0f )
 	{
 		EnableProjection( false );
 		m_vEndPos = vec3_origin;
 	}
-	else if ( m_bEnabled )
+	else if( m_bEnabled )
 	{
+		// Reproject at this point
 		Project();
+	}
+}
+
+void CPropTractorBeamProjector::Project( void )
+{
+	BaseClass::Project();
+	// Remember the end point
+	m_vEndPos = m_hFirstChild->GetEndPoint();
+
+	// Play the mechanical spinning sound
+	CSoundEnvelopeController &controller = CSoundEnvelopeController::GetController();
+
+	if( !m_sndMechanical )
+	{
+		EmitSound_t ep;
+		ep.m_nChannel = CHAN_STATIC;
+		ep.m_pSoundName = "VFX.TbeamEmitterSpinLp";
+		ep.m_flVolume = 1.0f;
+		ep.m_SoundLevel = SNDLVL_NORM;
+		ep.m_pOrigin = &GetAbsOrigin();
+
+		CPASFilter filter( GetAbsOrigin() );
+		m_sndMechanical = controller.SoundCreate( filter, entindex(), ep );
+	}
+	controller.Play( m_sndMechanical, 0.1f, PITCH_NORM );
+	controller.SoundChangeVolume( m_sndMechanical, VOL_NORM, 0.75f );
+
+	Assert( m_hAmbientSoundProxy != NULL );
+
+	// Start the ambient music
+	if( !m_sndAmbientMusic )
+	{
+		CReliableBroadcastRecipientFilter filter;
+		m_sndAmbientMusic = controller.SoundCreate( filter, m_hAmbientSoundProxy->entindex(), s_AmbientBeamMusic );
+	}
+	controller.Play( m_sndAmbientMusic, VOL_NORM, PITCH_NORM );
+
+	// Start the ambient sound
+	{
+		char const* soundName = IsReversed() ? "VFX.TBeamNegPolarity" : "VFX.TBeamPosPolarity";
+		bool shouldPlaySound = true;
+
+		// See if the sound is already playing
+		if( m_sndAmbientSound )
+		{
+			CSoundEnvelopeController &controller = CSoundEnvelopeController::GetController();
+
+			// If the wrong sound is playing, stop it
+			if( V_strcmp( STRING( controller.SoundGetScriptName( m_sndAmbientSound ) ), soundName ) != 0 )
+			{
+				controller.Shutdown( m_sndAmbientSound );
+				controller.SoundDestroy( m_sndAmbientSound );
+				m_sndAmbientSound = NULL;
+			}
+			// Otherwise, no need to start it again
+			else
+			{
+				shouldPlaySound = false;
+			}
+		}
+
+		if( shouldPlaySound )
+		{
+			CReliableBroadcastRecipientFilter filter;
+
+			m_sndAmbientSound = controller.SoundCreate( filter, m_hAmbientSoundProxy->entindex(), soundName );
+			controller.Play( m_sndAmbientSound, VOL_NORM, PITCH_NORM );
+		}
+	}
+}
+
+bool CPropTractorBeamProjector::IsReversed() const
+{
+	return GetLinearForce() < 0.0f;
+}
+
+void CPropTractorBeamProjector::Shutdown()
+{
+	BaseClass::Shutdown();
+
+	CSoundEnvelopeController &controller = CSoundEnvelopeController::GetController();
+	if( m_sndMechanical )
+	{
+		controller.SoundFadeOut( m_sndMechanical, 1.5f, false );
+	}
+
+	// Stop the ambient music
+	if( m_sndAmbientMusic )
+	{
+		controller.Shutdown( m_sndAmbientMusic );
+		controller.SoundDestroy( m_sndAmbientMusic );
+		m_sndAmbientMusic = NULL;
+	}
+
+	// Stop the ambient sound
+	if( m_sndAmbientSound )
+	{
+		controller.Shutdown( m_sndAmbientSound );
+		controller.SoundDestroy( m_sndAmbientSound );
+		m_sndAmbientSound = NULL;
 	}
 }

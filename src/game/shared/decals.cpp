@@ -8,7 +8,7 @@
 #include "igamesystem.h"
 #include "utlsymbol.h"
 #include "utldict.h"
-#include "KeyValues.h"
+#include "keyvalues.h"
 #include "filesystem.h"
 #include <ctype.h>
 
@@ -185,11 +185,7 @@ void CDecalEmitterSystem::LoadDecalsFromScript( char const *filename )
 	if ( kv )
 	{
 		KeyValues *translation = NULL;
-#ifndef _XBOX
 		if ( kv->LoadFromFile( filesystem, filename ) )
-#else
-		if ( kv->LoadFromFile( filesystem, filename, "GAME" ) )
-#endif
 		{
 			KeyValues *p = kv;
 			while ( p )

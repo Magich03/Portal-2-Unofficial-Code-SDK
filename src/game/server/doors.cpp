@@ -10,10 +10,12 @@
 #include "entitylist.h"
 #include "physics.h"
 #include "ndebugoverlay.h"
-#include "engine/IEngineSound.h"
+#include "engine/ienginesound.h"
 #include "physics_npc_solver.h"
 
-
+#ifdef CSTRIKE_DLL
+#include "keyvalues.h"
+#endif
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -367,8 +369,18 @@ void CBaseDoor::StartMovingSound( void )
 {
 	MovingSoundThink();
 
+#ifdef CSTRIKE_DLL // this event is only used by CS:S bots
 
+	CBasePlayer *player = ToBasePlayer(m_hActivator);
+	IGameEvent * event = gameeventmanager->CreateEvent( "door_moving" );
+	if( event )
+	{
+		event->SetInt( "entindex", entindex() );
+		event->SetInt( "userid", (player)?player->GetUserID():0 );
+		gameeventmanager->FireEvent( event );
+	}
 
+#endif
 }
 
 void CBaseDoor::StopMovingSound(void)

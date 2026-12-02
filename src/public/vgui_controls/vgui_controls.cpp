@@ -3,21 +3,21 @@
 // Purpose: 
 //
 //=============================================================================
-#include "vgui/IVgui.h"
-#include "vgui_controls/Controls.h"
+#include "vgui/ivgui.h"
+#include "vgui_controls/controls.h"
 
-#include "vgui_controls/AnimatingImagePanel.h"
-#include "vgui_controls/BitmapImagePanel.h"
-#include "vgui_controls/ExpandButton.h"
-#include "vgui_controls/TreeViewListControl.h"
-#include "vgui_controls/HTML.h"
+#include "vgui_controls/animatingimagepanel.h"
+#include "vgui_controls/bitmapimagepanel.h"
+#include "vgui_controls/expandbutton.h"
+#include "vgui_controls/treeviewlistcontrol.h"
+#include "vgui_controls/html.h"
 
 // NOTE: This has to be the last file included!
 #include "tier0/memdbgon.h"
 
 
 using namespace vgui;
-
+#ifndef LINUX
 USING_BUILD_FACTORY( Button );
 USING_BUILD_FACTORY( EditablePanel );
 USING_BUILD_FACTORY( ImagePanel );
@@ -53,5 +53,7 @@ USING_BUILD_FACTORY( TextEntry );
 USING_BUILD_FACTORY( TreeView );
 USING_BUILD_FACTORY( CTreeViewListControl );
 USING_BUILD_FACTORY( URLLabel );
+
+#endif // LINUX
 
 int g_nYou_Must_Add_Public_Vgui_Controls_Vgui_ControlsCpp_To_Your_Project = 0;

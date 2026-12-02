@@ -1,4 +1,4 @@
-//========= Copyright Â© 1996-2005, Valve Corporation, All rights reserved. ============//
+//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: Implements visual effects entities: sprites, beams, bubbles, etc.
 //
@@ -33,6 +33,8 @@ private:
 public:
 	DECLARE_CLASS( CEnvFade, CLogicalEntity );
 
+	CEnvFade();
+
 	virtual void Spawn( void );
 
 	inline float Duration( void ) { return m_Duration; }
@@ -45,7 +47,7 @@ public:
 
 	// Inputs
 	void InputFade( inputdata_t &inputdata );
-	void InputReverseFade(inputdata_t& inputdata);
+	void InputReverseFade( inputdata_t &inputdata );
 };
 
 LINK_ENTITY_TO_CLASS( env_fade, CEnvFade );
@@ -69,6 +71,12 @@ END_DATADESC()
 #define SF_FADE_MODULATE		0x0002		// Modulate, don't blend
 #define SF_FADE_ONLYONE			0x0004
 #define SF_FADE_STAYOUT			0x0008
+
+CEnvFade::CEnvFade()
+		: m_flFadeStartTime(0.0f),
+		  m_flReverseFadeStartTime(0.0f)
+{
+}
 
 //-----------------------------------------------------------------------------
 // Purpose: 
@@ -104,6 +112,19 @@ void CEnvFade::InputFade( inputdata_t &inputdata )
 		fadeFlags |= FFADE_STAYOUT;
 	}
 
+	//color32 fadeColor = m_clrRender;
+
+	//if( m_flReverseFadeStartTime != 0.0f )
+	//{
+	//	float flCurrentFadeTime = gpGlobals->curtime - m_flReverseFadeStartTime;
+
+	//	//Change the fade alpha to match the alpha of the current fade to prevent a pop
+	//	if( flCurrentFadeTime < m_Duration )
+	//	{
+	//		fadeColor.a = m_clrRender.GetA() * ( flCurrentFadeTime )/ m_flReverseFadeDuration;
+	//	}
+	//}
+
 	if ( m_spawnflags & SF_FADE_ONLYONE )
 	{
 #ifdef INFESTED_DLL
@@ -133,11 +154,12 @@ void CEnvFade::InputFade( inputdata_t &inputdata )
 	m_OnBeginFade.FireOutput( inputdata.pActivator, this );
 }
 
-void CEnvFade::InputReverseFade(inputdata_t& inputdata)
+
+void CEnvFade::InputReverseFade( inputdata_t &inputdata )
 {
 	int fadeFlags = 0;
 
-	if (m_spawnflags & SF_FADE_IN)
+	if ( m_spawnflags & SF_FADE_IN )
 	{
 		fadeFlags |= FFADE_OUT;
 	}
@@ -146,44 +168,44 @@ void CEnvFade::InputReverseFade(inputdata_t& inputdata)
 		fadeFlags |= FFADE_IN;
 	}
 
-	if (m_spawnflags & SF_FADE_MODULATE)
+	if ( m_spawnflags & SF_FADE_MODULATE )
 	{
 		fadeFlags |= FFADE_MODULATE;
 	}
 
-	if (m_spawnflags & SF_FADE_STAYOUT)
+	if ( m_spawnflags & SF_FADE_STAYOUT )
 	{
 		fadeFlags |= FFADE_STAYOUT;
 	}
 
 	color32 fadeColor = m_clrRender;
 
-	if (m_flFadeStartTime != 0.0f)
+	if( m_flFadeStartTime != 0.0f )
 	{
 		float flCurrentFadeTime = gpGlobals->curtime - m_flFadeStartTime;
 
 		//Change the fade alpha to match the alpha of the current fade to prevent a pop
-		if (flCurrentFadeTime < m_Duration)
+		if( flCurrentFadeTime < m_Duration )
 		{
-			fadeColor.a = m_clrRender.GetA() * (flCurrentFadeTime) / m_Duration;
+			fadeColor.a = m_clrRender.GetA() * ( flCurrentFadeTime )/ m_Duration;
 		}
 	}
 
-	if (m_spawnflags & SF_FADE_ONLYONE)
+	if ( m_spawnflags & SF_FADE_ONLYONE )
 	{
-		if (inputdata.pActivator->IsNetClient())
+		if ( inputdata.pActivator->IsNetClient() )
 		{
-			UTIL_ScreenFade(inputdata.pActivator, fadeColor, m_flReverseFadeDuration, HoldTime(), fadeFlags);
+			UTIL_ScreenFade( inputdata.pActivator, fadeColor, m_flReverseFadeDuration, HoldTime(), fadeFlags );
 		}
 	}
 	else
 	{
-		UTIL_ScreenFadeAll(fadeColor, m_flReverseFadeDuration, HoldTime(), fadeFlags | FFADE_PURGE);
+		UTIL_ScreenFadeAll( fadeColor, m_flReverseFadeDuration, HoldTime(), fadeFlags|FFADE_PURGE );
 	}
 
 	m_flReverseFadeStartTime = gpGlobals->curtime;
 
-	m_OnBeginFade.FireOutput(inputdata.pActivator, this);
+	m_OnBeginFade.FireOutput( inputdata.pActivator, this );
 }
 
 

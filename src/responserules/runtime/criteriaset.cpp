@@ -112,14 +112,6 @@ CriteriaSet::CriteriaSet( const char *criteria, const char *value ) : m_Lookup( 
 }
 
 
-
-//-----------------------------------------------------------------------------
-// Purpose: 
-//-----------------------------------------------------------------------------
-CriteriaSet::~CriteriaSet()
-{
-}
-
 //-----------------------------------------------------------------------------
 // Computes a symbol for the criteria
 //-----------------------------------------------------------------------------
@@ -373,7 +365,8 @@ void CriteriaSet::Describe() const
 		// const CritEntry_t *entry = &m_TempMap[ i ];
 		// const char *pCriteriaName = sm_CriteriaSymbols.String( entry->criterianame );
 
-		const char *name = m_TempMap.Key( i );
+		const char *name;
+		name = m_TempMap.Key( i );
 		const CritEntry_t *entry  = m_TempMap.Element( i );
 		if ( entry->weight != 1.0f )
 		{

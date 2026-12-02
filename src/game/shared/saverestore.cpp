@@ -15,7 +15,7 @@
 #include "gamerules.h"
 #include "bspfile.h"
 #include "mathlib/mathlib.h"
-#include "engine/IEngineSound.h"
+#include "engine/ienginesound.h"
 #include "saverestoretypes.h"
 #include "saverestore_utlvector.h"
 #include "model_types.h"
@@ -36,6 +36,8 @@
 
 #endif
 
+#include "mathlib/ssemath.h"
+
 // HACKHACK: Builds a global list of entities that were restored from all levels
 #if !defined( CLIENT_DLL )
 void AddRestoredEntity( CBaseEntity *pEntity );
@@ -53,6 +55,8 @@ void AddRestoredEntity( C_BaseEntity *pEntity );
 #define TICK_NEVER_THINK_ENCODE	( INT_MAX - 3 )
 
 ASSERT_INVARIANT( sizeof(EHandlePlaceholder_t) == sizeof(EHANDLE) );
+
+static size_t s_SaveOverflow;
 
 //-----------------------------------------------------------------------------
 
@@ -116,14 +120,15 @@ static void Matrix3x4Offset( matrix3x4_t& dest, const matrix3x4_t& matrixIn, con
 
 // This does the necessary casting / extract to grab a pointer to a member function as a void *
 // UNDONE: Cast to BASEPTR or something else here?
-#define EXTRACT_VOID_FUNCTIONPTR(x)		(*(void **)(&(x)))
+#define EXTRACT_INPUTFUNC_FUNCTIONPTR(x)		( *(inputfunc_t *)(&(x)) )
+
 //-----------------------------------------------------------------------------
 // Purpose: Search this datamap for the name of this member function
 //			This is used to save/restore function pointers (convert pointer to text)
 // Input  : *function - pointer to member function
 // Output : const char * - function name
 //-----------------------------------------------------------------------------
-const char *UTIL_FunctionToName( datamap_t *pMap, void *function )
+const char *UTIL_FunctionToName( datamap_t *pMap, inputfunc_t function )
 {
 	while ( pMap )
 	{
@@ -131,14 +136,15 @@ const char *UTIL_FunctionToName( datamap_t *pMap, void *function )
 		{
 			if ( pMap->dataDesc[i].flags & FTYPEDESC_FUNCTIONTABLE )
 			{
-#ifdef WIN32
+#if defined (WIN32)
 				Assert( sizeof(pMap->dataDesc[i].inputFunc) == sizeof(void *) );
 #elif defined(POSIX)
-				Assert( sizeof(pMap->dataDesc[i].inputFunc) == 8 );
+				Assert( sizeof(pMap->dataDesc[i].inputFunc) == 2 * sizeof(void *) );
 #else
 #error
 #endif
-				void *pTest = EXTRACT_VOID_FUNCTIONPTR(pMap->dataDesc[i].inputFunc);
+				inputfunc_t pTest = EXTRACT_INPUTFUNC_FUNCTIONPTR(pMap->dataDesc[i].inputFunc);
+
 				if ( pTest == function )
 					return pMap->dataDesc[i].fieldName;
 			}
@@ -154,19 +160,24 @@ const char *UTIL_FunctionToName( datamap_t *pMap, void *function )
 //			This is used to save/restore function pointers (convert text back to pointer)
 // Input  : *pName - name of the member function
 //-----------------------------------------------------------------------------
-void *UTIL_FunctionFromName( datamap_t *pMap, const char *pName )
+void UTIL_FunctionFromName( datamap_t *pMap, const char *pName, inputfunc_t *ppFunction )
 {
+	if ( !pName || !*pName )
+	{
+		*ppFunction = 0;
+		return;
+	}
+
 	while ( pMap )
 	{
 		for ( int i = 0; i < pMap->dataNumFields; i++ )
 		{
-			Assert( sizeof(pMap->dataDesc[i].inputFunc) == sizeof(void *) );
-
 			if ( pMap->dataDesc[i].flags & FTYPEDESC_FUNCTIONTABLE )
 			{
 				if ( FStrEq( pName, pMap->dataDesc[i].fieldName ) )
 				{
-					return EXTRACT_VOID_FUNCTIONPTR(pMap->dataDesc[i].inputFunc);
+					*ppFunction = EXTRACT_INPUTFUNC_FUNCTIONPTR(pMap->dataDesc[i].inputFunc);
+					return;
 				}
 			}
 		}
@@ -175,7 +186,7 @@ void *UTIL_FunctionFromName( datamap_t *pMap, const char *pName )
 
 	Msg( "Failed to find function %s\n", pName );
 
-	return NULL;
+	*ppFunction = 0;
 }
 
 //-----------------------------------------------------------------------------
@@ -831,16 +842,16 @@ int CSave::WriteFields( const char *pname, const void *pBaseData, datamap_t *pRo
 
 	count = 0;
 
-#ifdef _X360
-	__dcbt( 0, pBaseData );
-	__dcbt( 128, pBaseData );
-	__dcbt( 256, pBaseData );
-	__dcbt( 512, pBaseData );
+#ifdef _GAMECONSOLE
+	PREFETCH360( pBaseData, 0 );
+	PREFETCH360( pBaseData, 128 );
+	PREFETCH360( pBaseData, 256 );
+	PREFETCH360( pBaseData, 512 );
 	void *pDest = m_pData->AccessCurPos();	
-	__dcbt( 0, pDest );
-	__dcbt( 128, pDest );
-	__dcbt( 256, pDest );
-	__dcbt( 512, pDest );
+	PREFETCH360( pDest, 0 );
+	PREFETCH360( pDest, 128 );
+	PREFETCH360( pDest, 256 );
+	PREFETCH360( pDest, 512 );
 #endif
 
 	for ( int i = 0; i < fieldCount; i++ )
@@ -958,8 +969,20 @@ void CSave::BufferData( const char *pdata, int size )
 
 	if ( !m_pData->Write( pdata, size ) )
 	{
-		Warning( "Save/Restore overflow!\n" );
-		Assert(0);
+		if ( !Plat_IsInDebugSession() )
+		{
+			Error( "Save buffer overflow! Report map and conditions!\n");
+		}
+		else
+		{
+			DebuggerBreak(); // Continue running and examine the spew to find out how much to grow See saverestore.cpp SaveInit() and host_saverestore.cpp GetSavegameReservedMemorySize()
+		}
+		s_SaveOverflow += size;
+		Warning( "Save/Restore overflow %d [%d, %d]!\n", s_SaveOverflow, m_pData->SizeBuffer(), m_pData->BytesAvailable() );
+	}
+	else
+	{
+		s_SaveOverflow = 0;
 	}
 }
 
@@ -1147,10 +1170,10 @@ void CSave::WritePositionVector( const Vector *value, int count )
 
 //-------------------------------------
 
-void CSave::WriteFunction( datamap_t *pRootMap, const char *pname, const int *data, int count )
+void CSave::WriteFunction( datamap_t *pRootMap, const char *pname, inputfunc_t const *ppData, int count )
 {
 	AssertMsg( count == 1, "Arrays of functions not presently supported" );
-	const char *functionName = UTIL_FunctionToName( pRootMap, (void *)(*data) );
+	const char *functionName = UTIL_FunctionToName( pRootMap, *ppData );
 	if ( !functionName )
 	{
 		Warning( "Invalid function pointer in entity!\n" );
@@ -1304,7 +1327,7 @@ bool CSave::WriteGameField( const char *pname, void *pData, datamap_t *pRootMap,
 
 		// For now, just write the address out, we're not going to change memory while doing this yet!
 		case FIELD_FUNCTION:
-			WriteFunction( pRootMap, pField->fieldName, (int *)(char *)pData, pField->fieldSize );
+			WriteFunction( pRootMap, pField->fieldName, (inputfunc_t *)(char *)pData, pField->fieldSize );
 			break;
 			
 		case FIELD_VMATRIX:
@@ -1695,8 +1718,9 @@ int CRestore::ReadFields( const char *pname, void *pBaseData, datamap_t *pRootMa
 	int curSym = ReadShort();
 	if ( curSym != symName )			// Field Set marker
 	{
-		const char *pLastName = m_pData->StringFromSymbol( lastName );
-		const char *pCurName = m_pData->StringFromSymbol( curSym );
+		const char *pLastName, *pCurName;
+		pLastName = m_pData->StringFromSymbol( lastName );
+		pCurName = m_pData->StringFromSymbol( curSym );
 		Msg( "Expected %s found %s ( raw '%s' )! (prev: %s)\n", pname, pCurName, BufferPointer(), pLastName );
 		Msg( "Field type name may have changed or inheritance graph changed, save file is suspect\n" );
 		m_pData->Rewind( 2*sizeof(short) );
@@ -2084,7 +2108,7 @@ void CRestore::ReadGameField( const SaveRestoreRecordHeader_t &header, void *pDe
 		
 		case FIELD_FUNCTION:
 		{
-			ReadFunction( pRootMap, (void **)pDest, pField->fieldSize, header.size );
+			ReadFunction( pRootMap, (inputfunc_t *)pDest, pField->fieldSize, header.size );
 			break;
 		}
 		
@@ -2287,7 +2311,7 @@ int CRestore::ReadPositionVector( Vector *pValue, int count, int nBytesAvailable
 
 //-------------------------------------
 
-int CRestore::ReadFunction( datamap_t *pMap, void **pValue, int count, int nBytesAvailable )
+int CRestore::ReadFunction( datamap_t *pMap, inputfunc_t *pValue, int count, int nBytesAvailable )
 {
 	AssertMsg( nBytesAvailable > 0, "CRestore::ReadFunction() implementation does not currently support unspecified bytes available");
 	
@@ -2296,11 +2320,7 @@ int CRestore::ReadFunction( datamap_t *pMap, void **pValue, int count, int nByte
 	
 	AssertMsg( count == 1, "Arrays of functions not presently supported" );
 	
-	if ( *pszFunctionName == 0 )
-		*pValue = NULL;
-	else
-		*pValue = UTIL_FunctionFromName( pMap, pszFunctionName );
-
+	UTIL_FunctionFromName( pMap, pszFunctionName, pValue );
 	return 0;
 }
 	
@@ -3069,13 +3089,18 @@ int CEntitySaveRestoreBlockHandler::RestoreGlobalEntity( CBaseEntity *pEntity, C
 CSaveRestoreData *SaveInit( int size )
 {
 	CSaveRestoreData	*pSaveData;
-
-#if ( defined( CLIENT_DLL ) || defined( DISABLE_DEBUG_HISTORY ) )
+#if defined( _PS3 )
 	if ( size <= 0 )
-		size = 2*1024*1024;		// Reserve 2048K for now, UNDONE: Shrink this after compressing strings
+		size = 1024*1024*1.65f; // (iestyn 12/22/2010) Max size determined empirically for Portal2 (worst map: sp_a3_00)
+#elif defined( _X360 )
+	if ( size <= 0 )
+		size = 1024*1024*2.0f;  // (iestyn 12/22/2010) Max size determined empirically for Portal2 (worst map: mp_coop_start)
+#elif ( defined( CLIENT_DLL ) || defined( DISABLE_DEBUG_HISTORY ) )
+	if ( size <= 0 )
+		size = 2*1024*1024;
 #else
 	if ( size <= 0 )
-		size = 3*1024*1024;		// Reserve 3096K for now, UNDONE: Shrink this after compressing strings
+		size = 3*1024*1024;
 #endif
 
 	int numentities;

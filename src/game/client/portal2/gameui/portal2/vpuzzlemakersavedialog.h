@@ -16,11 +16,6 @@ class CDialogListButton;
 namespace BaseModUI
 {
 
-class vgui::TextEntry;
-class vgui::ImagePanel;
-class vgui::CheckButton;
-class vgui::Label;
-
 enum PuzzleMakerSaveDialogReason_t
 {
 	PUZZLEMAKER_SAVE_UNSPECIFIED = 0,
@@ -48,6 +43,12 @@ public:
 
 	virtual void PaintBackground();
 	void DisplayPublishDialog();
+
+	// Steam Interaction
+#if !defined( _GAMECONSOLE ) && !defined( NO_STEAM )
+	STEAM_CALLBACK( CPuzzleMakerSaveDialog, OnGamepadTextInputDismissed, GamepadTextInputDismissed_t, m_CallbackGamepadTextInputDismissed );
+#endif
+
 protected:
 	virtual void ApplySchemeSettings( vgui::IScheme *pScheme );
 	virtual void Activate();
@@ -61,6 +62,7 @@ private:
 	void SetTextEntryBoxColors( vgui::TextEntry *pTextEntryBox, bool bHasFocus );
 
 	void InitializeText();
+	void HandleControllerTextInput();
 	void SaveButtonPressed();
 	void CloseUI();
 	void PublishButtonPressed();
@@ -92,6 +94,9 @@ private:
 	Color m_TextEntryBoxNonFocusBgColor;
 
 	ERemoteStoragePublishedFileVisibility m_eVisibility;
+	
+	bool m_bDaisyWheelActive;
+	bool m_bDaisyWheelFinished;
 };
 
 };

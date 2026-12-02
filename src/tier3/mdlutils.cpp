@@ -1,4 +1,4 @@
-//===== Copyright � 2005-2013, Valve Corporation, All rights reserved. ======//
+//===== Copyright � 2005-2005, Valve Corporation, All rights reserved. ======//
 //
 // Purpose: Utility methods for mdl files
 //
@@ -11,11 +11,6 @@
 #include "istudiorender.h"
 #include "bone_setup.h"
 #include "bone_accessor.h"
-#include "materialsystem/imaterialvar.h"
-#include "vcollide_parse.h"
-#include "renderparm.h"
-#include "tier2/renderutils.h"
-#include "mathlib/camera.h"
 
 // NOTE: This has to be the last file included!
 #include "tier0/memdbgon.h"
@@ -282,7 +277,6 @@ void CMDL::Draw( const matrix3x4_t& rootToWorld, const matrix3x4_t *pBoneToWorld
 
 	Vector vecModelOrigin;
 	MatrixGetColumn( rootToWorld, 3, vecModelOrigin );
-
 	g_pStudioRender->DrawModel( NULL, info, const_cast<matrix3x4_t*>( pBoneToWorld ), 
 		pFlexWeights, NULL, vecModelOrigin, STUDIORENDER_DRAW_ENTIRE_MODEL | flags );
 }
@@ -306,8 +300,6 @@ void CMDL::Draw( const matrix3x4_t &rootToWorld )
 
 void CMDL::SetUpBones( const matrix3x4_t& rootToWorld, int nMaxBoneCount, matrix3x4_t *pBoneToWorld, const float *pPoseParameters, MDLSquenceLayer_t *pSequenceLayers, int nNumSequenceLayers )
 {
-	MDLCACHE_CRITICAL_SECTION();
-
 	CStudioHdr studioHdr( g_pMDLCache->GetStudioHdr( m_MDLHandle ), g_pMDLCache );
 
 	// Default to middle of the pose parameter range
@@ -323,19 +315,17 @@ void CMDL::SetUpBones( const matrix3x4_t& rootToWorld, int nMaxBoneCount, matrix
 	{
 		nFrameCount = 1;
 	}
-	float flPlaybackRate = m_flPlaybackRate;
-	float flAdjustedTime = m_flTime;
-	float flCycle = ( flAdjustedTime * flPlaybackRate ) / nFrameCount;
+	float flCycle = ( m_flTime * m_flPlaybackRate ) / nFrameCount;
 
 	// FIXME: We're always wrapping; may want to determing if we should clamp
-	flCycle -= (int)(flCycle);
+	flCycle = SubtractIntegerPart(flCycle);
 
-	BoneVector		pos[MAXSTUDIOBONES];
-	BoneQuaternionAligned	q[MAXSTUDIOBONES];
+	Vector		pos[MAXSTUDIOBONES];
+	QuaternionAligned	q[MAXSTUDIOBONES];
 
 	IBoneSetup boneSetup( &studioHdr, BONE_USED_BY_ANYTHING_AT_LOD( m_nLOD ), pPoseParameters, NULL );
 	boneSetup.InitPose( pos, q );
-	boneSetup.AccumulatePose( pos, q, m_nSequence, flCycle, 1.0f, flAdjustedTime, NULL );
+	boneSetup.AccumulatePose( pos, q, m_nSequence, flCycle, 1.0f, m_flTime, NULL );
 
 	// Accumulate the additional layers if specified.
 	if ( pSequenceLayers )
@@ -349,12 +339,12 @@ void CMDL::SetUpBones( const matrix3x4_t& rootToWorld, int nMaxBoneCount, matrix
 				float flWeight = pSequenceLayers[ i ].m_flWeight;
 
 				int nFrameCount = MAX( 1, Studio_MaxFrame( &studioHdr, nSeqIndex, pPoseParameters ) );
-				float flLayerCycle = ( flAdjustedTime * flPlaybackRate ) / nFrameCount;
+				float flLayerCycle = ( m_flTime * m_flPlaybackRate ) / nFrameCount;
 
 				// FIXME: We're always wrapping; may want to determing if we should clamp
-				flLayerCycle -= (int)(flLayerCycle);
+				flLayerCycle = SubtractIntegerPart(flLayerCycle);
 
-				boneSetup.AccumulatePose( pos, q, nSeqIndex, flLayerCycle, flWeight, flAdjustedTime, NULL );
+				boneSetup.AccumulatePose( pos, q, nSeqIndex, flLayerCycle, flWeight, m_flTime, NULL );
 			}
 		}
 	}
@@ -410,7 +400,7 @@ void CMDL::SetUpBones( const matrix3x4_t& rootToWorld, int nMaxBoneCount, matrix
 
 	Studio_RunBoneFlexDrivers( m_pFlexControls, &studioHdr, pos, pBoneToWorld, rootToWorld );
 
-	SetupBones_AttachmentHelper( &studioHdr, pBoneToWorld );
+	SetupBones_AttachmentHelper( &studioHdr, pos, q );
 }
 
 //-----------------------------------------------------------------------------
@@ -430,22 +420,20 @@ void CMDL::SetupBonesWithBoneMerge( const CStudioHdr *pMergeHdr, matrix3x4_t *pM
 	{
 		nFrameCount = 1;
 	}
-	float flPlaybackRate = m_flPlaybackRate;
-	float flAdjustedTime = m_flTime;
-	float flCycle = ( flAdjustedTime * flPlaybackRate ) / nFrameCount;
+	float flCycle = ( m_flTime * m_flPlaybackRate ) / nFrameCount;
 
 	// FIXME: We're always wrapping; may want to determing if we should clamp
-	flCycle -= (int)(flCycle);
+	flCycle = SubtractIntegerPart(flCycle);
 
-	BoneVector		pos[MAXSTUDIOBONES];
-	BoneQuaternionAligned	q[MAXSTUDIOBONES];
+	Vector pos[MAXSTUDIOBONES];
+	QuaternionAligned q[MAXSTUDIOBONES];
 
 	IBoneSetup boneSetup( pMergeHdr,  BONE_USED_BY_ANYTHING_AT_LOD( m_nLOD ), flPoseParameter );
 	boneSetup.InitPose( pos, q );
-	boneSetup.AccumulatePose( pos, q, m_nSequence, flCycle, 1.0f, flAdjustedTime, NULL );
+	boneSetup.AccumulatePose( pos, q, m_nSequence, flCycle, 1.0f, m_flTime, NULL );
 
 	// Get the merge bone list.
-	const mstudiobone_t *pMergeBones = pMergeHdr->pBone( 0 );
+	mstudiobone_t *pMergeBones = pMergeHdr->pBone( 0 );
 	for ( int iMergeBone = 0; iMergeBone < pMergeHdr->numbones(); ++iMergeBone )
 	{
 		// Now find the bone in the parent entity.
@@ -475,7 +463,7 @@ void CMDL::SetupBonesWithBoneMerge( const CStudioHdr *pMergeHdr, matrix3x4_t *pM
 	}
 }
 
-void CMDL::SetupBones_AttachmentHelper( CStudioHdr *hdr, matrix3x4_t *pBoneToWorld )
+void CMDL::SetupBones_AttachmentHelper( CStudioHdr *hdr, Vector pos[], Quaternion q[] )
 {
 	if ( !hdr || !hdr->GetNumAttachments() )
 		return;
@@ -486,16 +474,17 @@ void CMDL::SetupBones_AttachmentHelper( CStudioHdr *hdr, matrix3x4_t *pBoneToWor
 	{
 		const mstudioattachment_t &pattachment = hdr->pAttachment( i );
 		int iBone = hdr->GetAttachmentBone( i );
-
+		matrix3x4_t matBone;
+		QuaternionMatrix( q[iBone], pos[iBone], matBone );
 		if ( (pattachment.flags & ATTACHMENT_FLAG_WORLD_ALIGN) == 0 )
 		{
-			ConcatTransforms( pBoneToWorld[iBone], pattachment.local, world ); 
+			ConcatTransforms( matBone, pattachment.local, world ); 
 		}
 		else
 		{
 			Vector vecLocalBonePos, vecWorldBonePos;
 			MatrixGetColumn( pattachment.local, 3, vecLocalBonePos );
-			VectorTransform( vecLocalBonePos, pBoneToWorld[iBone], vecWorldBonePos );
+			VectorTransform( vecLocalBonePos, matBone, vecWorldBonePos );
 
 			SetIdentityMatrix( world );
 			MatrixSetColumn( vecWorldBonePos, 3, world );

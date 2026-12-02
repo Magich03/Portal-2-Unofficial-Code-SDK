@@ -8,16 +8,16 @@
 #include "ai_basenpc.h"
 #include "animation.h"
 #include "basecombatweapon.h"
-#include "player.h"			// For gEvilImpulse101 / CBasePlayer
-#include "gamerules.h"		// For g_pGameRules
-#include <KeyValues.h>
+#include "player.h"			// for gevilimpulse101 / cbaseplayer
+#include "gamerules.h"		// for g_pgamerules
+#include <keyvalues.h>
 #include "ammodef.h"
 #include "baseviewmodel.h"
 #include "in_buttons.h"
 #include "soundent.h"
 #include "weapon_parse.h"
 #include "game.h"
-#include "engine/IEngineSound.h"
+#include "engine/ienginesound.h"
 #include "sendproxy.h"
 #include "tier1/strtools.h"
 #include "vphysics/constraints.h"
@@ -26,10 +26,7 @@
 #include "collisionutils.h"
 #include "iservervehicle.h"
 #include "func_break.h"
-
-#if defined(PORTAL2)
 #include "weapon_portalgun.h"
-#endif
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -58,7 +55,7 @@ extern ConVar ai_debug_shoot_positions;
 //-----------------------------------------------------------------------------
 PRECACHE_REGISTER_BEGIN( GLOBAL, WeaponResources )
 
-#if !defined( TF_DLL ) && !defined ( DOTA_DLL ) && !defined ( PORTAL2 ) && !defined ( CSTRIKE15 )
+#if !defined( TF_DLL ) && !defined ( DOTA_DLL ) && !defined ( PORTAL2 )
 	PRECACHE_INDEX( MODEL, "sprites/zerogxplode.vmt", g_sModelIndexFireball )
 	PRECACHE_INDEX( MODEL, "sprites/steam1.vmt", g_sModelIndexSmoke )
 	PRECACHE_INDEX( MODEL, "sprites/bubble.vmt", g_sModelIndexBubbles )
@@ -651,12 +648,10 @@ void CBaseCombatWeapon::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_
 		{
 			OnPickedUp( pPlayer );
 		}
-#if defined(PORTAL2)
 		else if ( dynamic_cast<CWeaponPortalgun*>( this ) == NULL )
 		{
 			pPlayer->PickupObject( this );
 		}
-#endif
 	}
 }
 

@@ -4,16 +4,19 @@
 //
 //=====================================================================================//
 
-#include "VControllerOptionsSticks.h"
-#include "VFooterPanel.h"
-#include "VSliderControl.h"
-#include "VDropDownMenu.h"
-#include "VFlyoutMenu.h"
-#include "EngineInterface.h"
+#include "vcontrolleroptionssticks.h"
+#include "vfooterpanel.h"
+#include "vslidercontrol.h"
+#include "vdropdownmenu.h"
+#include "vflyoutmenu.h"
+#include "engineinterface.h"
 #include "gameui_util.h"
-#include "vgui/ILocalize.h"
-#include "vgui_controls/ImagePanel.h"
-#include "VHybridButton.h"
+#include "vgui/ilocalize.h"
+#include "vgui_controls/imagepanel.h"
+#include "vhybridbutton.h"
+#include "inputsystem/iinputsystem.h"
+#include "vgui/iinput.h"
+#include "input.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -46,10 +49,17 @@ const char *pszStickButtonNamesLegacy[NUM_CONTROLLER_STICKS_SETTINGS] =
 	"#L4D360UI_Controller_Sticks_Legacy_Southpaw"
 };
 
-const char **arrSticksLegacy[2] =
+const char *pszStickButtonNamesSteamController[NUM_CONTROLLER_STICKS_SETTINGS] =
+{
+	"#L4D360UI_Controller_Sticks_Relative",
+	"#L4D360UI_Controller_Sticks_Southpaw_Relative"
+};
+
+const char **arrSticksLegacy[3] =
 {
 	pszStickButtonNamesNormal,
-	pszStickButtonNamesLegacy
+	pszStickButtonNamesLegacy,
+	pszStickButtonNamesSteamController
 };
 
 ControllerOptionsSticks::ControllerOptionsSticks(Panel *parent, const char *panelName):
@@ -94,15 +104,39 @@ void ControllerOptionsSticks::SetImageState( int nSetNewSetting )
 	CGameUIConVarRef s_joy_legacy( "joy_legacy" );
 	if ( s_joy_legacy.IsValid() )
 	{
-		nLegacy = ( s_joy_legacy.GetInt() > 0 ) ? 1 : 0;
+		nLegacy = s_joy_legacy.GetInt();
 	}
 
-	bool bReversedStickLayout = ( nStickState == CONTROLLER_STICKS_SOUTHPAW ) ^ ( !!nLegacy );
+	bool bReversedStickLayout = ( nStickState == CONTROLLER_STICKS_SOUTHPAW ) ^ ( nLegacy == 1 );
 
-	SetControlVisible( "Normal_Move", !bReversedStickLayout );
-	SetControlVisible( "Normal_Look", !bReversedStickLayout );
-	SetControlVisible( "Southpaw_Move", bReversedStickLayout );
-	SetControlVisible( "Southpaw_Look", bReversedStickLayout );
+
+	if ( IsPC() && g_pInputSystem->IsSteamControllerActive() && ::input->GetLastUsedInput() == LASTINPUT_STEAMCONTROLLER )
+	{
+		SetControlVisible( "ControllerImage", false );
+		SetControlVisible( "Normal_Move", false );
+		SetControlVisible( "Normal_Look", false );
+		SetControlVisible( "Southpaw_Move", false );
+		SetControlVisible( "Southpaw_Look", false );
+		SetControlVisible( "ControllerImageSC", true );
+		SetControlVisible( "Normal_MoveSC", !bReversedStickLayout );
+		SetControlVisible( "Normal_LookSC", !bReversedStickLayout );
+		SetControlVisible( "Southpaw_MoveSC", bReversedStickLayout );
+		SetControlVisible( "Southpaw_LookSC", bReversedStickLayout );
+	}
+	else
+	{
+		SetControlVisible( "ControllerImage", true );
+		SetControlVisible( "Normal_Move", !bReversedStickLayout );
+		SetControlVisible( "Normal_Look", !bReversedStickLayout );
+		SetControlVisible( "Southpaw_Move", bReversedStickLayout );
+		SetControlVisible( "Southpaw_Look", bReversedStickLayout );
+		SetControlVisible( "ControllerImageSC", false );
+		SetControlVisible( "Normal_MoveSC", false );
+		SetControlVisible( "Normal_LookSC", false );
+		SetControlVisible( "Southpaw_MoveSC", false );
+		SetControlVisible( "Southpaw_LookSC", false );
+	}
+
 
 	char const *arrImagePanels[] = { "Normal_Move", "Normal_Look", "Southpaw_Move", "Southpaw_Look" };
 	int clrLegacy = nLegacy ? 10 : 255;
@@ -167,11 +201,13 @@ void ControllerOptionsSticks::OnKeyCodePressed(KeyCode code)
 	switch( basecode )
 	{
 	case KEY_XBUTTON_A:
+	case STEAMCONTROLLER_A:
 		// Nav back when the select one of the options
 		BaseClass::OnKeyCodePressed( ButtonCodeToJoystickButtonCode( KEY_XBUTTON_B, CBaseModPanel::GetSingleton().GetLastActiveUserId() ) );
 		break;
 
 	case KEY_XBUTTON_Y:
+	case STEAMCONTROLLER_Y:
 		// Toggle Legacy control settings.
 		{
 			CBaseModPanel::GetSingleton().PlayUISound( UISOUND_ACCEPT );
@@ -179,7 +215,33 @@ void ControllerOptionsSticks::OnKeyCodePressed(KeyCode code)
 			static CGameUIConVarRef s_joy_legacy( "joy_legacy" );
 			if ( s_joy_legacy.IsValid() )
 			{
-				s_joy_legacy.SetValue( !s_joy_legacy.GetBool() );
+				if ( IsPC() && g_pInputSystem->IsSteamControllerActive() && ::input->GetLastUsedInput() == LASTINPUT_STEAMCONTROLLER )
+				{
+					int nSetting = s_joy_legacy.GetInt();
+					if ( nSetting == 0 )
+					{
+						nSetting = 2;
+					}
+					else
+					{
+						nSetting--;
+					}
+					s_joy_legacy.SetValue( nSetting );
+
+					if ( nSetting > 0 )
+					{
+						engine->ExecuteClientCmd( "exec joy_configuration_sc_analog.cfg" ); 
+					}
+					else
+					{
+						engine->ExecuteClientCmd( "exec joy_configuration_sc_absolute.cfg" ); 
+					}
+				}
+				else
+				{
+					s_joy_legacy.SetValue( !s_joy_legacy.GetBool() );
+				}
+
 			}
 
 			SetImageState( -1 );
@@ -197,6 +259,12 @@ void ControllerOptionsSticks::OnKeyCodePressed(KeyCode code)
 	case KEY_XSTICK1_UP:
 	case KEY_XSTICK2_DOWN:
 	case KEY_XSTICK2_UP:
+	case STEAMCONTROLLER_DPAD_DOWN:
+	case STEAMCONTROLLER_DPAD_UP:
+	case STEAMCONTROLLER_LEFT_PAD_DOWN:
+	case STEAMCONTROLLER_LEFT_PAD_UP:
+	case STEAMCONTROLLER_RIGHT_PAD_DOWN:
+	case STEAMCONTROLLER_RIGHT_PAD_UP:
 		// the PC wants the mouse to click to set the active item, but...that prevents the PC gamepad from being useable
 		// this allows gamepad to be used to navigate this menu and make the focus item the active item.
 		if ( m_ActiveControl )
@@ -281,17 +349,45 @@ void ControllerOptionsSticks::UpdateFooter()
 
 	if ( bSupportsLegacy )
 	{
-		footer->SetButtonText( FB_YBUTTON, s_joy_legacy.GetBool() ? "#L4D360UI_LegacyOn" : "#L4D360UI_LegacyOff" );
+		if ( g_pInputSystem->IsSteamControllerActive() && ::input->GetLastUsedInput() == LASTINPUT_STEAMCONTROLLER )
+		{
+			if ( s_joy_legacy.GetInt() == 0 )
+			{
+				footer->SetButtonText( FB_YBUTTON, "#L4D360UI_AnalogStickMode" );		
+			}
+			else if ( s_joy_legacy.GetInt() == 1 )
+			{
+				footer->SetButtonText( FB_YBUTTON, "#L4D360UI_NaturalLookMode" );
+			}
+			else
+			{
+				footer->SetButtonText( FB_YBUTTON, "#L4D360UI_LegacyAnalogStickMode" );	
+			}
+		}
+		else
+		{
+			if ( s_joy_legacy.GetInt() == 0 )
+			{
+				footer->SetButtonText( FB_YBUTTON, "#L4D360UI_LegacyOff" );		
+			}
+			else if ( s_joy_legacy.GetInt() == 1 )
+			{
+				footer->SetButtonText( FB_YBUTTON, "#L4D360UI_LegacyOn" );
+			}
+		}
+
+
 	}
 }
 
 void ControllerOptionsSticks::UpdateButtonNames()
 {
+	// A bit bogus, but we hijack legacy support here to do additional different modes
 	CGameUIConVarRef joy_legacy( "joy_legacy" );
 	if ( joy_legacy.IsValid() )
 	{
-		int iLegacy = ( joy_legacy.GetInt() > 0 ) ? 1 : 0;
-
+		int iLegacy = joy_legacy.GetInt();
+		
 		const char **arrNames = arrSticksLegacy[iLegacy];
 		for ( int k = 0; k < NUM_CONTROLLER_STICKS_SETTINGS; ++k )
 		{

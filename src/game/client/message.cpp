@@ -11,25 +11,23 @@
 // implementation of CHudMessage class
 //
 #include "cbase.h"
-#include "hudelement.h"
-#include "hud_macros.h"
-#include "itextmessage.h"
-#include "iclientmode.h"
-#include "vgui_controls/Controls.h"
-#include "vgui_controls/Panel.h"
-#include "vgui/ILocalize.h"
-#include "vgui/IScheme.h"
-#include "vgui/ISurface.h"
+
+#include "message.h"
+
 #include "client_textmessage.h"
-#include "VguiMatSurface/IMatSystemSurface.h"
-#include "hud_savestatus.h"
+#include "hud_macros.h"
+#include "iclientmode.h"
+#include "vgui_controls/controls.h"
+#include "vgui/ilocalize.h"
+#include "vgui/ischeme.h"
+#include "vgui/isurface.h"
+#include "vguimatsurface/imatsystemsurface.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
 #include <ctype.h>
 
-using namespace vgui;
 
 #define NETWORK_MESSAGE1 "__NETMESSAGE__1"
 #define NETWORK_MESSAGE2 "__NETMESSAGE__2"
@@ -44,129 +42,12 @@ using namespace vgui;
 
 static const char *s_NetworkMessageNames[MAX_NETMESSAGE] = { NETWORK_MESSAGE1, NETWORK_MESSAGE2, NETWORK_MESSAGE3, NETWORK_MESSAGE4, NETWORK_MESSAGE5, NETWORK_MESSAGE6 };
 
-const int maxHUDMessages = 16;
-struct message_parms_t
-{
-	client_textmessage_t	*pMessage;
-	float	time;
-	int x, y;
-	int	totalWidth, totalHeight;
-	int width;
-	int lines;
-	int lineLength;
-	int length;
-	int r, g, b;
-	int text;
-	int fadeBlend;
-	float charTime;
-	float fadeTime;
-	const char *vguiFontName;
-	vgui::HFont	font;
-};
-
-//
-//-----------------------------------------------------
-//
-
-class CHudMessage: public CHudElement, public vgui::Panel, public ITextMessage 
-{
-	DECLARE_CLASS_SIMPLE( CHudMessage, vgui::Panel );
-public:
-
-	enum
-	{
-		TYPE_UNKNOWN = 0,
-		TYPE_POSITION,
-		TYPE_CHARACTER,
-		TYPE_FONT,
-	};
-
-	struct message_t
-	{
-		vgui::HFont	font;
-		short		x, y;
-		wchar_t		ch;
-		byte		type;
-		byte		r, g, b, a;
-	};
-
-	CHudMessage( const char *pElementName );
-	~CHudMessage();
-
-	void Init( void );
-	void VidInit( void );
-	bool ShouldDraw( void );
-	virtual void Paint();
-	void MsgFunc_HudText(bf_read &msg);
-	void MsgFunc_GameTitle(bf_read &msg);
-	void MsgFunc_HudMsg(bf_read &msg);
-
-	float FadeBlend( float fadein, float fadeout, float hold, float localTime );
-	int	XPosition( float x, int width, int lineWidth );
-	int YPosition( float y, int height );
-
-	void MessageAdd( const char *pName );
-	void MessageDrawScan( client_textmessage_t *pMessage, float time );
-	void MessageScanStart( void );
-	void MessageScanNextChar( void );
-	void Reset( void );
-
-	virtual void ApplySchemeSettings( IScheme *scheme );
-
-	void SetFont( HScheme scheme, const char *pFontName );
-
-public: // ITextMessage
-	virtual void		SetPosition( int x, int y );
-	virtual void		AddChar( int r, int g, int b, int a, wchar_t ch );
-
-	virtual void		GetLength( int *wide, int *tall, const char *string );
-	virtual int			GetFontInfo( FONTABC *pABCs, vgui::HFont hFont );
-
-	virtual void		SetFont( vgui::HFont hCustomFont );
-	virtual void		SetDefaultFont( void );
-
-private:
-
-	message_t			*AllocMessage( void );
-	void				ResetCharacters( void );
-	void				PaintCharacters();
-	virtual void		GetTextExtents( int *wide, int *tall, const char *string );
-
-
-	client_textmessage_t		*m_pMessages[maxHUDMessages];
-	float						m_startTime[maxHUDMessages];
-	message_parms_t				m_parms;
-	float						m_gameTitleTime;
-	client_textmessage_t		*m_pGameTitle;
-	bool						m_bHaveMessage;
-
-	CHudTexture *m_iconTitleLife;
-	CHudTexture *m_iconTitleHalf;
-
-	vgui::HFont					m_hFont;
-	vgui::HFont					m_hDefaultFont;
-	CUtlVector< message_t >		m_Messages;
-};
 
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
 void DispatchHudText( const char *pszText )
 {
-#ifdef PORTAL2
-	// The engine's HL2 style save messages also show the save status element.
-	// This makes save_console 1 work as well.
-	if (pszText && (!V_stricmp( "GAMESAVED", pszText ) || !V_stricmp( "GAMESAVING", pszText )) )
-	{
-		CHudSaveStatus *pSaveStatus = GET_FULLSCREEN_HUDELEMENT( CHudSaveStatus );
-		if ( pSaveStatus )
-		{
-			pSaveStatus->SaveStarted();
-			return;
-		}
-	}
-#endif
-
 	if ( pszText == NULL )
 	{
 		(GET_HUDELEMENT( CHudMessage ))->Reset();
@@ -492,9 +373,9 @@ void CHudMessage::MessageDrawScan( client_textmessage_t *pMessage, float time )
 		// strip off any trailing newlines
 		int len = Q_strlen( pMessage->pMessage );
 		int tempLen = len + 2;
-		char *localString = (char *)_alloca( tempLen );
+		char *localString = (char *)stackalloc( tempLen );
 		Q_strncpy( localString, pMessage->pMessage, tempLen );
-		if (iscntrl(localString[len - 1]))
+		if (len > 0 && iscntrl(localString[len - 1]))
 		{
 			localString[len - 1] = 0;
 		}
@@ -517,7 +398,7 @@ void CHudMessage::MessageDrawScan( client_textmessage_t *pMessage, float time )
 	width = 0;
 	m_parms.totalWidth = 0;
 	m_parms.vguiFontName = pMessage->pVGuiSchemeFontName;
-	
+
 	if ( m_parms.font == 0 )
 	{
 		if ( m_parms.vguiFontName != NULL && 
@@ -896,7 +777,6 @@ void CHudMessage::MsgFunc_HudMsg(bf_read &msg)
 	pNetMessage->fadeout = msg.ReadFloat();
 	pNetMessage->holdtime = msg.ReadFloat();
 	pNetMessage->fxtime	= msg.ReadFloat();
-	
 #ifdef PORTAL2
 	// hack to make the chapter title channel define the font size in Portal 2
 	if ( channel == 2 || channel == 3 )

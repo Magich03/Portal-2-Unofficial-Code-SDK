@@ -13,7 +13,7 @@
 #endif
 
 #include "vgui/vgui.h"
-#include "vgui/IHTML.h" // CreateHTML, PaintHTML 
+#include "vgui/ihtml.h" // createhtml, painthtml 
 #include "tier1/interface.h"
 #include "bitmap/imageformat.h"
 
@@ -21,19 +21,12 @@
 #include "mathlib/vector2d.h"  // must be before the namespace line
 #include "vgui/ischemesurface.h"
 
-#include "IVguiMatInfo.h"
+#include "ivguimatinfo.h"
 
 
 #ifdef PlaySound
 #undef PlaySound
 #endif
-
-#define MENUROLLOVERSOUND "UI/menu_click04.wav"
-#define MENUROLLOVERSOUNDSMALL "UI/buttonrollover.wav"
-#define MENUCLOSESOUND "UI/menu_back.wav"
-#define MENUACCEPTSOUND "UI/menu_accept.wav"
-#define MENUOPTIONSOUND "UI/buttonclick_L4D.wav"
-#define MENUBINDSOUND "UI/buttonclick.wav"
 
 class Color;
 
@@ -132,51 +125,11 @@ public:
 	virtual void PaintHTMLWindow(vgui::IHTML *htmlwin) =0;
 	virtual void DeleteHTMLWindow(IHTML *htmlwin)=0;
 
-	enum ETextureFormat
-	{
-		eTextureFormat_RGBA,
-		eTextureFormat_BGRA,
-		eTextureFormat_BGRA_Opaque, // bgra format but alpha is always 255, CEF does this, we can use this fact for better perf on win32 gdi
-	};
-
 	virtual int	 DrawGetTextureId( char const *filename ) = 0;
 	virtual bool DrawGetTextureFile( int id, char *filename, int maxlen ) = 0;
 	virtual void DrawSetTextureFile( int id, const char *filename, int hardwareFilter, bool forceReload ) = 0;
 	virtual void DrawSetTextureRGBA( int id, const unsigned char *rgba, int wide, int tall ) = 0 ;
 	virtual void DrawSetTexture(int id) = 0;
-
-#if defined( _X360 )
-
-	//
-	// Local gamerpic
-	//
-
-	// Get the texture id for the local gamerpic.
-	virtual int GetLocalGamerpicTextureID( void ) = 0;
-
-	// Update the local gamerpic texture. Use the given texture if a gamerpic cannot be loaded.
-	virtual bool SetLocalGamerpicTexture( DWORD userIndex, const char *pDefaultGamerpicFileName ) = 0;
-
-	// Set the current texture to be the local gamerpic.
-	// Returns false if the local gamerpic texture has not been set.
-	virtual bool DrawSetTextureLocalGamerpic( void ) = 0;
-
-	//
-	// Remote gamerpic
-	//
-
-	// Get the texture id for a remote gamerpic with the given xuid.
-	virtual int GetRemoteGamerpicTextureID( XUID xuid ) = 0;
-
-	// Update the remote gamerpic texture for the given xuid. Use the given texture if a gamerpic cannot be loaded.
-	virtual bool SetRemoteGamerpicTextureID( XUID xuid, const char *pDefaultGamerpicFileName ) = 0;
-
-	// Set the current texture to be the remote player's gamerpic.
-	// Returns false if the remote gamerpic texture has not been set for the given xuid.
-	virtual bool DrawSetTextureRemoteGamerpic( XUID xuid ) = 0;
-
-#endif // _X360
-
 	virtual void DrawGetTextureSize(int id, int &wide, int &tall) = 0;
 	virtual void DrawTexturedRect(int x0, int y0, int x1, int y1) = 0;
 	virtual bool IsTextureIDValid(int id) = 0;
@@ -236,6 +189,24 @@ public:
 	// fonts
 	// creates an empty handle to a vgui font.  windows fonts can be add to this via SetFontGlyphSet().
 	virtual HFont CreateFont() = 0;
+
+	// adds to the font
+	enum EFontFlags
+	{
+		FONTFLAG_NONE,
+		FONTFLAG_ITALIC			= 0x001,
+		FONTFLAG_UNDERLINE		= 0x002,
+		FONTFLAG_STRIKEOUT		= 0x004,
+		FONTFLAG_SYMBOL			= 0x008,
+		FONTFLAG_ANTIALIAS		= 0x010,
+		FONTFLAG_GAUSSIANBLUR	= 0x020,
+		FONTFLAG_ROTARY			= 0x040,
+		FONTFLAG_DROPSHADOW		= 0x080,
+		FONTFLAG_ADDITIVE		= 0x100,
+		FONTFLAG_OUTLINE		= 0x200,
+		FONTFLAG_CUSTOM			= 0x400,		// custom generated font - never fall back to asian compatibility mode
+		FONTFLAG_BITMAP			= 0x800,		// compiled bitmap font - no fallbacks
+	};
 
 	virtual bool SetFontGlyphSet(HFont font, const char *windowsFontName, int tall, int weight, int blur, int scanlines, int flags, int nRangeMin = 0, int nRangeMax = 0) = 0;
 
@@ -378,10 +349,6 @@ public:
 	virtual bool BHTMLWindowNeedsPaint(IHTML *htmlwin) = 0 ;
 
 	virtual void DrawSetTextureRGBALinear( int id, const unsigned char *rgba, int wide, int tall ) = 0 ;
-
-
-
-
 };
 
 }

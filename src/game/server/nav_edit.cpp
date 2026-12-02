@@ -14,13 +14,20 @@
 #include "nav_pathfind.h"
 #include "nav_node.h"
 #include "nav_colors.h"
-#include "Color.h"
+#include "color.h"
 #include "tier0/vprof.h"
 #include "collisionutils.h"
 #include "world.h"
 #include "functorutils.h"
 #include "team.h"
+#ifdef TERROR
+#include "TerrorShared.h"
+#endif
 
+#ifdef DOTA_SERVER_DLL
+#include "dota_npc_base.h"
+#include "dota_player.h"
+#endif
 
 // NOTE: This has to be the last file included!
 #include "tier0/memdbgon.h"
@@ -52,7 +59,40 @@ extern ConVar nav_show_nodes;
 
 //--------------------------------------------------------------------------------------------------------------
 
-
+#ifdef CSTRIKE_DLL
+PRECACHE_REGISTER_BEGIN( GLOBAL, EditNav_Precache )
+	PRECACHE( GAMESOUND, "Bot.EditSwitchOn" )
+	PRECACHE( GAMESOUND, "EDIT_TOGGLE_PLACE_MODE" )
+	PRECACHE( GAMESOUND, "Bot.EditSwitchOff" )
+	PRECACHE( GAMESOUND, "EDIT_PLACE_PICK" )
+	PRECACHE( GAMESOUND, "EDIT_DELETE" )
+	PRECACHE( GAMESOUND, "EDIT.ToggleAttribute" )
+	PRECACHE( GAMESOUND, "EDIT_SPLIT.MarkedArea" )
+	PRECACHE( GAMESOUND, "EDIT_SPLIT.NoMarkedArea" )
+	PRECACHE( GAMESOUND, "EDIT_MERGE.Enable" )
+	PRECACHE( GAMESOUND, "EDIT_MERGE.Disable" )
+	PRECACHE( GAMESOUND, "EDIT_MARK.Enable" )
+	PRECACHE( GAMESOUND, "EDIT_MARK.Disable" )
+	PRECACHE( GAMESOUND, "EDIT_MARK_UNNAMED.Enable" )
+	PRECACHE( GAMESOUND, "EDIT_MARK_UNNAMED.NoMarkedArea" )
+	PRECACHE( GAMESOUND, "EDIT_MARK_UNNAMED.MarkedArea" )
+	PRECACHE( GAMESOUND, "EDIT_CONNECT.AllDirections" )
+	PRECACHE( GAMESOUND, "EDIT_CONNECT.Added" )
+	PRECACHE( GAMESOUND, "EDIT_DISCONNECT.MarkedArea" )
+	PRECACHE( GAMESOUND, "EDIT_DISCONNECT.NoMarkedArea" )
+	PRECACHE( GAMESOUND, "EDIT_SPLICE.MarkedArea" )
+	PRECACHE( GAMESOUND, "EDIT_SPLICE.NoMarkedArea" )
+	PRECACHE( GAMESOUND, "EDIT_SELECT_CORNER.MarkedArea" )
+	PRECACHE( GAMESOUND, "EDIT_SELECT_CORNER.NoMarkedArea" )
+	PRECACHE( GAMESOUND, "EDIT_MOVE_CORNER.MarkedArea" )
+	PRECACHE( GAMESOUND, "EDIT_MOVE_CORNER.NoMarkedArea" )
+	PRECACHE( GAMESOUND, "EDIT_BEGIN_AREA.Creating" )
+	PRECACHE( GAMESOUND, "EDIT_BEGIN_AREA.NotCreating" )
+	PRECACHE( GAMESOUND, "EDIT_END_AREA.Creating" )
+	PRECACHE( GAMESOUND, "EDIT_END_AREA.NotCreating" )
+	PRECACHE( GAMESOUND, "EDIT_WARP_TO_MARK" )
+PRECACHE_REGISTER_END()
+#endif
 
 
 //--------------------------------------------------------------------------------------------------------------
@@ -145,8 +185,25 @@ void CNavMesh::GetEditVectors( Vector *pos, Vector *forward )
 		return;
 	}
 
+	//DOTA places the edit cursor where the 2D cursor is located.
+#ifdef DOTA_SERVER_DLL
+	CDOTAPlayer *pDOTAPlayer = ToDOTAPlayer( player );
+
+	if ( pDOTAPlayer && pDOTAPlayer->GetMoveType() != MOVETYPE_NOCLIP )
+	{
+		Vector dir = pDOTAPlayer->GetCrosshairTracePos() - player->EyePosition();
+		VectorNormalize( dir );
+
+		*forward = dir;
+	}
+	else
+	{
+		AngleVectors( player->EyeAngles() + player->GetPunchAngle(), forward );
+	}
+#else
 	Vector dir;
 	AngleVectors( player->EyeAngles() + player->GetPunchAngle(), forward );
+#endif
 
 	*pos = player->EyePosition();
 
@@ -963,9 +1020,14 @@ void CNavMesh::DrawEditMode( void )
 					if ( attributes & NAV_MESH_STAIRS )		Q_strncat( attrib, "STAIRS ", sizeof( attrib ), -1 );
 					if ( attributes & NAV_MESH_OBSTACLE_TOP ) Q_strncat( attrib, "OBSTACLE ", sizeof( attrib ), -1 );
 					if ( attributes & NAV_MESH_CLIFF )		Q_strncat( attrib, "CLIFF ", sizeof( attrib ), -1 );
-
+#ifdef TERROR
+					if ( attributes & TerrorNavArea::NAV_PLAYERCLIP )		Q_strncat( attrib, "PLAYERCLIP ", sizeof( attrib ), -1 );
+					if ( attributes & TerrorNavArea::NAV_BREAKABLEWALL )	Q_strncat( attrib, "BREAKABLEWALL ", sizeof( attrib ), -1 );
+					if ( m_selectedArea->IsBlocked( TEAM_SURVIVOR ) ) Q_strncat( attrib, "BLOCKED_SURVIVOR ", sizeof( attrib ), -1 );
+					if ( m_selectedArea->IsBlocked( TEAM_ZOMBIE ) ) Q_strncat( attrib, "BLOCKED_ZOMBIE ", sizeof( attrib ), -1 );
+#else
 					if ( m_selectedArea->IsBlocked( TEAM_ANY ) ) Q_strncat( attrib, "BLOCKED ", sizeof( attrib ), -1 );
-
+#endif
 					if ( m_selectedArea->HasAvoidanceObstacle() )	Q_strncat( attrib, "OBSTRUCTED ", sizeof( attrib ), -1 );
 					if ( m_selectedArea->IsDamaging() )		Q_strncat( attrib, "DAMAGING ", sizeof( attrib ), -1 );
 					if ( m_selectedArea->IsUnderwater() )	Q_strncat( attrib, "UNDERWATER ", sizeof( attrib ), -1 );

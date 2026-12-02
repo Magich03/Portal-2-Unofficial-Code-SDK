@@ -13,7 +13,7 @@
 
 class C_BaseAnimating;
 class CStudioHdr;
-class CBoneBitList;
+
 
 #include "mathlib/vector.h"
 
@@ -31,14 +31,14 @@ public:
 	
 	// This copies the transform from all bones in the followed entity that have 
 	// names that match our bones.
-	virtual void MergeMatchingBones( int boneMask, CBoneBitList &boneComputed );
+	void MergeMatchingBones( int boneMask );
 
 	// Returns true if the specified bone is one that gets merged in MergeMatchingBones.
 	int IsBoneMerged( int iBone ) const;
 
 	// Gets the origin for the first merge bone on the parent.
 	bool GetAimEntOrigin( Vector *pAbsOrigin, QAngle *pAbsAngles );
-
+	bool GetRootBone( matrix3x4_t &rootBone );
 
 protected:
 

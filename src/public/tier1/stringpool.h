@@ -36,6 +36,10 @@ public:
 	unsigned int Count() const;
 
 	const char * Allocate( const char *pszValue );
+	// This feature is deliberately not supported because it's pretty dangerous
+	// given current uses of CStringPool, which assume they can copy string pointers without
+	// any refcounts.
+	//void Free( const char *pszValue );
 	void FreeAll();
 
 	// searches for a string already in the pool

@@ -6,44 +6,44 @@
 
 #include "basemodpanel.h"
 #include "basemodframe.h"
-#include "UIGameData.h"
+#include "uigamedata.h"
 
 #include <ctype.h>
 
 
-#include "./GameUI/IGameUI.h"
+#include "./gameui/igameui.h"
 #include "ienginevgui.h"
 #include "icommandline.h"
-#include "vgui/ISurface.h"
-#include "EngineInterface.h"
+#include "vgui/isurface.h"
+#include "engineinterface.h"
 #include "tier0/dbg.h"
 #include "ixboxsystem.h"
-#include "GameUI_Interface.h"
-#include "game/client/IGameClientExports.h"
+#include "gameui_interface.h"
+#include "game/client/igameclientexports.h"
 #include "fmtstr.h"
 #include "vstdlib/random.h"
 #include "utlbuffer.h"
-#include "filesystem/IXboxInstaller.h"
+#include "filesystem/ixboxinstaller.h"
 #include "tier1/tokenset.h"
-#include "FileSystem.h"
-#include "filesystem/IXboxInstaller.h"
+#include "filesystem.h"
+#include "filesystem/ixboxinstaller.h"
 
 #include <time.h>
 
 // BaseModUI High-level windows
 
-#include "VFoundGames.h"
-#include "VFoundGroupGames.h"
-#include "VGameLobby.h"
-#include "VGenericConfirmation.h"
-#include "VGenericWaitScreen.h"
-#include "VInGameMainMenu.h"
-#include "VMainMenu.h"
-#include "VFooterPanel.h"
-#include "VAttractScreen.h"
-#include "VPasswordEntry.h"
+#include "vfoundgames.h"
+#include "vfoundgroupgames.h"
+#include "vgamelobby.h"
+#include "vgenericconfirmation.h"
+#include "vgenericwaitscreen.h"
+#include "vingamemainmenu.h"
+#include "vmainmenu.h"
+#include "vfooterpanel.h"
+#include "vattractscreen.h"
+#include "vpasswordentry.h"
 // vgui controls
-#include "vgui/ILocalize.h"
+#include "vgui/ilocalize.h"
 #include "vstartcoopgame.h"
 #include "gameconsole.h"
 
@@ -51,9 +51,8 @@
 	#include "econ_ui.h"
 #endif
 
-// Not in Swarm
-//#include "netmessages.h"
-#include "cegclientwrapper.h"
+#include "netmessages.h"
+#include "CegClientWrapper.h"
 
 #ifndef NO_STEAM
 #include "steam/steam_api.h"
@@ -83,8 +82,6 @@ using namespace vgui;
 
 //setup in GameUI_Interface.cpp
 extern void OnStorageDevicesChangedSelectNewDevice();
-
-const char *COM_GetModDirectory();
 
 ConVar demo_ui_enable( "demo_ui_enable", "", FCVAR_DEVELOPMENTONLY, "Suffix for the demo UI" );
 ConVar demo_connect_string( "demo_connect_string", "", FCVAR_DEVELOPMENTONLY, "Connect string for demo UI" );
@@ -234,8 +231,7 @@ CUIGameData::CUIGameData() :
 #if !defined( NO_STEAM )
 	m_CallbackGameOverlayActivated( this, &CUIGameData::Steam_OnGameOverlayActivated ),
 	m_CallbackPersonaStateChanged( this, &CUIGameData::Steam_OnPersonaStateChanged ),
-	// Not in Swarm
-	//m_CallbackAvatarImageLoaded( this, &CUIGameData::Steam_OnAvatarImageLoaded ),
+	m_CallbackAvatarImageLoaded( this, &CUIGameData::Steam_OnAvatarImageLoaded ),
 	m_CallbackUserStatsStored( this, &CUIGameData::Steam_OnUserStatsStored ),
 	m_CallbackUserStatsReceived( this, &CUIGameData::Steam_OnUserStatsReceived ),
 #endif
@@ -329,7 +325,7 @@ void CUIGameData::OnSetStorageDeviceId( int iController, uint nDeviceId )
 		m_pSelectStorageClient->OnDeviceFail( ISelectStorageDeviceClient::FAIL_NOT_SELECTED );
 		m_pSelectStorageClient = NULL;
 	}
-	else if ( IsX360() && xboxsystem && !xboxsystem->DeviceCapacityAdequate( iController, nDeviceId, COM_GetModDirectory() ) )
+	else if ( IsX360() && xboxsystem && !xboxsystem->DeviceCapacityAdequate( iController, nDeviceId, engine->GetModDirectory() ) )
 	{
 		CloseWaitScreen( NULL, "ReportDeviceFull" );
 		m_pSelectStorageClient->OnDeviceFail( ISelectStorageDeviceClient::FAIL_FULL );
@@ -987,30 +983,26 @@ void CUIGameData::Steam_OnUserStatsReceived( UserStatsReceived_t *pParam )
 void CUIGameData::Steam_OnGameOverlayActivated( GameOverlayActivated_t *pParam )
 {
 	m_bSteamOverlayActive = !!pParam->m_bActive;
-	// Portal 2 activates gameui when the overlay is opened
-	if (m_bSteamOverlayActive)
-		GameUI().ActivateGameUI();
 }
 
-// Not in Swarm
-//void CUIGameData::Steam_OnAvatarImageLoaded( AvatarImageLoaded_t *pParam )
-//{
-//	if ( !pParam->m_steamID.IsValid() )
-//		return;
-//
-//	CGameUiAvatarImage *pImage = NULL;
-//	int iIndex = m_mapUserXuidToAvatar.Find( pParam->m_steamID.ConvertToUint64() );
-//	if ( iIndex != m_mapUserXuidToAvatar.InvalidIndex() )
-//	{
-//		pImage = m_mapUserXuidToAvatar.Element( iIndex );
-//	}
-//
-//	// Re-fetch the image if we have it cached
-//	if ( pImage )
-//	{
-//		pImage->SetAvatarXUID( pParam->m_steamID.ConvertToUint64() );
-//	}
-//}
+void CUIGameData::Steam_OnAvatarImageLoaded( AvatarImageLoaded_t *pParam )
+{
+	if ( !pParam->m_steamID.IsValid() )
+		return;
+
+	CGameUiAvatarImage *pImage = NULL;
+	int iIndex = m_mapUserXuidToAvatar.Find( pParam->m_steamID.ConvertToUint64() );
+	if ( iIndex != m_mapUserXuidToAvatar.InvalidIndex() )
+	{
+		pImage = m_mapUserXuidToAvatar.Element( iIndex );
+	}
+
+	// Re-fetch the image if we have it cached
+	if ( pImage )
+	{
+		pImage->SetAvatarXUID( pParam->m_steamID.ConvertToUint64() );
+	}
+}
 
 void CUIGameData::Steam_OnPersonaStateChanged( PersonaStateChange_t *pParam )
 {
@@ -1657,7 +1649,7 @@ void CUIGameData::InitiateSplitscreenPartnerDetection( const char* szGameMode, c
 	pSettings->SetString( "game/mode", szGameMode );
 	if ( !V_stricmp( szGameMode, "coop_challenge" ) )
 	{
-		pSettings->SetString( "game/mission", szMapName );
+		pSettings->SetString( "game/map", szMapName );
 	}
 	OpenWaitScreen( IsPS3() ? "#L4D360UI_PressStartBothForSplitscreen" : "#L4D360UI_PressStartToBeginSplitscreen", 0.0f, pSettings );
 }
@@ -1686,13 +1678,13 @@ CEG_NOINLINE void CUIGameData::InitiateOnlineCoopPlay( CBaseModFrame *pCaller, c
 		KeyValues::AutoDelete autodelete( pSettings );
 	#ifndef _CERT
 		if ( ui_coop_map_default.GetString()[0] )
-			pSettings->SetString( "game/mission", ui_coop_map_default.GetString() );
+			pSettings->SetString( "game/map", ui_coop_map_default.GetString() );
 	#endif
 		pSettings->SetString( "game/type", "quickmatch" );
 		pSettings->SetString( "game/mode", szGameMode );
 		if ( bShouldSetMapName && szMapName )
 		{
-			pSettings->SetString( "game/mission", szMapName );
+			pSettings->SetString( "game/map", szMapName );
 		}
 		pSettings->SetString( "game/platform", IsPS3() ? "ps3" : "default" );
 		g_pMatchFramework->MatchSession( pSettings );
@@ -1757,12 +1749,12 @@ CEG_NOINLINE void CUIGameData::InitiateOnlineCoopPlay( CBaseModFrame *pCaller, c
 	pSettings->SetString( "game/mode", szGameMode );
 	if ( bShouldSetMapName )
 	{
-		pSettings->SetString( "game/mission", szMapName );
+		pSettings->SetString( "game/map", szMapName );
 	}
 
 #ifndef _CERT
 	if ( ui_coop_map_default.GetString()[0] )
-		pSettings->SetString( "game/mission", ui_coop_map_default.GetString() );
+		pSettings->SetString( "game/map", ui_coop_map_default.GetString() );
 #endif
 #ifdef _X360
 	if ( !bOnline )
@@ -1777,7 +1769,6 @@ CEG_NOINLINE void CUIGameData::InitiateOnlineCoopPlay( CBaseModFrame *pCaller, c
 
 CEG_NOINLINE void CUIGameData::InitiateSinglePlayerPlay( const char *pMapName, const char *pSaveName, const char *szPlayType )
 {
-#ifdef P2ASW_USE_SESSIONS_FOR_SINGLEPLAYER
 	// Portal 2 single player server is still driven by session
 	KeyValues *pSettings = KeyValues::FromString(
 		"settings",
@@ -1803,10 +1794,10 @@ CEG_NOINLINE void CUIGameData::InitiateSinglePlayerPlay( const char *pMapName, c
 	}
 
 	pSettings->SetString( "game/mode", "sp" );
-	pSettings->SetString( "game/mission", pMapName );
+	pSettings->SetString( "game/map", pMapName );
 	if ( pSaveName && *pSaveName )
 	{
-		pSettings->SetString( "game/campaign", pSaveName );
+		pSettings->SetString( "game/save", pSaveName );
 	}
 
 	KeyValues::AutoDelete autodelete( pSettings );
@@ -1827,44 +1818,6 @@ CEG_NOINLINE void CUIGameData::InitiateSinglePlayerPlay( const char *pMapName, c
 	{
 		pMatchSession->Command( KeyValues::AutoDeleteInline( new KeyValues( "Start" ) ) );
 	}
-#else
-	// Singleplayer does not use sessions; they are unreliable with save games.
-	// Just execute the relevant console commands instead, should be fine.
-
-	// Turn off cheats unless devonly cvars are available (matches session behavior)
-	ConVarRef sv_cheats("sv_cheats");
-	ConVarRef sv_force_transmit_ents("sv_force_transmit_ents");
-	if ( sv_force_transmit_ents.IsFlagSet( FCVAR_DEVELOPMENTONLY ) &&
-		 sv_cheats.IsValid() && sv_cheats.GetBool())
-	{
-		sv_cheats.SetValue( 0 );
-	}
-
-	if (pSaveName && *pSaveName)
-	{
-		engine->ClientCmd_Unrestricted( CFmtStr("load %s\n", pSaveName) );
-	}
-	else
-	{
-		ConVarRef sv_bonus_challenge("sv_bonus_challenge");
-		if (sv_bonus_challenge.IsValid())
-		{
-			if ( !V_stricmp( szPlayType, "challenge" ) )
-				sv_bonus_challenge.SetValue(1);
-			else
-				sv_bonus_challenge.SetValue(0);
-		}
-
-		if ( !V_stricmp( szPlayType, "commentary" ) )
-		{
-			engine->ClientCmd_Unrestricted( CFmtStr("map_commentary %s *sp\n", pMapName) );
-		}
-		else
-		{
-			engine->ClientCmd_Unrestricted( CFmtStr("map %s *sp\n", pMapName) );
-		}
-	}
-#endif
 }
 
 CEG_NOINLINE void CUIGameData::InitiateSplitscreenPlay()
@@ -1894,13 +1847,13 @@ CEG_NOINLINE void CUIGameData::InitiateSplitscreenPlay()
 				pSettings->SetString( "system/network", "lan" );
 				bImmediateStart = false;
 			}
-			pSettings->SetString( "game/mission", pchChallengeMap );
+			pSettings->SetString( "game/map", pchChallengeMap );
 		}
 	}
 
 #ifndef _CERT
 	if ( ui_coop_map_default.GetString()[0] )
-		pSettings->SetString( "game/mission", ui_coop_map_default.GetString() );
+		pSettings->SetString( "game/map", ui_coop_map_default.GetString() );
 #endif
 
 	if ( bImmediateStart )
@@ -2614,13 +2567,6 @@ void CUIGameData::RunFrame()
 	{
 		g_pMatchFramework->GetEventsSubscription()->BroadcastEvent( new KeyValues( "OnSysMuteListChanged" ) );
 		m_bNeedUpdateMatchMutelist = false;
-	}
-
-	// The engine does not call NeedConnectionProblemWaitScreen() itself
-	if ( engine->GetNetChannelInfo() && engine->GetNetChannelInfo()->IsTimingOut() 
-		 && !engine->IsPlayingDemo() && engine->IsInGame())
-	{
-		m_flShowConnectionProblemTimer = 1.0f;
 	}
 
 	if ( m_flShowConnectionProblemTimer > 0.0f )

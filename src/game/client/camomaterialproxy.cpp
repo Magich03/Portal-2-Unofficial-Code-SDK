@@ -10,13 +10,13 @@
 // identifier was truncated to '255' characters in the debug information
 #pragma warning(disable: 4786)
 
-#include "ProxyEntity.h"
-#include "materialsystem/IMaterialVar.h"
-#include "materialsystem/ITexture.h"
-#include "bitmap/TGALoader.h"
+#include "proxyentity.h"
+#include "materialsystem/imaterialvar.h"
+#include "materialsystem/itexture.h"
+#include "bitmap/tgaloader.h"
 #include "view.h"
 #include "datacache/idatacache.h"
-#include "materialsystem/IMaterial.h"
+#include "materialsystem/imaterial.h"
 #include "vtf/vtf.h"
 
 #include "imaterialproxydict.h"
@@ -479,7 +479,6 @@ void CCamoMaterialProxy::LoadCamoPattern( void )
 	
 	enum ImageFormat indexImageFormat;
 	int indexImageSize;
-#ifndef _XBOX
 	float dummyGamma;
 	if( !TGALoader::GetInfo( m_pCamoPatternTextureVar->GetStringValue(), 
 		&m_CamoPatternWidth, &m_CamoPatternHeight, &indexImageFormat, &dummyGamma ) )
@@ -488,12 +487,6 @@ void CCamoMaterialProxy::LoadCamoPattern( void )
 		m_pCamoTextureVar = NULL;
 		return;
 	}
-#else
-	// xboxissue - no tga support, why implemented this way
-	Assert( 0 );
-	m_pCamoTextureVar = NULL;
-	return;
-#endif
 	
 	if( indexImageFormat != IMAGE_FORMAT_I8 )
 	{
@@ -514,7 +507,6 @@ void CCamoMaterialProxy::LoadCamoPattern( void )
 		return;
 	}
 	
-#ifndef _XBOX
 	if( !TGALoader::Load( m_pCamoPatternImage, m_pCamoPatternTextureVar->GetStringValue(),
 		m_CamoPatternWidth, m_CamoPatternHeight, IMAGE_FORMAT_I8, dummyGamma, false ) )
 	{
@@ -522,10 +514,6 @@ void CCamoMaterialProxy::LoadCamoPattern( void )
 		m_pCamoTextureVar = NULL;
 		return;
 	}
-#else
-	// xboxissue - no tga support, why is the camo done this way?
-	Assert( 0 );
-#endif
 	
 	bool colorUsed[256];
 	int colorRemap[256];

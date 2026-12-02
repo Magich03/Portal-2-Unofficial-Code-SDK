@@ -9,10 +9,6 @@
 #include "tier0/dbg.h"
 #include "mathlib/mathlib.h"
 #include "bone_setup.h"
-#if defined( _PS3 )
-#include "bone_setup_PS3.h"
-#endif
-
 #include <string.h>
 
 #include "collisionutils.h"
@@ -165,8 +161,6 @@ void debugLine(const Vector& origin, const Vector& dest, int r, int g, int b, bo
 //-----------------------------------------------------------------------------
 bool Studio_SolveIK( mstudioikchain_t *pikchain, Vector &targetFoot, matrix3x4a_t *pBoneToWorld )
 {
-#if 0
-	// FIXME: something with the CS models breaks this, why?
 	if (pikchain->pLink(0)->kneeDir.LengthSqr() > 0.0)
 	{
 		Vector targetKneeDir, targetKneePos;
@@ -177,7 +171,6 @@ bool Studio_SolveIK( mstudioikchain_t *pikchain, Vector &targetFoot, matrix3x4a_
 		return Studio_SolveIK( pikchain->pLink( 0 )->bone, pikchain->pLink( 1 )->bone, pikchain->pLink( 2 )->bone, targetFoot, targetKneePos, targetKneeDir, pBoneToWorld );
 	}
 	else
-#endif
 	{
 		return Studio_SolveIK( pikchain->pLink( 0 )->bone, pikchain->pLink( 1 )->bone, pikchain->pLink( 2 )->bone, targetFoot, pBoneToWorld );
 	}
@@ -213,13 +206,6 @@ bool Studio_SolveIK( int iThigh, int iKnee, int iFoot, Vector &targetFoot, matri
 
 	// leg too straight to figure out knee?
 	if (l3 > (l1 + l2) * KNEEMAX_EPSILON)
-	{
-		return false;
-	}
-
-	// If any of the thigh to knee to foot bones are co-positional, then solving ik doesn't make sense. 
-	// We're probably looking at uninitialized bones or something
-	if ( l1 <= 0 || l2 <= 0 || l3 <= 0 )
 	{
 		return false;
 	}
@@ -480,7 +466,7 @@ float Studio_IKTail( ikcontextikrule_t &ikRule, float flCycle )
 //-----------------------------------------------------------------------------
 
 
-bool Studio_IKAnimationError( const CStudioHdr *pStudioHdr, mstudioikrule_t *pRule, const mstudioanimdesc_t *panim, float flCycle, BoneVector &pos, BoneQuaternion &q, float &flWeight )
+bool Studio_IKAnimationError( const CStudioHdr *pStudioHdr, mstudioikrule_t *pRule, const mstudioanimdesc_t *panim, float flCycle, Vector &pos, Quaternion &q, float &flWeight )
 {
 	float fraq;
 	int iFrame;
@@ -633,19 +619,12 @@ bool Studio_IKSequenceError( const CStudioHdr *pStudioHdr, mstudioseqdesc_t &seq
 	if (ikRule.flWeight <= 0.001f)
 	{
 		// go ahead and allow IK_GROUND rules a virtual looping section
-		if ( weight[0] )
+		if ( panim[0]->pIKRule( iRule ) == NULL ) 
+			return false;
+		if ((panim[0]->flags & STUDIO_LOOPING) && panim[0]->pIKRule( iRule )->type == IK_GROUND && ikRule.end - ikRule.start > 0.75 )
 		{
-			if ( panim[ 0 ]->pIKRule( iRule ) == NULL )
-				return false;
-			if ( ( panim[ 0 ]->flags & STUDIO_LOOPING ) && panim[ 0 ]->pIKRule( iRule )->type == IK_GROUND && ikRule.end - ikRule.start > 0.75 )
-			{
-				ikRule.flWeight = 0.001;
-				flCycle = ikRule.end - 0.001;
-			}
-			else
-			{
-				return false;
-			}
+			ikRule.flWeight = 0.001;
+			flCycle = ikRule.end - 0.001;
 		}
 		else
 		{
@@ -664,8 +643,8 @@ bool Studio_IKSequenceError( const CStudioHdr *pStudioHdr, mstudioseqdesc_t &seq
 	{
 		if (weight[i])
 		{
-			BoneVector pos1;
-			BoneQuaternion q1;
+			Vector pos1;
+			Quaternion q1;
 			float w;
 
 			mstudioikrule_t *pRule = panim[i]->pIKRule( iRule );
@@ -778,7 +757,6 @@ CIKContext::CIKContext()
 void CIKContext::Init( const CStudioHdr *pStudioHdr, const QAngle &angles, const Vector &pos, float flTime, int iFramecounter, int boneMask )
 {
 	BONE_PROFILE_FUNC();
-
 	m_pStudioHdr = pStudioHdr;
 	m_ikChainRule.RemoveAll(); // m_numikrules = 0;
 	if (pStudioHdr->numikchains())
@@ -807,7 +785,6 @@ void CIKContext::Init( const CStudioHdr *pStudioHdr, const QAngle &angles, const
 void CIKContext::AddDependencies( mstudioseqdesc_t &seqdesc, int iSequence, float flCycle, const float poseParameters[], float flWeight )
 {
 	BONE_PROFILE_FUNC(); // ex: x360: up to 1 ms
-
 	int i;
 
 	if ( m_pStudioHdr->numikchains() == 0)
@@ -890,72 +867,13 @@ void CIKContext::AddDependencies( mstudioseqdesc_t &seqdesc, int iSequence, floa
 	}
 }
 
-#if defined( _PS3 )
 
-//--------------------------------------------------------------------------------------
-// 2nd part of IKContext AddDependencies
-//
-// 1st part assumed to have run during a PS3 bonejob, building a list of IKRules to potentially add
-//--------------------------------------------------------------------------------------
-void CIKContext::AddAllDependencies_PS3( ikcontextikrule_t *ikRules, int numRules )
-{
-	SNPROF_ANIM("CIKContext::AddAllDependencies_PS3");
-
-	int i;
-
-	// FIXME: add proper number of rules!!!
-	for( i = 0; i < numRules; i++ )
-	{
-		ikcontextikrule_t &ikrule = ikRules[ i ];
-
-		// no copy constructors generally allowed
-		//memcpy( &ikrule, &ikRules[i], sizeof(ikcontextikrule_t) );
-
-		// don't add rule if the bone isn't going to be calculated
-//		int bone = m_pStudioHdr->pIKChain( ikrule.chain )->pLink( 2 )->bone;
-//		if ( !(m_pStudioHdr->boneFlags( bone ) & m_boneMask))
-//			continue;
-
-		// or if its relative bone isn't going to be calculated
-//		if ( ikrule.bone >= 0 && !(m_pStudioHdr->boneFlags( ikrule.bone ) & m_boneMask))
-//			continue;
-
-		// FIXME: Brutal hackery to prevent a crash
-		if (m_target.Count() == 0)
-		{
-			m_target.SetSize(12);
-			memset( m_target.Base(), 0, sizeof(m_target[0])*m_target.Count() );
-			ClearTargets();
-		}
-
-		//ikrule.flRuleWeight = flWeight;
-
-		if( ikrule.flRuleWeight * ikrule.flWeight > 0.999f )
-		{
-			if ( ikrule.type != IK_UNLATCH)
-			{
-				// clear out chain if rule is 100%
-				m_ikChainRule.Element( ikrule.chain ).RemoveAll( );
-				if ( ikrule.type == IK_RELEASE)
-				{
-					continue;
-				}
-			}
-		}
-
-		int nIndex = m_ikChainRule.Element( ikrule.chain ).AddToTail( );
-		m_ikChainRule.Element( ikrule.chain ).Element( nIndex ) = ikrule;
-	}
-}
-
-
-#endif
 
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
 
-void CIKContext::AddAutoplayLocks( BoneVector pos[], BoneQuaternion q[] )
+void CIKContext::AddAutoplayLocks( Vector pos[], Quaternion q[] )
 {
 	BONE_PROFILE_FUNC();
 	// skip all array access if no autoplay locks.
@@ -1011,10 +929,9 @@ void CIKContext::AddAutoplayLocks( BoneVector pos[], BoneQuaternion q[] )
 // Purpose: 
 //-----------------------------------------------------------------------------
 
-void CIKContext::AddSequenceLocks( mstudioseqdesc_t &seqdesc, BoneVector pos[], BoneQuaternion q[] )
+void CIKContext::AddSequenceLocks( mstudioseqdesc_t &seqdesc, Vector pos[], Quaternion q[] )
 {
 	BONE_PROFILE_FUNC(); // ex: x360:up to 0.98 ms
-
 	if ( m_pStudioHdr->numikchains() == 0)
 	{
 		return;
@@ -1068,8 +985,8 @@ void CIKContext::AddSequenceLocks( mstudioseqdesc_t &seqdesc, BoneVector pos[], 
 // Purpose: build boneToWorld transforms for a specific bone
 //-----------------------------------------------------------------------------
 void CIKContext::BuildBoneChain(
-	const BoneVector pos[], 
-	const BoneQuaternion q[], 
+	const Vector pos[], 
+	const Quaternion q[], 
 	int	iBone,
 	matrix3x4a_t *pBoneToWorld,
 	CBoneBitList &boneComputed )
@@ -1086,8 +1003,8 @@ void SolveBone(
 	const CStudioHdr *pStudioHdr,
 	int	iBone,
 	matrix3x4a_t *pBoneToWorld,
-	BoneVector pos[], 
-	BoneQuaternion q[]
+	Vector pos[], 
+	Quaternion q[]
 	)
 {
 	int iParent = pStudioHdr->boneParent( iBone );
@@ -1297,10 +1214,9 @@ void CIKContext::ClearTargets( void )
 //			transform into a pos and q in parents bonespace
 //-----------------------------------------------------------------------------
 
-void CIKContext::UpdateTargets( BoneVector pos[], BoneQuaternion q[], matrix3x4a_t boneToWorld[], CBoneBitList &boneComputed )
+void CIKContext::UpdateTargets( Vector pos[], Quaternion q[], matrix3x4a_t boneToWorld[], CBoneBitList &boneComputed )
 {
 	BONE_PROFILE_FUNC();
-
 	int i, j;
 
 	for (i = 0; i < m_target.Count(); i++)
@@ -1586,7 +1502,7 @@ void CIKContext::AutoIKRelease( void )
 						int bone = pchain->pLink( 2 )->bone;
 						if (bone >= 0 && bone < m_pStudioHdr->numbones())
 						{
-							const mstudiobone_t *pBone = m_pStudioHdr->pBone( bone );
+							mstudiobone_t *pBone = m_pStudioHdr->pBone( bone );
 							if (pBone != NULL)
 							{
 								if ( !(m_pStudioHdr->boneFlags( bone ) & m_boneMask))
@@ -1634,25 +1550,25 @@ void CIKContext::AutoIKRelease( void )
 
 
 
-void CIKContext::SolveDependencies( BoneVector pos[], BoneQuaternion q[], matrix3x4a_t boneToWorld[], CBoneBitList &boneComputed	)
+void CIKContext::SolveDependencies( Vector pos[], Quaternion q[], matrix3x4a_t boneToWorld[], CBoneBitList &boneComputed	)
 {
 	BONE_PROFILE_FUNC(); // ex: x360: up to 1.16ms
 //	ASSERT_NO_REENTRY();
-
+	
 	matrix3x4a_t worldTarget;
 	int i, j;
 
 	ikchainresult_t chainResult[32]; // allocate!!!
 
 	// init chain rules
-	for( i = 0; i < m_pStudioHdr->numikchains(); i++ )
+	for (i = 0; i < m_pStudioHdr->numikchains(); i++)
 	{
 		mstudioikchain_t *pchain = m_pStudioHdr->pIKChain( i );
 		ikchainresult_t *pChainResult = &chainResult[ i ];
 		int bone = pchain->pLink( 2 )->bone;
 
 		pChainResult->target = -1;
-		pChainResult->flWeight = 0.0f;
+		pChainResult->flWeight = 0.0;
 
 		// don't bother with chain if the bone isn't going to be calculated
 		if ( !(m_pStudioHdr->boneFlags( bone ) & m_boneMask))
@@ -1664,9 +1580,9 @@ void CIKContext::SolveDependencies( BoneVector pos[], BoneQuaternion q[], matrix
 		MatrixAngles( boneToWorld[bone], pChainResult->q, pChainResult->pos );
 	}
 
-	for( j = 0; j < m_ikChainRule.Count(); j++ )
+	for (j = 0; j < m_ikChainRule.Count(); j++)
 	{
-		for( i = 0; i < m_ikChainRule.Element( j ).Count(); i++ )
+		for (i = 0; i < m_ikChainRule.Element( j ).Count(); i++)
 		{
 			ikcontextikrule_t *pRule = &m_ikChainRule.Element( j ).Element( i );
 			ikchainresult_t *pChainResult = &chainResult[ pRule->chain ];
@@ -1692,7 +1608,7 @@ void CIKContext::SolveDependencies( BoneVector pos[], BoneQuaternion q[], matrix
 					}
 			
 					float flWeight = pRule->flWeight * pRule->flRuleWeight;
-					pChainResult->flWeight = pChainResult->flWeight * (1.0f - flWeight) + flWeight;
+					pChainResult->flWeight = pChainResult->flWeight * (1 - flWeight) + flWeight;
 
 					Vector p2;
 					Quaternion q2;
@@ -1703,7 +1619,7 @@ void CIKContext::SolveDependencies( BoneVector pos[], BoneQuaternion q[], matrix
 					// debugLine( pChainResult->pos, p2, 0, 0, 255, true, 0.1 );
 
 					// blend in position and angles
-					pChainResult->pos = pChainResult->pos * (1.0f - flWeight) + p2 * flWeight;
+					pChainResult->pos = pChainResult->pos * (1.0 - flWeight) + p2 * flWeight;
 					QuaternionSlerp( pChainResult->q, q2, flWeight, pChainResult->q );
 				}
 				break;
@@ -1760,9 +1676,9 @@ void CIKContext::SolveDependencies( BoneVector pos[], BoneQuaternion q[], matrix
 			//mstudioikchain_t *pchain = m_pStudioHdr->pIKChain( m_target[i].chain );
 			ikchainresult_t *pChainResult = &chainResult[ pTarget->chain ];
 
-			AngleMatrix( RadianEuler(pTarget->offset.q), pTarget->offset.pos, local );
+			AngleMatrix(pTarget->offset.q, pTarget->offset.pos, local );
 
-			AngleMatrix( RadianEuler(pTarget->est.q), pTarget->est.pos, worldFootpad );
+			AngleMatrix( pTarget->est.q, pTarget->est.pos, worldFootpad );
 
 			ConcatTransforms_Aligned( worldFootpad, local, worldTarget );
 
@@ -1856,131 +1772,14 @@ void CIKContext::SolveDependencies( BoneVector pos[], BoneQuaternion q[], matrix
 }
 
 
-#if 0
-//-----------------------------------------------------------------------------------------------------------------------
-//
-// SolveDependencies path abandoned for now, code here for reference
-// in order for this to be efficient (multiple pass bone setup) we need to find a more appropriate
-// point at which to perform multiple passes over baseanimating jobs (i.e. after each generation)
-//
-//-----------------------------------------------------------------------------------------------------------------------
-//-----------------------------------------------------------------------------------------------------------------------
-// Pass1/2 here (PPU) - Pass2/2 done on SPU
-// Fill bonejob data
-//-----------------------------------------------------------------------------------------------------------------------
-void CIKContext::SolveDependencies_PS3( bonejob_SPU_2 *pBonejob, CBoneBitList &boneComputed )
-{
-	SNPROF_ANIM( "CIKContext::SolveDependencies_PS3" );
-
-	int i, j;
-
-	pBonejob->rootxform          = m_rootxform;
-
-	// copy over computed
-	pBonejob->boneComputed.ResetMarkedBones( m_pStudioHdr->numbones() );
-
-	for( i = 0; i < m_pStudioHdr->numbones(); i++ )
-	{
-		if( boneComputed.IsBoneMarked( i ) )
-		{
-			// mark bone
-			pBonejob->boneComputed.MarkBone( i );	
-
-			// copy matrix
-			//pBonejob->boneToWorld[ i ] = boneToWorld[ i ];
-			// could build a dma list so we only copy over valid matrices?
-		}
-	}
-
-	pBonejob->numikchainElements	= 0;
-	pBonejob->studiohdr_numikchains = m_pStudioHdr->numikchains();
-
-	// init chain rules
-	for( i = 0; i < m_pStudioHdr->numikchains(); i++ )
-	{
-		mstudioikchain_t *pchain	 = m_pStudioHdr->pIKChain( i );
-
-		ikChain_SPU      *pchain_SPU = &pBonejob->ikChains[ i ];
-		
-		pchain_SPU->bone0	 = pchain->pLink( 0 )->bone;
-		pchain_SPU->bone1	 = pchain->pLink( 1 )->bone;
-		pchain_SPU->bone2	 = pchain->pLink( 2 )->bone;
-		pchain_SPU->kneeDir0 = pchain->pLink( 0 )->kneeDir;
-
-		// don't bother with chain if the bone isn't going to be calculated
-		if ( !(m_pStudioHdr->boneFlags( pchain_SPU->bone2 ) & m_boneMask))
-			pchain_SPU->bone2 = -1;
-	}
-
-	for( j = 0; j < m_ikChainRule.Count(); j++ )
-	{
-		for( i = 0; i < m_ikChainRule.Element( j ).Count(); i++ )
-		{
-			ikcontextikrule_t *pRule = &m_ikChainRule.Element( j ).Element( i );
-
-			AssertFatal( pBonejob->numikchainElements >= MAX_IKCHAINELEMENTS );
-
-			switch( pRule->type )
-			{
-			case IK_SELF:
-				{
-					pBonejob->ikchainElement_rules[ pBonejob->numikchainElements++ ] = pRule;
-				}
-				break;
-			case IK_WORLD:
-				Assert( 0 );
-				break;
-
-			case IK_ATTACHMENT:
-				break;
-
-			case IK_GROUND:
-				break;
-
-			case IK_RELEASE:
-				{
-					// move target back towards original location
-					mstudioikchain_t *pchain = m_pStudioHdr->pIKChain( pRule->chain );
-
-					pBonejob->ikchainElement_rules[ pBonejob->numikchainElements ] = pRule;
-					pBonejob->ikchainElement_bones[ pBonejob->numikchainElements ] = pchain->pLink( 2 )->bone;
-					pBonejob->numikchainElements++;
-				}
-				break;
-			case IK_UNLATCH:
-				{
-					/*
-					pChainResult->flWeight = pChainResult->flWeight * (1 - pRule->flWeight) + pRule->flWeight;
-
-					pChainResult->pos = pChainResult->pos * (1.0 - pRule->flWeight ) + pChainResult->local.pos * pRule->flWeight;
-					QuaternionSlerp( pChainResult->q, pChainResult->local.q, pRule->flWeight, pChainResult->q );
-					*/
-				}
-				break;
-			}
-		}
-	}
-
-	pBonejob->iktargetcount = m_target.Count();
-
-	for (i = 0; i < m_target.Count(); i++)
-	{
-		CIKTarget *pTarget = &m_target[i];
-
-		pBonejob->iktargets[ i ] = pTarget;
-	}
-}
-
-
-#endif
 
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
 
 void CIKContext::SolveAutoplayLocks(
-	BoneVector pos[], 
-	BoneQuaternion q[]
+	Vector pos[], 
+	Quaternion q[]
 	)
 {
 	BONE_PROFILE_FUNC(); // ex: x360: 2.44ms
@@ -2004,12 +1803,11 @@ void CIKContext::SolveAutoplayLocks(
 
 void CIKContext::SolveSequenceLocks(
 	mstudioseqdesc_t &seqdesc,
-	BoneVector pos[], 
-	BoneQuaternion q[]
+	Vector pos[], 
+	Quaternion q[]
 	)
 {
 	BONE_PROFILE_FUNC();
-
 	matrix3x4a_t *boneToWorld = g_MatrixPool.Alloc();
 	CBoneBitList boneComputed;
 	int i;
@@ -2027,7 +1825,7 @@ void CIKContext::SolveSequenceLocks(
 // Purpose: 
 //-----------------------------------------------------------------------------
 
-void CIKContext::AddAllLocks( BoneVector pos[], BoneQuaternion q[] )
+void CIKContext::AddAllLocks( Vector pos[], Quaternion q[] )
 {
 	BONE_PROFILE_FUNC();
 	// skip all array access if no autoplay locks.
@@ -2084,8 +1882,8 @@ void CIKContext::AddAllLocks( BoneVector pos[], BoneQuaternion q[] )
 
 
 void CIKContext::SolveAllLocks(
-	BoneVector pos[], 
-	BoneQuaternion q[]
+	Vector pos[], 
+	Quaternion q[]
 	)
 {
 	BONE_PROFILE_FUNC();
@@ -2116,8 +1914,8 @@ void CIKContext::SolveAllLocks(
 void CIKContext::SolveLock(
 	const mstudioiklock_t *plock,
 	int i,
-	BoneVector pos[], 
-	BoneQuaternion q[],
+	Vector pos[], 
+	Quaternion q[],
 	matrix3x4a_t boneToWorld[], 
 	CBoneBitList &boneComputed
 	)
@@ -2164,56 +1962,3 @@ void CIKContext::SolveLock(
 	SolveBone( m_pStudioHdr, pchain->pLink( 1 )->bone, boneToWorld, pos, q );
 	SolveBone( m_pStudioHdr, pchain->pLink( 0 )->bone, boneToWorld, pos, q );
 }
-
-#if 0 // CSGO, not in Swarm
-void CIKContext::CopyTo( CIKContext* pOther, const unsigned short * iRemapping  )
-{
-	if ( !pOther )
-		return;
-
-	// replace the ik rules and ik locks on the other ik context, and remap the bone chain indices to match
-
-	pOther->m_ikChainRule.RemoveAll();
-	pOther->m_ikLock.RemoveAll();
-	
-	FOR_EACH_VEC( m_ikChainRule, n )
-	{
-		int nIndex = pOther->m_ikChainRule.AddToTail();
-
-		FOR_EACH_VEC( m_ikChainRule[n], m )
-		{
-			int nIKChainBone = m_ikChainRule[n][m].bone;
-			if ( iRemapping != NULL && m_ikChainRule[ n ][ m ].type != IK_RELEASE )
-			{
-				int nIKChainBoneRemapped = iRemapping[ nIKChainBone ];
-				if ( nIKChainBoneRemapped < 0 || nIKChainBoneRemapped >= MAXSTUDIOBONES )
-					continue;	// don't copy this chain rule at all
-
-				nIKChainBone = nIKChainBoneRemapped;
-			}
-
-			int nSubIndex = pOther->m_ikChainRule[nIndex].AddToTail();
-			pOther->m_ikChainRule[nIndex][nSubIndex] = m_ikChainRule[n][m];
-			pOther->m_ikChainRule[nIndex][nSubIndex].bone = nIKChainBone;	// this can be a remapped bone
-		}
-	}
-
-	FOR_EACH_VEC( m_ikLock, n )
-	{
-		int nIKChainBone = m_ikLock[n].bone;
-		if ( iRemapping != NULL && m_ikLock[ n ].type != IK_RELEASE )
-		{
-			int nIKChainBoneRemapped = iRemapping[ nIKChainBone ];
-			if ( nIKChainBoneRemapped < 0 || nIKChainBoneRemapped >= MAXSTUDIOBONES )
-				continue;	// don't copy this ik lock at all
-
-			nIKChainBone = nIKChainBoneRemapped;
-		}
-
-		int nIndex = pOther->m_ikLock.AddToTail();
-		pOther->m_ikLock[nIndex] = m_ikLock[n];
-		pOther->m_ikLock[ nIndex ].bone = nIKChainBone;	// this can be a remapped bone
-	}
-	
-}
-#endif

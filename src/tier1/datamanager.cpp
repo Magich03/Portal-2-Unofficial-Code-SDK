@@ -347,7 +347,7 @@ memhandle_t CDataManagerBase::ToHandle( unsigned short index )
 	unsigned int hiword = m_memoryLists.Element(index).serial;
 	hiword <<= 16;
 	index++;
-	return reinterpret_cast< memhandle_t >( (uintp)( hiword|index ) );
+	return (memhandle_t)( hiword|index );
 }
 
 unsigned int CDataManagerBase::TargetSize() 

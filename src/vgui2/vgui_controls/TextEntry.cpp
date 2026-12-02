@@ -19,21 +19,21 @@
 #include <stdio.h>
 #include <utlvector.h>
 
-#include <vgui/Cursor.h>
-#include <vgui/IInput.h>
-#include <vgui/IScheme.h>
-#include <vgui/ISystem.h>
-#include <vgui/ISurface.h>
-#include <vgui/ILocalize.h>
-#include <vgui/IPanel.h>
+#include <vgui/cursor.h>
+#include <vgui/iinput.h>
+#include <vgui/ischeme.h>
+#include <vgui/isystem.h>
+#include <vgui/isurface.h>
+#include <vgui/ilocalize.h>
+#include <vgui/ipanel.h>
 #include <keyvalues.h>
-#include <vgui/MouseCode.h>
+#include <vgui/mousecode.h>
 
-#include <vgui_controls/Menu.h>
-#include <vgui_controls/ScrollBar.h>
-#include <vgui_controls/TextEntry.h>
-#include <vgui_controls/Controls.h>
-#include <vgui_controls/MenuItem.h>
+#include <vgui_controls/menu.h>
+#include <vgui_controls/scrollbar.h>
+#include <vgui_controls/textentry.h>
+#include <vgui_controls/controls.h>
+#include <vgui_controls/menuitem.h>
 // memdbgon must be the last include file in a .cpp file!!!
 #include <tier0/memdbgon.h>
 
@@ -173,6 +173,11 @@ void TextEntry::SetSelectionBgColor( const Color& clr )
 void TextEntry::SetSelectionUnfocusedBgColor( const Color& clr )
 {
 	_defaultSelectionBG2Color = clr;
+}
+
+void TextEntry::SetCursorColor( const Color &color )
+{
+	_cursorColor = color;
 }
 
 //-----------------------------------------------------------------------------
@@ -3315,14 +3320,6 @@ void TextEntry::CopySelected()
 		{
 			if ( m_TextStream[i]=='\n') 
 			{
-				if ( buf.Count() == 0 )
-				{
-					// Don't put an end line at the beginning
-					// It makes it really difficult to copy paste from the console into
-					// single line dialogs
-					continue;
-				}
-
 				buf.AddToTail( '\r' );
 			}
 			buf.AddToTail(m_TextStream[i]);

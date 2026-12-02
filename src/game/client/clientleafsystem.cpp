@@ -9,24 +9,24 @@
 //===========================================================================//
 
 #include "cbase.h"
-#include "ClientLeafSystem.h"
-#include "UtlBidirectionalSet.h"
+#include "clientleafsystem.h"
+#include "utlbidirectionalset.h"
 #include "model_types.h"
-#include "IVRenderView.h"
+#include "ivrenderview.h"
 #include "tier0/vprof.h"
-#include "BSPTreeData.h"
-#include "DetailObjectSystem.h"
-#include "engine/IStaticPropMgr.h"
-#include "engine/IVDebugOverlay.h"
+#include "bsptreedata.h"
+#include "detailobjectsystem.h"
+#include "engine/istaticpropmgr.h"
+#include "engine/ivdebugoverlay.h"
 #include "vstdlib/jobthread.h"
 #include "tier1/utllinkedlist.h"
 #include "datacache/imdlcache.h"
 #include "view.h"
-#include "iviewrender.h"
 #include "viewrender.h"
 #include "clientalphaproperty.h"
 #include "con_nprint.h"
 #include "collisionutils.h"
+#include "cache_hints.h"
 
 #ifdef PORTAL
 #include "portalrender.h"
@@ -51,6 +51,8 @@ static ConVar r_portalsopenall( "r_portalsopenall", "0", FCVAR_CHEAT, "Open all 
 static ConVar r_shadows_on_renderables_enable( "r_shadows_on_renderables_enable", "0", 0, "Support casting RTT shadows onto other renderables" );
 
 static ConVar cl_leafsystemvis( "cl_leafsystemvis", "0", FCVAR_CHEAT );
+
+static ConVar r_alphafade_usefov( "r_alphafade_usefov", "1", FCVAR_CHEAT, "Account for FOV when computing an entity's distance-based alpha fade" );
 
 DEFINE_FIXEDSIZE_ALLOCATOR( CClientRenderablesList, 1, CUtlMemoryPool::GROW_SLOW );
 
@@ -92,6 +94,9 @@ public:
 	void PostRender() { }
 	void Update( float frametime ) { m_nDebugIndex = 0; }
 
+	// Diagnostic function to identify translucent objects
+	void HighlightAllTranslucentRenderables();
+
 	void LevelInitPreEntity();
 	void LevelInitPostEntity() {}
 	void LevelShutdownPreEntity();
@@ -126,21 +131,22 @@ public:
 	virtual void RenderableChanged( ClientRenderHandle_t handle );
 	virtual void CollateViewModelRenderables( CViewModelRenderablesList *pList );
 	virtual void BuildRenderablesList( const SetupRenderInfo_t &info );
-	void BuildRenderablesListForFastReflections( const SetupRenderInfo_t &info );
 	virtual void DrawStaticProps( bool enable );
 	virtual void DrawSmallEntities( bool enable );
 	virtual void EnableAlternateSorting( ClientRenderHandle_t handle, bool bEnable );
 	virtual void RenderWithViewModels( ClientRenderHandle_t handle, bool bEnable );
 	virtual bool IsRenderingWithViewModels( ClientRenderHandle_t handle ) const;
 	virtual void SetTranslucencyType( ClientRenderHandle_t handle, RenderableTranslucencyType_t nType );
-	virtual void RenderInFastReflections( ClientRenderHandle_t handle, bool bRenderInFastReflections );
-	virtual bool IsRenderingInFastReflections( ClientRenderHandle_t handle ) const;
 	virtual RenderableTranslucencyType_t GetTranslucencyType( ClientRenderHandle_t handle ) const;
 	virtual void SetModelType( ClientRenderHandle_t handle, RenderableModelType_t nType );
 	virtual void EnableSplitscreenRendering( ClientRenderHandle_t handle, uint32 nFlags );
 	virtual void EnableRendering( ClientRenderHandle_t handle, bool bEnable );
 	virtual void EnableBloatedBounds( ClientRenderHandle_t handle, bool bEnable );
 	virtual void DisableCachedRenderBounds( ClientRenderHandle_t handle, bool bDisable );
+	virtual void RenderInFastReflections( ClientRenderHandle_t handle, bool bRenderInFastReflections );
+	virtual bool IsRenderingInFastReflections( ClientRenderHandle_t handle ) const;
+	virtual void DisableShadowDepthRendering( ClientRenderHandle_t handle, bool bDisable );
+	virtual void DisableShadowDepthCaching( ClientRenderHandle_t handle, bool bDisable );
 
 	// Adds a renderable to a set of leaves
 	virtual void AddRenderableToLeaves( ClientRenderHandle_t handle, int nLeafCount, unsigned short *pLeaves );
@@ -160,7 +166,7 @@ public:
 
 	//Assuming the renderable would be in a properly built render list, generate a render list entry
 	virtual RenderGroup_t GenerateRenderListEntry( IClientRenderable *pRenderable, CClientRenderablesList::CEntry &entryOut );
-	
+
 	// Get renderable that render bound intersect with the query box
 	virtual int GetEntitiesInBox( C_BaseEntity **pEntityList, int listMax, const Vector& vWorldSpaceMins, const Vector& vWorldSpaceMaxs );
 
@@ -205,9 +211,9 @@ private:
 		unsigned short		m_LeafList;					// What leafs is it in?
 		short				m_Area;						// -1 if the renderable spans multiple areas.
 		uint16				m_Flags : 7;				// rendering flags
-		uint16 m_bRenderInFastReflection : 1;
-		uint16 m_bDisableShadowDepthRendering : 1;
-		uint16 m_bDisableShadowDepthCaching : 1;
+		uint16				m_bRenderInFastReflection : 1;	// Should we render in the "fast" reflection?
+		uint16				m_bDisableShadowDepthRendering : 1;	// Should we not render into the shadow depth map?
+		uint16				m_bDisableShadowDepthCaching : 1;	// Should we not be cached in the shadow depth map?
 		uint16				m_nSplitscreenEnabled : 2;	// splitscreen rendering flags
 		uint16				m_nTranslucencyType : 2;	// RenderableTranslucencyType_t
 		uint16				m_nModelType : 2;			// RenderableModelType_t
@@ -273,7 +279,7 @@ private:
 	// Adds a renderable to the list of renderables
 	void AddRenderableToLeaf( int leaf, ClientRenderHandle_t handle, bool bReceiveShadows );
 
-	void SortEntities( const Vector &vecRenderOrigin, const Vector &vecRenderForward, CClientRenderablesList::CEntry *pEntities, int nEntities );
+	void SortEntities( const Vector &vecRenderOrigin, const Vector &vecRenderForward, CClientRenderablesList::CEntry *pEntities, BuildRenderListInfo_t **pTranslucentRLInfo, int nEntities );
 
 	// Returns -1 if the renderable spans more than one area. If it's totally in one area, then this returns the leaf.
 	short GetRenderableArea( ClientRenderHandle_t handle );
@@ -301,10 +307,15 @@ private:
 	void RemoveShadowFromLeaves( ClientLeafShadowHandle_t handle );
 
 	// Methods related to renderable list building
+	void BuildRenderablesListForFastReflections( const SetupRenderInfo_t &info );
+		
 	int ExtractStaticProps( int nCount, RenderableInfo_t **ppRenderables );
 	int ExtractSplitscreenRenderables( int nCount, RenderableInfo_t **ppRenderables );
+	int ExtractNonFastReflectedRenderables( int nCount, RenderableInfo_t **ppRenderables );
 	int ExtractTranslucentRenderables( int nCount, RenderableInfo_t **ppRenderables );
 	int ExtractDuplicates( int nFrameNumber, int nCount, RenderableInfo_t **ppRenderables );
+	int ExtractDisableShadowDepthRenderables( int nCount, RenderableInfo_t **ppRenderables );
+	int ExtractDisableShadowDepthCacheRenderables( int nCount, RenderableInfo_t **ppRenderables );
 	void ComputeBounds( int nCount, RenderableInfo_t **ppRenderables, BuildRenderListInfo_t *pRLInfo );
 	int ExtractCulledRenderables( int nCount, RenderableInfo_t **ppRenderables, BuildRenderListInfo_t *pRLInfo );
 	int ExtractOccludedRenderables( int nCount, RenderableInfo_t **ppRenderables, BuildRenderListInfo_t *pRLInfo );
@@ -392,6 +403,12 @@ private:
 
 	// Does anything use alternate sorting?
 	int m_nAlternateSortCount;
+
+	// Does anything disable shadow depth
+	int m_nDisableShadowDepthCount;
+
+	// Does anything disable shadow depth cache
+	int m_nDisableShadowDepthCacheCount;
 
 	// Number of alpha properties out there
 	int m_nAlphaPropertyCount;
@@ -545,6 +562,8 @@ CClientLeafSystem::CClientLeafSystem() : m_DrawStaticProps(true), m_DrawSmallObj
 	m_ShadowsInLeaf.Init( FirstShadowInLeaf, FirstLeafInShadow ); 
 	m_ShadowsOnRenderable.Init( FirstShadowOnRenderable, FirstRenderableInShadow );
 	m_nAlternateSortCount = 0;
+	m_nDisableShadowDepthCount = 0;
+	m_nDisableShadowDepthCacheCount = 0;
 	m_bDisableLeafReinsertion = false;
 }
 
@@ -608,6 +627,8 @@ void CClientLeafSystem::LevelShutdownPreEntity()
 void CClientLeafSystem::LevelShutdownPostEntity()
 {
 	m_nAlternateSortCount = 0;
+	m_nDisableShadowDepthCount = 0;
+	m_nDisableShadowDepthCacheCount = 0;
 	m_ViewModels.Purge();
 	m_Renderables.Purge();
 	m_RenderablesInLeaf.Purge();
@@ -692,7 +713,7 @@ void CClientLeafSystem::RecomputeRenderableLeaves()
 	int i;
 	int nIterations = 0;
 
-	bool bDebugLeafSystem = !IsX360() && cl_leafsystemvis.GetBool();
+	bool bDebugLeafSystem = !IsGameConsole() && cl_leafsystemvis.GetBool();
 
 	Vector absMins, absMaxs;
 	while ( m_DirtyRenderables.Count() )
@@ -787,6 +808,7 @@ void CClientLeafSystem::CreateRenderableHandle( IClientRenderable* pRenderable, 
 	}
 #endif
 
+	info.m_Area = -1;
 	info.m_pRenderable = pRenderable;
 	info.m_pAlphaProperty = static_cast< CClientAlphaProperty* >( pRenderable->GetIClientUnknown()->GetClientAlphaProperty() );
 	info.m_FirstShadow = m_ShadowsOnRenderable.InvalidIndex();
@@ -813,18 +835,6 @@ void CClientLeafSystem::CreateRenderableHandle( IClientRenderable* pRenderable, 
 //-----------------------------------------------------------------------------
 // Call this if the model changes
 //-----------------------------------------------------------------------------
-bool CClientLeafSystem::IsRenderingInFastReflections( ClientRenderHandle_t handle ) const
-{
-	return handle != INVALID_CLIENT_RENDER_HANDLE && m_Renderables[handle].m_bRenderInFastReflection;
-}
-
-void CClientLeafSystem::RenderInFastReflections( ClientRenderHandle_t handle, bool bRenderInFastReflections )
-{
-	if ( handle == INVALID_CLIENT_RENDER_HANDLE )
-		return;
-	m_Renderables[handle].m_bRenderInFastReflection = bRenderInFastReflections;
-}
-
 void CClientLeafSystem::SetTranslucencyType( ClientRenderHandle_t handle, RenderableTranslucencyType_t nType )
 {
 	if ( handle == INVALID_CLIENT_RENDER_HANDLE )
@@ -843,6 +853,52 @@ RenderableTranslucencyType_t CClientLeafSystem::GetTranslucencyType( ClientRende
 	return (RenderableTranslucencyType_t)info.m_nTranslucencyType;
 }
 
+
+void CClientLeafSystem::RenderInFastReflections( ClientRenderHandle_t handle, bool bRenderInFastReflections )
+{
+	if ( handle == INVALID_CLIENT_RENDER_HANDLE )
+		return;
+
+	RenderableInfo_t &info = m_Renderables[handle];
+	info.m_bRenderInFastReflection = bRenderInFastReflections;
+}
+
+bool CClientLeafSystem::IsRenderingInFastReflections( ClientRenderHandle_t handle ) const
+{
+	if ( handle == INVALID_CLIENT_RENDER_HANDLE )
+		return false;
+
+	const RenderableInfo_t &info = m_Renderables[handle];
+	return info.m_bRenderInFastReflection;
+}
+
+void CClientLeafSystem::DisableShadowDepthRendering( ClientRenderHandle_t handle, bool bDisable )
+{
+	if ( handle == INVALID_CLIENT_RENDER_HANDLE )
+		return;
+
+	RenderableInfo_t &info = m_Renderables[handle];
+	if ( bDisable != info.m_bDisableShadowDepthRendering )
+	{
+		info.m_bDisableShadowDepthRendering = bDisable;
+		m_nDisableShadowDepthCount += bDisable ? 1 : -1;
+		Assert( m_nDisableShadowDepthCount >= 0 );
+	}
+}
+
+void CClientLeafSystem::DisableShadowDepthCaching( ClientRenderHandle_t handle, bool bDisable )
+{
+	if ( handle == INVALID_CLIENT_RENDER_HANDLE )
+		return;
+
+	RenderableInfo_t &info = m_Renderables[handle];
+	if ( bDisable != info.m_bDisableShadowDepthCaching )
+	{
+		info.m_bDisableShadowDepthCaching = bDisable;
+		m_nDisableShadowDepthCacheCount += bDisable ? 1 : -1;
+		Assert( m_nDisableShadowDepthCacheCount >= 0 );
+	}
+}
 
 void CClientLeafSystem::EnableSplitscreenRendering( ClientRenderHandle_t handle, uint32 nFlags )
 {
@@ -1024,6 +1080,16 @@ void CClientLeafSystem::RemoveRenderable( ClientRenderHandle_t handle )
 	if ( nFlags & RENDER_FLAGS_ALTERNATE_SORTING )
 	{
 		--m_nAlternateSortCount;
+	}
+
+	if ( m_Renderables[handle].m_bDisableShadowDepthRendering )
+	{
+		--m_nDisableShadowDepthCount;
+	}
+
+	if ( m_Renderables[handle].m_bDisableShadowDepthCaching )
+	{
+		--m_nDisableShadowDepthCacheCount;
 	}
 
 	// Remove the renderable from the dirty list
@@ -1410,6 +1476,8 @@ void CClientLeafSystem::AddRenderableToLeaf( int leaf, ClientRenderHandle_t rend
 		return;
 	}
 
+	CMatRenderContextPtr pRenderContext( g_pMaterialSystem );
+
 	if ( bShadowsOnRenderables )
 	{
 		// skipping this code entirely is only safe with single-pass flashlight (i.e. on the 360)
@@ -1431,9 +1499,10 @@ void CClientLeafSystem::AddRenderableToLeaf( int leaf, ClientRenderHandle_t rend
 			i = m_ShadowsInLeaf.NextElement(i);
 		}
 	}
-	else if ( /*!bShadowsOnRenderables &&*/ IsPC() )
+	else if ( /*!bShadowsOnRenderables &&*/ IsPC() || pRenderContext->IsCullingEnabledForSinglePassFlashlight() )
 	{
 		// for non-singlepass flashlight (i.e. PC) we need to still add all flashlights to the renderable
+		// OR if we're culling individual objects with single pass flashlight
 		
 		// Add all flashlights in the leaf to the renderable...
 		unsigned short i = m_ShadowsInLeaf.FirstElement( leaf );
@@ -1516,7 +1585,7 @@ void CClientLeafSystem::InsertIntoTree( ClientRenderHandle_t &handle, const Vect
 	int leafCount = pQuery->ListLeavesInBox( absMins, absMaxs, leafList, ARRAYSIZE(leafList) );
 	bool bReceiveShadows = ShouldRenderableReceiveShadow( handle, SHADOW_FLAGS_PROJECTED_TEXTURE_TYPE_MASK );
 
-	if ( !IsX360() && cl_leafsystemvis.GetBool() )
+	if ( !IsGameConsole() && cl_leafsystemvis.GetBool() )
 	{
 		char pTemp[256];
 		const char *pClassName = "<unknown renderable>";
@@ -1680,7 +1749,7 @@ bool CClientLeafSystem::ShouldDrawDetailObjectsInLeaf( int leaf, int frameNumber
 // Adds a renderable to the list of renderables to render this frame
 //-----------------------------------------------------------------------------
 inline void AddRenderableToRenderList( CClientRenderablesList &renderList, IClientRenderable *pRenderable, 
-	int iLeaf, RenderGroup_t group,	int nModelType, uint8 nAlphaModulation, bool bShadowDepthNoCache = false, bool bTwoPass = false )
+	int iLeaf, RenderGroup_t group,	int nModelType, uint8 nAlphaModulation, bool bShadowDepthNoCache, bool bTwoPass = false )
 {
 #ifdef _DEBUG
 	if (cl_drawleaf.GetInt() >= 0)
@@ -1701,8 +1770,8 @@ inline void AddRenderableToRenderList( CClientRenderablesList &renderList, IClie
 		pEntry->m_pRenderable = pRenderable;
 		pEntry->m_iWorldListInfoLeaf = iLeaf;
 		pEntry->m_nModelType = nModelType;
-		pEntry->m_TwoPass = bTwoPass;
 		pEntry->m_bShadowDepthNoCache = bShadowDepthNoCache;
+		pEntry->m_TwoPass = bTwoPass;
 		pEntry->m_InstanceData.m_nAlpha = nAlphaModulation;
 		curCount++;
 	}
@@ -1720,6 +1789,14 @@ inline void AddRenderableToRenderList( CClientRenderablesList &renderList, IClie
 //-----------------------------------------------------------------------------
 void CClientLeafSystem::CollateViewModelRenderables( CViewModelRenderablesList *pList )
 {
+	bool bIsSplitScreenActive = engine->IsSplitScreenActive();
+	int nSlotMask = 0;
+	if ( bIsSplitScreenActive )
+	{
+		ASSERT_LOCAL_PLAYER_RESOLVABLE();
+		nSlotMask = 1 << GET_ACTIVE_SPLITSCREEN_SLOT();
+	}
+
 	CViewModelRenderablesList::RenderGroups_t &opaqueList = pList->m_RenderGroups[ CViewModelRenderablesList::VM_GROUP_OPAQUE ];
 	CViewModelRenderablesList::RenderGroups_t &translucentList = pList->m_RenderGroups[ CViewModelRenderablesList::VM_GROUP_TRANSLUCENT ];
 
@@ -1727,6 +1804,13 @@ void CClientLeafSystem::CollateViewModelRenderables( CViewModelRenderablesList *
 	{
 		ClientRenderHandle_t handle = m_ViewModels[i];
 		RenderableInfo_t& renderable = m_Renderables[handle];
+				  
+		// Early out on splitscreen renderables if we don't want to render them
+		if ( bIsSplitScreenActive )
+		{
+			if ( ( renderable.m_nSplitscreenEnabled & nSlotMask ) == 0 )
+				continue;
+		}
 
 		int nAlpha = renderable.m_pAlphaProperty ? renderable.m_pAlphaProperty->ComputeRenderAlpha( ) : 255;
 		bool bIsTransparent = ( nAlpha != 255 ) || ( renderable.m_nTranslucencyType != RENDERABLE_IS_OPAQUE );
@@ -1734,24 +1818,30 @@ void CClientLeafSystem::CollateViewModelRenderables( CViewModelRenderablesList *
 		// That's why we need to test RENDER_GROUP_OPAQUE_ENTITY - it may have changed in ComputeFXBlend()
 		if ( !bIsTransparent )
 		{
-			int i = opaqueList.AddToTail();
-			CViewModelRenderablesList::CEntry *pEntry = &opaqueList[i];
-			pEntry->m_pRenderable = renderable.m_pRenderable;
-			pEntry->m_InstanceData.m_nAlpha = 255;
+			int nOpaqueIndex = opaqueList.AddToTail();
+			CViewModelRenderablesList::CEntry *pOpaqueEntry = &opaqueList[nOpaqueIndex];
+			pOpaqueEntry->m_pRenderable = renderable.m_pRenderable;
+			pOpaqueEntry->m_InstanceData.m_nAlpha = 255;
+			pOpaqueEntry->m_InstanceData.m_bTwoPass = false;
 		}
 		else
 		{
 			int i = translucentList.AddToTail();
-			CViewModelRenderablesList::CEntry *pEntry = &translucentList[i];
-			pEntry->m_pRenderable = renderable.m_pRenderable;
-			pEntry->m_InstanceData.m_nAlpha = nAlpha;
-
+			CViewModelRenderablesList::CEntry *pTranslucentEntry = &translucentList[i];
+			pTranslucentEntry->m_pRenderable = renderable.m_pRenderable;
+			pTranslucentEntry->m_InstanceData.m_nAlpha = nAlpha;
 			if ( renderable.m_nTranslucencyType == RENDERABLE_IS_TWO_PASS )
 			{
-				int i = opaqueList.AddToTail();
-				CViewModelRenderablesList::CEntry *pEntry = &opaqueList[i];
-				pEntry->m_pRenderable = renderable.m_pRenderable;
-				pEntry->m_InstanceData.m_nAlpha = 255;
+				pTranslucentEntry->m_InstanceData.m_bTwoPass = true;
+				int nOpaqueIndex = opaqueList.AddToTail();
+				CViewModelRenderablesList::CEntry *pOpaqueEntry = &opaqueList[nOpaqueIndex];
+				pOpaqueEntry->m_pRenderable = renderable.m_pRenderable;
+				pOpaqueEntry->m_InstanceData.m_nAlpha = 255;
+				pOpaqueEntry->m_InstanceData.m_bTwoPass = true;
+			}
+			else
+			{
+				pTranslucentEntry->m_InstanceData.m_bTwoPass = false;
 			}
 		}
 	}
@@ -1761,7 +1851,8 @@ void CClientLeafSystem::CollateViewModelRenderables( CViewModelRenderablesList *
 //-----------------------------------------------------------------------------
 // Sort entities in a back-to-front ordering
 //-----------------------------------------------------------------------------
-void CClientLeafSystem::SortEntities( const Vector &vecRenderOrigin, const Vector &vecRenderForward, CClientRenderablesList::CEntry *pEntities, int nEntities )
+void CClientLeafSystem::SortEntities( const Vector &vecRenderOrigin, const Vector &vecRenderForward, 
+	CClientRenderablesList::CEntry *pEntities, BuildRenderListInfo_t **pTranslucentRLInfo, int nEntities )
 {
 	// Don't sort if we only have 1 entity
 	if ( nEntities <= 1 )
@@ -1771,19 +1862,15 @@ void CClientLeafSystem::SortEntities( const Vector &vecRenderOrigin, const Vecto
 
 	// First get a distance for each entity.
 	int i;
+
+	Vector boxcenter;
+	Vector delta;
 	for( i=0; i < nEntities; i++ )
 	{
-		IClientRenderable *pRenderable = pEntities[i].m_pRenderable;
-
-		// Compute the center of the object (needed for translucent brush models)
-		Vector boxcenter;
-		Vector mins,maxs;
-		pRenderable->GetRenderBounds( mins, maxs );
-		VectorAdd( mins, maxs, boxcenter );
-		VectorMA( pRenderable->GetRenderOrigin(), 0.5f, boxcenter, boxcenter );
+		VectorAdd( pTranslucentRLInfo[i]->m_vecMins, pTranslucentRLInfo[i]->m_vecMaxs, boxcenter );
+		boxcenter *= 0.5f;
 
 		// Compute distance...
-		Vector delta;
 		VectorSubtract( boxcenter, vecRenderOrigin, delta );
 		dists[i] = DotProduct( delta, vecRenderForward );
 	}
@@ -1885,6 +1972,87 @@ int CClientLeafSystem::ExtractSplitscreenRenderables( int nCount, RenderableInfo
 	return nUniqueCount;
 }
 
+//-----------------------------------------------------------------------------
+// Extracts models which are *not* marked for "fast reflections"
+//-----------------------------------------------------------------------------
+int CClientLeafSystem::ExtractNonFastReflectedRenderables( int nCount, RenderableInfo_t **ppRenderables )
+{
+	int nReflectedCount = 0;
+	for ( int i = 0; i < nCount; ++ i )
+	{
+		RenderableInfo_t *pInfo = ppRenderables[i];
+
+		if ( !IsLeafMarker( pInfo ) )
+		{
+			if ( !pInfo->m_bRenderInFastReflection )
+			{
+				// Necessary for dependent models to be grabbed
+				pInfo->m_nRenderFrame--;
+				continue;
+			}
+		}
+		
+		ppRenderables[nReflectedCount++] = pInfo;
+	}
+
+	return nReflectedCount;
+}
+
+
+//-----------------------------------------------------------------------------
+// Extracts models which are *not* marked for "fast reflections"
+//-----------------------------------------------------------------------------
+int CClientLeafSystem::ExtractDisableShadowDepthRenderables( int nCount, RenderableInfo_t **ppRenderables )
+{
+	if ( m_nDisableShadowDepthCount == 0 )
+		return nCount;
+
+	int nNewCount = 0;
+	for ( int i = 0; i < nCount; ++ i )
+	{
+		RenderableInfo_t *pInfo = ppRenderables[i];
+
+		if ( !IsLeafMarker( pInfo ) )
+		{
+			if ( pInfo->m_bDisableShadowDepthRendering )
+			{
+				// Necessary for dependent models to be grabbed
+				pInfo->m_nRenderFrame--;
+				continue;
+			}
+		}
+
+		ppRenderables[nNewCount++] = pInfo;
+	}
+
+	return nNewCount;
+}
+
+//-----------------------------------------------------------------------------
+// Extracts models which are cacheable or not depending on what we render now
+//-----------------------------------------------------------------------------
+int CClientLeafSystem::ExtractDisableShadowDepthCacheRenderables( int nCount, RenderableInfo_t **ppRenderables )
+{
+	int nNewCount = 0;
+	for ( int i = 0; i < nCount; ++ i )
+	{
+		RenderableInfo_t *pInfo = ppRenderables[i];
+
+		if ( !IsLeafMarker( pInfo ) )
+		{
+			if ( !pInfo->m_bDisableShadowDepthCaching )	// this means renderable is in depth cache and shouldn't be rendered again
+			{
+				// Necessary for dependent models to be grabbed
+				pInfo->m_nRenderFrame--;
+				continue;
+			}
+		}
+
+		ppRenderables[nNewCount++] = pInfo;
+	}
+
+	return nNewCount;
+}
 
 //-----------------------------------------------------------------------------
 // Extracts duplicates
@@ -1903,8 +2071,24 @@ int CClientLeafSystem::ExtractDuplicates( int nFrameNumber, int nCount, Renderab
 	if ( m_nAlternateSortCount == 0 )
 	{
 		// I expect this is the typical case; nothing needs alternate sorting
-		for ( int i = 0; i < nCount; ++i )
+		// look 8 entries ahead and precache to minimize cache misses
+#if defined( _X360 ) || defined( _PS3 )
+		const int nNumPrefetchLookahead = 8;
+		int nPrefCount = MIN(nCount,nNumPrefetchLookahead);
+		int nPrefIterCount = MAX(nCount-nNumPrefetchLookahead,0);
+		for ( int i = 0; i < nPrefCount; i++ )
 		{
+			PREFETCH_128( ppRenderables[i], 0 );
+		}
+#endif
+		for ( int i = 0; i < nCount; i++ )
+		{
+#if defined( _X360 ) || defined( _PS3 )
+			if ( i < nPrefIterCount )
+			{
+				PREFETCH_128( ppRenderables[i+nNumPrefetchLookahead], 0 );
+			}
+#endif
 			RenderableInfo_t *pInfo = ppRenderables[i];
 			if ( !IsLeafMarker( pInfo ) )
 			{
@@ -1925,7 +2109,7 @@ int CClientLeafSystem::ExtractDuplicates( int nFrameNumber, int nCount, Renderab
 
 	// Here, we have to worry about alternate sorting. I'm not sure if I
 	// can do better than 2n unless I cache off counts of each renderable 
-	// in the first loop in BuildRenderablesListV2. I'm doing it this way
+	// in the first loop in BuildRenderablesList. I'm doing it this way
 	// because I don't believe we'll ever use this path.
 	int nAlternateSortCount = 0;
 	for ( int i = 0; i < nCount; ++i )
@@ -2017,7 +2201,7 @@ void CClientLeafSystem::ComputeDistanceFade( int nCount, AlphaInfo_t *pAlphaInfo
 	float flDistFactorSq = 1.0f;
 	Vector vecViewOrigin = CurrentViewOrigin();
 	C_BasePlayer *pLocal = C_BasePlayer::GetLocalPlayer();
-	if ( pLocal )
+	if ( pLocal && r_alphafade_usefov.GetBool() )
 	{
 		flDistFactorSq = pLocal->GetFOVDistanceAdjustFactor();
 		flDistFactorSq *= flDistFactorSq;
@@ -2171,7 +2355,7 @@ void CClientLeafSystem::ComputeScreenFade( const ScreenSizeComputeInfo_t &info, 
 		float flAlpha = 0.0f;
 		if ( flPixelWidth > flMinScreenWidth )
 		{
-			if ( ( flMaxScreenWidth >= 0) && ( flPixelWidth < flMaxScreenWidth ) )
+			if ( ( flMaxScreenWidth >= 0 ) && ( flPixelWidth < flMaxScreenWidth ) )
 			{
 				flAlpha = flFalloffFactor * (flPixelWidth - flMinScreenWidth );
 			}
@@ -2217,8 +2401,10 @@ int CClientLeafSystem::ComputeTranslucency( int nFrameNumber, int nViewID, int n
 		CClientAlphaProperty *pAlphaProp = pAlphaInfo[i].m_pAlphaProperty;
 		if ( pAlphaProp )
 		{
-			pRLInfo[i].m_nAlpha = pAlphaProp->ComputeRenderAlpha( );
-			pRLInfo[i].m_bIgnoreZBuffer = pAlphaProp->IgnoresZBuffer();
+			uint8 nAlpha = pAlphaProp->CClientAlphaProperty::ComputeRenderAlpha( );
+			bool bIgnoreZBuffer = pAlphaProp->CClientAlphaProperty::IgnoresZBuffer();
+			pRLInfo[i].m_nAlpha = nAlpha;
+			pRLInfo[i].m_bIgnoreZBuffer = bIgnoreZBuffer;
 		}
 		else
 		{
@@ -2240,31 +2426,35 @@ int CClientLeafSystem::ComputeTranslucency( int nFrameNumber, int nViewID, int n
 
 	if ( !g_MakingDevShots && !cl_leveloverview.GetInt() && bFadeProps )
 	{
+		// We have three types of alpha fade calculation (the *minimum* of these alpha values is used):
+		//  - distance fade			(fade based on distance    - set optionally, per-entity in Hammer,
+		//							                             modified by a global cpu_level-based distance scale)
+		//  - level screen fade		(fade based on screen area - set optionally, on the map entity in Hammer)
+		//  - global screen fade	(fade based on screen area - set globally, based on cpu_level)
+		float flMinLevelFadeArea,  flMaxLevelFadeArea;
 		float flMinGlobalFadeArea, flMaxGlobalFadeArea, flGlobalDistFadeScale;
+		modelinfo->GetLevelScreenFadeRange( &flMinLevelFadeArea, &flMaxLevelFadeArea );
 		view->GetScreenFadeDistances( &flMinGlobalFadeArea, &flMaxGlobalFadeArea, &flGlobalDistFadeScale );
 
 		ComputeDistanceFade( nCount, pAlphaInfo, pRLInfo, flGlobalDistFadeScale );
 
-		ScreenSizeComputeInfo_t info;
-
-		CMatRenderContextPtr pRenderContext( g_pMaterialSystem );
-		VMatrix viewMatrix, projectionMatrix;
-		pRenderContext->GetMatrix( MATERIAL_VIEW, &viewMatrix );
-		pRenderContext->GetMatrix( MATERIAL_PROJECTION, &projectionMatrix );
-		MatrixMultiply( projectionMatrix, viewMatrix, info.m_matViewProj );
-
-		int x, y, w, h;
-		pRenderContext->GetViewport( x, y, w, h );
-		info.m_nViewportHeight = h;
-
-		pRenderContext->GetWorldSpaceCameraVectors( NULL, NULL, &info.m_vecViewUp );
-
-		if ( GetViewRenderInstance()->AllowScreenspaceFade() )
+		if ( ( flMinLevelFadeArea > 0.0f ) || ( flMinGlobalFadeArea > 0.0f ) )
 		{
-			float flMinLevelFadeArea, flMaxLevelFadeArea;
-			modelinfo->GetLevelScreenFadeRange( &flMinLevelFadeArea, &flMaxLevelFadeArea );
-			ComputeScreenFade( info, flMinLevelFadeArea, flMaxLevelFadeArea, nCount, pAlphaInfo );
+			ScreenSizeComputeInfo_t info;
 
+			CMatRenderContextPtr pRenderContext( g_pMaterialSystem );
+			VMatrix viewMatrix, projectionMatrix;
+			pRenderContext->GetMatrix( MATERIAL_VIEW, &viewMatrix );
+			pRenderContext->GetMatrix( MATERIAL_PROJECTION, &projectionMatrix );
+			MatrixMultiply( projectionMatrix, viewMatrix, info.m_matViewProj );
+
+			int x, y, w, h;
+			pRenderContext->GetViewport( x, y, w, h );
+			info.m_nViewportHeight = h;
+
+			pRenderContext->GetWorldSpaceCameraVectors( NULL, NULL, &info.m_vecViewUp );
+
+			ComputeScreenFade( info, flMinLevelFadeArea,  flMaxLevelFadeArea,  nCount, pAlphaInfo );
 			ComputeScreenFade( info, flMinGlobalFadeArea, flMaxGlobalFadeArea, nCount, pAlphaInfo );
 		}
 
@@ -2338,11 +2528,10 @@ void CClientLeafSystem::ComputeBounds( int nCount, RenderableInfo_t **ppRenderab
 			CalcRenderableWorldSpaceAABB( pInfo->m_pRenderable, pInfo->m_vecAbsMins, pInfo->m_vecAbsMaxs );
 			if ( ( pInfo->m_Flags & RENDER_FLAGS_BOUNDS_ALWAYS_RECOMPUTE ) == 0 )
 			{
-				C_BaseEntity *pEnt = pInfo->m_pRenderable->GetIClientUnknown()->GetBaseEntity();
-				if ( !pEnt || !pEnt->GetMoveParent() )
-				{
-					pInfo->m_Flags |= RENDER_FLAGS_BOUNDS_VALID;
-				}
+				// NOTE: If aiments aren't showing up sometimes, we need to either fix
+				// invalidatephysicsrecursive for aiments (best fix, but may be harder)
+				// or we should not or this in for aiments
+				pInfo->m_Flags |= RENDER_FLAGS_BOUNDS_VALID;
 			}
 		}
 #ifdef _DEBUG
@@ -2383,9 +2572,6 @@ int CClientLeafSystem::ExtractCulledRenderables( int nCount, RenderableInfo_t **
 			if ( !IsLeafMarker( pInfo ) )
 			{
 				int frustumIndex = rlInfo.m_nArea + 1;
-				if (frustumIndex < 0)
-					continue;
-
 				if ( list[frustumIndex]->CullBox( rlInfo.m_vecMins, rlInfo.m_vecMaxs ) )
 				{
 					// Necessary for dependent models to be grabbed
@@ -2508,8 +2694,11 @@ void CClientLeafSystem::AddRenderablesToRenderLists( const SetupRenderInfo_t &in
 {
 	CClientRenderablesList::CEntry *pTranslucentEntries = info.m_pRenderList->m_RenderGroups[RENDER_GROUP_TRANSLUCENT];
 	int &nTranslucentEntries = info.m_pRenderList->m_RenderGroupCounts[RENDER_GROUP_TRANSLUCENT];
+	BuildRenderListInfo_t **pTranslucentRLInfo = (BuildRenderListInfo_t**)stackalloc( nCount * sizeof(BuildRenderListInfo_t*) );
+
 	int nTranslucent = 0;
 	int nCurDetail = 0;
+	int nTLucInfoCount = 0;
 	int nWorldListLeafIndex = -1;
 	for ( int i = 0; i < nCount; ++i )
 	{
@@ -2517,23 +2706,33 @@ void CClientLeafSystem::AddRenderablesToRenderLists( const SetupRenderInfo_t &in
 		if ( IsLeafMarker( pInfo ) )
 		{
 			// Add detail props for this leaf
-			for( ; nCurDetail < nDetailCount; ++nCurDetail )
+			if ( !info.m_bDrawDepthViewNonCachedObjectsOnly ) // Detail props are considered cacheable
 			{
-				DetailRenderableInfo_t &detailInfo = pDetailInfo[nCurDetail];
-				if ( detailInfo.m_nLeafIndex > nWorldListLeafIndex )
-					break;
-				Assert( detailInfo.m_nLeafIndex == nWorldListLeafIndex );
-				AddRenderableToRenderList( *info.m_pRenderList, detailInfo.m_pRenderable, 
-					nWorldListLeafIndex, detailInfo.m_nRenderGroup, RENDERABLE_MODEL_ENTITY, detailInfo.m_InstanceData.m_nAlpha );
+				for( ; nCurDetail < nDetailCount; ++nCurDetail )
+				{
+					Assert( 0 );
+
+					DetailRenderableInfo_t &detailInfo = pDetailInfo[nCurDetail];
+					if ( detailInfo.m_nLeafIndex > nWorldListLeafIndex )
+						break;
+					Assert( detailInfo.m_nLeafIndex == nWorldListLeafIndex );
+					AddRenderableToRenderList( *info.m_pRenderList, detailInfo.m_pRenderable, 
+						nWorldListLeafIndex, detailInfo.m_nRenderGroup, RENDERABLE_MODEL_ENTITY, detailInfo.m_InstanceData.m_nAlpha,
+						false, // detail props are allowed to be cached
+						false // single pass
+						);
+				}
 			}
 
 			int nNewTranslucent = nTranslucentEntries - nTranslucent;
 			if( ( nNewTranslucent != 0 ) && info.m_bDrawTranslucentObjects )
 			{
 				// Sort the new translucent entities.
-				SortEntities( info.m_vecRenderOrigin, info.m_vecRenderForward, &pTranslucentEntries[nTranslucent], nNewTranslucent );
+				Assert( nNewTranslucent == nTLucInfoCount );
+				SortEntities( info.m_vecRenderOrigin, info.m_vecRenderForward, &pTranslucentEntries[nTranslucent], pTranslucentRLInfo, nNewTranslucent );
 			}
 			nTranslucent = nTranslucentEntries;
+			nTLucInfoCount = 0;
 			nWorldListLeafIndex++;
 			continue;
 		}
@@ -2552,8 +2751,16 @@ void CClientLeafSystem::AddRenderablesToRenderLists( const SetupRenderInfo_t &in
 		// Add to appropriate list if drawing translucent objects (shadow depth mapping will skip this)
 		if ( info.m_bDrawTranslucentObjects ) 
 		{
-			RenderGroup_t group = pRLInfo[i].m_bIgnoreZBuffer ? RENDER_GROUP_TRANSLUCENT_IGNOREZ : RENDER_GROUP_TRANSLUCENT;
-
+			RenderGroup_t group;
+			if ( !pRLInfo[i].m_bIgnoreZBuffer )
+			{
+				group = RENDER_GROUP_TRANSLUCENT;
+				pTranslucentRLInfo[nTLucInfoCount++] = &pRLInfo[i];
+			}
+			else
+			{
+				group = RENDER_GROUP_TRANSLUCENT_IGNOREZ;
+			}
 			AddRenderableToRenderList( *info.m_pRenderList, pInfo->m_pRenderable, 
 				nWorldListLeafIndex, group, pInfo->m_nModelType, pRLInfo[i].m_nAlpha, pInfo->m_bDisableShadowDepthCaching, bIsTwoPass );
 		}
@@ -2568,65 +2775,132 @@ void CClientLeafSystem::AddRenderablesToRenderLists( const SetupRenderInfo_t &in
 	// Add detail props for this leaf
 	for( ; nCurDetail < nDetailCount; ++nCurDetail )
 	{
+		Assert( 0 );
 		DetailRenderableInfo_t &detailInfo = pDetailInfo[nCurDetail];
 		if ( detailInfo.m_nLeafIndex > nWorldListLeafIndex )
 			break;
 		Assert( detailInfo.m_nLeafIndex == nWorldListLeafIndex );
 		AddRenderableToRenderList( *info.m_pRenderList, detailInfo.m_pRenderable, 
-			nWorldListLeafIndex, detailInfo.m_nRenderGroup, RENDERABLE_MODEL_ENTITY, detailInfo.m_InstanceData.m_nAlpha );
+			nWorldListLeafIndex, detailInfo.m_nRenderGroup, RENDERABLE_MODEL_ENTITY, detailInfo.m_InstanceData.m_nAlpha,
+			false, // detail props are allowed to be cached
+			false // single pass
+			);
 	}
 
 	int nNewTranslucent = nTranslucentEntries - nTranslucent;
 	if( ( nNewTranslucent != 0 ) && info.m_bDrawTranslucentObjects )
 	{
 		// Sort the new translucent entities.
-		SortEntities( info.m_vecRenderOrigin, info.m_vecRenderForward, &pTranslucentEntries[nTranslucent], nNewTranslucent );
+		Assert( nNewTranslucent == nTLucInfoCount );
+		SortEntities( info.m_vecRenderOrigin, info.m_vecRenderForward, &pTranslucentEntries[nTranslucent], pTranslucentRLInfo, nNewTranslucent );
 	}
 
 	AddDependentRenderables( info );
 }
 
 static ConVar r_drawallrenderables( "r_drawallrenderables", "0", FCVAR_CHEAT, "Draw all renderables, even ones inside solid leaves." );
+extern ConVar r_flashlight_nostaticgeo;
 
-//-----------------------------------------------------------------------------
-// Main entry point to build renderable lists
-//-----------------------------------------------------------------------------
 static ConVar r_fastreflectionfastpath( "r_fastreflectionfastpath", "1" );
 
 void CClientLeafSystem::BuildRenderablesListForFastReflections( const SetupRenderInfo_t &info )
 {
-	Frustum_t *frustums[MAX_MAP_AREAS];
-	engine->GetFrustumList( frustums, ARRAYSIZE( frustums ) );
-	for ( ClientRenderHandle_t handle = m_Renderables.Head(); handle != m_Renderables.InvalidIndex(); handle = m_Renderables.Next( handle ) )
+	Frustum_t *list[MAX_MAP_AREAS];
+	engine->GetFrustumList( list, ARRAYSIZE(list) );
+	for ( int i = m_Renderables.Head(); i != m_Renderables.InvalidIndex(); i = m_Renderables.Next( i ) )
 	{
-		RenderableInfo_t &renderable = m_Renderables[handle];
-		if ( renderable.m_Flags & ( RENDER_FLAGS_DISABLE_RENDERING | RENDER_FLAGS_RENDER_WITH_VIEWMODELS ) )
+		RenderableInfo_t *pInfo = &m_Renderables[ i ];
+
+		if ( pInfo->m_Flags & ( RENDER_FLAGS_RENDER_WITH_VIEWMODELS | RENDER_FLAGS_DISABLE_RENDERING ) )
 			continue;
-		if ( renderable.m_nRenderFrame == info.m_nRenderFrame )
+
+		// If we've seen this already, then we don't need to add it 
+		if ( pInfo->m_nRenderFrame == info.m_nRenderFrame )
 			continue;
-		renderable.m_nRenderFrame = info.m_nRenderFrame;
-		if ( !renderable.m_bRenderInFastReflection )
-			continue;
-		if ( !( renderable.m_Flags & RENDER_FLAGS_BOUNDS_VALID ) )
+
+		pInfo->m_nRenderFrame = info.m_nRenderFrame;
+
+		if ( pInfo->m_bRenderInFastReflection )
 		{
-			renderable.m_pRenderable->GetRenderBoundsWorldspace( renderable.m_vecAbsMins, renderable.m_vecAbsMaxs );
-			if ( !( renderable.m_Flags & RENDER_FLAGS_BOUNDS_ALWAYS_RECOMPUTE ) )
-				renderable.m_Flags |= RENDER_FLAGS_BOUNDS_VALID;
+			// Use frustum 0 instead of [area index + 1] beacuse we're not guaranteed to have valid per-area frustums
+			// wehn taking the simple world model + fast reflection path.
+			// Frustum 0 is always valid (and more conservative than area frustums in slots 1, 2, 3...) because it's the camera frustum,
+			// whereas the area frustums are smaller/refined frusta that result from clipping the camera frustum against 2D screen-space area portals
+			int nFrustumIndex = 0; // pInfo->m_Area + 1;
+				
+			if ( ( pInfo->m_Flags & RENDER_FLAGS_BOUNDS_VALID ) == 0 )
+			{
+				CalcRenderableWorldSpaceAABB( pInfo->m_pRenderable, pInfo->m_vecAbsMins, pInfo->m_vecAbsMaxs );
+				if ( ( pInfo->m_Flags & RENDER_FLAGS_BOUNDS_ALWAYS_RECOMPUTE ) == 0 )
+				{
+					pInfo->m_Flags |= RENDER_FLAGS_BOUNDS_VALID;
+				}
+			}
+
+			if ( !list[ nFrustumIndex ]->CullBox( pInfo->m_vecAbsMins, pInfo->m_vecAbsMaxs ) )
+			{
+				RenderGroup_t renderGroup = RENDER_GROUP_OPAQUE;
+				CClientAlphaProperty *pAlphaProp = pInfo->m_pAlphaProperty;
+
+				if ( pAlphaProp )
+				{
+					int nAlpha = pAlphaProp->ComputeRenderAlpha();
+					bool bIsTranslucent = ( nAlpha != 255 ) || ( pInfo->m_nTranslucencyType != RENDERABLE_IS_OPAQUE ); 
+					if ( bIsTranslucent )
+					{
+						renderGroup = pAlphaProp->IgnoresZBuffer() ? RENDER_GROUP_TRANSLUCENT_IGNOREZ : RENDER_GROUP_TRANSLUCENT;
+					}
+				}
+
+				AddRenderableToRenderList( *info.m_pRenderList, pInfo->m_pRenderable, 
+					0, renderGroup, pInfo->m_nModelType, 255, pInfo->m_bDisableShadowDepthCaching );
+			}
 		}
-		if ( frustums[0]->CullBox( renderable.m_vecAbsMins, renderable.m_vecAbsMaxs ) )
-			continue;
-		RenderGroup_t group = RENDER_GROUP_OPAQUE;
-		CClientAlphaProperty *alpha = renderable.m_pAlphaProperty;
-		if ( alpha && ( alpha->ComputeRenderAlpha() != 255 || renderable.m_nTranslucencyType != RENDERABLE_IS_OPAQUE ) )
-			group = alpha->IgnoresZBuffer() ? RENDER_GROUP_TRANSLUCENT_IGNOREZ : RENDER_GROUP_TRANSLUCENT;
-		AddRenderableToRenderList( *info.m_pRenderList, renderable.m_pRenderable, 0,
-			group, renderable.m_nModelType, 255, renderable.m_bDisableShadowDepthCaching, false );
 	}
 }
 
+#ifndef _CERT
+ConVar r_highlight_translucent_renderables( "r_highlight_translucent_renderables", "0" );
+#endif // _CERT
+
+void CClientLeafSystem::HighlightAllTranslucentRenderables()
+{
+	for ( int i = m_Renderables.Head(); i != m_Renderables.InvalidIndex(); i = m_Renderables.Next( i ) )
+	{
+		RenderableInfo_t &info = m_Renderables[i];
+
+		int nAlpha = info.m_pAlphaProperty ? info.m_pAlphaProperty->ComputeRenderAlpha( ) : 255;
+		bool bIsTranslucent = ( nAlpha != 255 ) || ( info.m_nTranslucencyType != RENDERABLE_IS_OPAQUE ); 
+		if ( bIsTranslucent )
+		{
+			C_BaseEntity *pEntity = dynamic_cast< C_BaseEntity * >( info.m_pRenderable );
+			if ( pEntity )
+			{
+				Vector vecSurroundMins, vecSurroundMaxs;
+				pEntity->CollisionProp()->WorldSpaceSurroundingBounds( &vecSurroundMins, &vecSurroundMaxs );
+				Vector center = 0.5f * (vecSurroundMins + vecSurroundMaxs);
+				Vector extents = vecSurroundMaxs - center;
+				NDebugOverlay::Box( center, -extents, extents, 150, 150, 0, 0, 0 );
+				NDebugOverlay::EntityTextAtPosition( center, 0, pEntity->GetDebugName(), 0, 255, 255, 255, 255 );
+			}
+		}
+	}
+}
+
+//-----------------------------------------------------------------------------
+// Main entry point to build renderable lists
+//-----------------------------------------------------------------------------
 void CClientLeafSystem::BuildRenderablesList( const SetupRenderInfo_t &info )
 {
 	ASSERT_NO_REENTRY();
+
+#ifndef _CERT
+	if ( r_highlight_translucent_renderables.GetBool() )
+	{
+		HighlightAllTranslucentRenderables();
+	}
+#endif // _CERT
+
 	if ( info.m_bFastEntityRendering && r_fastreflectionfastpath.GetBool() )
 	{
 		BuildRenderablesListForFastReflections( info );
@@ -2680,21 +2954,18 @@ void CClientLeafSystem::BuildRenderablesList( const SetupRenderInfo_t &info )
 
 	if ( info.m_bFastEntityRendering )
 	{
-		int nRetained = 0;
-		for ( int i = 0; i < nCount; ++i )
-		{
-			RenderableInfo_t *pInfo = ppRenderables[i];
-			if ( !IsLeafMarker( pInfo ) && !pInfo->m_bRenderInFastReflection )
-			{
-				// Keep rejected entries available to dependent renderables in later views.
-				--pInfo->m_nRenderFrame;
-				continue;
-			}
-			ppRenderables[nRetained++] = pInfo;
-		}
-		nCount = nRetained;
+		nCount = ExtractNonFastReflectedRenderables( nCount, ppRenderables );
 	}
 
+	if ( info.m_nViewID == VIEW_SHADOW_DEPTH_TEXTURE )
+	{
+		nCount = ExtractDisableShadowDepthRenderables( nCount, ppRenderables );
+		if ( info.m_bDrawDepthViewNonCachedObjectsOnly )
+		{
+			nCount = ExtractDisableShadowDepthCacheRenderables( nCount, ppRenderables );
+		}
+	}
+	
 	if ( !info.m_bDrawTranslucentObjects )
 	{
 		nCount = ExtractTranslucentRenderables( nCount, ppRenderables );
@@ -2730,9 +3001,9 @@ RenderGroup_t CClientLeafSystem::GenerateRenderListEntry( IClientRenderable *pRe
 
 			entryOut.m_pRenderable = pRenderable;
 			entryOut.m_iWorldListInfoLeaf = 0; //info.m_RenderLeaf;			
+			entryOut.m_bShadowDepthNoCache = false;
 			entryOut.m_TwoPass = ( info.m_nTranslucencyType == RENDERABLE_IS_TWO_PASS );
 			entryOut.m_nModelType = info.m_nModelType;
-			entryOut.m_bShadowDepthNoCache = info.m_bDisableShadowDepthCaching;
 			entryOut.m_InstanceData.m_nAlpha = nAlpha;
 			if ( !bIsTranslucent )
 				return RENDER_GROUP_OPAQUE;
@@ -2743,13 +3014,14 @@ RenderGroup_t CClientLeafSystem::GenerateRenderListEntry( IClientRenderable *pRe
 
 	entryOut.m_pRenderable = NULL;
 	entryOut.m_iWorldListInfoLeaf = 0;
+	entryOut.m_bShadowDepthNoCache = false;
 	entryOut.m_TwoPass = false;
 	entryOut.m_nModelType = RENDERABLE_MODEL_ENTITY;
-	entryOut.m_bShadowDepthNoCache = false;
 	entryOut.m_InstanceData.m_nAlpha = 255;
 
 	return RENDER_GROUP_COUNT;
 }
+
 
 int CClientLeafSystem::GetEntitiesInBox( C_BaseEntity **pEntityList, int listMax, const Vector& vWorldSpaceMins, const Vector& vWorldSpaceMaxs )
 {

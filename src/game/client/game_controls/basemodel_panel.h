@@ -179,6 +179,11 @@ public:
 	virtual void OnCursorMoved( int x, int y );
 	virtual void OnMouseWheeled( int delta );
 
+	studiohdr_t* GetStudioHdr( void ) { return m_RootMDL.m_MDL.GetStudioHdr(); }
+	void SetBody( unsigned int nBody ) { m_RootMDL.m_MDL.m_nBody = nBody; }
+
+	void		 RotateYaw( float flDelta );
+
 private:
 
 	// Resource file data.
@@ -193,7 +198,7 @@ private:
 
 	int FindSequenceFromActivity( CStudioHdr *pStudioHdr, const char *pszActivity );
 
-private:
+protected:
 
 	BMPResData_t	m_BMPResData;			// Base model panel data set in the .res file.
 	QAngle			m_angPlayer;

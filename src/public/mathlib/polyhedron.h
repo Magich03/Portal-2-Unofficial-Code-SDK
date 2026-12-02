@@ -15,9 +15,6 @@
 
 #include "mathlib/mathlib.h"
 
-// Round to the Portal 2 1/524288-unit grid, with half ties toward +infinity.
-float PolyhedronFloatStandardize( float value );
-
 
 
 struct Polyhedron_IndexedLine_t
@@ -53,7 +50,7 @@ public:
 
 	virtual ~CPolyhedron( void ) {};
 	virtual void Release( void ) = 0;
-	Vector Center( void );
+	Vector Center( void ) const;
 };
 
 class CPolyhedron_AllocByNew : public CPolyhedron

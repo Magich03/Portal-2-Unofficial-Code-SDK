@@ -46,9 +46,6 @@ public:
 	virtual float			GetAmmoQuantityScale( int iAmmoIndex );
 	virtual void			LevelInitPreEntity();
 #endif
-	virtual bool			ClientCommand( CBaseEntity *pEdict, const CCommand &args );
-	virtual void			Think( void );
-	virtual void			CreateStandardEntities( void );	
 
 private:
 	// Rules change for the mega physgun
@@ -57,18 +54,17 @@ private:
 #ifdef CLIENT_DLL
 
 	DECLARE_CLIENTCLASS_NOBASE(); // This makes datatables able to access our private vars.
-public:
-	CHalfLife2();
-	virtual ~CHalfLife2();
+
 #else
 
 	DECLARE_SERVERCLASS_NOBASE(); // This makes datatables able to access our private vars.
 
 	CHalfLife2();
-	virtual ~CHalfLife2();
+	virtual ~CHalfLife2() {}
 
+	virtual void			Think( void );
 
-
+	virtual bool			ClientCommand( CBaseEntity *pEdict, const CCommand &args );
 	virtual void			PlayerSpawn( CBasePlayer *pPlayer );
 
 	virtual void			InitDefaultAIRelationships( void );
@@ -80,6 +76,9 @@ public:
 	virtual float			GetAmmoDamage( CBaseEntity *pAttacker, CBaseEntity *pVictim, int nAmmoType );
 
 	virtual bool			ShouldBurningPropsEmitLight();
+
+	virtual float			FlPlayerFallDamage( CBasePlayer *pPlayer );
+
 public:
 
 	bool AllowDamage( CBaseEntity *pVictim, const CTakeDamageInfo &info );
@@ -110,6 +109,9 @@ private:
 //-----------------------------------------------------------------------------
 inline CHalfLife2* HL2GameRules()
 {
+	// This means you're calling the game rules from the wrong project! (eg. HL2 rules from Portal)
+	Assert( dynamic_cast<CHalfLife2*>(g_pGameRules) != NULL );
+
 	return static_cast<CHalfLife2*>(g_pGameRules);
 }
 

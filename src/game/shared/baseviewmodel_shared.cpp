@@ -15,8 +15,6 @@
 #include "vguiscreen.h"
 #endif
 
-float g_fMaxViewModelLag = 1.5f;
-
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
@@ -39,11 +37,6 @@ CBaseViewModel::CBaseViewModel()
 	m_nOldAnimationParity = 0;
 	m_EntClientFlags |= ENTCLIENTFLAG_ALWAYS_INTERPOLATE;
 	RenderWithViewModels( true );
-	
-	m_flCamDriverAppliedTime = 0;
-	m_flCamDriverWeight = 0;
-	m_vecCamDriverLastPos.Init();
-	m_angCamDriverLastAng.Init();
 #endif
 
 	SetRenderColor( 255, 255, 255 );
@@ -91,9 +84,13 @@ void CBaseViewModel::Spawn( void )
 }
 
 
+#if defined ( CSTRIKE_DLL ) && !defined ( CLIENT_DLL )
+#define VGUI_CONTROL_PANELS
+#endif
 
-
-
+#if defined ( TF_DLL )
+#define VGUI_CONTROL_PANELS
+#endif
 
 //-----------------------------------------------------------------------------
 // Purpose: 
@@ -375,45 +372,8 @@ void CBaseViewModel::SendViewModelMatchingSequence( int sequence )
 #include "ivieweffects.h"
 #endif
 
-#ifdef CLIENT_DLL
-void CBaseViewModel::PostBuildTransformations( CStudioHdr *pStudioHdr, BoneVector *pos, BoneQuaternion q[] )
-{
-	int nCamDriverBone = LookupBone( "cam_driver" );
-	if ( nCamDriverBone != -1 )
-	{
-		m_flCamDriverAppliedTime = gpGlobals->curtime;		
-		VectorCopy( pos[nCamDriverBone], m_vecCamDriverLastPos );
-		QuaternionAngles( q[nCamDriverBone], m_angCamDriverLastAng );
-
-		if ( ShouldFlipViewModel() )
-		{
-			m_angCamDriverLastAng[YAW] = -m_angCamDriverLastAng[YAW];
-			m_vecCamDriverLastPos.y = -m_vecCamDriverLastPos.y;
-		}
-
-	}
-}
-#endif
-
 void CBaseViewModel::CalcViewModelView( CBasePlayer *owner, const Vector& eyePosition, const QAngle& eyeAngles )
 {
-
-#ifdef GRENADE_UNDERHAND_FEATURE_ENABLED
-#ifdef CLIENT_DLL
-	// apply viewmodel pose param
-	if ( owner )
-	{
-		CBaseCSGrenade* pGrenade = dynamic_cast<CBaseCSGrenade*>( owner->GetActiveWeapon() );
-		if ( pGrenade )
-		{
-			int iPoseParam = LookupPoseParameter( "throwcharge" );
-			if ( iPoseParam != -1 )
-				SetPoseParameter( iPoseParam, clamp(pGrenade->ApproachThrownStrength(), 0.0f, 1.0f) );
-		}
-	}
-#endif
-#endif
-
 	// UNDONE: Calc this on the server?  Disabled for now as it seems unnecessary to have this info on the server
 #if defined( CLIENT_DLL )
 	QAngle vmangoriginal = eyeAngles;
@@ -425,25 +385,7 @@ void CBaseViewModel::CalcViewModelView( CBasePlayer *owner, const Vector& eyePos
 	Vector vecForward;
 	AngleVectors( vmangoriginal, &vecForward, &vecRight, &vecUp );
 	//Vector vecOffset = Vector( viewmodel_offset_x.GetFloat(), viewmodel_offset_y.GetFloat(), viewmodel_offset_z.GetFloat() ); 
-	//if ( !m_bShouldIgnoreOffsetAndAccuracy ) // From what I can tell, m_bShouldIgnoreOffsetAndAccuracy is ALWAYS false in the original code - Wonderland_War
-	{
-#ifdef IRONSIGHT
-		CWeaponCSBase *pIronSightWeapon = (CWeaponCSBase*)owner->GetActiveWeapon();
-		if ( pIronSightWeapon )
-		{
-			CIronSightController* pIronSightController = pIronSightWeapon->GetIronSightController();
-			if ( pIronSightController && pIronSightController->IsInIronSight() )
-			{
-				float flInvIronSightAmount = ( 1.0f - pIronSightController->GetIronSightAmount() );
-
-				vecForward *= flInvIronSightAmount;
-				vecUp *= flInvIronSightAmount;
-				vecRight *=	flInvIronSightAmount;
-			}
-		}	
-#endif
-		vmorigin += (vecForward * viewmodel_offset_y.GetFloat()) + (vecUp * viewmodel_offset_z.GetFloat()) + (vecRight * viewmodel_offset_x.GetFloat());
-	}
+	vmorigin += (vecForward * viewmodel_offset_y.GetFloat()) + (vecUp * viewmodel_offset_z.GetFloat()) + (vecRight * viewmodel_offset_x.GetFloat());
 
 	// TrackIR
 	if ( IsHeadTrackingEnabled() )
@@ -458,40 +400,32 @@ void CBaseViewModel::CalcViewModelView( CBasePlayer *owner, const Vector& eyePos
 	//Allow weapon lagging
 	if ( pWeapon != NULL )
 	{
+#if defined( CLIENT_DLL )
 		if ( !prediction->InPrediction() )
+#endif
 		{
 			// add weapon-specific bob 
 			pWeapon->AddViewmodelBob( this, vmorigin, vmangles );
-#if defined ( CSTRIKE_DLL )
-			CalcViewModelLag( vmorigin, vmangles, vmangoriginal );
-#endif
 		}
 	}
 	// Add model-specific bob even if no weapon associated (for head bob for off hand models)
 	AddViewModelBob( owner, vmorigin, vmangles );
-#if !defined ( CSTRIKE_DLL ) && !defined ( PORTAL2 )
-	// This was causing weapon jitter when rotating in updated CS:S; original Source had this in above InPrediction block  07/14/10
-	// Add lag	
+	// Add lag
 	CalcViewModelLag( vmorigin, vmangles, vmangoriginal );
-#endif
 
+#if defined( CLIENT_DLL )
 	if ( !prediction->InPrediction() )
 	{
-#ifdef PORTAL2
-		// This fixes viewmodel lag looking weird in multiplayer,
-		// this wasn't in the csgo leak but it's in the modern build of Portal 2.
-		CalcViewModelLag( vmorigin, vmangles, vmangoriginal );
-#endif
 		// Let the viewmodel shake at about 10% of the amplitude of the player's view
 		ACTIVE_SPLITSCREEN_PLAYER_GUARD_ENT( GetOwner() );
 		GetViewEffects()->ApplyShake( vmorigin, vmangles, 0.1 );	
 	}
+#endif
 
 	SetLocalOrigin( vmorigin );
 	SetLocalAngles( vmangles );
 
-#endif //#if defined( CLIENT_DLL )
-
+#endif
 }
 
 //-----------------------------------------------------------------------------
@@ -581,6 +515,7 @@ static void RecvProxy_Weapon( const CRecvProxyData *pData, void *pStruct, void *
 
 
 IMPLEMENT_NETWORKCLASS_ALIASED( BaseViewModel, DT_BaseViewModel )
+LINK_ENTITY_TO_CLASS_ALIASED( viewmodel, BaseViewModel );
 
 BEGIN_NETWORK_TABLE_NOBASE(CBaseViewModel, DT_BaseViewModel)
 #if !defined( CLIENT_DLL )
@@ -617,8 +552,6 @@ BEGIN_NETWORK_TABLE_NOBASE(CBaseViewModel, DT_BaseViewModel)
 
 #endif
 END_NETWORK_TABLE()
-
-LINK_ENTITY_TO_CLASS_ALIASED( viewmodel, BaseViewModel );
 
 #ifdef CLIENT_DLL
 

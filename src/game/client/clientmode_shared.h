@@ -13,7 +13,7 @@
 #endif
 
 #include "iclientmode.h"
-#include "GameEventListener.h"
+#include "gameeventlistener.h"
 #include <baseviewport.h>
 
 class CBaseHudChat;
@@ -112,6 +112,7 @@ protected:
 
 	int			GetSplitScreenPlayerSlot() const;
 
+private:
 	// Message mode handling
 	// All modes share a common chat interface
 	CBaseHudChat			*m_pChatElement;

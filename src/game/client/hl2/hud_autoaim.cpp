@@ -11,11 +11,11 @@
 #include "iclientmode.h"
 #include "c_basehlplayer.h"
 #include "view_scene.h"
-#include "engine/IEngineSound.h"
-#include "vgui_controls/AnimationController.h"
-#include "vgui_controls/Controls.h"
-#include "vgui_controls/Panel.h"
-#include "vgui/ISurface.h"
+#include "engine/ienginesound.h"
+#include "vgui_controls/animationcontroller.h"
+#include "vgui_controls/controls.h"
+#include "vgui_controls/panel.h"
+#include "vgui/isurface.h"
 #include "iviewrender.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -45,6 +45,8 @@ class CHUDAutoAim : public CHudElement, public vgui::Panel
 	DECLARE_CLASS_SIMPLE( CHUDAutoAim, vgui::Panel );
 public:
 	CHUDAutoAim( const char *pElementName );
+	virtual ~CHUDAutoAim();
+
 	void ApplySchemeSettings( IScheme *scheme );
 	void Init( void );
 	void VidInit( void );
@@ -78,9 +80,29 @@ DECLARE_HUDELEMENT( CHUDAutoAim );
 CHUDAutoAim::CHUDAutoAim( const char *pElementName ) :
 	CHudElement( pElementName ), BaseClass( NULL, "HUDAutoAim" )
 {
-	vgui::Panel *pParent = g_pClientMode->GetViewport();
+	vgui::Panel *pParent = GetClientMode()->GetViewport();
 	SetParent( pParent );
 	SetHiddenBits( HIDEHUD_CROSSHAIR );
+
+	m_textureID_ActiveReticle = -1;
+	m_textureID_FixedReticle = -1;
+}
+CHUDAutoAim::~CHUDAutoAim()
+{
+	// Try not to leave crap lying around
+	if ( surface() )
+	{
+		if ( m_textureID_ActiveReticle != -1 )
+		{
+			surface()->DestroyTextureID( m_textureID_ActiveReticle );
+			m_textureID_ActiveReticle = -1;
+		}
+		if ( m_textureID_FixedReticle != -1 )
+		{
+			surface()->DestroyTextureID( m_textureID_FixedReticle );
+			m_textureID_FixedReticle = -1;
+		}
+	}
 }
 
 void CHUDAutoAim::ApplySchemeSettings( IScheme *scheme )
@@ -102,11 +124,18 @@ void CHUDAutoAim::VidInit( void )
 	SetAlpha( 255 );
 	Init();
 
-	m_textureID_ActiveReticle = vgui::surface()->CreateNewTextureID();
-	vgui::surface()->DrawSetTextureFile( m_textureID_ActiveReticle, "vgui/hud/autoaim", true, false );
-
-	m_textureID_FixedReticle = vgui::surface()->CreateNewTextureID();
-	vgui::surface()->DrawSetTextureFile( m_textureID_FixedReticle, "vgui/hud/xbox_reticle", true, false );
+#if !defined( PORTAL2 )
+	if ( m_textureID_ActiveReticle == -1 )
+	{
+		m_textureID_ActiveReticle = vgui::surface()->CreateNewTextureID();
+		vgui::surface()->DrawSetTextureFile( m_textureID_ActiveReticle, "vgui/hud/autoaim", true, false );
+	}
+	if ( m_textureID_FixedReticle == -1 )
+	{
+		m_textureID_FixedReticle = vgui::surface()->CreateNewTextureID();
+		vgui::surface()->DrawSetTextureFile( m_textureID_FixedReticle, "vgui/hud/xbox_reticle", true, false );
+	}
+#endif
 }
 
 //-----------------------------------------------------------------------------
@@ -116,10 +145,10 @@ void CHUDAutoAim::VidInit( void )
 //-----------------------------------------------------------------------------
 bool CHUDAutoAim::ShouldDraw( void )
 {	
-	C_BaseHLPlayer *pLocalPlayer = (C_BaseHLPlayer *)C_BasePlayer::GetLocalPlayer();
+	C_BaseHLPlayer *pLocalPlayer = dynamic_cast< C_BaseHLPlayer* >( C_BasePlayer::GetLocalPlayer() );
 	if ( pLocalPlayer )
 	{
-		if( !pLocalPlayer->m_HL2Local.m_bDisplayReticle )
+		if ( !pLocalPlayer->m_HL2Local.m_bDisplayReticle )
 		{
 			return false;
 		}
@@ -145,7 +174,7 @@ void CHUDAutoAim::OnThink()
 	BaseClass::OnThink();
 
 	// Get the HL2 player
-	C_BaseHLPlayer *pLocalPlayer = (C_BaseHLPlayer *)C_BasePlayer::GetLocalPlayer();
+	C_BaseHLPlayer *pLocalPlayer = dynamic_cast< C_BaseHLPlayer* >( C_BasePlayer::GetLocalPlayer() );
 	if ( pLocalPlayer == NULL )
 	{
 		// Just turn the autoaim crosshair off.
@@ -420,12 +449,12 @@ void CHUDAutoAim::Paint()
 		vert[3].Init( Vector2D( xCenter + xMod, yCenter - yMod ), uv22 );
 
 		Color	clr;
-		clr = gHUD.m_clrNormal;
+		clr = GetHud().m_clrNormal;
 		int r,g,b,a;
 		clr.GetColor( r,g,b,a );
 
-		C_BaseHLPlayer *pLocalPlayer = (C_BaseHLPlayer *)C_BasePlayer::GetLocalPlayer();
-		if( pLocalPlayer && pLocalPlayer->m_HL2Local.m_hAutoAimTarget.Get() )
+		C_BaseHLPlayer *pLocalPlayer = dynamic_cast< C_BaseHLPlayer* >( C_BasePlayer::GetLocalPlayer() );
+		if ( pLocalPlayer && pLocalPlayer->m_HL2Local.m_hAutoAimTarget.Get() )
 		{
 			r = 250; 
 			g = 138;

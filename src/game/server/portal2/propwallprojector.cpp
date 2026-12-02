@@ -1,133 +1,152 @@
-#include "cbase.h"
-#include "soundenvelope.h"
-#include "propwallprojector.h"
-#include "projectedwallentity.h"
+//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
+//
+// Purpose: 
+//
+//=====================================================================================//
 
-#if !defined ( NO_PROJECTED_WALL )
+#include "cbase.h"					// for pch
+#include "propwallprojector.h"	// header for class def
+#include "info_placement_helper.h"	// we make a placement helper at the endpoint of the first projected wall
+#include "soundenvelope.h"
+#include "projected_entity_ambient_sound_proxy.h"
+
+
+// memdbgon must be the last include file in a .cpp file!!!
+#include "tier0/memdbgon.h"
 
 BEGIN_DATADESC( CPropWallProjector )
-
 	DEFINE_SOUNDPATCH( m_pAmbientSound ),
 	DEFINE_SOUNDPATCH( m_pAmbientMusic ),
-	DEFINE_FIELD( m_hAmbientSoundProxy, FIELD_EHANDLE ),
-
+	DEFINE_FIELD( m_hAmbientSoundProxy, FIELD_EHANDLE )
 END_DATADESC()
 
 LINK_ENTITY_TO_CLASS( prop_wall_projector, CPropWallProjector );
 
+char CPropWallProjector::s_AmbientBridgeMusic[64] = { '\0' };
+
+#define PORTAL_WALL_PROJECTOR_MODEL_NAME "models/props/wall_emitter.mdl"
+
 CPropWallProjector::CPropWallProjector()
+	: m_pAmbientSound( NULL ),
+	  m_pAmbientMusic( NULL ),
+	  m_hAmbientSoundProxy( NULL )
 {
-	m_pAmbientSound = NULL;
-	m_pAmbientMusic = NULL;
-	m_hAmbientSoundProxy = NULL;
 }
 
 CPropWallProjector::~CPropWallProjector()
 {
-	CSoundEnvelopeController &controller = CSoundEnvelopeController::GetController();
-	if ( m_pAmbientSound )
+	// Destroy the sound
+	if( m_pAmbientSound )
 	{
+		CSoundEnvelopeController &controller = CSoundEnvelopeController::GetController();
 		controller.Shutdown( m_pAmbientSound );
 		controller.SoundDestroy( m_pAmbientSound );
 	}
 
-	if ( m_pAmbientMusic )
+	// Stop the ambient music
+	if( m_pAmbientMusic )
 	{
+		CSoundEnvelopeController &controller = CSoundEnvelopeController::GetController();
 		controller.Shutdown( m_pAmbientMusic );
 		controller.SoundDestroy( m_pAmbientMusic );
 	}
 
-	if ( m_hAmbientSoundProxy )
+	// Remove sound proxy entity
+	if( m_hAmbientSoundProxy != NULL )
 		UTIL_Remove( m_hAmbientSoundProxy );
 }
 
 void CPropWallProjector::Spawn( void )
 {
 	BaseClass::Spawn();
+
 	Precache();
-	SetModel( "models/props/wall_emitter.mdl" );
+
+	SetModel( PORTAL_WALL_PROJECTOR_MODEL_NAME );
 	SetSolid( SOLID_VPHYSICS );
-	if ( !m_hAmbientSoundProxy )
-	{
-		ProjectedEntityAmbientSoundProxy *pSoundProxy = ProjectedEntityAmbientSoundProxy::Create(this);
-		if (pSoundProxy)
-		{
-			m_hAmbientSoundProxy = pSoundProxy;
-			AddEffects( 1024 );
-			return;
-		}
-		m_hAmbientSoundProxy = NULL;
-	}
-	AddEffects( 1024 );
+
+	// Use an ambient sound proxy
+	if( m_hAmbientSoundProxy == NULL )
+		m_hAmbientSoundProxy = ProjectedEntityAmbientSoundProxy::Create( this );
+
+	AddEffects( EF_MARKED_FOR_FAST_REFLECTION );
 }
 
+//-----------------------------------------------------------------------------
+// Purpose: 
+//-----------------------------------------------------------------------------
 void CPropWallProjector::Precache( void )
 {
-	PrecacheModel("models/props/wall_emitter.mdl");
-	PrecacheScriptSound("VFX.BridgeGlow");
+	// Precache the  model
+	PrecacheModel( PORTAL_WALL_PROJECTOR_MODEL_NAME );
 
-	if (V_stristr( gpGlobals->mapname.ToCStr(), "puzzlemaker" ))
+	// Precache the sounds
+	PrecacheScriptSound( "VFX.BridgeGlow" );
+
+	if( V_stristr( STRING( gpGlobals->mapname ), "puzzlemaker" ) )
 	{
-		V_snprintf(s_AmbientBridgeMusic, 64, "music.ctc_lbout");
+		V_snprintf( s_AmbientBridgeMusic, sizeof( s_AmbientBridgeMusic ), "music.ctc_lbout" );
 	}
 	else
 	{
-		V_snprintf( s_AmbientBridgeMusic, 64, "music.%s_lbout", gpGlobals->mapname.ToCStr() );
+		V_snprintf( s_AmbientBridgeMusic, sizeof( s_AmbientBridgeMusic ), "music.%s_lbout", STRING( gpGlobals->mapname ) );
 	}
-	if (PrecacheScriptSound(s_AmbientBridgeMusic) == -1)
+	HSOUNDSCRIPTHASH tempMusicHash = PrecacheScriptSound( s_AmbientBridgeMusic );
+	if( tempMusicHash == SOUNDEMITTER_INVALID_HASH )
 	{
-		V_snprintf(s_AmbientBridgeMusic, 64, "music.sp_all_maps_lbout");
-		PrecacheScriptSound(s_AmbientBridgeMusic);
+		V_snprintf( s_AmbientBridgeMusic, sizeof( s_AmbientBridgeMusic ), "music.sp_all_maps_lbout" );
+		tempMusicHash = PrecacheScriptSound( s_AmbientBridgeMusic );
+		Assert( tempMusicHash != SOUNDEMITTER_INVALID_HASH );
 	}
 }
 
-void CPropWallProjector::Project( void )
+void CPropWallProjector::Project()
 {
-	CReliableBroadcastRecipientFilter filter;
-
-	CSoundEnvelopeController &controller = CSoundEnvelopeController::GetController();
-
 	BaseClass::Project();
-	if (!m_pAmbientSound)
+	
+	if( !m_pAmbientSound )
 	{
-		filter.AddAllPlayers();
-		filter.MakeReliable();
+		CSoundEnvelopeController &controller = CSoundEnvelopeController::GetController();
+		CReliableBroadcastRecipientFilter filter;
 
 		m_pAmbientSound = controller.SoundCreate( filter, m_hAmbientSoundProxy->entindex(), "VFX.BridgeGlow" );
-		controller.Play( m_pAmbientSound, 1.0, 100.0, 0 );
+		controller.Play( m_pAmbientSound, VOL_NORM, PITCH_NORM );
 	}
 
-	if (!m_pAmbientMusic)
+	// Start the ambient music
+	if( !m_pAmbientMusic )
 	{
-		filter.AddAllPlayers();
-		filter.MakeReliable();
-		
-		m_pAmbientMusic = controller.SoundCreate( filter, m_hAmbientSoundProxy->entindex(), CPropWallProjector::s_AmbientBridgeMusic);
-		controller.Play( m_pAmbientMusic, 1.0, 100.0 );
+		CSoundEnvelopeController &controller = CSoundEnvelopeController::GetController();
+		CReliableBroadcastRecipientFilter filter;
+		m_pAmbientMusic = controller.SoundCreate( filter, m_hAmbientSoundProxy->entindex(), s_AmbientBridgeMusic );
+		controller.Play( m_pAmbientMusic, VOL_NORM, PITCH_NORM );
 	}
 }
 
-void CPropWallProjector::Shutdown( void )
+void CPropWallProjector::Shutdown()
 {
-	CSoundEnvelopeController &controller = CSoundEnvelopeController::GetController();
 	BaseClass::Shutdown();
-	if (m_pAmbientSound)
+
+	// Stop the ambient sound
+	if( m_pAmbientSound )
 	{
+		CSoundEnvelopeController &controller = CSoundEnvelopeController::GetController();
 		controller.Shutdown( m_pAmbientSound );
 		controller.SoundDestroy( m_pAmbientSound );
 		m_pAmbientSound = NULL;
 	}
-	if (m_pAmbientMusic)
+
+	// Stop the ambient music
+	if( m_pAmbientMusic )
 	{
+		CSoundEnvelopeController &controller = CSoundEnvelopeController::GetController();
 		controller.Shutdown( m_pAmbientMusic );
 		controller.SoundDestroy( m_pAmbientMusic );
 		m_pAmbientMusic = NULL;
 	}
 }
 
-CBaseProjectedEntity *CPropWallProjector::CreateNewProjectedEntity( void )
+CBaseProjectedEntity * CPropWallProjector::CreateNewProjectedEntity( void )
 {
-	 return CProjectedWallEntity::CreateNewInstance();
+	return CProjectedWallEntity::CreateNewInstance();
 }
-
-#endif // NO_PROJECTED_WALL

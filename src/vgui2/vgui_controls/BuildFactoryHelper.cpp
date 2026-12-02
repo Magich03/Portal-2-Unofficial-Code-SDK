@@ -4,12 +4,12 @@
 //
 // $NoKeywords: $
 //=============================================================================//
-#include "vgui/IVGui.h"
-#include "vgui_controls/MessageMap.h"
+#include "vgui/ivgui.h"
+#include "vgui_controls/messagemap.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
-#include "vgui_controls/Panel.h"
+#include "vgui_controls/panel.h"
 
 using namespace vgui;
 

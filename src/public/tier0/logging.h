@@ -24,7 +24,7 @@
 #endif
 
 // Used by CColorizedLoggingListener
-#if defined( _WIN32 )
+#if defined( _WIN32 ) || (defined(POSIX) && !defined(_GAMECONSOLE))
 #include "tier0/win32consoleio.h"
 #endif
 
@@ -123,7 +123,7 @@ const int MAX_LOGGING_LISTENER_COUNT = 16;
 // An invalid color set on a channel to imply that it should use
 // a device-dependent default color where applicable.
 //-----------------------------------------------------------------------------
-static Color UNSPECIFIED_LOGGING_COLOR( 0, 0, 0, 0 );
+const Color UNSPECIFIED_LOGGING_COLOR( 0, 0, 0, 0 );
 
 //-----------------------------------------------------------------------------
 // An ID returned by the logging system to refer to a logging channel.
@@ -133,7 +133,7 @@ typedef int LoggingChannelID_t;
 //-----------------------------------------------------------------------------
 // A sentinel value indicating an invalid logging channel ID.
 //-----------------------------------------------------------------------------
-static LoggingChannelID_t INVALID_LOGGING_CHANNEL_ID = -1;
+const LoggingChannelID_t INVALID_LOGGING_CHANNEL_ID = -1;
 
 //-----------------------------------------------------------------------------
 // The severity of a logging operation.
@@ -284,7 +284,7 @@ public:
 		  else
 #endif
 		  {
-#ifndef _CERT
+#if !defined( _CERT ) && !defined( DBGFLAG_STRINGS_STRIP )
 			  if ( !m_bQuietPrintf )
 			  {
 				  _tprintf( _T("%s"), pMessage );
@@ -337,7 +337,7 @@ public:
 // A logging listener with Win32 console API color support which which prints 
 // to stdout and the debug channel.
 //-----------------------------------------------------------------------------
-#ifndef _X360
+#if !defined(_GAMECONSOLE)
 class CColorizedLoggingListener : public CSimpleLoggingListener
 {
 public:
@@ -377,7 +377,7 @@ public:
 
 	Win32ConsoleColorContext_t m_ColorContext;
 };
-#endif // !_X360
+#endif // !_GAMECONSOLE
 
 
 //-----------------------------------------------------------------------------
@@ -474,9 +474,15 @@ public:
 	bool HasTag( LoggingChannelID_t channelID, const char *pTag ) const { return GetChannel( channelID )->HasTag( pTag ); }
 	
 	//-----------------------------------------------------------------------------
+	// Returns true if the given channel has been initialized.
+	// The main purpose is catching m_nChannelCount being zero because no channels have been registered.
+	//-----------------------------------------------------------------------------
+	bool IsValidChannelID( LoggingChannelID_t channelID ) const { return ( channelID >= 0 ) && ( channelID < m_nChannelCount ); }
+	
+	//-----------------------------------------------------------------------------
 	// Returns true if the given channel will spew at the given severity level.
 	//-----------------------------------------------------------------------------
-	bool IsChannelEnabled( LoggingChannelID_t channelID, LoggingSeverity_t severity ) const { return GetChannel( channelID )->IsEnabled( severity ); }
+	bool IsChannelEnabled( LoggingChannelID_t channelID, LoggingSeverity_t severity ) const { return IsValidChannelID( channelID ) && GetChannel( channelID )->IsEnabled( severity ); }
 
 	//-----------------------------------------------------------------------------
 	// Functions to set the spew level of a channel either directly by ID or 
@@ -537,7 +543,7 @@ public:
 	//-----------------------------------------------------------------------------
 	// Returns whether the specified logging listener is registered.
 	//-----------------------------------------------------------------------------
-	bool IsListenerRegistered( ILoggingListener *pListener ) const;
+	bool IsListenerRegistered( ILoggingListener *pListener );
 
 	//-----------------------------------------------------------------------------
 	// Clears out all of the current logging state (removes all listeners, 
@@ -557,6 +563,7 @@ public:
 	// Logs a message to the specified channel using a given severity and 
 	// spew color.  Passing in UNSPECIFIED_LOGGING_COLOR for 'color' allows
 	// the logging listeners to provide a default.
+	// NOTE: test 'IsChannelEnabled(channelID,severity)' before calling this!
 	//-----------------------------------------------------------------------------
 	LoggingResponse_t LogDirect( LoggingChannelID_t channelID, LoggingSeverity_t severity, Color color, const tchar *pMessage );
 	
@@ -658,7 +665,11 @@ private:
 //////////////////////////////////////////////////////////////////////////
 
 // This macro will resolve to the most appropriate overload of LoggingSystem_Log() depending on the number of parameters passed in.
+#ifdef DBGFLAG_STRINGS_STRIP
+#define InternalMsg( Channel, Severity, /* [Color], Message, */ ... ) do { if ( Severity == LS_ERROR && LoggingSystem_IsChannelEnabled( Channel, Severity ) ) LoggingSystem_Log( Channel, Severity, /* [Color], Message, */ ##__VA_ARGS__ ); } while( 0 )
+#else
 #define InternalMsg( Channel, Severity, /* [Color], Message, */ ... ) do { if ( LoggingSystem_IsChannelEnabled( Channel, Severity ) ) LoggingSystem_Log( Channel, Severity, /* [Color], Message, */ ##__VA_ARGS__ ); } while( 0 )
+#endif
 
 //-----------------------------------------------------------------------------
 // New macros, use these!
@@ -671,7 +682,11 @@ private:
 #define Log_Msg( Channel, /* [Color], Message, */ ... ) InternalMsg( Channel, LS_MESSAGE, /* [Color], Message, */ ##__VA_ARGS__ )
 #define Log_Warning( Channel, /* [Color], Message, */ ... ) InternalMsg( Channel, LS_WARNING, /* [Color], Message, */ ##__VA_ARGS__ )
 #define Log_Error( Channel, /* [Color], Message, */ ... ) InternalMsg( Channel, LS_ERROR, /* [Color], Message, */ ##__VA_ARGS__ )
+#ifdef DBGFLAG_STRINGS_STRIP
+#define Log_Assert( ... ) LR_CONTINUE
+#else
 #define Log_Assert( Message, ... ) LoggingSystem_LogAssert( Message, ##__VA_ARGS__ )
+#endif
 
 
 #define DECLARE_LOGGING_CHANNEL( Channel ) extern LoggingChannelID_t Channel

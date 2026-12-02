@@ -60,4 +60,9 @@ struct studiohdr_t;
 #include "npcevent.h"
 #include "debugoverlay_shared.h"
 
+#if defined USES_ECON_ITEMS
+#include "econ_item_schema.h"
+#include "econ_item_view.h"
+#endif
+
 #endif // CBASE_H

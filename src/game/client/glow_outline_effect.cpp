@@ -10,6 +10,9 @@
 #include "shaderapi/ishaderapi.h"
 #include "materialsystem/imaterialvar.h"
 #include "view_shared.h"
+#if defined( PORTAL2_PUZZLEMAKER )
+#include "puzzlemaker/puzzlemaker.h"
+#endif // PORTAL2_PUZZLEMAKER
 
 #define FULL_FRAME_TEXTURE "_rt_FullFrameFB"
 
@@ -74,29 +77,25 @@ void CGlowObjectManager::RenderGlowModels( const CViewSetup *pSetup, int nSplitS
 	
 	pRenderContext->ClearColor3ub( 0, 0, 0 );
 	pRenderContext->ClearBuffers( true, false, false );
-	
-	ShaderStencilState_t stencilState;
-	stencilState.m_nWriteMask = 0xFFFFFFFF;
-	stencilState.m_nTestMask = 0xFFFFFFFF;
-	stencilState.m_ZFailOp = SHADER_STENCILOP_KEEP;
-	stencilState.m_FailOp = SHADER_STENCILOP_KEEP;
-	stencilState.m_PassOp = SHADER_STENCILOP_KEEP;
-	stencilState.m_CompareFunc = SHADER_STENCILFUNC_ALWAYS;
-	stencilState.m_nReferenceValue = 0;
-	stencilState.m_bEnable = false;
-	pRenderContext->SetStencilState( stencilState );
-	
-	// Set override material for glow color
-	IMaterial *pMatGlowColor = NULL;
 
-	pMatGlowColor = materials->FindMaterial( "dev/glow_color", TEXTURE_GROUP_OTHER, true );
-	
+	ShaderStencilState_t stencilStateDisable;
+	stencilStateDisable.m_bEnable = false;
+	pRenderContext->SetStencilState( stencilStateDisable );
+
+	// Set override material for glow color
+	IMaterial *pMatGlowColor = materials->FindMaterial( "dev/glow_color", TEXTURE_GROUP_OTHER, true );
+	g_pStudioRender->ForcedMaterialOverride( pMatGlowColor );
+
 	//==================//
 	// Draw the objects //
 	//==================//
+
 	if ( bPuzzleMakerPath )
 	{
-		//g_pPuzzleMaker->RenderPuzzleMakerGlow();
+#if defined( PORTAL2_PUZZLEMAKER )
+		// Render the puzzlemaker's glowy things:
+		g_pPuzzleMaker->RenderPuzzleMakerGlow();
+#endif // PORTAL2_PUZZLEMAKER
 	}
 	else
 	{
@@ -105,19 +104,28 @@ void CGlowObjectManager::RenderGlowModels( const CViewSetup *pSetup, int nSplitS
 			if ( m_GlowObjectDefinitions[i].IsUnused() || !m_GlowObjectDefinitions[i].ShouldDraw( nSplitScreenSlot ) )
 				continue;
 
-			g_pStudioRender->ForcedMaterialOverride( pMatGlowColor );
 			render->SetBlend( m_GlowObjectDefinitions[i].m_flGlowAlpha );
 			Vector vGlowColor = m_GlowObjectDefinitions[i].m_vGlowColor * m_GlowObjectDefinitions[i].m_flGlowAlpha;
 			render->SetColorModulation( &vGlowColor[0] ); // This only sets rgb, not alpha
 
 			m_GlowObjectDefinitions[i].DrawModel();
-		}
+		}	
 	}
 
 	g_pStudioRender->ForcedMaterialOverride( NULL );
 	render->SetColorModulation( vOrigColor.Base() );
 	render->SetBlend( flOrigBlend );
 	
+	if ( IsX360() )
+	{
+		Rect_t rect;
+		rect.x = rect.y = 0;
+		rect.width = GLOW_360_RT_WIDTH;
+		rect.height = GLOW_360_RT_HEIGHT;
+
+		pRenderContext->CopyRenderTargetToTextureEx( pRtFullFrame, 0, &rect, &rect );
+	}
+
 	pRenderContext->PopRenderTargetAndViewport();
 }
 
@@ -134,18 +142,24 @@ void CGlowObjectManager::ApplyEntityGlowEffects( const CViewSetup *pSetup, int n
 	g_pStudioRender->ForcedMaterialOverride( pMatGlowColor );
 
 	ShaderStencilState_t stencilStateEnable;
-	stencilStateEnable.m_PassOp = SHADER_STENCILOP_SET_TO_REFERENCE;
-	stencilStateEnable.m_ZFailOp = SHADER_STENCILOP_SET_TO_REFERENCE;
 	stencilStateEnable.m_bEnable = true;
 	stencilStateEnable.m_nReferenceValue = 1;
+	stencilStateEnable.m_CompareFunc = SHADER_STENCILFUNC_ALWAYS;
+	stencilStateEnable.m_PassOp = SHADER_STENCILOP_SET_TO_REFERENCE;
+	stencilStateEnable.m_FailOp = SHADER_STENCILOP_KEEP;
+	stencilStateEnable.m_ZFailOp = SHADER_STENCILOP_SET_TO_REFERENCE;
 	pRenderContext->SetStencilState( stencilStateEnable );
 	pRenderContext->OverrideDepthEnable( true, false );
 	pRenderContext->OverrideColorWriteEnable( true, false );
-	
+
 	int iNumGlowObjects = 0;
 	if ( bPuzzleMakerPath )
 	{
-		//g_pPuzzleMaker->RenderPuzzleMakerGlow();
+#if defined( PORTAL2_PUZZLEMAKER )
+		// Render the puzzlemaker's glowy things:
+		g_pPuzzleMaker->RenderPuzzleMakerGlow();
+		iNumGlowObjects++;
+#endif // PORTAL2_PUZZLEMAKER
 	}
 	else
 	{
@@ -153,7 +167,7 @@ void CGlowObjectManager::ApplyEntityGlowEffects( const CViewSetup *pSetup, int n
 		{
 			if ( m_GlowObjectDefinitions[i].IsUnused() || !m_GlowObjectDefinitions[i].ShouldDraw( nSplitScreenSlot ) )
 				continue;
-			
+
 			m_GlowObjectDefinitions[i].DrawModel();
 			iNumGlowObjects++;
 		}
@@ -162,8 +176,8 @@ void CGlowObjectManager::ApplyEntityGlowEffects( const CViewSetup *pSetup, int n
 	ShaderStencilState_t stencilStateDisable;
 	stencilStateDisable.m_bEnable = false;
 	pRenderContext->SetStencilState( stencilStateDisable );
-	pRenderContext->OverrideDepthEnable( false, true );
-	pRenderContext->OverrideColorWriteEnable( false, false );	
+	pRenderContext->OverrideDepthEnable( false, false );
+	pRenderContext->OverrideColorWriteEnable( false, false );
 	g_pStudioRender->ForcedMaterialOverride( NULL );
 
 	// If there aren't any objects to glow, don't do all this other stuff
@@ -296,6 +310,10 @@ void CGlowObjectManager::ApplyEntityGlowEffects( const CViewSetup *pSetup, int n
 	// Pop RT
 	pRenderContext->PopRenderTargetAndViewport();
 
+#ifdef _PS3
+	pRenderContext->FlushTextureCache();
+#endif // _PS3
+
 	{
 		//=======================================================================================================//
 		// At this point, pRtQuarterSize0 is filled with the fully colored glow around everything as solid glowy //
@@ -339,15 +357,18 @@ void CGlowObjectManager::GlowObjectDefinition_t::DrawModel()
 	RenderableInstance_t instance;
 	instance.m_nAlpha = (uint8)( m_flGlowAlpha * 255.0f );
 
-	m_hEntity->DrawModel( STUDIO_RENDER | STUDIO_SKIP_FLEXES | STUDIO_DONOTMODIFYSTENCILSTATE | STUDIO_NOLIGHTING_OR_CUBEMAP | STUDIO_SKIP_DECALS, instance );
-	C_BaseEntity *pAttachment = m_hEntity->FirstMoveChild();
-
-	while ( pAttachment != NULL )
+	if ( m_hEntity.Get() )
 	{
-		if ( pAttachment->ShouldDraw() )
+		m_hEntity->DrawModel( STUDIO_RENDER | STUDIO_SKIP_FLEXES | STUDIO_DONOTMODIFYSTENCILSTATE | STUDIO_NOLIGHTING_OR_CUBEMAP | STUDIO_SKIP_DECALS, instance );
+		C_BaseEntity *pAttachment = m_hEntity->FirstMoveChild();
+
+		while ( pAttachment != NULL )
 		{
-			pAttachment->DrawModel( STUDIO_RENDER | STUDIO_SKIP_FLEXES | STUDIO_DONOTMODIFYSTENCILSTATE | STUDIO_NOLIGHTING_OR_CUBEMAP | STUDIO_SKIP_DECALS, instance );
+			if ( pAttachment->ShouldDraw() )
+			{
+				pAttachment->DrawModel( STUDIO_RENDER | STUDIO_SKIP_FLEXES | STUDIO_DONOTMODIFYSTENCILSTATE | STUDIO_NOLIGHTING_OR_CUBEMAP | STUDIO_SKIP_DECALS, instance );
+			}
+			pAttachment = pAttachment->NextMovePeer();
 		}
-		pAttachment = pAttachment->NextMovePeer();
 	}
 }

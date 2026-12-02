@@ -126,7 +126,7 @@ public:
 	void RequestOverwriteSaveGame( int nSaveGameIndex );
 	void ConfirmOverwriteSaveGame();
 
-	void ScreenshotLoaded( const FileAsyncRequest_t &asyncRequest, int numReadBytes, FSAsyncStatus_t err );
+	void ScreenshotLoaded( CUtlBuffer& tgaBuffer, const char* pszFilename, FSAsyncStatus_t err );
 	void LoadSaveGameFromContainer( const char *pMapName, const char *pFilename );
 
 	bool IsInputEnabled() { return m_bInputEnabled; }

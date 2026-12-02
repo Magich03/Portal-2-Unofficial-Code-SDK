@@ -8,10 +8,10 @@
 // $NoKeywords: $
 //=============================================================================//
 
-#include <vgui/KeyCode.h>
+#include <vgui/keycode.h>
 
-#include <vgui_controls/QueryBox.h>
-#include <vgui_controls/TextImage.h>
+#include <vgui_controls/querybox.h>
+#include <vgui_controls/textimage.h>
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include <tier0/memdbgon.h>

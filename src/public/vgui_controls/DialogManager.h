@@ -14,7 +14,7 @@
 
 #include <utllinkedlist.h>
 #include <keyvalues.h>
-#include <vgui_controls/PHandle.h>
+#include <vgui_controls/phandle.h>
 
 namespace vgui
 {

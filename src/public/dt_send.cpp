@@ -12,6 +12,7 @@
 #include "mathlib/vector.h"
 #include "tier0/dbg.h"
 #include "dt_utlvector_common.h"
+#include "networkvar.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -315,7 +316,7 @@ float AssignRangeMultiplier( int nBits, double range )
 		int i;
 		for ( i=0; i < ARRAYSIZE( multipliers ); i++ )
 		{
-			float fHighLowMul = (float)( iHighValue / range ) * multipliers[i];
+			fHighLowMul = (float)( iHighValue / range ) * multipliers[i];
 			if ( (unsigned long)(fHighLowMul * range) > iHighValue ||
 				(fHighLowMul * range) > (double)iHighValue )
 			{
@@ -381,7 +382,7 @@ SendProp SendPropFloat(
 
 	ret.m_Type = DPT_Float;
 	ret.m_pVarName = pVarName;
-	ret.SetOffset( offset );
+	ret.SetOffsetAndNetworkVarFlags( offset );
 	ret.m_nBits = nBits;
 	ret.SetFlags( flags );
 	ret.m_fLowValue = fLowValue;
@@ -390,6 +391,15 @@ SendProp SendPropFloat(
 	ret.SetPriority( priority );
 	if( ret.GetFlags() & (SPROP_COORD | SPROP_NOSCALE | SPROP_NORMAL | SPROP_COORD_MP | SPROP_COORD_MP_LOWPRECISION | SPROP_COORD_MP_INTEGRAL ) )
 		ret.m_nBits = 0;
+
+	// If this is pointing at a CNetworkVector, it must be a CNetworkVectorXYZ or else the CNetworkVector won't generate
+	// changes at the offset of each float inside the vector properly.
+	bool bIsANetworkVar = ret.AreNetworkVarFlagsSet( NETWORKVAR_IS_A_VECTOR );
+	bool bIsANetworkVarXYZ = ret.AreNetworkVarFlagsSet( NETWORKVAR_VECTOR_XYZ_FLAG );
+	bool bIsANetworkVarXY_SeparateZ = ret.AreNetworkVarFlagsSet( NETWORKVAR_VECTOR_XY_SEPARATEZ_FLAG );
+
+	if ( bIsANetworkVar && !bIsANetworkVarXYZ && !bIsANetworkVarXY_SeparateZ )
+		Error( "SendPropFloat( %s ) is referencing a CNetworkVector, but must be referencing a CNetworkVectorXYZ or CNetworkVectorXY_SeparateZ", pVarName );
 
 	return ret;
 }
@@ -418,7 +428,7 @@ SendProp SendPropVector(
 
 	ret.m_Type = DPT_Vector;
 	ret.m_pVarName = pVarName;
-	ret.SetOffset( offset );
+	ret.SetOffsetAndNetworkVarFlags( offset );
 	ret.m_nBits = nBits;
 	ret.SetFlags( flags );
 	ret.m_fLowValue = fLowValue;
@@ -448,7 +458,7 @@ SendProp SendPropVectorXY(
 
 	if(varProxy == SendProxy_VectorXYToVectorXY)
 	{
-		Assert(sizeofVar == sizeof(Vector));
+		Assert( sizeofVar == sizeof(Vector) || sizeofVar == sizeof(Vector2D) );
 	}
 
 	if ( nBits == 32 )
@@ -456,7 +466,7 @@ SendProp SendPropVectorXY(
 
 	ret.m_Type = DPT_VectorXY;
 	ret.m_pVarName = pVarName;
-	ret.SetOffset( offset );
+	ret.SetOffsetAndNetworkVarFlags( offset );
 	ret.m_nBits = nBits;
 	ret.SetFlags( flags );
 	ret.m_fLowValue = fLowValue;
@@ -534,7 +544,7 @@ SendProp SendPropAngle(
 
 	ret.m_Type = DPT_Float;
 	ret.m_pVarName = pVarName;
-	ret.SetOffset( offset );
+	ret.SetOffsetAndNetworkVarFlags( offset );
 	ret.m_nBits = nBits;
 	ret.SetFlags( flags );
 	ret.m_fLowValue = 0.0f;
@@ -584,7 +594,7 @@ SendProp SendPropQAngles(
 
 	ret.m_Type = DPT_Vector;
 	ret.m_pVarName = pVarName;
-	ret.SetOffset( offset );
+	ret.SetOffsetAndNetworkVarFlags( offset );
 	ret.m_nBits = nBits;
 	ret.SetFlags( flags );
 	ret.m_fLowValue = 0.0f;
@@ -864,7 +874,7 @@ SendProp::~SendProp()
 int SendProp::GetNumArrayLengthBits() const
 {
 	Assert( GetType() == DPT_Array );
-#if _X360
+#if defined( _X360 )
 	int elemCount = GetNumElements();
 	if ( !elemCount )
 		return 1;

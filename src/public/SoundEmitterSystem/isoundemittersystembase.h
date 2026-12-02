@@ -15,9 +15,11 @@
 #include "tier1/utldict.h"
 #include "soundflags.h"
 #include "mathlib/compressed_vector.h"
-#include "appframework/IAppSystem.h"
+#include "appframework/iappsystem.h"
 #include "tier3/tier3.h"
 
+
+DECLARE_LOGGING_CHANNEL( LOG_SND_EMITTERSYSTEM );
 
 #define SOUNDGENDER_MACRO "$gender"
 #define SOUNDGENDER_MACRO_LENGTH 7		// Length of above including $
@@ -47,10 +49,12 @@ struct CSoundParameters
 		count		= 0;
 
 		delay_msec	= 0;
-		m_hSoundScriptHash = 0;
-		m_nSoundEntryVersion = 0;
+
+		m_nSoundEntryVersion = 1;
+		m_hSoundScriptHash = SOUNDEMITTER_INVALID_HASH;
 		m_pOperatorsKV = NULL;
-		m_nRandomSeed = 0;
+		m_nRandomSeed = -1;
+
 	}
 
 	int				channel;
@@ -63,11 +67,11 @@ struct CSoundParameters
 	int				count;
 	char 			soundname[ 128 ];
 	int				delay_msec;
-	// Portal 2's sound emitter system fills these too.
-	unsigned int	m_hSoundScriptHash;
-	int				m_nSoundEntryVersion;
-	class KeyValues	*m_pOperatorsKV;
+	HSOUNDSCRIPTHASH m_hSoundScriptHash;
+	int			    m_nSoundEntryVersion;
+	KeyValues		*m_pOperatorsKV;
 	int				m_nRandomSeed;
+
 };
 
 // A bit of a hack, but these are just utility function which are implemented in the SouneParametersInternal.cpp file which all users of this lib also compile
@@ -150,21 +154,25 @@ struct CSoundParametersInternal
 	const soundlevel_interval_t &GetSoundLevel() const		{ return soundlevel; }
 	int			GetDelayMsec() const						{ return delay_msec; }
 	int			GetSoundEntryVersion() const				{ return m_nSoundEntryVersion; }
-	KeyValues	*GetOperatorsKV() const						{ return m_pOperatorsKV; }
 	bool		OnlyPlayToOwner() const						{ return play_to_owner_only; }
 	bool		HadMissingWaveFiles() const					{ return had_missing_wave_files; }
 	bool		UsesGenderToken() const						{ return uses_gender_token; }
 	bool		ShouldPreload() const						{ return m_bShouldPreload; }
+	bool		ShouldAutoCache() const						{ return m_bShouldAutoCache; }
+	bool        HasCached() const	                        { return m_bHasCached; }
 
 	void		SetChannel( int newChannel )				{ channel = newChannel; }
-	void		SetVolume( float start, float range = 0.0 )	{ volume.start = start; volume.range = range; }
-	void		SetPitch( float start, float range = 0.0 )	{ pitch.start = start; pitch.range = range; }
-	void		SetSoundLevel( float start, float range = 0.0 )	{ soundlevel.start = start; soundlevel.range = range; }
+	void		SetVolume( float start, float range = 0.0 )	{ volume.start = ( uint8 )start; volume.range = ( uint8 )range; }
+	void		SetPitch( float start, float range = 0.0 )	{ pitch.start = ( uint8 )start; pitch.range = ( uint8 )range; }
+	void		SetSoundLevel( float start, float range = 0.0 )	{ soundlevel.start = ( uint16 )start; soundlevel.range = ( uint16 )range; }
 	void		SetDelayMsec( int delay )					{ delay_msec = delay; }
-	void		SetShouldPreload( bool bShouldPreload )		{ m_bShouldPreload = bShouldPreload;	}
+	void		SetSoundEntryVersion( int gameSoundVersion )	{ m_nSoundEntryVersion = gameSoundVersion; }
+	void		SetShouldPreload( bool bShouldPreload )		{ m_bShouldPreload = bShouldPreload; }
+	void		SetShouldAutoCache( bool bShouldAutoCache )	{ m_bShouldAutoCache = bShouldAutoCache; }
 	void		SetOnlyPlayToOwner( bool b )				{ play_to_owner_only = b; }
 	void		SetHadMissingWaveFiles( bool b )			{ had_missing_wave_files = b; }
 	void		SetUsesGenderToken( bool b )				{ uses_gender_token = b; }
+	void		SetCached( bool b )							{ m_bHasCached = b; }
 
 	void		AddSoundName( const SoundFile &soundFile )	{ AddToTail( &m_pSoundNames, &m_nSoundNames, soundFile ); }
 	int			NumSoundNames() const						{ return m_nSoundNames; }
@@ -175,6 +183,10 @@ struct CSoundParametersInternal
 	int			NumConvertedNames() const					{ return m_nConvertedNames; }
 	SoundFile * GetConvertedNames()							{ return ( m_nConvertedNames == 1 ) ? (SoundFile *)&m_pConvertedNames : m_pConvertedNames; }
 	const SoundFile *GetConvertedNames() const				{ return ( m_nConvertedNames == 1 ) ? (SoundFile *)&m_pConvertedNames : m_pConvertedNames; }
+
+	// Sound Operator System: this should be optimized into something less heavy
+	KeyValues *GetOperatorsKV( void ) const					{ return m_pOperatorsKV; }
+	void SetOperatorsKV( KeyValues *src );
 
 private:
 	void operator=( const CSoundParametersInternal& src ); // disallow implicit copies
@@ -192,9 +204,9 @@ private:
 	pitch_interval_t		pitch;					// 22
 	uint16					channel;				// 24
 	uint16					delay_msec;				// 26
-	uint16					m_nSoundEntryVersion;	// retail Portal 2 (0x1a): 2+ = engine runs operator stacks
+	uint16					m_nSoundEntryVersion;     // 28
 	
-	bool			play_to_owner_only:1; // For weapon sounds...	// 27
+	bool			play_to_owner_only:1; // For weapon sounds...	// 29
 	// Internal use, for warning about missing .wav files
 	bool			had_missing_wave_files:1;
 	bool			uses_gender_token:1;
@@ -202,12 +214,12 @@ private:
 	bool			m_bHasCached:1;
 	bool			m_bShouldAutoCache:1;
 
-	byte			reserved;						// 28
+	byte			reserved;						// 30
 
-	KeyValues *				m_pGameData;			// 32
-	KeyValues *				m_pOperatorsKV;
+	KeyValues *				m_pGameData;			// 34
+	KeyValues *				m_pOperatorsKV;			// 38
+
 };
-COMPILE_TIME_ASSERT( sizeof( CSoundParametersInternal ) == 38 );
 #pragma pack()
 
 
@@ -285,7 +297,7 @@ public:
 
 	// Called from both client and server (single player) or just one (server only in dedicated server and client only if connected to a remote server)
 	// Called by LevelInitPreEntity to override sound scripts for the mod with level specific overrides based on custom mapnames, etc.
-	virtual void			AddSoundOverrides( char const *scriptfile, bool bPreload, bool bAutoCache ) = 0;
+	virtual void			AddSoundOverrides( char const *scriptfile, bool bPreload = false, bool bAutoCache = false ) = 0;
 
 	// Called by either client or server in LevelShutdown to clear out custom overrides
 	virtual void			ClearSoundOverrides() = 0;

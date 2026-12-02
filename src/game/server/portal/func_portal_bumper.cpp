@@ -1,4 +1,4 @@
-//========= Copyright Valve Corporation, All rights reserved. ============//
+//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: A volume which bumps portal placement. Keeps a global list loaded in from the map
 //			and provides an interface with which prop_portal can get this list and avoid successfully
@@ -10,8 +10,15 @@
 #include "cbase.h"
 #include "func_portal_bumper.h"
 
+
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
+
+
+// Spawnflags
+#define SF_START_INACTIVE			0x01
+
+LINK_ENTITY_TO_CLASS( func_portal_bumper, CFuncPortalBumper );
 
 BEGIN_DATADESC( CFuncPortalBumper )
 
@@ -26,15 +33,9 @@ BEGIN_DATADESC( CFuncPortalBumper )
 
 END_DATADESC()
 
-
-IMPLEMENT_SERVERCLASS_ST(CFuncPortalBumper, DT_FuncPortalBumper)
-
-	SendPropBool(SENDINFO(m_bActive)),
-	SendPropInt(SENDINFO(m_spawnflags)),
-
+IMPLEMENT_SERVERCLASS_ST( CFuncPortalBumper, DT_FuncPortalBumper )
+	SendPropBool( SENDINFO(m_bActive) ),
 END_SEND_TABLE()
-
-LINK_ENTITY_TO_CLASS(func_portal_bumper, CFuncPortalBumper);
 
 
 CFuncPortalBumper::CFuncPortalBumper()
@@ -44,7 +45,6 @@ CFuncPortalBumper::CFuncPortalBumper()
 
 void CFuncPortalBumper::Spawn()
 {
-	SetTransmitState(FL_EDICT_PVSCHECK);
 	BaseClass::Spawn();
 
 	if ( m_spawnflags & SF_START_INACTIVE )
@@ -61,7 +61,6 @@ void CFuncPortalBumper::Spawn()
 	SetRenderMode( kRenderNone );	// Don't draw
 	SetSolid( SOLID_VPHYSICS );	// we may want slanted walls, so we'll use OBB
 	AddSolidFlags( FSOLID_NOT_SOLID );
-	AddSolidFlags( FSOLID_TRIGGER ); // This is needed to fix the client sided bumping entities check
 }
 
 void CFuncPortalBumper::InputActivate( inputdata_t &inputdata )

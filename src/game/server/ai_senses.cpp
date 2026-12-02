@@ -15,7 +15,7 @@
 #include "saverestore_utlvector.h"
 
 #ifdef PORTAL
-#include "portal_util_shared.h"
+	#include "portal_util_shared.h"
 #endif
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -174,9 +174,9 @@ bool CAI_Senses::CanSeeEntity( CBaseEntity *pSightEnt )
 }
 
 #ifdef PORTAL
-bool CAI_Senses::CanSeeEntityThroughPortal(const CPortal_Base2D *pPortal, CBaseEntity *pSightEnt)
+bool CAI_Senses::CanSeeEntityThroughPortal( const CPortal_Base2D *pPortal, CBaseEntity *pSightEnt )
 {
-	return GetOuter()->FVisibleThroughPortal(pPortal, pSightEnt);
+	return GetOuter()->FVisibleThroughPortal( pPortal, pSightEnt );
 }
 #endif
 
@@ -184,7 +184,7 @@ bool CAI_Senses::CanSeeEntityThroughPortal(const CPortal_Base2D *pPortal, CBaseE
 
 bool CAI_Senses::DidSeeEntity( CBaseEntity *pSightEnt ) const
 {
-	AISightIter_t iter;
+	AISightIter_t iter = (AISightIter_t)(-1);
 	CBaseEntity *pTestEnt;
 
 	pTestEnt = GetFirstSeenEntity( &iter );
@@ -373,14 +373,14 @@ bool CAI_Senses::Look( CBaseEntity *pSightEnt )
 }
 
 #ifdef PORTAL
-bool CAI_Senses::LookThroughPortal(const CPortal_Base2D *pPortal, CBaseEntity *pSightEnt)
+bool CAI_Senses::LookThroughPortal( const CPortal_Base2D *pPortal, CBaseEntity *pSightEnt )
 {
-	if (WaitingUntilSeen(pSightEnt))
+	if ( WaitingUntilSeen( pSightEnt ) )
 		return false;
 
-	if (ShouldSeeEntity(pSightEnt) && CanSeeEntityThroughPortal(pPortal, pSightEnt))
+	if ( ShouldSeeEntity( pSightEnt ) && CanSeeEntityThroughPortal( pPortal, pSightEnt ) )
 	{
-		return SeeEntity(pSightEnt);
+		return SeeEntity( pSightEnt );
 	}
 	return false;
 }
@@ -398,7 +398,6 @@ int CAI_Senses::LookForHighPriorityEntities( int iDistance )
 		
 		BeginGather();
 	
-		float distSq = (iDistance * iDistance);
 		const Vector &origin = GetAbsOrigin();
 		
 		// Players
@@ -413,10 +412,11 @@ int CAI_Senses::LookForHighPriorityEntities( int iDistance )
 					nSeen++;
 				}
 #ifdef PORTAL
-				else
+				else if( !HasSensingFlags(SENSING_FLAGS_IGNORE_PORTALS) )
 				{
-					CPortal_Base2D *pPortal = GetOuter()->FInViewConeThroughPortal(pPlayer);
-					if (pPortal && UTIL_Portal_DistanceThroughPortalSqr(pPortal, origin, pPlayer->GetAbsOrigin()) < distSq && LookThroughPortal(pPortal, pPlayer))
+					CPortal_Base2D *pPortal = GetOuter()->FInViewConeThroughPortal( pPlayer );
+					float distSq = ( iDistance * iDistance );
+					if ( pPortal && UTIL_Portal_DistanceThroughPortalSqr( pPortal, origin, pPlayer->GetAbsOrigin() ) < distSq && LookThroughPortal( pPortal, pPlayer ) )
 					{
 						nSeen++;
 					}
@@ -517,7 +517,7 @@ int CAI_Senses::LookForObjects( int iDistance )
 		BeginGather();
 
 		const Vector &origin = GetAbsOrigin();
-		int iter;
+		int iter = 0;
 		CBaseEntity *pEnt = g_AI_SensedObjectsManager.GetFirst( &iter );
 		while ( pEnt )
 		{

@@ -27,8 +27,13 @@
 
 enum
 {
-	MAX_JOYSTICKS = MAX_SPLITSCREEN_CLIENTS,
+#ifdef _PS3
+	MAX_JOYSTICKS = 7,
+#else
+	MAX_JOYSTICKS = 4,
+#endif
 	MOUSE_BUTTON_COUNT = 5,
+	MAX_NOVINT_DEVICES = 2,
 };
 
 enum JoystickAxis_t
@@ -48,6 +53,12 @@ enum JoystickDeadzoneMode_t
 	JOYSTICK_DEADZONE_SQUARE = 1,
 };
 
+enum JoystickType_t
+{
+	INPUT_TYPE_GENERIC_JOYSTICK = 0,
+	INPUT_TYPE_X360,
+	INPUT_TYPE_STEAMCONTROLLER,
+};
 
 //-----------------------------------------------------------------------------
 // Extra mouse codes
@@ -92,6 +103,7 @@ enum InputEventType_t
 	IE_IMEChangeCandidates,
 	IE_IMECloseCandidates,
 	IE_IMERecomputeModes,
+	IE_OverlayEvent,
 
 	IE_FirstVguiEvent = 1000,	// Assign ranges for other systems that post user events here
 	IE_FirstAppEvent = 2000,
@@ -104,6 +116,78 @@ struct InputEvent_t
 	int m_nData;				// Generic 32-bit data, what it contains depends on the event
 	int m_nData2;				// Generic 32-bit data, what it contains depends on the event
 	int m_nData3;				// Generic 32-bit data, what it contains depends on the event
+};
+
+//-----------------------------------------------------------------------------
+// Steam Controller Enums
+//-----------------------------------------------------------------------------
+
+#define MAX_STEAM_CONTROLLERS 8
+
+typedef enum
+{
+	SK_NULL,
+	SK_BUTTON_A,
+	SK_BUTTON_B,
+	SK_BUTTON_X,
+	SK_BUTTON_Y,
+	SK_BUTTON_UP,
+	SK_BUTTON_RIGHT,
+	SK_BUTTON_DOWN,
+	SK_BUTTON_LEFT,
+	SK_BUTTON_LEFT_BUMPER,
+	SK_BUTTON_RIGHT_BUMPER,
+	SK_BUTTON_LEFT_TRIGGER,
+	SK_BUTTON_RIGHT_TRIGGER,
+	SK_BUTTON_LEFT_GRIP,
+	SK_BUTTON_RIGHT_GRIP,
+	SK_BUTTON_LPAD_TOUCH,
+	SK_BUTTON_RPAD_TOUCH,
+	SK_BUTTON_LPAD_CLICK,
+	SK_BUTTON_RPAD_CLICK,
+	SK_BUTTON_LPAD_UP,
+	SK_BUTTON_LPAD_RIGHT,
+	SK_BUTTON_LPAD_DOWN,
+	SK_BUTTON_LPAD_LEFT,
+	SK_BUTTON_RPAD_UP, 
+	SK_BUTTON_RPAD_RIGHT, 
+	SK_BUTTON_RPAD_DOWN, 
+	SK_BUTTON_RPAD_LEFT, 
+	SK_BUTTON_SELECT, 
+	SK_BUTTON_START, 
+	SK_BUTTON_STEAM, 
+	SK_BUTTON_INACTIVE_START, 
+	SK_MAX_KEYS
+} sKey_t;
+
+enum ESteamPadAxis
+{
+	LEFTPAD_AXIS_X,
+	LEFTPAD_AXIS_Y,
+	RIGHTPAD_AXIS_X,
+	RIGHTPAD_AXIS_Y,
+	LEFT_TRIGGER_AXIS,
+	RIGHT_TRIGGER_AXIS,
+	GYRO_AXIS_PITCH,
+	GYRO_AXIS_ROLL,
+	GYRO_AXIS_YAW,
+	MAX_STEAMPADAXIS = GYRO_AXIS_YAW
+};
+
+enum
+{
+	LASTINPUT_KBMOUSE = 0,
+	LASTINPUT_CONTROLLER = 1,
+	LASTINPUT_STEAMCONTROLLER = 2
+};
+
+enum GameActionSet_t
+{
+	GAME_ACTION_SET_MENUCONTROLS,
+	GAME_ACTION_SET_FPSCONTROLS,
+	GAME_ACTION_SET_PUZZLEMAKER,
+	GAME_ACTION_SET_MOUSE,
+	GAME_ACTION_SET_RADIALMENU,
 };
 
 #endif // INPUTENUMS_H

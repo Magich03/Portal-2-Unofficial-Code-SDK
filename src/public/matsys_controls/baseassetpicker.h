@@ -10,8 +10,8 @@
 #pragma once
 #endif
 
-#include "vgui_controls/EditablePanel.h"
-#include "vgui_controls/Frame.h"
+#include "vgui_controls/editablepanel.h"
+#include "vgui_controls/frame.h"
 #include "tier1/utlstring.h"
 #include "tier1/utllinkedlist.h"
 #include "filesystem.h"
@@ -132,13 +132,15 @@ protected:
 	// Is a particular asset visible?
 	bool IsAssetVisible( int nAssetIndex );
 
+	const char	*GetModPath( int nModIndex );
+
 	MESSAGE_FUNC_PARAMS( OnTextChanged, "TextChanged", kv );
 	MESSAGE_FUNC_PARAMS( OnItemSelected, "ItemSelected", kv );
 	MESSAGE_FUNC_PARAMS( OnItemDeselected, "ItemDeselected", kv );
 	MESSAGE_FUNC_PARAMS( OnCheckButtonChecked, "CheckButtonChecked", kv );
 	MESSAGE_FUNC( OnFileSelected, "TreeViewItemSelected" );
 	
-private:
+protected:
 	struct AssetInfo_t
 	{
 		int m_nAssetIndex;

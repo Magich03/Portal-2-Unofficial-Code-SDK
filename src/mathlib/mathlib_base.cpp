@@ -1,4 +1,4 @@
-//========= Copyright Valve Corporation, All rights reserved. ============//
+//===== Copyright � 1996-2005, Valve Corporation, All rights reserved. ======//
 //
 // Purpose: Math primitives.
 //
@@ -7,10 +7,10 @@
 /// FIXME: As soon as all references to mathlib.c are gone, include it in here
 
 #include <math.h>
-#include <float.h>	// Needed for FLT_EPSILON
+#include <float.h>	// needed for flt_epsilon
 
 #include "tier0/basetypes.h"
-#include <memory.h>
+//#include <memory.h>
 #include "tier0/dbg.h"
 
 #include "tier0/vprof.h"
@@ -21,6 +21,7 @@
 
 #include "mathlib/mathlib.h"
 #include "mathlib/vector.h"
+#include "mathlib/vplane.h"
 #if !defined( _X360 )
 #include "sse.h"
 #endif
@@ -32,7 +33,6 @@
 #include "tier0/memdbgon.h"
 
 bool s_bMathlibInitialized = false;
-
 #ifdef PARANOID
 // User must provide an implementation of Sys_Error()
 void Sys_Error (char *error, ...);
@@ -40,6 +40,7 @@ void Sys_Error (char *error, ...);
 
 const Vector vec3_origin(0,0,0);
 const QAngle vec3_angle(0,0,0);
+const Quaternion quat_identity(0,0,0,1);
 const Vector vec3_invalid( FLT_MAX, FLT_MAX, FLT_MAX );
 const int nanmask = 255<<23;
 
@@ -59,7 +60,8 @@ float _rsqrtf(float x)
 	return 1.f / _sqrtf( x );
 }
 
-float VectorNormalize(Vector& vec)
+#ifndef PLATFORM_PPC
+float VectorNormalize (Vector& vec)
 {
 #ifdef _VPROF_MATHLIB
 	VPROF_BUDGET( "_VectorNormalize", "Mathlib" );
@@ -76,12 +78,8 @@ float VectorNormalize(Vector& vec)
 	
 	return radius;
 }
+#endif
 
-// Internal CPU-dispatch entry used by the imported implementation.
-float FASTCALL _VectorNormalize(Vector& vec)
-{
-    return VectorNormalize(vec);
-}
 
 // TODO: Add fast C VectorNormalizeFast.
 // Perhaps use approximate rsqrt trick, if the accuracy isn't too bad.
@@ -108,14 +106,7 @@ float _InvRSquared(const float* v)
 //-----------------------------------------------------------------------------
 // Function pointers selecting the appropriate implementation
 //-----------------------------------------------------------------------------
-float (*pfSqrt)(float x)  = _sqrtf;
-float (*pfRSqrt)(float x) = _rsqrtf;
-float (*pfRSqrtFast)(float x) = _rsqrtf;
-float (FASTCALL *pfVectorNormalize)(Vector& v) = _VectorNormalize;
 void  (FASTCALL *pfVectorNormalizeFast)(Vector& v) = _VectorNormalizeFast;
-float (*pfInvRSquared)(const float* v) = _InvRSquared;
-void  (*pfFastSinCos)(float x, float* s, float* c) = SinCos;
-float (*pfFastCos)(float x) = cosf;
 
 float SinCosTable[SIN_TABLE_SIZE];
 void InitSinCosTable()
@@ -258,7 +249,7 @@ void MatrixAngles( const matrix3x4_t& matrix, float *angles )
 
 
 // transform in1 by the matrix in2
-void VectorTransform (const float *in1, const matrix3x4_t& in2, float *out)
+void VectorTransform (const float * RESTRICT in1, const matrix3x4_t& in2, float * RESTRICT out)
 {
 	Assert( s_bMathlibInitialized );
 	Assert( in1 != out );
@@ -285,7 +276,7 @@ void VectorITransform (const float *in1, const matrix3x4_t& in2, float *out)
 
 
 // assume in2 is a rotation and rotate the input vector
-void VectorRotate( const float *in1, const matrix3x4_t& in2, float *out )
+void VectorRotate( const float * RESTRICT in1, const matrix3x4_t& in2, float * RESTRICT out )
 {
 	Assert( s_bMathlibInitialized );
 	Assert( in1 != out );
@@ -305,14 +296,35 @@ void VectorRotate( const Vector &in1, const QAngle &in2, Vector &out )
 // assume in2 is a rotation and rotate the input vector
 void VectorRotate( const Vector &in1, const Quaternion &in2, Vector &out )
 {
+#if WE_WANT_OUR_CODE_TO_BE_POINTLESSLY_SLOW
 	matrix3x4_t matRotate;
 	QuaternionMatrix( in2, matRotate );
 	VectorRotate( in1, matRotate, out );
+#else
+	// rotation is  q * v * q^-1
+
+	Quaternion conjugate = in2.Conjugate();
+
+
+	// do the rotation as unrolled flop code ( QuaternionMult is a function call, which murders instruction scheduling )
+	// first q*v
+	Quaternion temp;
+	temp.x =  in2.y * in1.z - in2.z * in1.y + in2.w * in1.x;
+	temp.y = -in2.x * in1.z + in2.z * in1.x + in2.w * in1.y;
+	temp.z =  in2.x * in1.y - in2.y * in1.x + in2.w * in1.z;
+	temp.w = -in2.x * in1.x - in2.y * in1.y - in2.z * in1.z;
+
+	// now  (qv)(q*)
+	out.x =  temp.x * conjugate.w + temp.y * conjugate.z - temp.z * conjugate.y + temp.w * conjugate.x;
+	out.y = -temp.x * conjugate.z + temp.y * conjugate.w + temp.z * conjugate.x + temp.w * conjugate.y;
+	out.z =  temp.x * conjugate.y - temp.y * conjugate.x + temp.z * conjugate.w + temp.w * conjugate.z;
+	Assert( fabs(-temp.x * conjugate.x - temp.y * conjugate.y - temp.z * conjugate.z + temp.w * conjugate.w) < 0.0001 );
+#endif
 }
 
 
 // rotate by the inverse of the matrix
-void VectorIRotate( const float *in1, const matrix3x4_t& in2, float *out )
+void VectorIRotate( const float * RESTRICT in1, const matrix3x4_t& in2, float * RESTRICT out )
 {
 	Assert( s_bMathlibInitialized );
 	Assert( in1 != out );
@@ -429,33 +441,6 @@ void MatrixSetColumn( const Vector &in, int column, matrix3x4_t& out )
 	out[2][column] = in.z;
 }
 
-void MatrixScaleBy ( const float flScale, matrix3x4_t &out )
-{
-	out[0][0] *= flScale;
-	out[1][0] *= flScale;
-	out[2][0] *= flScale;
-	out[0][1] *= flScale;
-	out[1][1] *= flScale;
-	out[2][1] *= flScale;
-	out[0][2] *= flScale;
-	out[1][2] *= flScale;
-	out[2][2] *= flScale;
-}
-
-void MatrixScaleByZero ( matrix3x4_t &out )
-{
-	out[0][0] = 0.0f;
-	out[1][0] = 0.0f;
-	out[2][0] = 0.0f;
-	out[0][1] = 0.0f;
-	out[1][1] = 0.0f;
-	out[2][1] = 0.0f;
-	out[0][2] = 0.0f;
-	out[1][2] = 0.0f;
-	out[2][2] = 0.0f;
-}
-
-
 
 int VectorCompare (const float *v1, const float *v2)
 {
@@ -479,12 +464,17 @@ void CrossProduct (const float* v1, const float* v2, float* cross)
 	cross[2] = v1[0]*v2[1] - v1[1]*v2[0];
 }
 
-int Q_log2(int val)
+size_t Q_log2( unsigned int val )
 {
+#ifdef _X360 // use hardware
+	// both zero and one return zero (per old implementation)
+	return ( val == 0 ) ? 0 : 31 - _CountLeadingZeros( val );
+#else // use N. Compoop's algorithm ( inherited from days of yore )
 	int answer=0;
 	while (val>>=1)
 		answer++;
 	return answer;
+#endif
 }
 
 // Matrix is right-handed x=forward, y=left, z=up.  We a left-handed convention for vectors in the game code (forward, right, up)
@@ -502,7 +492,7 @@ void VectorVectors( const Vector &forward, Vector &right, Vector &up )
 	Assert( s_bMathlibInitialized );
 	Vector tmp;
 
-	if (forward[0] == 0 && forward[1] == 0)
+	if ( fabs( forward[0] ) < 1e-6 && fabs( forward[1] ) < 1e-6 )
 	{
 		// pitch 90 degrees up/down from identity
 		right[0] = 0;	
@@ -533,6 +523,17 @@ void VectorMatrix( const Vector &forward, matrix3x4_t& matrix)
 	MatrixSetColumn( up, 2, matrix );
 }
 
+void VectorPerpendicularToVector( Vector const &in, Vector *pvecOut )
+{
+	float flY = in.y * in.y;
+	pvecOut->x = RemapVal( flY, 0, 1, in.z, 1 );
+	pvecOut->y = 0;
+	pvecOut->z = -in.x;
+	pvecOut->NormalizeInPlace();
+	float flDot = DotProduct( *pvecOut, in );
+	*pvecOut -= flDot * in;
+	pvecOut->NormalizeInPlace();
+}
 
 void VectorAngles( const float *forward, float *angles )
 {
@@ -597,9 +598,9 @@ void ConcatRotations (const float in1[3][3], const float in2[3][3], float out[3]
 
 void ConcatTransforms_Aligned( const matrix3x4a_t &m0, const matrix3x4a_t &m1, matrix3x4a_t &out )
 {
-	Assert( (((size_t)&m0) % 16) == 0 );
-	Assert( (((size_t)&m1) % 16) == 0 );
-	Assert( (((size_t)&out) % 16) == 0 );
+	AssertAligned( &m0 );
+	AssertAligned( &m1 );
+	AssertAligned( &out );
 
 	fltx4 lastMask = *(fltx4 *)(&g_SIMD_ComponentMask[3]);
 	fltx4 rowA0 = LoadAlignedSIMD( m0.m_flMatVal[0] );
@@ -1222,16 +1223,12 @@ void AngleMatrix( const QAngle &angles, matrix3x4_t& matrix )
 	matrix[1][0] = cp*sy;
 	matrix[2][0] = -sp;
 
-	float crcy = cr*cy;
-	float crsy = cr*sy;
-	float srcy = sr*cy;
-	float srsy = sr*sy;
-	matrix[0][1] = sp*srcy-crsy;
-	matrix[1][1] = sp*srsy+crcy;
+	// NOTE: Do not optimize this to reduce multiplies! optimizer bug will screw this up.
+	matrix[0][1] = sr*sp*cy+cr*-sy;
+	matrix[1][1] = sr*sp*sy+cr*cy;
 	matrix[2][1] = sr*cp;
-
-	matrix[0][2] = (sp*crcy+srsy);
-	matrix[1][2] = (sp*crsy-srcy);
+	matrix[0][2] = (cr*sp*cy+-sr*-sy);
+	matrix[1][2] = (cr*sp*sy+-sr*cy);
 	matrix[2][2] = cr*cp;
 
 	matrix[0][3] = 0.0f;
@@ -1288,8 +1285,8 @@ void AngleIMatrix (const QAngle &angles, const Vector &position, matrix3x4_t &ma
 void ClearBounds (Vector& mins, Vector& maxs)
 {
 	Assert( s_bMathlibInitialized );
-	mins[0] = mins[1] = mins[2] = 99999;
-	maxs[0] = maxs[1] = maxs[2] = -99999;
+	mins[0] = mins[1] = mins[2] = FLT_MAX;
+	maxs[0] = maxs[1] = maxs[2] = -FLT_MAX;
 }
 
 void AddPointToBounds (const Vector& v, Vector& mins, Vector& maxs)
@@ -1306,6 +1303,32 @@ void AddPointToBounds (const Vector& v, Vector& mins, Vector& maxs)
 		if (val > maxs[i])
 			maxs[i] = val;
 	}
+}
+
+bool AreBoundsValid( const Vector &vMin, const Vector &vMax )
+{
+	for ( int i = 0; i < 3; ++ i )
+	{
+		if ( vMin[i] > vMax[i] )
+		{
+			return false;
+		}
+	}
+
+	return true;
+}
+
+bool IsPointInBounds( const Vector &vPoint, const Vector &vMin, const Vector &vMax )
+{
+	for ( int i = 0; i < 3; ++ i )
+	{
+		if ( vPoint[i] < vMin[i] || vPoint[i] > vMax[i] )
+		{
+			return false;			
+		}
+	}
+
+	return true;
 }
 
 // solve a x^2 + b x + c = 0
@@ -1463,9 +1486,7 @@ float Bias( float x, float biasAmt )
 	{
 		lastExponent = log( biasAmt ) * -1.4427f; // (-1.4427 = 1 / log(0.5))
 	}
-	float fRet = pow( x, lastExponent );
-	Assert ( !IS_NAN( fRet ) );
-	return fRet;
+	return pow( x, lastExponent );
 }
 
 
@@ -1481,9 +1502,7 @@ float Gain( float x, float biasAmt )
 
 float SmoothCurve( float x )
 {
-	// Actual smooth curve. Visualization:
-	// http://www.wolframalpha.com/input/?i=plot%5B+0.5+*+%281+-+cos%5B2+*+pi+*+x%5D%29+for+x+%3D+%280%2C+1%29+%5D
-	return 0.5f * (1 - cos( 2.0f * M_PI * x ) );
+	return (1 - cos( x * M_PI )) * 0.5f;
 }
 
 
@@ -1859,6 +1878,118 @@ void QuaternionMult( const Quaternion &p, const Quaternion &q, Quaternion &qt )
 	qt.w = -p.x * q2.x - p.y * q2.y - p.z * q2.z + p.w * q2.w;
 }
 
+void QuaternionExp( const Quaternion &p, Quaternion &q )
+{
+	float r  = sqrt(p[0]*p[0]+p[1]*p[1]+p[2]*p[2]);
+	float et = exp(p[3]);
+	float s  = r>=0.00001f? et*sin(r)/r: 0.f;
+	q.Init( s*p[0],s*p[1],s*p[2], et*cos( r ) );
+}
+
+void QuaternionLn( const Quaternion &p, Quaternion &q )
+{
+	float r  = sqrt(p[0]*p[0]+p[1]*p[1]+p[2]*p[2]);
+	float t  = r>0.00001f? atan2(r,p[3])/r: 0.f;
+	float norm = p[0]*p[0] + p[1]*p[1] + p[2]*p[2] + p[3]*p[3];
+	q.Init( t*p[0],t*p[1],t*p[2],0.5*log(norm) );
+}
+
+// Average using exponential method
+// Qave = exp( 1 / n * log( Q1 ) + ... + 1 / n * log( Qn ) ) where
+// if pflWeights passed in 1/n is replaced by normalized weighting
+void QuaternionAverageExponential( Quaternion &q, int nCount, const Quaternion *pQuaternions, const float *pflWeights /*=NULL*/ )
+{
+	Assert( nCount >= 1 );
+	Assert( pQuaternions );
+
+	// Nothing to do if only one input quaternions
+	if ( nCount == 1 )
+	{
+		q = pQuaternions[ 0 ];
+		return;
+	}
+
+	float ooWeightSum = 1.0f;
+	float flWeightSum = 0.0f;
+	for ( int i = 0 ; i < nCount; ++i )
+	{
+		if ( pflWeights )
+		{
+			flWeightSum += pflWeights[ i ];
+		}
+		else
+		{
+			flWeightSum += 1.0f;
+		}
+	}
+	
+	if ( flWeightSum > 0.0f ) 
+	{
+		ooWeightSum = 1.0f / flWeightSum;
+	}
+
+	Quaternion sum( 0, 0, 0, 0 );
+	// Now sum the ln of the quaternions
+	for ( int i = 0; i < nCount; ++i )
+	{
+		float weight = ooWeightSum;
+		if ( pflWeights )
+		{
+			weight *= pflWeights[ i ];
+		}
+
+		// Make sure all quaternions are aligned with the 
+		// first to avoid blending the wrong direction.
+		Quaternion alignedQuat;
+		QuaternionAlign( pQuaternions[ 0 ], pQuaternions[ i ], alignedQuat );
+
+		Quaternion qLn;
+		QuaternionLn( alignedQuat, qLn );
+		for ( int j = 0; j < 4; ++j )
+		{
+			sum[ j ] += ( qLn[ j ] * weight );
+		}
+	}
+
+	// then exponentiate to get final value
+	QuaternionExp( sum, q );
+}
+
+// Given a vector and a pseudo-up reference vector, create a quaternion which represents
+//  the orientation of the forward vector.  Note, will be unstable if vecForward is close
+//  to referenceUp
+void QuaternionLookAt( const Vector &vecForward, const Vector &referenceUp, Quaternion &q ) 
+{ 
+	Vector forward = vecForward;
+	forward.NormalizeInPlace();
+	float ratio = DotProduct( forward, referenceUp );
+	Vector up = referenceUp - ( forward * ratio );
+	up.NormalizeInPlace();
+
+	Vector right = forward.Cross( up );
+	right.NormalizeInPlace();
+
+	const Vector &x = right;
+	const Vector &y = forward;
+	const Vector &z = up; 
+
+	float tr = x.x + y.y + z.z; 
+	q.Init( y.z - z.y , z.x - x.z, x.y - y.x, tr + 1.0f ); 
+	QuaternionNormalize( q ); 
+
+	/*
+	Vector z = vecForward; 
+	z.NormalizeInPlace();
+	Vector x = referenceUp.Cross( z );
+	x.NormalizeInPlace();
+	Vector y = z.Cross( x ); 
+	y.NormalizeInPlace();
+
+	float tr = x.x + y.y + z.z; 
+	q.Init( y.z - z.y , z.x - x.z, x.y - y.x, tr + 1.0f ); 
+	QuaternionNormalize( q ); 
+	*/
+} 
 
 void QuaternionMatrix( const Quaternion &q, const Vector &pos, matrix3x4_t& matrix )
 {
@@ -2046,6 +2177,72 @@ void AngleQuaternion( const RadianEuler &angles, Quaternion &outQuat )
 	outQuat.z = crXcp*sy-srXsp*cy; // Z
 	outQuat.w = crXcp*cy+srXsp*sy; // W (real component)
 }
+
+#ifdef _X360
+//-----------------------------------------------------------------------------
+// Purpose: Converts radian-euler axis aligned angles to a quaternion, returning
+//			it on a vector register.
+// Input  : *vAngles - Right-handed Euler angles in radians (roll pitch yaw)
+//
+// Algorithm based on that found in the XDK (which really uses RPY order, as
+//  opposed to this which takes the parameters in RPY order but catenates them
+//  in PYR order).
+//-----------------------------------------------------------------------------
+fltx4 AngleQuaternionSIMD( FLTX4 vAngles )
+{
+	Assert( s_bMathlibInitialized );
+	//	Assert( angles.IsValid() );
+
+#ifdef _VPROF_MATHLIB
+	VPROF_BUDGET( "AngleQuaternion", "Mathlib" );
+#endif
+
+	// we compute the sin and cos of half all the angles.
+	// in the comments I'll call these components
+	// sr = sin(r/2), cp = cos(p/2), sy = sin(y/2), etc.
+
+	fltx4 OneHalf = __vspltisw(1);
+	OneHalf = __vcfsx(OneHalf, 1);
+
+	fltx4 HalfAngles = MulSIMD(vAngles, OneHalf);
+	fltx4 sine,cosine;
+	SinCos3SIMD(sine, cosine, HalfAngles);
+	
+	fltx4 SignMask = __vspltisw(-1);
+	fltx4 Zero = __vspltisw(0);
+	SignMask = __vslw(SignMask, SignMask); // shift left so 1 is only in the sign bit
+	SignMask = __vrlimi(SignMask, Zero, 0x5, 0); // { -1, 0, -1, 0 }
+
+	fltx4 Rc, Pc, Yc, Rs, Ps, Ys, retsum, retval;
+
+	Rc = __vspltw(cosine, 0);	// cr cr cr cr
+	Pc = __vspltw(cosine, 1);	// cp cp cp cp
+	Yc = __vspltw(cosine, 2);	// cy cy cy cy
+	Rs = __vspltw(sine,   0);		// sr sr sr sr
+	Ps = __vspltw(sine,   1);		// sp sp sp sp
+	Ys = __vspltw(sine,   2);		// sy sy sy sy
+
+	Rc = __vrlimi(Rc, sine,	  0x8, 0);	// sr cr cr cr
+	Rs = __vrlimi(Rs, cosine, 0x8, 0);	// cr sr sr sr
+	Pc = __vrlimi(Pc, sine,   0x4, 0);	// cp sp cp cp 
+	Ps = __vrlimi(Ps, cosine, 0x4, 0);	// sp cp sp sp 
+	Yc = __vrlimi(Yc, sine,   0x2, 0);	// cy cy sy cy 
+	Ys = __vrlimi(Ys, cosine, 0x2, 0);	// sy sy cy sy
+
+	retsum = __vxor(Rs, SignMask);	// -cr sr -sr sr
+	retval = __vmulfp(Pc, Yc);		//  cp*cy  sp*cy  cp*sy  cp*cy
+	retsum = __vmulfp(retsum, Ys);	// -cr*sy  sr*sy -sr*cy  sr*sy
+	retval = __vmulfp(retval, Rc);	//  cp*cy*sr  sp*cy*cr  cp*sy*cr  cp*cy*cr
+	retval = __vmaddfp(retsum, Ps, retval); //  cp*cy*sr + -cr*sy*sp ...
+
+	return retval;
+}
+
+inline fltx4 AngleQuaternionSIMD( const RadianEuler &angles )
+{
+	return AngleQuaternionSIMD(LoadUnaligned3SIMD(angles.Base()));
+}
+#endif
 
 
 //-----------------------------------------------------------------------------
@@ -2672,7 +2869,7 @@ void Cubic_Spline(
 
 	output.Init();
 
-	Vector b, c;
+	Vector a, b, c, d;
 
 	// matrix row 1
 	VectorScale( p2, tSqrSqr * 2, b );
@@ -2807,7 +3004,7 @@ void Parabolic_Spline(
 
 	output.Init();
 
-	Vector a, b, c;
+	Vector a, b, c, d;
 
 	// matrix row 1
 	// no influence from t cubed
@@ -2848,6 +3045,33 @@ void Parabolic_Spline_NormalizeX(
 	Vector p1n, p4n;
 	Spline_Normalize( p1, p2, p3, p4, p1n, p4n );
 	Parabolic_Spline( p1n, p2, p3, p4n, t, output );
+}
+
+//-----------------------------------------------------------------------------
+// Cubic Bernstein basis functions
+// http://mathworld.wolfram.com/BernsteinPolynomial.html
+//
+// Purpose: Evaluate the cubic Bernstein basis for the input parametric coordinate.
+// Output is the coefficient for that basis polynomial.
+//-----------------------------------------------------------------------------
+float CubicBasis0( float t )
+{
+	float invT = 1.0f-t;
+	return invT*invT*invT;
+}
+float CubicBasis1( float t )
+{
+	float invT = 1.0f-t;
+	return 3.0f*t*invT*invT;
+}
+float CubicBasis2( float t )
+{
+	float invT = 1.0f-t;
+	return 3.0f*t*t*invT;
+}
+float CubicBasis3( float t )
+{
+	return t*t*t;
 }
 
 //-----------------------------------------------------------------------------
@@ -2922,6 +3146,8 @@ void TransformAABB( const matrix3x4_t& transform, const Vector &vecMinsIn, const
 
 	VectorSubtract( worldCenter, worldExtents, vecMinsOut );
 	VectorAdd( worldCenter, worldExtents, vecMaxsOut );
+	// sanity chec	
+	Assert( vecMinsOut.LengthSqr()  + vecMaxsOut.LengthSqr() < 1e+12 ); 
 }
 
 
@@ -3135,7 +3361,7 @@ void CalcClosestPointOnLineSegment( const Vector &P, const Vector &vLineA, const
 {
 	Vector vDir;
 	float t = CalcClosestPointToLineT( P, vLineA, vLineB, vDir );
-	t = clamp( t, 0.f, 1.f );
+	t = clamp( t, 0, 1 );
 	if ( outT ) 
 	{
 		*outT = t;
@@ -3207,7 +3433,7 @@ void CalcClosestPointOnLineSegment2D( const Vector2D &P, const Vector2D &vLineA,
 {
 	Vector2D vDir;
 	float t = CalcClosestPointToLineT2D( P, vLineA, vLineB, vDir );
-	t = clamp( t, 0.f, 1.f );
+	t = clamp( t, 0, 1 );
 	if ( outT )
 	{
 		*outT = t;
@@ -3231,7 +3457,69 @@ float CalcDistanceSqrToLineSegment2D( const Vector2D &P, const Vector2D &vLineA,
 	return P.DistToSqr( vClosest );
 }
 
-// Line intersection is implemented in line_intersection.cpp.
+// Do we have another epsilon we could use
+#define LINE_EPS ( 0.000001f )
+
+//-----------------------------------------------------------------------------
+// Purpose: Given lines p1->p2 and p3->p4, computes a line segment (pa->pb) and returns the parameters 0->1 multipliers
+//  along each segment for the returned points
+// Input  : p1 - 
+//			p2 - 
+//			p3 - 
+//			p4 - 
+//			*s1 - 
+//			*s2 - 
+// Output : Returns true on success, false on failure.
+//-----------------------------------------------------------------------------
+bool CalcLineToLineIntersectionSegment(
+   const Vector& p1,const Vector& p2,const Vector& p3,const Vector& p4,Vector *s1,Vector *s2,
+   float *t1, float *t2)
+{
+   Vector p13,p43,p21;
+   float d1343,d4321,d1321,d4343,d2121;
+   float numer,denom;
+
+   p13.x = p1.x - p3.x;
+   p13.y = p1.y - p3.y;
+   p13.z = p1.z - p3.z;
+   p43.x = p4.x - p3.x;
+   p43.y = p4.y - p3.y;
+   p43.z = p4.z - p3.z;
+
+   if (fabs(p43.x)  < LINE_EPS && fabs(p43.y)  < LINE_EPS && fabs(p43.z)  < LINE_EPS)
+      return false;
+   p21.x = p2.x - p1.x;
+   p21.y = p2.y - p1.y;
+   p21.z = p2.z - p1.z;
+   if (fabs(p21.x)  < LINE_EPS && fabs(p21.y)  < LINE_EPS && fabs(p21.z)  < LINE_EPS)
+      return false;
+
+   d1343 = p13.x * p43.x + p13.y * p43.y + p13.z * p43.z;
+   d4321 = p43.x * p21.x + p43.y * p21.y + p43.z * p21.z;
+   d1321 = p13.x * p21.x + p13.y * p21.y + p13.z * p21.z;
+   d4343 = p43.x * p43.x + p43.y * p43.y + p43.z * p43.z;
+   d2121 = p21.x * p21.x + p21.y * p21.y + p21.z * p21.z;
+
+   denom = d2121 * d4343 - d4321 * d4321;
+   if (fabs(denom) < LINE_EPS)
+      return false;
+   numer = d1343 * d4321 - d1321 * d4343;
+
+   *t1 = numer / denom;
+   *t2 = (d1343 + d4321 * (*t1)) / d4343;
+
+   if ( s1 != NULL && s2 != NULL )
+   {
+	   s1->x = p1.x + *t1 * p21.x;
+	   s1->y = p1.y + *t1 * p21.y;
+	   s1->z = p1.z + *t1 * p21.z;
+	   s2->x = p3.x + *t2 * p43.x;
+	   s2->y = p3.y + *t2 * p43.y;
+	   s2->z = p3.z + *t2 * p43.z;
+   }
+   
+   return true;
+}
 
 #pragma optimize( "", off )
 
@@ -3241,114 +3529,62 @@ float CalcDistanceSqrToLineSegment2D( const Vector2D &P, const Vector2D &vLineA,
 
 #pragma optimize( "", on )
 
-static bool s_b3DNowEnabled = false;
-static bool s_bMMXEnabled = false;
-static bool s_bSSEEnabled = false;
-static bool s_bSSE2Enabled = false;
+
+#ifndef NDEBUG
+volatile static char const *pDebugString;
+#endif
 
 void MathLib_Init( float gamma, float texGamma, float brightness, int overbright, bool bAllow3DNow, bool bAllowSSE, bool bAllowSSE2, bool bAllowMMX )
 {
 	if ( s_bMathlibInitialized )
 		return;
+#ifdef _WIN32
+	Assert( _rotl( 0xC7654321, 1 ) == 0x8ECA8643 );
+	Assert( _rotl64( 0xC7654321ABCDEF00ull, 1 ) == 0x8ECA8643579BDE01ull );
+#endif
+#ifndef NDEBUG
+	pDebugString = "mathlib.lib built debug!";
+#endif
 
 	// FIXME: Hook SSE into VectorAligned + Vector4DAligned
 
-#if !defined( _X360 )
+#if !defined( _GAMECONSOLE )
 	// Grab the processor information:
 	const CPUInformation& pi = GetCPUInformation();
 
-	// Select the default generic routines.
-	pfSqrt = _sqrtf;
-	pfRSqrt = _rsqrtf;
-	pfRSqrtFast = _rsqrtf;
-	pfVectorNormalize = _VectorNormalize;
-	pfVectorNormalizeFast = _VectorNormalizeFast;
-	pfInvRSquared = _InvRSquared;
-	pfFastSinCos = SinCos;
-	pfFastCos = cosf;
-
-	if ( bAllowMMX && pi.m_bMMX )
+	if ( ! ( pi.m_bSSE && pi.m_bSSE2 ) )
 	{
-		// Select the MMX specific routines if available
-		// (MMX routines were used by SW span fillers - not currently used for HW)
-		s_bMMXEnabled = true;
+		Assert( 0 );
+		Error( "SSE and SSE2 are required." );
 	}
-	else
-	{
-		s_bMMXEnabled = false;
-	}
+#endif //!360
 
-	// Portal 2 uses SSE-era hardware; no 3DNow implementation is selected.
-	s_b3DNowEnabled = false;
-
-	if ( bAllowSSE && pi.m_bSSE )
-	{
-		s_bSSEEnabled = true;
-
-#ifndef PLATFORM_WINDOWS_PC64
-		// These are not yet available.
-		// Select the SSE specific routines if available
-		pfVectorNormalize = _VectorNormalize;
-		pfVectorNormalizeFast = _SSE_VectorNormalizeFast;
-		pfInvRSquared = _SSE_InvRSquared;
-		pfSqrt = _SSE_Sqrt;
-		pfRSqrt = _SSE_RSqrtAccurate;
-		pfRSqrtFast = _SSE_RSqrtFast;
-#endif
-#ifdef PLATFORM_WINDOWS_PC32
-		pfFastSinCos = _SSE_SinCos;
-		pfFastCos = _SSE_cos;
-#endif
-	}
-	else
-	{
-		s_bSSEEnabled = false;
-	}
-
-	if ( bAllowSSE2 && pi.m_bSSE2 )
-	{
-		s_bSSE2Enabled = true;
-#ifdef PLATFORM_WINDOWS_PC32
-		pfFastSinCos = _SSE2_SinCos;
-		pfFastCos = _SSE2_cos;
-#endif
-	} 
-	else
-	{
-		s_bSSE2Enabled = false;
-	}
-#endif // !_X360
 
 	s_bMathlibInitialized = true;
 
 	InitSinCosTable();
 	BuildGammaTable( gamma, texGamma, brightness, overbright );
+	SeedRandSIMD( 0x31415926 );
 }
 
-bool MathLib_3DNowEnabled( void )
-{
-	Assert( s_bMathlibInitialized );
-	return s_b3DNowEnabled;
-}
 
 bool MathLib_MMXEnabled( void )
 {
 	Assert( s_bMathlibInitialized );
-	return s_bMMXEnabled;
+	return true;
 }
 
 bool MathLib_SSEEnabled( void )
 {
 	Assert( s_bMathlibInitialized );
-	return s_bSSEEnabled;
+	return true;
 }
 
 bool MathLib_SSE2Enabled( void )
 {
 	Assert( s_bMathlibInitialized );
-	return s_bSSE2Enabled;
+	return true;
 }
-
 
 
 // BUGBUG: Why doesn't this call angle diff?!?!?
@@ -3476,6 +3712,34 @@ void RotationDelta( const QAngle &srcAngles, const QAngle &destAngles, QAngle *o
 	}
 }
 
+void ClipLineSegmentToPlane( const Vector &vNormal, const Vector &vPlanePoint, Vector *p1, Vector *p2, float flBias )
+{
+	float flDot1, flDot2;
+	flDot1 = ( *p1 - vPlanePoint ).Dot( vNormal ) + flBias;
+	flDot2 = ( *p2 - vPlanePoint ).Dot( vNormal ) + flBias;
+
+	if ( flDot1 >= 0 && flDot2 >= 0 )
+	{
+		return;
+	}
+
+	if ( flDot1 >= 0 )
+	{
+		Vector vRay = *p2 - *p1;
+		*p2 = *p1 + vRay * flDot1 / ( flDot1 - flDot2 );
+	}
+	else if ( flDot2 >= 0 )
+	{
+		Vector vRay = *p1 - *p2;
+		*p1 = *p2 + vRay * flDot2 / ( flDot2 - flDot1 );
+	}
+	else
+	{
+		*p1 = vec3_invalid;
+		*p2 = vec3_invalid;
+	}
+}
+
 //-----------------------------------------------------------------------------
 // Purpose: Computes a triangle normal
 //-----------------------------------------------------------------------------
@@ -3490,13 +3754,48 @@ void ComputeTrianglePlane( const Vector& v1, const Vector& v2, const Vector& v3,
 }
 
 //-----------------------------------------------------------------------------
+// Purpose: Calculate the volume of a tetrahedron with these vertices
+// Input  : p0 - points of tetrahedron
+//			p1 - 
+//			p2 - 
+//			p3 - 
+// Output : float (volume in units^3)
+//-----------------------------------------------------------------------------
+float TetrahedronVolume( const Vector &p0, const Vector &p1, const Vector &p2, const Vector &p3 )
+{
+	Vector a, b, c, cross;
+	float volume = 1.0f / 6.0f;
+
+	a = p1 - p0;
+	b = p2 - p0;
+	c = p3 - p0;
+	cross = CrossProduct( b, c );
+
+	volume *= DotProduct( a, cross );
+	if ( volume < 0 )
+		return -volume;
+	return volume;
+}
+
+
+// computes the area of a triangle given three verts
+float TriangleArea( const Vector &v0, const Vector &v1, const Vector &v2 )
+{
+	Vector vecEdge0, vecEdge1, vecCross;
+	VectorSubtract( v1, v0, vecEdge0 );
+	VectorSubtract( v2, v0, vecEdge1 );
+	CrossProduct( vecEdge0, vecEdge1, vecCross );
+	return ( VectorLength( vecCross ) * 0.5f );
+}
+
+//-----------------------------------------------------------------------------
 // Purpose: This is a clone of BaseWindingForPlane()
-// Input  : *outVerts - an array of preallocated verts to build the polygon in
+// Input  : *pOutVerts - an array of preallocated verts to build the polygon in
 //			normal - the plane normal
 //			dist - the plane constant
 // Output : int - vert count (always 4)
 //-----------------------------------------------------------------------------
-int PolyFromPlane( Vector *outVerts, const Vector& normal, float dist, float fHalfScale )
+int PolyFromPlane( Vector *pOutVerts, const Vector& normal, float dist, float fHalfScale )
 {
 	int		i, x;
 	vec_t	max, v;
@@ -3548,20 +3847,70 @@ int PolyFromPlane( Vector *outVerts, const Vector& normal, float dist, float fHa
 	VectorScale (vright, fHalfScale, vright);
 
 	// Move diagonally away from org to create the corner verts
-	VectorSubtract (org, vright, outVerts[0]);	// left
-	VectorAdd (outVerts[0], vup, outVerts[0]);	// up
+	VectorSubtract (org, vright, pOutVerts[0]);	// left
+	VectorAdd (pOutVerts[0], vup, pOutVerts[0]);	// up
 
-	VectorAdd (org, vright, outVerts[1]);		// right
-	VectorAdd (outVerts[1], vup, outVerts[1]);	// up
+	VectorAdd (org, vright, pOutVerts[1]);		// right
+	VectorAdd (pOutVerts[1], vup, pOutVerts[1]);	// up
 
-	VectorAdd (org, vright, outVerts[2]);		// right
-	VectorSubtract (outVerts[2], vup, outVerts[2]);	// down
+	VectorAdd (org, vright, pOutVerts[2]);		// right
+	VectorSubtract (pOutVerts[2], vup, pOutVerts[2]);	// down
 
-	VectorSubtract (org, vright, outVerts[3]);		// left
-	VectorSubtract (outVerts[3], vup, outVerts[3]);	// down
+	VectorSubtract (org, vright, pOutVerts[3]);		// left
+	VectorSubtract (pOutVerts[3], vup, pOutVerts[3]);	// down
 
 	// The four corners form a planar quadrilateral normal to "normal"
 	return 4;
+}
+
+// Returns void as it was impossible for the function to returns anything other than 4.
+// Any absolute of a floating value will always return a number greater than -16384. That test seemed bogus.
+void PolyFromPlane_SIMD( fltx4 *pOutVerts, const fltx4 & plane, float fHalfScale )
+{
+	// So we need to find the biggest component of all three,
+	// And depending of the value, we need to build a unit vector along something that is not the major axis.
+
+	fltx4 f4Abs = AbsSIMD( plane );
+	fltx4 x = SplatXSIMD( f4Abs );
+	fltx4 y = SplatYSIMD( f4Abs );
+	fltx4 z = SplatZSIMD( f4Abs );
+	fltx4 max = MaxSIMD( x, y );
+	max = MaxSIMD( max, z );
+
+	// Simplify the code, if Z is the biggest component, we will use 1 0 0.
+	// If X or Y are the biggest, we will use 0 0 1.
+	bi32x4 fIsMax = CmpEqSIMD( max, f4Abs );		// isMax will be set for the components that are the max
+	fltx4 fIsZMax = SplatZSIMD( (fltx4)fIsMax );	// 0 if Z is not the max, 0xffffffff is Z is the max
+	// And depending if Z is max or not, we are going to select one unit vector or the other
+	fltx4 vup = MaskedAssign( (bi32x4)fIsZMax, g_SIMD_Identity[0], g_SIMD_Identity[2] );
+
+	fltx4 normal = SetWToZeroSIMD( plane );
+	fltx4 dist = SplatWSIMD( plane );
+
+	// Remove the component of this vector along the normal
+	fltx4 v = Dot3SIMD( vup, normal );
+	vup = MaddSIMD( -v, normal, vup);
+	// Make it a unit (perpendicular)
+	vup = Normalized3SIMD( vup );
+
+	// Center of the poly is at normal * dist
+	fltx4 org = MulSIMD( dist, normal );
+	// Calculate the third orthonormal basis vector for our plane space (this one and vup are in the plane)
+	fltx4 vright = CrossProductSIMD( vup, normal);
+
+	// Make the plane's basis vectors big (these are the half-sides of the polygon we're making)
+	fltx4 f4HalfScale = ReplicateX4( fHalfScale );
+	vup = MulSIMD( f4HalfScale, vup );
+	vright = MulSIMD( f4HalfScale, vright );
+
+	// Move diagonally away from org to create the corner verts
+	fltx4 vleft = SubSIMD( org, vright );
+	vright = AddSIMD( org, vright );
+
+	pOutVerts[0] = AddSIMD( vleft, vup );		// left + up
+	pOutVerts[1] = AddSIMD( vright, vup );		// right + up
+	pOutVerts[2] = SubSIMD( vright, vup );		// right + down
+	pOutVerts[3] = SubSIMD( vleft, vup );		// left + down
 }
 
 //-----------------------------------------------------------------------------
@@ -3663,6 +4012,119 @@ int ClipPolyToPlane( Vector *inVerts, int vertCount, Vector *outVerts, const Vec
 	return outCount;
 }
 
+int ClipPolyToPlane_SIMD( fltx4 *pInVerts, int nVertCount, fltx4 *pOutVerts, const fltx4& plane, float fOnPlaneEpsilon )
+{
+	vec_t	*dists = (vec_t *)stackalloc( sizeof(vec_t) * nVertCount * 4 ); //4* nVertCount should cover all cases
+	uint8	*sides = (uint8 *)stackalloc( sizeof(uint8) * nVertCount * 4 );
+	int		i;
+
+/*
+ * It seems something could be done here... Especially in relation with the code below i, i + 1, etc...
+	fltx4 f4OnPlaneEpsilonP = ReplicateX4( fOnPlaneEpsilon );
+	fltx4 f4OnPlaneEpsilonM = -f4OnPlaneEpsilonP;
+	Also we could store the full fltx4 instead of a single float. It would avoid doing a SubFloat() here,
+	and a ReplicateX4() later. Trading off potential LHS against L2 cache misses?
+*/
+	// determine sides for each point
+	int nAllSides = 0;
+	fltx4 f4Dist = SplatWSIMD( plane );
+	for ( i = 0; i < nVertCount; i++ )
+	{
+		// dot = DotProduct( pInVerts[i], normal) - dist;
+		fltx4 dot = Dot3SIMD( pInVerts[i], plane );
+		dot = SubSIMD( dot, f4Dist );
+		float fDot = SubFloat( dot, 0 );
+		dists[i] = fDot;
+		// Look how to update sides with a branch-less version
+		int nSide = OR_SIDE_ON;
+		if ( fDot > fOnPlaneEpsilon )
+		{
+			nSide = OR_SIDE_FRONT;
+		}
+		else if ( fDot < -fOnPlaneEpsilon )
+		{
+			nSide = OR_SIDE_BACK;
+		}
+		sides[i] = nSide;
+		nAllSides |= nSide;
+	}
+	sides[i] = sides[0];
+	dists[i] = dists[0];
+
+	// Shortcuts (either completely clipped or not clipped at all)
+	if ( ( nAllSides & OR_SIDE_FRONT ) == 0 )
+	{
+		return 0;	// Completely clipped
+	}
+
+	if ( ( nAllSides & OR_SIDE_BACK ) == 0 )
+	{
+		// Not clipped at all, copy to output verts
+		Assert ( i == nVertCount );
+		int nIndex = 0;
+		while ( i >= 4 )
+		{
+			pOutVerts[nIndex] = pInVerts[nIndex];
+			pOutVerts[nIndex + 1] = pInVerts[nIndex + 1];
+			pOutVerts[nIndex + 2] = pInVerts[nIndex + 2];
+			pOutVerts[nIndex + 3] = pInVerts[nIndex + 3];
+			nIndex += 4;
+			i -= 4;
+		}
+		while ( i > 0 )
+		{
+			pOutVerts[nIndex] = pInVerts[nIndex];
+			++nIndex;
+			--i;
+		}
+		return nVertCount;
+	}
+
+	fltx4 f4one = Four_Ones;
+	fltx4 f4MOne = -f4one;
+
+	fltx4 f4OneMask = (fltx4)CmpEqSIMD( plane, f4one );
+	fltx4 f4mOneMask = (fltx4)CmpEqSIMD( plane, f4MOne );
+	fltx4 f4AllMask = OrSIMD( f4OneMask, f4mOneMask );					// 0xffffffff where normal was 1 or -1, 0 otherwise
+	f4OneMask = AndSIMD( f4OneMask, f4Dist );							// Dist where normal.* was 1
+	f4mOneMask = AndSIMD( f4mOneMask, -f4Dist );						// -Dist where normal.* was -1
+	fltx4 f4AllValue = OrSIMD( f4OneMask, f4mOneMask );					// Dist and -Dist where normal.* was 1 and -1
+	// f4AllMask and f4AllValue will be used together (to override the default calculation).
+
+	int nOutCount = 0;
+	for ( i = 0; i < nVertCount; i++ )
+	{
+		const fltx4& p1 = pInVerts[i];
+
+		if (sides[i] == OR_SIDE_ON)
+		{
+			pOutVerts[nOutCount++] = p1;
+			continue;
+		}
+
+		if (sides[i] == OR_SIDE_FRONT)
+		{
+			pOutVerts[nOutCount++] = p1;
+		}
+
+		if (sides[i+1] == OR_SIDE_ON || sides[i+1] == sides[i])
+			continue;
+
+		// generate a split point
+		fltx4& p2 = pInVerts[(i+1)%nVertCount];
+
+		float fDot = dists[i] / (dists[i]-dists[i+1]);
+		fltx4 f4Dot = ReplicateX4( fDot );
+
+		// mid[j] = v1[j] + dot*(v2[j]-v1[j]);		- For j=0...2
+		fltx4 f4Result = MaddSIMD( f4Dot, SubSIMD( p2, p1) , p1);
+		// If normal.* is 1, it should be dist, if -1, it should be -dist, otherwise it should be mid[j] = v1[j] + dot*(v2[j]-v1[j]);
+		fltx4 mid = MaskedAssign( (bi32x4)f4AllMask, f4AllValue, f4Result );
+		pOutVerts[nOutCount++] = mid;
+	}
+
+	return nOutCount;
+}
 
 int ClipPolyToPlane_Precise( double *inVerts, int vertCount, double *outVerts, const double *normal, double dist, double fOnPlaneEpsilon )
 {
@@ -3829,13 +4291,13 @@ float CalcFovX( float flFovY, float flAspect )
 //-----------------------------------------------------------------------------
 void GeneratePerspectiveFrustum( const Vector& origin, const Vector &forward, 
 	const Vector &right, const Vector &up, float flZNear, float flZFar, 
-	float flFovX, float flFovY, Frustum_t &frustum )
+	float flFovX, float flFovY, VPlane *pPlanesOut )
 {
 	float flIntercept = DotProduct( origin, forward );
 
 	// Setup the near and far planes.
-	frustum.SetPlane( FRUSTUM_FARZ, -forward, -flZFar - flIntercept );
-	frustum.SetPlane( FRUSTUM_NEARZ, forward, flZNear + flIntercept );
+	pPlanesOut[FRUSTUM_FARZ].Init( -forward, -flZFar - flIntercept );
+	pPlanesOut[FRUSTUM_NEARZ].Init( forward, flZNear + flIntercept );
 
 	flFovX *= 0.5f;
 	flFovY *= 0.5f;
@@ -3852,8 +4314,8 @@ void GeneratePerspectiveFrustum( const Vector& origin, const Vector &forward,
 	VectorNormalize( normalPos );
 	VectorNormalize( normalNeg );
 
-	frustum.SetPlane( FRUSTUM_LEFT, normalPos, normalPos.Dot( origin ) );
-	frustum.SetPlane( FRUSTUM_RIGHT, normalNeg, normalNeg.Dot( origin ) );
+	pPlanesOut[FRUSTUM_LEFT].Init( normalPos, normalPos.Dot( origin ) );
+	pPlanesOut[FRUSTUM_RIGHT].Init( normalNeg, normalNeg.Dot( origin ) );
 
 	VectorMA( up, flTanY, forward, normalPos );
 	VectorMA( normalPos, -2.0f, up, normalNeg );
@@ -3861,53 +4323,255 @@ void GeneratePerspectiveFrustum( const Vector& origin, const Vector &forward,
 	VectorNormalize( normalPos );
 	VectorNormalize( normalNeg );
 
-	frustum.SetPlane( FRUSTUM_BOTTOM, normalPos, normalPos.Dot( origin ) );
-	frustum.SetPlane( FRUSTUM_TOP, normalNeg, normalNeg.Dot( origin ) );
+	pPlanesOut[FRUSTUM_BOTTOM].Init( normalPos, normalPos.Dot( origin ) );
+	pPlanesOut[FRUSTUM_TOP].Init( normalNeg, normalNeg.Dot( origin ) );
 }
 
+//-----------------------------------------------------------------------------
+// Generate a frustum based on orthographic parameters
+//-----------------------------------------------------------------------------
+void GenerateOrthoFrustum( const Vector &origin, const Vector &forward, const Vector &right, const Vector &up, float flLeft, float flRight, float flBottom, float flTop, float flZNear, float flZFar, VPlane *pPlanesOut )
+{
+	float flIntercept = DotProduct( origin, forward );
+
+	pPlanesOut[FRUSTUM_NEARZ].Init( forward, flZNear + flIntercept );
+	pPlanesOut[FRUSTUM_FARZ].Init( -forward, -flZFar - flIntercept );
+
+	flIntercept = DotProduct( origin, right );
+
+	pPlanesOut[FRUSTUM_RIGHT].Init( -right, -flRight - flIntercept );
+	pPlanesOut[FRUSTUM_LEFT].Init( right, flLeft + flIntercept );
+
+	flIntercept = DotProduct( origin, up );
+
+	pPlanesOut[FRUSTUM_BOTTOM].Init( up, flBottom + flIntercept );
+	pPlanesOut[FRUSTUM_TOP].Init( -up, -flTop - flIntercept );
+}
 
 //-----------------------------------------------------------------------------
 // Version that accepts angles instead of vectors
 //-----------------------------------------------------------------------------
 void GeneratePerspectiveFrustum( const Vector& origin, const QAngle &angles, float flZNear, float flZFar, float flFovX, float flAspectRatio, Frustum_t &frustum )
 {
+	VPlane planes[FRUSTUM_NUMPLANES];
 	Vector vecForward, vecRight, vecUp;
 	AngleVectors( angles, &vecForward, &vecRight, &vecUp );
 	float flFovY = CalcFovY( flFovX, flAspectRatio );
-	GeneratePerspectiveFrustum( origin, vecForward, vecRight, vecUp, flZNear, flZFar, flFovX, flFovY, frustum );
+	GeneratePerspectiveFrustum( origin, vecForward, vecRight, vecUp, flZNear, flZFar, flFovX, flFovY, planes );
+	frustum.SetPlanes( planes );
 }
 
-bool R_CullBox( const Vector& mins, const Vector& maxs, const Frustum_t &frustum )
+void fourplanes_t::ComputeSignbits()
 {
-	for ( int i = 0; i < FRUSTUM_NUMPLANES; ++i )
+	xSign = CmpLtSIMD( nX, Four_Zeros );
+	ySign = CmpLtSIMD( nY, Four_Zeros );
+	zSign = CmpLtSIMD( nZ, Four_Zeros );
+	nXAbs = fabs(nX);
+	nYAbs = fabs(nY);
+	nZAbs = fabs(nZ);
+}
+
+void fourplanes_t::GetPlane( int index, Vector *pNormalOut, float *pDistOut ) const
+{
+	pNormalOut->x = SubFloat(nX,index);
+	pNormalOut->y = SubFloat(nY,index);
+	pNormalOut->z = SubFloat(nZ,index);
+	*pDistOut = SubFloat(dist,index);
+}
+void fourplanes_t::SetPlane( int index, const Vector &vecNormal, float planeDist )
+{
+	SubFloat(nX,index) = vecNormal.x;
+	SubFloat(nY,index) = vecNormal.y;
+	SubFloat(nZ,index) = vecNormal.z;
+	SubFloat(dist,index) = planeDist;
+	ComputeSignbits();
+}
+
+void fourplanes_t::Set4Planes( const VPlane *pPlanes )
+{
+	nX = LoadUnalignedSIMD( &pPlanes[0].m_Normal.x );
+	nY = LoadUnalignedSIMD( &pPlanes[1].m_Normal.x );
+	nZ = LoadUnalignedSIMD( &pPlanes[2].m_Normal.x );
+	dist = LoadUnalignedSIMD( &pPlanes[3].m_Normal.x );
+	TransposeSIMD(nX, nY, nZ, dist);
+	ComputeSignbits();
+}
+
+void fourplanes_t::Set2Planes( const VPlane *pPlanes )
+{
+	nX = LoadUnalignedSIMD( &pPlanes[0].m_Normal.x );
+	nY = LoadUnalignedSIMD( &pPlanes[1].m_Normal.x );
+	nZ = Four_Zeros;
+	dist = Four_Zeros;
+	TransposeSIMD(nX, nY, nZ, dist);
+	ComputeSignbits();
+}
+
+void fourplanes_t::Get4Planes( VPlane *pPlanesOut )
+{
+	fltx4 p0 = nX;
+	fltx4 p1 = nY;
+	fltx4 p2 = nZ;
+	fltx4 p3 = dist;
+	TransposeSIMD(p0, p1, p2, p3);
+	StoreUnalignedSIMD( &pPlanesOut[0].m_Normal.x, p0 );
+	StoreUnalignedSIMD( &pPlanesOut[1].m_Normal.x, p1 );
+	StoreUnalignedSIMD( &pPlanesOut[2].m_Normal.x, p2 );
+	StoreUnalignedSIMD( &pPlanesOut[3].m_Normal.x, p3 );
+}
+
+void fourplanes_t::Get2Planes( VPlane *pPlanesOut )
+{
+	fltx4 p0 = nX;
+	fltx4 p1 = nY;
+	fltx4 p2 = nZ;
+	fltx4 p3 = dist;
+	TransposeSIMD(p0, p1, p2, p3);
+	StoreUnalignedSIMD( &pPlanesOut[0].m_Normal.x, p0 );
+	StoreUnalignedSIMD( &pPlanesOut[1].m_Normal.x, p1 );
+}
+
+
+Frustum_t::Frustum_t()
+{
+	memset(this, 0, sizeof(*this));
+}
+
+void Frustum_t::SetPlane( int i, const Vector &vecNormal, float dist )
+{
+	if ( i < 4 )
 	{
-		cplane_t plane = {};
-		frustum.GetPlane( i, &plane.normal, &plane.dist );
-		plane.type = PLANE_ANYZ;
-		for ( int axis = 0; axis < 3; ++axis )
-			if ( plane.normal[axis] < 0 ) plane.signbits |= 1 << axis;
-		if ( BoxOnPlaneSide( mins, maxs, &plane ) == 2 ) return true;
+		planes[0].SetPlane( i, vecNormal, dist );
+	}
+	else
+	{
+		planes[1].SetPlane( i-4, vecNormal, dist );
+	}
+}
+
+void Frustum_t::GetPlane( int i, Vector *pNormalOut, float *pDistOut ) const
+{
+	if ( i < 4 )
+	{
+		planes[0].GetPlane( i, pNormalOut, pDistOut );
+	}
+	else
+	{
+		planes[1].GetPlane( i-4, pNormalOut, pDistOut );
+	}
+}
+
+void Frustum_t::SetPlanes( const VPlane *pPlanes )
+{
+	planes[0].Set4Planes(pPlanes);
+	planes[1].Set2Planes(pPlanes+4);
+}
+
+void Frustum_t::GetPlanes( VPlane *pPlanesOut )
+{
+	planes[0].Get4Planes(pPlanesOut);
+	planes[1].Get2Planes(pPlanesOut+4);
+}
+
+
+bool Frustum_t::CullBox( const Vector &mins, const Vector &maxs ) const
+{
+	fltx4 mins4 = LoadUnalignedSIMD( &mins.x );
+	fltx4 minx = SplatXSIMD(mins4);
+	fltx4 miny = SplatYSIMD(mins4);
+	fltx4 minz = SplatZSIMD(mins4);
+	fltx4 maxs4 = LoadUnalignedSIMD( &maxs.x );
+	fltx4 maxx = SplatXSIMD(maxs4);
+	fltx4 maxy = SplatYSIMD(maxs4);
+	fltx4 maxz = SplatZSIMD(maxs4);
+
+	// compute the dot product of the normal and the farthest corner
+	// dotBack0 = DotProduct( normal, normals.x < 0 ? mins.x : maxs.x );
+	for ( int i = 0; i < 2; i++ )
+	{
+		fltx4 xTotalBack = MulSIMD( planes[i].nX, MaskedAssign( planes[i].xSign, minx, maxx ) );
+		fltx4 yTotalBack = MulSIMD( planes[i].nY, MaskedAssign( planes[i].ySign, miny, maxy ) );
+		fltx4 zTotalBack = MulSIMD( planes[i].nZ, MaskedAssign( planes[i].zSign, minz, maxz ) );
+		fltx4 dotBack = AddSIMD( xTotalBack, AddSIMD(yTotalBack, zTotalBack) );
+		// if plane of the farthest corner is behind the plane, then the box is completely outside this plane
+		if  ( IsVector3LessThan( dotBack, planes[i].dist ) )
+			return true;
+	}
+	return false;
+}
+
+bool Frustum_t::CullBox( const fltx4 &mins4, const fltx4 &maxs4 ) const
+{
+	fltx4 minx = SplatXSIMD(mins4);
+	fltx4 miny = SplatYSIMD(mins4);
+	fltx4 minz = SplatZSIMD(mins4);
+	fltx4 maxx = SplatXSIMD(maxs4);
+	fltx4 maxy = SplatYSIMD(maxs4);
+	fltx4 maxz = SplatZSIMD(maxs4);
+
+	// compute the dot product of the normal and the farthest corner
+	// dotBack0 = DotProduct( normal, normals.x < 0 ? mins.x : maxs.x );
+	for ( int i = 0; i < 2; i++ )
+	{
+		fltx4 xTotalBack = MulSIMD( planes[i].nX, MaskedAssign( planes[i].xSign, minx, maxx ) );
+		fltx4 yTotalBack = MulSIMD( planes[i].nY, MaskedAssign( planes[i].ySign, miny, maxy ) );
+		fltx4 zTotalBack = MulSIMD( planes[i].nZ, MaskedAssign( planes[i].zSign, minz, maxz ) );
+		fltx4 dotBack = AddSIMD( xTotalBack, AddSIMD(yTotalBack, zTotalBack) );
+		// if plane of the farthest corner is behind the plane, then the box is completely outside this plane
+		if  ( IsVector3LessThan( dotBack, planes[i].dist ) )
+			return true;
+	}
+	return false;
+}
+
+bool Frustum_t::CullBoxCenterExtents( const Vector &center, const Vector &extents ) const
+{
+	fltx4 center4 = LoadUnalignedSIMD( &center.x );
+	fltx4 centerx = SplatXSIMD(center4);
+	fltx4 centery = SplatYSIMD(center4);
+	fltx4 centerz = SplatZSIMD(center4);
+	fltx4 extents4 = LoadUnalignedSIMD( &extents.x );
+	fltx4 extx = SplatXSIMD(extents4);
+	fltx4 exty = SplatYSIMD(extents4);
+	fltx4 extz = SplatZSIMD(extents4);
+
+	// compute the dot product of the normal and the farthest corner
+	for ( int i = 0; i < 2; i++ )
+	{
+		fltx4 xTotalBack = AddSIMD( MulSIMD( planes[i].nX, centerx ), MulSIMD(planes[i].nXAbs, extx ) );
+		fltx4 yTotalBack = AddSIMD( MulSIMD( planes[i].nY, centery ), MulSIMD(planes[i].nYAbs, exty ) );
+		fltx4 zTotalBack = AddSIMD( MulSIMD( planes[i].nZ, centerz ), MulSIMD(planes[i].nZAbs, extz ) );
+		fltx4 dotBack = AddSIMD( xTotalBack, AddSIMD(yTotalBack, zTotalBack) );
+		// if plane of the farthest corner is behind the plane, then the box is completely outside this plane
+		if  ( IsVector3LessThan( dotBack, planes[i].dist ) )
+			return true;
 	}
 	return false;
 }
 
 
-bool R_CullBoxSkipNear( const Vector& mins, const Vector& maxs, const Frustum_t &frustum )
+bool Frustum_t::CullBoxCenterExtents( const fltx4 &fl4Center, const fltx4 &fl4Extents ) const
 {
-	for ( int i = 0; i < FRUSTUM_NUMPLANES; ++i )
+	fltx4 centerx = SplatXSIMD(fl4Center);
+	fltx4 centery = SplatYSIMD(fl4Center);
+	fltx4 centerz = SplatZSIMD(fl4Center);
+	fltx4 extx = SplatXSIMD(fl4Extents);
+	fltx4 exty = SplatYSIMD(fl4Extents);
+	fltx4 extz = SplatZSIMD(fl4Extents);
+
+	// compute the dot product of the normal and the farthest corner
+	for ( int i = 0; i < 2; i++ )
 	{
-		if ( i == FRUSTUM_NEARZ ) continue;
-		cplane_t plane = {};
-		frustum.GetPlane( i, &plane.normal, &plane.dist );
-		plane.type = PLANE_ANYZ;
-		for ( int axis = 0; axis < 3; ++axis )
-			if ( plane.normal[axis] < 0 ) plane.signbits |= 1 << axis;
-		if ( BoxOnPlaneSide( mins, maxs, &plane ) == 2 ) return true;
+		fltx4 xTotalBack = AddSIMD( MulSIMD( planes[i].nX, centerx ), MulSIMD(planes[i].nXAbs, extx ) );
+		fltx4 yTotalBack = AddSIMD( MulSIMD( planes[i].nY, centery ), MulSIMD(planes[i].nYAbs, exty ) );
+		fltx4 zTotalBack = AddSIMD( MulSIMD( planes[i].nZ, centerz ), MulSIMD(planes[i].nZAbs, extz ) );
+		fltx4 dotBack = AddSIMD( xTotalBack, AddSIMD(yTotalBack, zTotalBack) );
+		// if plane of the farthest corner is behind the plane, then the box is completely outside this plane
+		if  ( IsVector3LessThan( dotBack, planes[i].dist ) )
+			return true;
 	}
 	return false;
 }
-
-
 
 // NOTE: This routine was taken (and modified) from NVidia's BlinnReflection demo
 // Creates basis vectors, based on a vertex and index list.
@@ -4032,7 +4696,7 @@ void HSVtoRGB( const Vector &hsv, Vector &rgb )
 		hue = 0.0F;
 	}
 	hue /= 60.0F;
-	int     i = hue;        // integer part
+	int     i = Float2Int( hue );        // integer part
 	float32 f = hue - i;    // fractional part
 	float32 p = hsv.z * (1.0F - hsv.y);
 	float32 q = hsv.z * (1.0F - hsv.y * f);
@@ -4119,13 +4783,14 @@ void GetInterpolationData( float const *pKnotPositions,
 	return;
 }
 
+
 float RandomVectorInUnitSphere( Vector *pVector )
 {
 	// Guarantee uniform random distribution within a sphere
 	// Graphics gems III contains this algorithm ("Nonuniform random point sets via warping")
-	float u = ((float)rand() / RAND_MAX);
-	float v = ((float)rand() / RAND_MAX);
-	float w = ((float)rand() / RAND_MAX);
+	float u = ((float)rand() / VALVE_RAND_MAX);
+	float v = ((float)rand() / VALVE_RAND_MAX);
+	float w = ((float)rand() / VALVE_RAND_MAX);
 
 	float flPhi = acos( 1 - 2 * u );
 	float flTheta = 2 * M_PI * v;
@@ -4146,8 +4811,8 @@ float RandomVectorInUnitCircle( Vector2D *pVector )
 {
 	// Guarantee uniform random distribution within a sphere
 	// Graphics gems III contains this algorithm ("Nonuniform random point sets via warping")
-	float u = ((float)rand() / RAND_MAX);
-	float v = ((float)rand() / RAND_MAX);
+	float u = ((float)rand() / VALVE_RAND_MAX);
+	float v = ((float)rand() / VALVE_RAND_MAX);
 
 	float flTheta = 2 * M_PI * v;
 	float flRadius = powf( u, 1.0f / 2.0f );
@@ -4159,64 +4824,3 @@ float RandomVectorInUnitCircle( Vector2D *pVector )
 	pVector->y = flRadius * flSinTheta;
 	return flRadius;
 }
-#ifdef FP_EXCEPTIONS_ENABLED
-#include <float.h> // For _clearfp and _controlfp_s
-#endif
-
-// FPExceptionDisable and FPExceptionEnabler taken from my blog post
-// at http://www.altdevblogaday.com/2012/04/20/exceptional-floating-point/
-
-#ifdef FP_EXCEPTIONS_ENABLED
-// These functions are all inlined NOPs if FP_EXCEPTIONS_ENABLED is not defined.
-FPExceptionDisabler::FPExceptionDisabler()
-{
-	// Retrieve the current state of the exception flags. This
-	// must be done before changing them. _MCW_EM is a bit
-	// mask representing all available exception masks.
-	_controlfp_s(&mOldValues, 0, 0);
-	// Set all of the exception flags, which suppresses FP
-	// exceptions on the x87 and SSE units.
-	_controlfp_s(0, _MCW_EM, _MCW_EM);
-}
-
-FPExceptionDisabler::~FPExceptionDisabler()
-{
-	// Clear any pending FP exceptions. This must be done
-	// prior to enabling FP exceptions since otherwise there
-	// may be a 'deferred crash' as soon the exceptions are
-	// enabled.
-	_clearfp();
-
-	// Reset (possibly enabling) the exception status.
-	_controlfp_s(0, mOldValues, _MCW_EM);
-}
-
-// Overflow, divide-by-zero, and invalid-operation are the FP
-// exceptions most frequently associated with bugs.
-FPExceptionEnabler::FPExceptionEnabler(unsigned int enableBits /*= _EM_OVERFLOW | _EM_ZERODIVIDE | _EM_INVALID*/)
-{
-	// Retrieve the current state of the exception flags. This
-	// must be done before changing them. _MCW_EM is a bit
-	// mask representing all available exception masks.
-	_controlfp_s(&mOldValues, 0, 0);
-
-	// Make sure no non-exception flags have been specified,
-	// to avoid accidental changing of rounding modes, etc.
-	enableBits &= _MCW_EM;
-
-	// Clear any pending FP exceptions. This must be done
-	// prior to enabling FP exceptions since otherwise there
-	// may be a 'deferred crash' as soon the exceptions are
-	// enabled.
-	_clearfp();
-
-	// Zero out the specified bits, leaving other bits alone.
-	_controlfp_s(0, ~enableBits, enableBits);
-}
-
-FPExceptionEnabler::~FPExceptionEnabler()
-{
-	// Reset the exception state.
-	_controlfp_s(0, mOldValues, _MCW_EM);
-}
-#endif

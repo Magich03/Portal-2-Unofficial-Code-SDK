@@ -402,7 +402,7 @@ struct ScriptedNPCInteraction_t
 	int			iTriggerMethod;
 	int			iLoopBreakTriggerMethod;
 	Vector		vecRelativeOrigin;			// (forward, right, up)
-	QAngle		angRelativeAngles;				
+	QAngle		angRelativeAngles;
 	Vector		vecRelativeVelocity;		// Desired relative velocity of the other NPC
 	float		flCameraDistance;
 	QAngle		angCameraAngles;
@@ -1470,7 +1470,7 @@ public:
 	//
 	//-----------------------------------------------------
 	
-	virtual void		SetDefaultEyeOffset ( void );
+	void				SetDefaultEyeOffset ( void );
 	const Vector &		GetDefaultEyeOffset( void )			{ return m_vDefaultEyeOffset;	}
 	virtual Vector		GetNodeViewOffset()					{ return GetViewOffset();		}
 
@@ -1567,7 +1567,7 @@ public:
 	bool				ExitScriptedSequence();
 	bool				CineCleanup();
 
-	virtual void		Teleport( const Vector *newPosition, const QAngle *newAngles, const Vector *newVelocity, bool bUseSlowHighAccuracyContacts = false );
+	virtual void		Teleport( const Vector *newPosition, const QAngle *newAngles, const Vector *newVelocity, bool bUseSlowHighAccuracyContacts = true );
 
 	// forces movement and sets a new schedule
 	virtual bool		ScheduledMoveToGoalEntity( int scheduleType, CBaseEntity *pGoalEntity, Activity movementActivity );

@@ -1,4 +1,4 @@
-//========= Copyright Â© 1996-2005, Valve Corporation, All rights reserved. ============//
+//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: 
 //
@@ -9,11 +9,11 @@
 #include "vehicle_base.h"
 #include "npc_vehicledriver.h"
 #include "in_buttons.h"
-#include "engine/IEngineSound.h"
+#include "engine/ienginesound.h"
 #include "soundenvelope.h"
-#include "SoundEmitterSystem/isoundemittersystembase.h"
+#include "soundemittersystem/isoundemittersystembase.h"
 #include "saverestore_utlvector.h"
-#include "KeyValues.h"
+#include "keyvalues.h"
 #include "studio.h"
 #include "bone_setup.h"
 #include "collisionutils.h"
@@ -437,41 +437,41 @@ const PassengerSeatAnims_t *CBaseServerVehicle::NPC_GetPassengerSeatAnims( CBase
 	return NULL;
 }
 
-void CBaseServerVehicle::SetPassengerWeapon(bool bUseWeapon, CBaseCombatCharacter* pPassenger)
+void CBaseServerVehicle::SetPassengerWeapon( bool bUseWeapon, CBaseCombatCharacter *pPassenger )
 {
-	CBasePlayer* pPlayer = ToBasePlayer(pPassenger);
-	if (pPlayer == NULL)
+	CBasePlayer *pPlayer = ToBasePlayer( pPassenger );
+	if ( pPlayer == NULL )
 	{
 		return;
 	}
 
-	if (pPassenger != NULL && pPassenger->IsPlayer() == false)
+	if ( pPassenger != NULL && pPassenger->IsPlayer() == false )
 	{
-		Assert(0);
+		Assert( 0 );
 		return;
 	}
 
-	CBaseCombatWeapon* pWeapon = pPlayer->GetActiveWeapon();
-	if (pWeapon == NULL)
+	CBaseCombatWeapon *pWeapon = pPlayer->GetActiveWeapon();
+	if ( pWeapon == NULL )
 	{
-		Assert(0);
+		Assert( 0 );
 		return;
 	}
 
-	if (bUseWeapon)
+	if ( bUseWeapon )
 	{
-		pPlayer->ShowCrosshair(true);
-		pWeapon->Deploy();
+		pPlayer->ShowCrosshair( true );
+		pWeapon->Deploy();		
 #if defined ( PORTAL2 )
-		int iSeq = pWeapon->LookupSequence("end_draw");
-		Assert(iSeq >= 0);
-		pWeapon->SendViewModelAnim(iSeq);
+		int iSeq = pWeapon->LookupSequence( "end_draw" );
+		Assert( iSeq >= 0 );
+		pWeapon->SendViewModelAnim( iSeq );
 #endif
 	}
 	else
 	{
-		pWeapon->Holster(NULL);
-		pPlayer->ShowCrosshair(false);
+		pWeapon->Holster( NULL );
+		pPlayer->ShowCrosshair( false );
 	}
 }
 
@@ -498,7 +498,10 @@ void CBaseServerVehicle::SetPassenger( int nRole, CBaseCombatCharacter *pPasseng
 		{
 			m_savedViewOffset = pPlayer->GetViewOffset();
 			pPlayer->SetViewOffset( vec3_origin );
-			pPlayer->ShowCrosshair( false );
+			if ( IsPassengerUsingStandardWeapons( nRole ) == false )
+			{
+				pPlayer->ShowCrosshair( false );
+			}
 
 			GetDrivableVehicle()->EnterVehicle( pPassenger );
 
@@ -527,7 +530,10 @@ void CBaseServerVehicle::SetPassenger( int nRole, CBaseCombatCharacter *pPasseng
 		{
 			// Restore the exiting player's view offset			
 			pPlayer->SetViewOffset( m_savedViewOffset );
-			pPlayer->ShowCrosshair( true );
+			if ( IsPassengerUsingStandardWeapons( nRole ) == false )
+			{
+				pPlayer->ShowCrosshair( true );
+			}
 		}
 
 		GetDrivableVehicle()->ExitVehicle( nRole );

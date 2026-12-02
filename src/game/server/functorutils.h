@@ -5,9 +5,11 @@
 #ifndef _FUNCTOR_UTILS_H_
 #define _FUNCTOR_UTILS_H_
 
-#ifdef NEXTBOTS
+#ifdef SERVER_NEXT_BOTS
 #include "NextBotInterface.h"
 #include "NextBotManager.h"
+#else
+class INextBot;
 #endif
 
 //--------------------------------------------------------------------------------------------------------
@@ -323,12 +325,14 @@ inline bool ForEachActor( Functor &func )
 		if ( !player->IsConnected() )
 			continue;
 
+#ifdef SERVER_NEXT_BOTS
 		// skip bots - ForEachCombatCharacter will catch them
 		INextBot *bot = player->MyNextBotPointer();
 		if ( bot )
 		{
 			continue;
 		}
+#endif
 
 		if ( func( player ) == false )
 		{
@@ -336,8 +340,8 @@ inline bool ForEachActor( Functor &func )
 		}
 	}
 
+#ifdef SERVER_NEXT_BOTS
 	// iterate all NextBots
-#ifdef NEXTBOTS
 	return TheNextBots().ForEachCombatCharacter( func );
 #else
 	return true;
@@ -370,7 +374,6 @@ public:
 template <>
 inline bool ForEachActor( IActorFunctor &func )
 {
-#ifdef NEXTBOTS
 	func.OnBeginIteration();
 
 	bool isComplete = true;
@@ -392,12 +395,14 @@ inline bool ForEachActor( IActorFunctor &func )
 		if ( !player->IsConnected() )
 			continue;
 
+#ifdef SERVER_NEXT_BOTS
 		// skip bots - ForEachCombatCharacter will catch them
 		INextBot *bot = dynamic_cast< INextBot * >( player );
 		if ( bot )
 		{
 			continue;
 		}
+#endif
 
 		if ( func( player ) == false )
 		{
@@ -406,19 +411,17 @@ inline bool ForEachActor( IActorFunctor &func )
 		}
 	}
 
+#ifdef SERVER_NEXT_BOTS
 	if ( !isComplete )
 	{
 		// iterate all NextBots
-
 		isComplete = TheNextBots().ForEachCombatCharacter( func );
 	}
+#endif
 
 	func.OnEndIteration( isComplete );
 
 	return isComplete;
-#else
-	return true;
-#endif
 }
 
 

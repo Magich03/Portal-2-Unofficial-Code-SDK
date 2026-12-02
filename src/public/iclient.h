@@ -1,4 +1,4 @@
-//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
+//========= Copyright (c) 1996-2005, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: 
 //
@@ -19,13 +19,43 @@ class IServer;
 class INetMessage;
 struct NetMessageCvar_t;
 
+enum CrossPlayPlatform_t
+{
+	CROSSPLAYPLATFORM_UNKNOWN = 0,
+	CROSSPLAYPLATFORM_PC,
+	CROSSPLAYPLATFORM_X360,
+	CROSSPLAYPLATFORM_PS3,
+
+	CROSSPLAYPLATFORM_LAST = CROSSPLAYPLATFORM_PS3,
+};
+
+inline bool IsCrossPlayPlatformAConsole( CrossPlayPlatform_t platform )
+{
+	return (platform == CROSSPLAYPLATFORM_X360) || (platform == CROSSPLAYPLATFORM_PS3);
+}
+
+//provide the compiled code's platform for convenience
+#if defined( _GAMECONSOLE )
+#	if defined( PLATFORM_X360 )
+#		define CROSSPLAYPLATFORM_THISPLATFORM CROSSPLAYPLATFORM_X360
+#	elif defined( PLATFORM_PS3 )
+#		define CROSSPLAYPLATFORM_THISPLATFORM CROSSPLAYPLATFORM_PS3
+#	else
+#pragma message( "Unknown console, please update this platform definition" )
+#		define CROSSPLAYPLATFORM_THISPLATFORM CROSSPLAYPLATFORM_UNKNOWN
+#	endif
+#else
+#	define CROSSPLAYPLATFORM_THISPLATFORM CROSSPLAYPLATFORM_PC
+#endif
+
+
 abstract_class IClient : public INetChannelHandler
 {
 public:
 	virtual	~IClient() {}
 
 	// connect client
-	virtual void	Connect( const char * szName, int nUserID, INetChannel *pNetChannel, bool bFakePlayer, CUtlVector< NetMessageCvar_t > *pVecCvars = NULL ) = 0;
+	virtual void	Connect( const char * szName, int nUserID, INetChannel *pNetChannel, bool bFakePlayer, CrossPlayPlatform_t clientPlatform, CUtlVector< NetMessageCvar_t > *pVecCvars = NULL ) = 0;
 
 	// set the client in a pending state waiting for a new game
 	virtual void	Inactivate( void ) = 0;
@@ -76,8 +106,10 @@ public:
 	virtual bool	IsFakeClient( void ) const = 0;
 	// returns true, if client is a HLTV proxy
 	virtual bool	IsHLTV( void ) const = 0;
+#if defined( REPLAY_ENABLED )
 	// returns true, if client is a Replay proxy
 	virtual bool	IsReplay( void ) const = 0;
+#endif
 	// returns true, if client hears this player
 	virtual bool	IsHearingClient(int index) const = 0;
 	// returns true, if client hears this player by proximity
@@ -98,6 +130,8 @@ public:
 	virtual int		GetNumPlayers() = 0;
 
 	virtual bool	IsHumanPlayer() const = 0;
+
+	virtual CrossPlayPlatform_t GetClientPlatform() const = 0;
 };
 
 #endif // ICLIENT_H

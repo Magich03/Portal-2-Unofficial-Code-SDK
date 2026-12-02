@@ -4,20 +4,19 @@
 //===============================================================================
 
 #include "cbase.h"
-#include <stdio.h> // Include the necessary header for file operations
-#include <string>
 #include <crtmemdebug.h>
 #include "vgui_int.h"
 #include "clientmode.h"
 #include "iinput.h"
 #include "iviewrender.h"
-#include "cliententitylist.h"
 #include "ivieweffects.h"
 #include "ivmodemanager.h"
 #include "prediction.h"
 #include "clientsideeffects.h"
 #include "particlemgr.h"
+#ifndef NO_STEAM
 #include "steam/steam_api.h"
+#endif
 #include "smoke_fog_overlay.h"
 #include "view.h"
 #include "ienginevgui.h"
@@ -25,27 +24,28 @@
 #include "enginesprite.h"
 #include "networkstringtable_clientdll.h"
 #include "voice_status.h"
-#include "FileSystem.h"
+#include "filesystem.h"
+#include "filesystem/ixboxinstaller.h"
 #include "c_te_legacytempents.h"
 #include "c_rope.h"
-#include "engine/IShadowMgr.h"
-#include "engine/IStaticPropMgr.h"
+#include "engine/ishadowmgr.h"
+#include "engine/istaticpropmgr.h"
 #include "hud_basechat.h"
 #include "hud_crosshair.h"
 #include "view_shared.h"
 #include "env_wind_shared.h"
 #include "detailobjectsystem.h"
-#include "soundEnvelope.h"
+#include "soundenvelope.h"
 #include "c_basetempentity.h"
 #include "materialsystem/imaterialsystemstub.h"
-#include "vguimatsurface/IMatSystemSurface.h"
+#include "vguimatsurface/imatsystemsurface.h"
 #include "materialsystem/imaterialsystemhardwareconfig.h"
 #include "c_soundscape.h"
-#include "engine/IVDebugOverlay.h"
+#include "engine/ivdebugoverlay.h"
 #include "vguicenterprint.h"
 #include "iviewrender_beams.h"
 #include "tier0/vprof.h"
-#include "engine/IEngineTrace.h"
+#include "engine/ienginetrace.h"
 #include "engine/ivmodelinfo.h"
 #include "physics.h"
 #include "usermessages.h"
@@ -63,7 +63,7 @@
 #include "vstdlib/jobthread.h"
 #include "gamerules_register.h"
 #include "game/client/iviewport.h"
-#include "vgui_controls/AnimationController.h"
+#include "vgui_controls/animationcontroller.h"
 #include "bitmap/tgawriter.h"
 #include "c_world.h"
 #include "perfvisualbenchmark.h"	
@@ -74,7 +74,7 @@
 #include "panelmetaclassmgr.h"
 #include "c_vguiscreen.h"
 #include "imessagechars.h"
-#include "game/client/IGameClientExports.h"
+#include "game/client/igameclientexports.h"
 #include "client_factorylist.h"
 #include "ragdoll_shared.h"
 #include "rendertexture.h"
@@ -82,10 +82,11 @@
 #include "iclientmode.h"
 #include "con_nprint.h"
 #include "inputsystem/iinputsystem.h"
-#include "appframework/IAppSystemGroup.h"
-#include "scenefilecache/ISceneFileCache.h"
+#include "appframework/iappsystemgroup.h"
+#include "scenefilecache/iscenefilecache.h"
 #include "tier3/tier3.h"
 #include "avi/iavi.h"
+#include "avi/iquicktime.h"
 #include "ihudlcd.h"
 #include "toolframework_client.h"
 #include "hltvcamera.h"
@@ -98,11 +99,16 @@
 #endif
 #include "ixboxsystem.h"
 #include "matchmaking/imatchframework.h"
+#include "blobulator/iblob_renderer.h"
 #include "cdll_bounded_cvars.h"
 #include "matsys_controls/matsyscontrols.h"
-#include "GameStats.h"
+#include "gamestats.h"
 #include "videocfg/videocfg.h"
 #include "tier2/tier2_logging.h"
+#include "sprite.h"
+#include "hud_savestatus.h"
+#include "vgui_video.h"
+
 #include "vscript/ivscript.h"
 #include "activitylist.h"
 #include "eventlist.h"
@@ -118,24 +124,39 @@
 #endif
 #elif defined( SWARM_DLL )
 #include "swarm/gameui/swarm/basemodpanel.h"
-#elif defined( CSTRIKE15 )
-#include "cstrike15/gameui/basepanel.h"
 #else
 #error "GAMEUI_EMBEDDED"
 #endif
 #endif
+
+#include "game_controls/igameuisystemmgr.h"
 
 #ifdef DEMOPOLISH_ENABLED
 #include "demo_polish/demo_polish.h"
 #endif
 
 #include "imaterialproxydict.h"
+#include "vjobs_interface.h"
 #include "tier0/miniprofiler.h" 
-#include "../../engine/iblackbox.h"
+#include "engine/iblackbox.h"
 #include "c_rumble.h"
 #include "viewpostprocess.h"
 
+#ifdef PORTAL
+#include "portalrender.h"
+#endif
 
+#ifdef PORTAL2
+#include "portal_util_shared.h"
+#include "portal_base2d_shared.h"
+#include "c_keyvalue_saver.h"
+#include "portal2/gameui/portal2/steamoverlay/isteamoverlaymgr.h"
+extern void ProcessPortalTeleportations( void );
+#if defined( PORTAL2_PUZZLEMAKER )
+#include "puzzlemaker/puzzlemaker.h"
+#include "playtest_cloud_mgr.h"
+#endif // PORTAL2_PUZZLEMAKER
+#endif
 
 #ifdef INFESTED_PARTICLES
 #include "c_asw_generic_emitter.h"
@@ -143,29 +164,12 @@
 
 #ifdef INFESTED_DLL
 #include "missionchooser/iasw_mission_chooser.h"
-
 #endif
 
-#ifdef PORTAL
-#include "PortalRender.h"
-#endif
+#include "clientsteamcontext.h"
 
-#ifdef PORTAL2
-#include "portal_util_shared.h"
-#include "prop_portal_shared.h"
-#include "c_gameinstructor.h"
-//#include "portal2/gameui/portal2/steamoverlay/isteamoverlaymgr.h"
-extern void ProcessPortalTeleportations( void );
-#if defined( PORTAL2_PUZZLEMAKER )
-#include "puzzlemaker/puzzlemaker.h"
-#endif // PORTAL2_PUZZLEMAKER
-#endif
-
-#include "tier1/UtlDict.h"
+#include "tier1/utldict.h"
 #include "keybindinglistener.h"
-
-#include "hud_savestatus.h"
-#include "portal2_native/native_abi.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -202,6 +206,9 @@ ISceneFileCache *scenefilecache = NULL;
 IXboxSystem *xboxsystem = NULL;	// Xbox 360 only
 IAvi *avi = NULL;
 IBik *bik = NULL;
+IQuickTime *pQuicktime = NULL;
+IVJobs * g_pVJobs = NULL;
+
 IUploadGameStats *gamestatsuploader = NULL;
 IBlackBox *blackboxrecorder = NULL;
 #ifdef INFESTED_DLL
@@ -217,9 +224,7 @@ IGameSystem *SoundEmitterSystem();
 IGameSystem *ToolFrameworkClientSystem();
 IViewRender *GetViewRenderInstance();
 
-static CSteamAPIContext g_SteamAPIContext;
-CSteamAPIContext *steamapicontext = &g_SteamAPIContext;
-
+DEFINE_LOGGING_CHANNEL_NO_TAGS( LOG_VJOBS, "VJOBS" );
 
 bool g_bEngineIsHLTV = false;
 
@@ -262,6 +267,7 @@ INetworkStringTable *g_StringTableVguiScreen = NULL;
 INetworkStringTable *g_pStringTableMaterials = NULL;
 INetworkStringTable *g_pStringTableInfoPanel = NULL;
 INetworkStringTable *g_pStringTableClientSideChoreoScenes = NULL;
+INetworkStringTable *g_pStringTableMovies = NULL;
 
 static CGlobalVarsBase dummyvars( true );
 // So stuff that might reference gpGlobals during DLL initialization won't have a NULL pointer.
@@ -299,6 +305,7 @@ public:
 
 ISaveRestoreBlockHandler *GetEntitySaveRestoreBlockHandler();
 ISaveRestoreBlockHandler *GetViewEffectsRestoreBlockHandler();
+ISaveRestoreBlockHandler *GetGameInstructorRestoreBlockHandler();
 
 CUtlLinkedList<CDataChangedEvent, unsigned short> g_DataChangedEvents;
 ClientFrameStage_t g_CurFrameStage = FRAME_UNDEFINED;
@@ -542,6 +549,23 @@ public:
 
 		return false;
 	}
+	
+    void CreateAchievementsPanel( vgui::Panel* pParent )
+    {
+    }
+
+    void DisplayAchievementPanel()
+    {
+    }
+
+    void ShutdownAchievementPanel()
+    {
+    }
+
+	int GetAchievementsPanelMinWidth( void ) const
+	{
+		return 0;
+	}
 };
 
 EXPOSE_SINGLE_INTERFACE( CGameClientExports, IGameClientExports, GAMECLIENTEXPORTS_INTERFACE_VERSION );
@@ -551,8 +575,9 @@ class CClientDLLSharedAppSystems : public IClientDLLSharedAppSystems
 public:
 	CClientDLLSharedAppSystems()
 	{
-		AddAppSystem( "soundemittersystem", SOUNDEMITTERSYSTEM_INTERFACE_VERSION );
+		AddAppSystem( "soundemittersystem" , SOUNDEMITTERSYSTEM_INTERFACE_VERSION );
 		AddAppSystem( "scenefilecache", SCENE_FILE_CACHE_INTERFACE_VERSION );
+		
 #ifdef GAMEUI_UISYSTEM2_ENABLED
 		AddAppSystem( "client", GAMEUISYSTEMMGR_INTERFACE_VERSION );
 #endif
@@ -710,7 +735,7 @@ public:
 	CHLClient();
 
 	virtual int						Connect( CreateInterfaceFn appSystemFactory, CGlobalVarsBase *pGlobals );
-	virtual void					Disconnect();
+	virtual void                    Disconnect();
 	virtual int						Init( CreateInterfaceFn appSystemFactory, CGlobalVarsBase *pGlobals );
 
 	virtual void					PostInit();
@@ -795,17 +820,28 @@ public:
 	// Cache replay ragdolls
 	virtual bool			CacheReplayRagdolls( const char* pFilename, int nStartTick );
 
+	// Send a message to the replay browser
 	virtual void			ReplayUI_SendMessage( KeyValues *pMsg );
+
+	// Get the client replay factory
 	virtual IReplayFactory *GetReplayFactory();
+
+	// Clear out the local player's replay pointer so it doesn't get deleted
 	virtual void			ClearLocalPlayerReplayPtr();
 
+	virtual bool			ShouldDrawDropdownConsole();
+
+	// Get client screen dimensions
 	virtual int				GetScreenWidth();
 	virtual int				GetScreenHeight();
 
 	// save game screenshot writing
-	virtual void			WriteSaveGameScreenshotOfSize( const char *pFilename, int width, int height, bool bCreatePowerOf2Padded = false, bool bWriteVTF = false );
+	virtual void			WriteSaveGameScreenshotOfSize( const char *pFilename, int width, int height, bool bCreatePowerOf2Padded/*=false*/, bool bWriteVTF/*=false*/ );
 
+	// Write a .VTF screenshot to disk for the replay system
 	virtual void			WriteReplayScreenshot( WriteReplayScreenshotParams_t &params );
+
+	// Reallocate memory for replay screenshots - called if user changes resolution or if the convar "replay_screenshotresolution" changes
 	virtual void			UpdateReplayScreenshotCache();
 
 	// Gets the location of the player viewpoint
@@ -827,30 +863,33 @@ public:
 	virtual void			MarkEntitiesAsTouching( IClientEntity *e1, IClientEntity *e2 );
 	virtual void			OnKeyBindingChanged( ButtonCode_t buttonCode, char const *pchKeyName, char const *pchNewBinding );
 	virtual bool			HandleGameUIEvent( const InputEvent_t &event );
+	
+	virtual bool			GetSoundSpatialization( SpatializationInfo_t& info );
+
+	virtual bool IsPuzzleMakerBlockingInGameMenu( void );
+	virtual bool IsPuzzleMakerActive( void );
+	virtual bool IsPuzzleMakerCompiling( void );
+	virtual bool PuzzleMakerRequestQuitGame( void );
 
 public:
-	void PrecacheMaterial( const char *pMaterialName );
+	void					PrecacheMaterial( const char *pMaterialName );
+	void					PrecacheMovie( const char *pMovieName );
 
 	virtual void			SetBlurFade( float scale );
 	
 	virtual void			ResetHudCloseCaption();
 
-	virtual bool			ShouldDrawDropdownConsole();
-
-	virtual bool			GetSoundSpatialization( SpatializationInfo_t& info );
 	virtual void			Hud_SaveStarted();
+
 	virtual void			ShutdownMovies();
 
-	virtual bool			IsPuzzleMakerBlockingInGameMenu( void );
-	virtual bool			IsPuzzleMakerActive( void );
-	virtual bool			IsPuzzleMakerCompiling( void );
-	virtual bool			PuzzleMakerRequestQuitGame( void );
-
 private:
-	void UncacheAllMaterials( );
-	void ResetStringTablePointers();
+	void					UncacheAllMaterials();
+	void					UncacheAllMovies();
+	void					ResetStringTablePointers();
 
-	CUtlRBTree< IMaterial * > m_CachedMaterials;
+	CUtlRBTree< IMaterial * >	m_CachedMaterials;
+	CUtlSymbolTable				m_CachedMovies;
 
 	CHudCloseCaption		*m_pHudCloseCaption;
 };
@@ -907,9 +946,43 @@ const char *GetMaterialNameFromIndex( int nIndex )
 //-----------------------------------------------------------------------------
 void PrecacheMovie( const char *pMovieName )
 {
-	// TODO:
-	//gHLClient.PrecacheMovie( pMovieName );
+	gHLClient.PrecacheMovie( pMovieName );
 }
+
+//-----------------------------------------------------------------------------
+// Converts a previously precached movie into an index
+//-----------------------------------------------------------------------------
+int GetMovieIndex( const char *pMovieName )
+{
+	if ( pMovieName )
+	{
+		int nIndex = g_pStringTableMovies->FindStringIndex( pMovieName );
+		Assert( nIndex >= 0 );
+		if ( nIndex >= 0 )
+		{
+			return nIndex;
+		}
+	}
+
+	// This is the invalid string index
+	return 0;
+}
+
+//-----------------------------------------------------------------------------
+// Converts precached movie indices into strings
+//-----------------------------------------------------------------------------
+const char *GetMovieNameFromIndex( int nIndex )
+{
+	if ( nIndex != ( g_pStringTableMovies->GetMaxStrings() - 1 ) )
+	{
+		return g_pStringTableMovies->GetString( nIndex );
+	}
+	else
+	{
+		return NULL;
+	}
+}
+
 
 //-----------------------------------------------------------------------------
 // Precaches a particle system
@@ -988,7 +1061,7 @@ CHLClient::CHLClient()
 extern IGameSystem *ViewportClientSystem();
 
 // enable threaded init functions on x360
-static ConVar cl_threaded_init("cl_threaded_init", IsX360() ? "1" : "0");
+static ConVar cl_threaded_init("cl_threaded_init", IsGameConsole() ? "1" : "0");
 
 bool InitParticleManager()
 {
@@ -998,23 +1071,30 @@ bool InitParticleManager()
 	return true;
 }
 
-bool InitGameSystems( CreateInterfaceFn appSystemFactory )
+CEG_NOINLINE bool InitGameSystems( CreateInterfaceFn appSystemFactory )
 {
-
 	if (!VGui_Startup( appSystemFactory ))
 		return false;
 
+	// Keep the spinner going.
+	materials->RefreshFrontBufferNonInteractive();
+
 	vgui::VGui_InitMatSysInterfacesList( "ClientDLL", &appSystemFactory, 1 );
+
+	// Keep the spinner going.
+	materials->RefreshFrontBufferNonInteractive();
 
 	// Add the client systems.	
 
-	// Client Leaf System has to be initialized first, since DetailObjectSystem uses it
 	IGameSystem::Add( GameStringSystem() );
 	IGameSystem::Add( g_pPrecacheRegister );
 	IGameSystem::Add( SoundEmitterSystem() );
 	IGameSystem::Add( ToolFrameworkClientSystem() );
+
+	// Client Leaf System has to be initialized first, since DetailObjectSystem uses it
 	IGameSystem::Add( ClientLeafSystem() );
 	IGameSystem::Add( DetailObjectSystem() );
+
 	IGameSystem::Add( ViewportClientSystem() );
 	IGameSystem::Add( g_pClientShadowMgr );
 	IGameSystem::Add( g_pColorCorrectionMgr );
@@ -1028,6 +1108,10 @@ bool InitGameSystems( CreateInterfaceFn appSystemFactory )
 #if defined( CLIENT_DLL ) && defined( COPY_CHECK_STRESSTEST )
 	IGameSystem::Add( GetPredictionCopyTester() );
 #endif
+
+#if defined( PORTAL2_PUZZLEMAKER )
+	IGameSystem::Add( g_pPuzzleMakerGameSystem );
+#endif // PORTAL2_PUZZLEMAKER
 
 	ActivityList_Init();
 	ActivityList_RegisterSharedActivities();
@@ -1124,11 +1208,22 @@ bool InitGameSystems( CreateInterfaceFn appSystemFactory )
 	g_pGameSaveRestoreBlockSet->AddBlockHandler( GetEntitySaveRestoreBlockHandler() );
 	g_pGameSaveRestoreBlockSet->AddBlockHandler( GetPhysSaveRestoreBlockHandler() );
 	g_pGameSaveRestoreBlockSet->AddBlockHandler( GetViewEffectsRestoreBlockHandler() );
+	g_pGameSaveRestoreBlockSet->AddBlockHandler( GetGameInstructorRestoreBlockHandler() );
 
 	ClientWorldFactoryInit();
 
+	// Keep the spinner going.
+	materials->RefreshFrontBufferNonInteractive();
+
 	return true;
 }
+
+CON_COMMAND( cl_modemanager_reload, "Reloads the panel metaclasses for vgui screens." )
+{
+	modemanager->Init();
+}
+
+CEG_PROTECT_FUNCTION( InitGameSystems );
 
 //-----------------------------------------------------------------------------
 // Purpose: Called when the DLL is first loaded.
@@ -1137,8 +1232,6 @@ bool InitGameSystems( CreateInterfaceFn appSystemFactory )
 //-----------------------------------------------------------------------------
 int CHLClient::Connect( CreateInterfaceFn appSystemFactory, CGlobalVarsBase *pGlobals )
 {
-	// Portal 2 engine interfaces are reached through ABI adapters.
-	appSystemFactory = NativeWrapFactory( appSystemFactory );
 	InitCRTMemDebug();
 	MathLib_Init( 2.2f, 2.2f, 0.0f, 2.0f );
 
@@ -1149,9 +1242,14 @@ int CHLClient::Connect( CreateInterfaceFn appSystemFactory, CGlobalVarsBase *pGl
 	ConnectTier2Libraries( &appSystemFactory, 1 );
 	ConnectTier3Libraries( &appSystemFactory, 1 );
 
-#ifndef _X360
+#ifndef NO_STEAM
+
+	#ifndef _PS3
 	SteamAPI_InitSafe();
-	g_SteamAPIContext.Init();
+	SteamAPI_SetTryCatchCallbacks( false ); // We don't use exceptions, so tell steam not to use try/catch in callback handlers
+	#endif
+
+	ClientSteamContext().Activate();
 
 #endif
 
@@ -1161,9 +1259,22 @@ int CHLClient::Connect( CreateInterfaceFn appSystemFactory, CGlobalVarsBase *pGl
 	return true;
 }
 
+
+void CHLClient::Disconnect()
+{
+	ConVar_Unregister( );
+}
+
+
 int CHLClient::Init( CreateInterfaceFn appSystemFactory, CGlobalVarsBase *pGlobals )
 {
-	appSystemFactory = NativeWrapFactory( appSystemFactory );
+	if( !STEAMWORKS_INITCEGLIBRARY() )
+	{
+		return false;
+	}
+
+	STEAMWORKS_TESTSECRETALWAYS();
+	STEAMWORKS_SELFCHECK();
 
 	COM_TimestampedLog( "ClientDLL factories - Start" );
 	// We aren't happy unless we get all of our interfaces.
@@ -1212,10 +1323,16 @@ int CHLClient::Init( CreateInterfaceFn appSystemFactory, CGlobalVarsBase *pGloba
 		return false;
 	if ( (inputsystem = (IInputSystem *)appSystemFactory(INPUTSYSTEM_INTERFACE_VERSION, NULL)) == NULL )
 		return false;
+#if defined ( AVI_VIDEO )		
 	if ( IsPC() && !IsPosix() && (avi = (IAvi *)appSystemFactory(AVI_INTERFACE_VERSION, NULL)) == NULL )
 		return false;
-#if !defined( _X360 ) || defined( BINK_ENABLED_FOR_X360 )
+#endif
+#if ( !defined( _GAMECONSOLE ) || defined( BINK_ENABLED_FOR_CONSOLE ) ) && defined( BINK_VIDEO )
 	if ( (bik = (IBik *)appSystemFactory(BIK_INTERFACE_VERSION, NULL)) == NULL )
+		return false;
+#endif
+#if defined( QUICKTIME_VIDEO )
+	if ( (pQuicktime = (IQuickTime*)appSystemFactory( QUICKTIME_INTERFACE_VERSION, NULL)) == NULL )
 		return false;
 #endif
 	if ( (scenefilecache = (ISceneFileCache *)appSystemFactory( SCENE_FILE_CACHE_INTERFACE_VERSION, NULL )) == NULL )
@@ -1228,7 +1345,7 @@ int CHLClient::Init( CreateInterfaceFn appSystemFactory, CGlobalVarsBase *pGloba
 	if ( IsPC() && (g_pReplayHistoryManager = (IReplayHistoryManager *)appSystemFactory( REPLAYHISTORYMANAGER_INTERFACE_VERSION, NULL )) == NULL )
 		return false;
 #endif
-#ifndef _XBOX
+#ifndef _GAMECONSOLE
 	if ( ( gamestatsuploader = (IUploadGameStats *)appSystemFactory( INTERFACEVERSION_UPLOADGAMESTATS, NULL )) == NULL )
 		return false;
 #endif
@@ -1239,7 +1356,18 @@ int CHLClient::Init( CreateInterfaceFn appSystemFactory, CGlobalVarsBase *pGloba
 	if ( (missionchooser = (IASW_Mission_Chooser *)appSystemFactory(ASW_MISSION_CHOOSER_VERSION, NULL)) == NULL )
 		return false;
 #endif
-	
+
+#ifdef TERROR
+	if ( ( g_pMatchExtL4D = ( IMatchExtL4D * ) appSystemFactory( IMATCHEXT_L4D_INTERFACE, NULL ) ) == NULL )
+		return false;
+	if ( !g_pMatchFramework )
+		return false;
+//  if client.dll needs to register any matchmaking extensions do it here:
+// 	if ( IMatchExtensions *pIMatchExtensions = g_pMatchFramework->GetMatchExtensions() )
+// 		pIMatchExtensions->RegisterExtensionInterface(
+// 		INTERFACEVERSION_SERVERGAMEDLL, static_cast< IServerGameDLL * >( this ) );
+#endif
+
 #ifdef PORTAL2
 	if ( !g_pMatchFramework )
 		return false;
@@ -1249,7 +1377,12 @@ int CHLClient::Init( CreateInterfaceFn appSystemFactory, CGlobalVarsBase *pGloba
 	// 		pIMatchExtensions->RegisterExtensionInterface(
 	// 		INTERFACEVERSION_SERVERGAMEDLL, static_cast< IServerGameDLL * >( this ) );
 #endif // PORTAL2
-
+	if (IsPlatformPS3())
+	{
+		// VJOBS is used to spawn jobs on SPUs
+		if ( (g_pVJobs = (IVJobs *)appSystemFactory( VJOBS_INTERFACE_VERSION, NULL )) == NULL)
+			return false;
+	}
 
 	if ( !CommandLine()->CheckParm( "-noscripting") )
 	{
@@ -1286,7 +1419,8 @@ int CHLClient::Init( CreateInterfaceFn appSystemFactory, CGlobalVarsBase *pGloba
 	s_GaussianRandomStream.AttachToStream( random );
 
 	g_pcv_ThreadMode = g_pCVar->FindVar( "host_thread_mode" );
-		
+
+
 #if defined( PORTAL2 )
 	engine->EnablePaintmapRender();
 #endif
@@ -1299,7 +1433,16 @@ int CHLClient::Init( CreateInterfaceFn appSystemFactory, CGlobalVarsBase *pGloba
 		CFunctorJob *pGameJob = new CFunctorJob( CreateFunctor( InitParticleManager ) );
 		g_pThreadPool->AddJob( pGameJob );
 		bInitSuccess = InitGameSystems( appSystemFactory );
-		pGameJob->WaitForFinishAndRelease();
+
+		// While the InitParticleManager job isn't finished, try to update the spinner
+		while( !pGameJob->IsFinished() )
+		{
+			g_pMaterialSystem->RefreshFrontBufferNonInteractive();
+			
+			// Don't just update as fast as we can
+			ThreadSleep( 50 );
+		}
+		pGameJob->Release();
 	}
 	else
 	{
@@ -1330,22 +1473,28 @@ int CHLClient::Init( CreateInterfaceFn appSystemFactory, CGlobalVarsBase *pGloba
 //-----------------------------------------------------------------------------
 // Purpose: Called after client & server DLL are loaded and all systems initialized
 //-----------------------------------------------------------------------------
-void CHLClient::PostInit()
+CEG_NOINLINE void CHLClient::PostInit()
 {
+	CEG_PROTECT_VIRTUAL_FUNCTION( CHLCLient_PostInit );
+
+	Init_GCVs();
+
 	COM_TimestampedLog( "IGameSystem::PostInitAllSystems - Start" );
 	IGameSystem::PostInitAllSystems();
 	COM_TimestampedLog( "IGameSystem::PostInitAllSystems - Finish" );
+
+	STEAMWORKS_TESTSECRETALWAYS();
 }
 
 //-----------------------------------------------------------------------------
 // Purpose: Called when the client .dll is being dismissed
 //-----------------------------------------------------------------------------
-void CHLClient::Shutdown( void )
+CEG_NOINLINE void CHLClient::Shutdown( void )
 {
 #ifdef PORTAL2
 	GameInstructor_Shutdown();
 #endif
-	
+
 	ActivityList_Free();
 	EventList_Free();
 
@@ -1354,6 +1503,7 @@ void CHLClient::Shutdown( void )
 	C_BaseAnimating::ShutdownBoneSetupThreadPool();
 	ClientWorldFactoryShutdown();
 
+	g_pGameSaveRestoreBlockSet->RemoveBlockHandler( GetGameInstructorRestoreBlockHandler() );
 	g_pGameSaveRestoreBlockSet->RemoveBlockHandler( GetViewEffectsRestoreBlockHandler() );
 	g_pGameSaveRestoreBlockSet->RemoveBlockHandler( GetPhysSaveRestoreBlockHandler() );
 	g_pGameSaveRestoreBlockSet->RemoveBlockHandler( GetEntitySaveRestoreBlockHandler() );
@@ -1383,11 +1533,15 @@ void CHLClient::Shutdown( void )
 		}
 	}
 
+	CEG_PROTECT_VIRTUAL_FUNCTION( CHLClient_Shutdown );
+
 	input->Shutdown_All();
 	C_BaseTempEntity::ClearDynamicTempEnts();
 	TermSmokeFogOverlay();
 	view->Shutdown();
 	g_pParticleSystemMgr->UncacheAllParticleSystems();
+
+	UncacheAllMovies();
 	UncacheAllMaterials();
 
 	IGameSystem::ShutdownAllSystems();
@@ -1400,10 +1554,14 @@ void CHLClient::Shutdown( void )
 
 	VGui_Shutdown();
 	
+	ParticleMgr()->Term();
+	
+	Blobulator::ShutdownBlob();
+	
 	ClearKeyValuesCache();
 
 #ifndef NO_STEAM
-	g_SteamAPIContext.Clear();
+	ClientSteamContext().Shutdown();
 	// SteamAPI_Shutdown(); << Steam shutdown is controlled by engine
 #endif
 	
@@ -1411,6 +1569,10 @@ void CHLClient::Shutdown( void )
 	DisconnectTier2Libraries( );
 	ConVar_Unregister();
 	DisconnectTier1Libraries( );
+
+	gameeventmanager = NULL;
+
+	STEAMWORKS_TERMCEGLIBRARY();
 }
 
 
@@ -1471,8 +1633,11 @@ void CHLClient::HudUpdate( bool bActive )
 	// run vgui animations
 	vgui::GetAnimationController()->UpdateAnimations( Plat_FloatTime() );
 
-	hudlcd->SetGlobalStat( "(time_int)", VarArgs( "%d", (int)gpGlobals->curtime ) );
-	hudlcd->SetGlobalStat( "(time_float)", VarArgs( "%.2f", gpGlobals->curtime ) );
+	if ( hudlcd )
+	{
+		hudlcd->SetGlobalStat( "(time_int)", VarArgs( "%d", (int)gpGlobals->curtime ) );
+		hudlcd->SetGlobalStat( "(time_float)", VarArgs( "%.2f", gpGlobals->curtime ) );
+	}
 
 	// I don't think this is necessary any longer, but I will leave it until
 	// I can check into this further.
@@ -1511,13 +1676,6 @@ void CHLClient::HudText( const char * message )
 //-----------------------------------------------------------------------------
 bool CHLClient::HandleGameUIEvent( const InputEvent_t &inputEvent )
 {
-	// this SHOULD allow us to switch between controller and keyboard input prompts...
-	// except for some reason it only gets called when gameui isn't activated??????
-	// I added some extra code in CBaseModPanel that kinda makes it work but it's still not great
-	if (inputEvent.m_nType == IE_ButtonPressed)
-	{
-		BASEMODPANEL_SINGLETON.SetControllerActive( IsJoystickCode((ButtonCode_t)inputEvent.m_nData) );
-	}
 #ifdef GAMEUI_UISYSTEM2_ENABLED
 	// TODO: when embedded UI will be used for HUD, we will need it to maintain
 	// a separate screen for HUD and a separate screen stack for pause menu & main menu.
@@ -1532,6 +1690,93 @@ bool CHLClient::HandleGameUIEvent( const InputEvent_t &inputEvent )
 #endif
 }
 
+//-----------------------------------------------------------------------------
+// Process any extra client specific, non-entity based sound positioning.
+//-----------------------------------------------------------------------------
+bool CHLClient::GetSoundSpatialization(  SpatializationInfo_t& info )
+{
+
+#ifdef PORTAL2
+
+// 	Vector vListenerOrigin;
+// 	VectorCopy( info.info.vListenerOrigin, vListenerOrigin );
+
+	Vector vSoundOrigin;
+	if( info.pOrigin )
+	{
+		VectorCopy( *info.pOrigin, vSoundOrigin );
+	}
+	else
+	{
+		VectorCopy( info.info.vOrigin, vSoundOrigin );
+	}
+	UTIL_Portal_VectorToGlobalTransforms( vSoundOrigin, info.m_pUtlVecMultiOrigins );
+	
+
+// 	// portal2
+// 	Vector vListenerOrigin, vSoundOrigin;
+// 
+// 	VectorCopy( info.info.vListenerOrigin, vListenerOrigin );
+// 	if( info.pOrigin )
+// 	{
+// 		VectorCopy( *info.pOrigin, vSoundOrigin );
+// 	}
+// 	else
+// 	{
+// 		VectorCopy( info.info.vOrigin, vSoundOrigin );
+// 	}
+// 
+// 	CPortal_Base2D *pShortestDistPortal_Out = NULL;
+// 	float flMinDist = UTIL_Portal_ShortestDistanceSqr( vListenerOrigin , vSoundOrigin, &pShortestDistPortal_Out  );
+// 
+// 	if( pShortestDistPortal_Out )
+// 	{
+// 		if( pShortestDistPortal_Out->m_bActivated )
+// 		{
+// 			CPortal_Base2D *pLinkedPortal = pShortestDistPortal_Out->m_hLinkedPortal.Get();
+// 			if( pLinkedPortal != NULL )
+// 			{
+// 
+// 				VMatrix matrixFromPortal;
+// 				MatrixInverseTR( pShortestDistPortal_Out->MatrixThisToLinked(), matrixFromPortal );
+// 
+// 				Vector vPoint1Transformed = matrixFromPortal * vSoundOrigin;
+// 				if( info.pOrigin )
+// 				{
+// 					*info.pOrigin = vPoint1Transformed;
+// 				}
+// 				else
+// 				{
+// 					info.info.vOrigin = vPoint1Transformed;
+// 				}
+// 
+// 				//DevMsg("****sound portaled: %f %f %f\n", vPoint1Transformed[0], vPoint1Transformed[1], vPoint1Transformed[2] );
+// 
+// 			}
+// 		}
+// 	}
+#endif
+
+	return true;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: 
+//-----------------------------------------------------------------------------
+bool CHLClient::ShouldDrawDropdownConsole()
+{
+#if defined( TF_CLIENT_DLL )
+	extern ConVar hud_freezecamhide;
+	extern bool IsTakingAFreezecamScreenshot();
+
+	if ( hud_freezecamhide.GetBool() && IsTakingAFreezecamScreenshot() )
+	{
+		return false;
+	}
+#endif
+
+	return true;
+}
 
 //-----------------------------------------------------------------------------
 // Purpose: 
@@ -1688,7 +1933,10 @@ void CHLClient::View_Render( vrect_t *rect )
 		return;
 
 	view->Render( rect );
+
+#if !defined( _GAMECONSOLE ) && !defined( NO_STEAM )
 	UpdatePerfStats();
+#endif
 }
 
 
@@ -1747,6 +1995,8 @@ CPULevel_t GetCPULevel()
 {
 	if ( IsX360() )
 		return CPU_LEVEL_360;
+	if ( IsPS3() )
+		return CPU_LEVEL_PS3;
 
 	return GetActualCPULevel();
 }
@@ -1773,6 +2023,8 @@ GPULevel_t GetGPULevel()
 {
 	if ( IsX360() )
 		return GPU_LEVEL_360;
+	if ( IsPS3() )
+		return GPU_LEVEL_PS3;
 
 	// Should we cache system_level off during level init?
 	GPULevel_t nSystemLevel = (GPULevel_t)clamp( gpu_level.GetInt(), 0, GPU_LEVEL_PC_COUNT-1 );
@@ -1793,6 +2045,8 @@ MemLevel_t GetMemLevel()
 {
 	if ( IsX360() )
 		return MEM_LEVEL_360;
+	if ( IsPS3() )
+		return MEM_LEVEL_PS3;
 
 	// Should we cache system_level off during level init?
 	MemLevel_t nSystemLevel = (MemLevel_t)clamp( mem_level.GetInt(), 0, MEM_LEVEL_PC_COUNT-1 );
@@ -1812,48 +2066,62 @@ GPUMemLevel_t GetGPUMemLevel()
 {
 	if ( IsX360() )
 		return GPU_MEM_LEVEL_360;
+	if ( IsPS3() )
+		return GPU_MEM_LEVEL_PS3;
 
 	// Should we cache system_level off during level init?
 	GPUMemLevel_t nSystemLevel = (GPUMemLevel_t)clamp( gpu_mem_level.GetInt(), 0, GPU_MEM_LEVEL_PC_COUNT-1 );
 	return nSystemLevel;
 }
 
-void ConfigureCurrentSystemLevel()
+ConVar cl_disable_splitscreen_cpu_level_cfgs_in_pip( "cl_disable_splitscreen_cpu_level_cfgs_in_pip", "1", 0, "" );
+
+CEG_NOINLINE void ConfigureCurrentSystemLevel()
 {
 	int nCPULevel = GetCPULevel();
 	if ( nCPULevel == CPU_LEVEL_360 )
 	{
-		nCPULevel = 360;
+		nCPULevel = CONSOLE_SYSTEM_LEVEL_360;
+	}
+	else if ( nCPULevel == CPU_LEVEL_PS3 )
+	{
+		nCPULevel = CONSOLE_SYSTEM_LEVEL_PS3;
 	}
 
 	int nGPULevel = GetGPULevel();
 	if ( nGPULevel == GPU_LEVEL_360 )
 	{
-		nGPULevel = 360;
+		nGPULevel = CONSOLE_SYSTEM_LEVEL_360;
+	}
+	else if ( nGPULevel == GPU_LEVEL_PS3 )
+	{
+		nGPULevel = CONSOLE_SYSTEM_LEVEL_PS3;
 	}
 
 	int nMemLevel = GetMemLevel();
 	if ( nMemLevel == MEM_LEVEL_360 )
 	{
-		nMemLevel = 360;
+		nMemLevel = CONSOLE_SYSTEM_LEVEL_360;
+	}
+	else if ( nMemLevel == MEM_LEVEL_PS3 )
+	{
+		nMemLevel = CONSOLE_SYSTEM_LEVEL_PS3;
 	}
 
 	int nGPUMemLevel = GetGPUMemLevel();
 	if ( nGPUMemLevel == GPU_MEM_LEVEL_360 )
 	{
-		nGPUMemLevel = 360;
+		nGPUMemLevel = CONSOLE_SYSTEM_LEVEL_360;
 	}
-	
+	else if ( nGPUMemLevel == GPU_MEM_LEVEL_PS3 )
+	{
+		nGPUMemLevel = CONSOLE_SYSTEM_LEVEL_PS3;
+	}
+
 #if defined ( TERROR )
 	char szModName[32] = "left4dead";
-#elif defined ( PAINT )
-	char szModName[32] = "paint";
 #elif defined ( PORTAL2 )
-#if 0
 	char szModName[32] = "portal2";
-#else
-	char szModName[32] = "portal2asw"; // This is our mod name.
-#endif
 #elif defined( INFESTED_DLL )
 	char szModName[32] = "infested";
 #elif defined ( HL2_EPISODIC )
@@ -1864,13 +2132,15 @@ void ConfigureCurrentSystemLevel()
 	char szModName[32] = "dota";
 #elif defined ( SDK_CLIENT_DLL )
 	char szModName[32] = "sdk";
-#elif defined ( SOB_CLIENT_DLL )
-	char szModName[32] = "ep2";
-#elif defined ( CSTRIKE15 )
-	char szModName[32] = "csgo";
 #endif
 
-	UpdateSystemLevel( nCPULevel, nGPULevel, nMemLevel, nGPUMemLevel, VGui_IsSplitScreen(), szModName );
+	bool bVGUIIsSplitscreen = VGui_IsSplitScreen();
+	if ( cl_disable_splitscreen_cpu_level_cfgs_in_pip.GetBool() && bVGUIIsSplitscreen && VGui_IsSplitScreenPIP() )
+	{
+		bVGUIIsSplitscreen = false;
+	}
+	
+	UpdateSystemLevel( nCPULevel, nGPULevel, nMemLevel, nGPUMemLevel, bVGUIIsSplitscreen, szModName );
 
 	if ( engine )
 	{
@@ -1884,12 +2154,12 @@ void ConfigureCurrentSystemLevel()
 	}
 }
 
-
+CEG_PROTECT_FUNCTION( ConfigureCurrentSystemLevel );
 
 //-----------------------------------------------------------------------------
 // Purpose: Per level init
 //-----------------------------------------------------------------------------
-void CHLClient::LevelInitPreEntity(char const* pMapName)
+CEG_NOINLINE void CHLClient::LevelInitPreEntity( char const* pMapName )
 {
 	// HACK: Bogus, but the logic is too complicated in the engine
 	if (g_bLevelInitialized)
@@ -1900,68 +2170,73 @@ void CHLClient::LevelInitPreEntity(char const* pMapName)
 
 	input->LevelInit();
 
-	for (int hh = 0; hh < MAX_SPLITSCREEN_PLAYERS; ++hh)
+	for ( int hh = 0; hh < MAX_SPLITSCREEN_PLAYERS; ++hh )
 	{
-		ACTIVE_SPLITSCREEN_PLAYER_GUARD(hh);
+		ACTIVE_SPLITSCREEN_PLAYER_GUARD( hh );
 		GetViewEffects()->LevelInit();
 	}
 
 	// Tell mode manager that map is changing
-	modemanager->LevelInit(pMapName);
+	modemanager->LevelInit( pMapName );
 	ParticleMgr()->LevelInit();
 
 	ClientVoiceMgr_LevelInit();
 
-	hudlcd->SetGlobalStat("(mapname)", pMapName);
+	if ( hudlcd )
+	{
+		hudlcd->SetGlobalStat( "(mapname)", pMapName );
+	}
 
 	C_BaseTempEntity::ClearDynamicTempEnts();
 	clienteffects->Flush();
 	view->LevelInit();
 	tempents->LevelInit();
-	for (int hh = 0; hh < MAX_SPLITSCREEN_PLAYERS; ++hh)
+	for ( int hh = 0; hh < MAX_SPLITSCREEN_PLAYERS; ++hh )
 	{
-		ACTIVE_SPLITSCREEN_PLAYER_GUARD(hh);
+		ACTIVE_SPLITSCREEN_PLAYER_GUARD( hh );
 		ResetToneMapping(1.0);
 	}
+
+	CEG_PROTECT_MEMBER_FUNCTION( CHLClient_LevelInitPreEntity );
 
 	IGameSystem::LevelInitPreEntityAllSystems(pMapName);
 
 	ResetWindspeed();
 
-#if !defined(NO_ENTITY_PREDICTION)
+#if !defined( NO_ENTITY_PREDICTION )
 	// don't do prediction if single player!
 	// don't set direct because of FCVAR_USERINFO
-	if (gpGlobals->maxClients > 1)
+	if ( gpGlobals->IsRemoteClient() && gpGlobals->maxClients > 1 )
 	{
-		if (!cl_predict->GetInt())
+		if ( !cl_predict->GetInt() )
 		{
-			engine->ClientCmd("cl_predict 1");
+			engine->ClientCmd( "cl_predict 1" );
 		}
 	}
 	else
 	{
-		if (cl_predict->GetInt())
+		if ( cl_predict->GetInt() )
 		{
-			engine->ClientCmd("cl_predict 0");
+			engine->ClientCmd( "cl_predict 0" );
 		}
 	}
 #endif
 
 	// Check low violence settings for this map
-	g_RagdollLVManager.SetLowViolence(pMapName);
+	g_RagdollLVManager.SetLowViolence( pMapName );
 
-	for (int hh = 0; hh < MAX_SPLITSCREEN_PLAYERS; ++hh)
+	for ( int hh = 0; hh < MAX_SPLITSCREEN_PLAYERS; ++hh )
 	{
-		ACTIVE_SPLITSCREEN_PLAYER_GUARD(hh);
+		ACTIVE_SPLITSCREEN_PLAYER_GUARD( hh );
 
 		engine->TickProgressBar();
 
 		GetHud().LevelInit();
 	}
 
-#if defined(REPLAY_ENABLED)
+#if defined( REPLAY_ENABLED )
 	// Initialize replay ragdoll recorder
-	if (!engine->IsPlayingDemo())
+	if ( !engine->IsPlayingDemo() )
 	{
 		CReplayRagdollRecorder::Instance().Init();
 	}
@@ -1969,21 +2244,24 @@ void CHLClient::LevelInitPreEntity(char const* pMapName)
 }
 
 
-
 //-----------------------------------------------------------------------------
 // Purpose: Per level init
 //-----------------------------------------------------------------------------
-void CHLClient::LevelInitPostEntity( )
+CEG_NOINLINE void CHLClient::LevelInitPostEntity( )
 {
 	ABS_QUERY_GUARD( true );
 
 	IGameSystem::LevelInitPostEntityAllSystems();
 	C_PhysPropClientside::RecreateAll();
+	C_Sprite::RecreateAllClientside();
+
 	for ( int hh = 0; hh < MAX_SPLITSCREEN_PLAYERS; ++hh )
 	{
 		ACTIVE_SPLITSCREEN_PLAYER_GUARD( hh );
 		GetCenterPrint()->Clear();
 	}
+
+	CEG_PROTECT_MEMBER_FUNCTION( CHLClient_LevelInitPostEntity );
 }
 
 //-----------------------------------------------------------------------------
@@ -1997,12 +2275,13 @@ void CHLClient::ResetStringTablePointers()
 	g_pStringTableMaterials = NULL;
 	g_pStringTableInfoPanel = NULL;
 	g_pStringTableClientSideChoreoScenes = NULL;
+	g_pStringTableMovies = NULL;
 }
 
 //-----------------------------------------------------------------------------
 // Purpose: Per level de-init
 //-----------------------------------------------------------------------------
-void CHLClient::LevelShutdown( void )
+CEG_NOINLINE void CHLClient::LevelShutdown( void )
 {
 	// HACK: Bogus, but the logic is too complicated in the engine
 	if (!g_bLevelInitialized)
@@ -2020,6 +2299,7 @@ void CHLClient::LevelShutdown( void )
 	// First do the pre-entity shutdown of all systems
 	IGameSystem::LevelShutdownPreEntityAllSystems();
 
+	C_Sprite::DestroyAllClientside();
 	C_PhysPropClientside::DestroyAll();
 
 	modemanager->LevelShutdown();
@@ -2037,6 +2317,8 @@ void CHLClient::LevelShutdown( void )
 		pClassList->LevelShutdown();
 		pClassList = pClassList->m_pNextClassList;
 	}
+
+	CEG_PROTECT_MEMBER_FUNCTION( CHLClient_LevelShutdown );
 
 	// Now do the post-entity shutdown of all systems
 	IGameSystem::LevelShutdownPostEntityAllSystems();
@@ -2068,11 +2350,9 @@ void CHLClient::LevelShutdown( void )
 
 	g_pParticleSystemMgr->LevelShutdown();
 	g_pParticleSystemMgr->UncacheAllParticleSystems();
-	UncacheAllMaterials();
 
-#ifdef _XBOX
-	ReleaseRenderTargets();
-#endif
+	UncacheAllMovies();
+	UncacheAllMaterials();
 
 	// string tables are cleared on disconnect from a server, so reset our global pointers to NULL
 	ResetStringTablePointers();
@@ -2158,6 +2438,14 @@ void OnMaterialStringTableChanged( void *object, INetworkStringTable *stringTabl
 	RequestCacheUsedMaterials();
 }
 
+//-----------------------------------------------------------------------------
+// Called when the string table for movies changes
+//-----------------------------------------------------------------------------
+void OnMovieStringTableChanged( void *object, INetworkStringTable *stringTable, int stringNumber, const char *newString, void const *newData )
+{
+	// Make sure this puppy is precached
+	gHLClient.PrecacheMovie( newString );
+}
 
 //-----------------------------------------------------------------------------
 // Called when the string table for dispatch effects changes
@@ -2267,12 +2555,19 @@ void CHLClient::InstallStringTableCallback( const char *tableName )
 		// When the particle system list changes, we need to know immediately
 		g_pStringTableExtraParticleFiles->SetStringChangedCallback( NULL, OnPrecacheParticleFile );
 	}
+	else if ( !Q_strcasecmp( tableName, "Movies" ) )
+	{
+		// Look up the id 
+		g_pStringTableMovies = networkstringtable->FindTable( tableName );
+
+		// When the movie list changes, we need to know immediately
+		g_pStringTableMovies->SetStringChangedCallback( NULL, OnMovieStringTableChanged );
+	}
 	else
 	{
 		// Pass tablename to gamerules last if all other checks fail
 		InstallStringTableCallback_GameRules( tableName );
 	}
-
 }
 
 
@@ -2291,6 +2586,8 @@ void CHLClient::PrecacheMaterial( const char *pMaterialName )
 	{
 		*pFound = 0;
 	}
+
+	RANDOM_CEG_TEST_SECRET_PERIOD( 0x0400, 0x0fff );
 		
 	IMaterial *pMaterial = materials->FindMaterial( pTempBuf, TEXTURE_GROUP_PRECACHED );
 	if ( !IsErrorMaterial( pMaterial ) )
@@ -2302,15 +2599,47 @@ void CHLClient::PrecacheMaterial( const char *pMaterialName )
 			m_CachedMaterials.Insert( pMaterial );
 		}
 	}
+	else
+	{
+		if (IsOSX())
+		{
+			printf("\n ##### CHLClient::PrecacheMaterial could not find material %s (%s)", pMaterialName, pTempBuf );
+		}
+	}
 }
 
-void CHLClient::UncacheAllMaterials( )
+void CHLClient::UncacheAllMaterials()
 {
 	for ( int i = m_CachedMaterials.FirstInorder(); i != m_CachedMaterials.InvalidIndex(); i = m_CachedMaterials.NextInorder( i ) )
 	{
 		m_CachedMaterials[i]->DecrementReferenceCount();
 	}
 	m_CachedMaterials.RemoveAll();
+}
+
+//-----------------------------------------------------------------------------
+// Movie precache
+//-----------------------------------------------------------------------------
+void CHLClient::PrecacheMovie( const char *pMovieName )
+{
+	if ( m_CachedMovies.Find( pMovieName ) != UTL_INVAL_SYMBOL )
+	{
+		// already precached
+		return;
+	}
+	
+	// hint the movie system to precache our movie resource
+	m_CachedMovies.AddString( pMovieName );
+	g_pBIK->PrecacheMovie( pMovieName );
+}
+
+void CHLClient::UncacheAllMovies()
+{
+	for ( int i = 0; i < m_CachedMovies.GetNumStrings(); i++ )
+	{
+		g_pBIK->EvictPrecachedMovie( m_CachedMovies.String( i ) );
+	}
+	m_CachedMovies.RemoveAll();
 }
 
 //-----------------------------------------------------------------------------
@@ -2339,6 +2668,8 @@ void SimulateEntities()
 
 bool AddDataChangeEvent( IClientNetworkable *ent, DataUpdateType_t updateType, int *pStoredEvent )
 {
+	VPROF( "AddDataChangeEvent" );
+
 	Assert( ent );
 	// Make sure we don't already have an event queued for this guy.
 	if ( *pStoredEvent >= 0 )
@@ -2381,9 +2712,14 @@ void ProcessOnDataChangedEvents()
 
 
 		// Send the event.
-		IClientNetworkable *pNetworkable = pEvent->m_pEntity;
+		pEvent->m_pEntity->OnDataChanged( pEvent->m_UpdateType );
+	}
 
-		pNetworkable->OnDataChanged( pEvent->m_UpdateType );
+	//now run through the list again and initialize any predictables that are ready
+	FOR_EACH_LL( g_DataChangedEvents, i )
+	{
+		C_BaseEntity *pEntity = g_DataChangedEvents[i].m_pEntity->GetIClientUnknown()->GetBaseEntity();
+		pEntity->CheckInitPredictable( "ProcessOnDataChangedEvents()" );
 	}
 
 	g_DataChangedEvents.Purge();
@@ -2462,6 +2798,9 @@ void UpdatePVSNotifiers()
 
 void OnRenderStart()
 {
+	CMatRenderContextPtr pRenderContext( materials );
+
+	PIXEVENT( pRenderContext, "OnRenderStart" );
 	VPROF( "OnRenderStart" );
 	MDLCACHE_CRITICAL_SECTION();
 	MDLCACHE_COARSE_LOCK();
@@ -2545,9 +2884,17 @@ void OnRenderStart()
 
 	C_BaseAnimating::ThreadedBoneSetup();
 
-	// Simulate all the entities.
-	SimulateEntities();
-	PhysicsSimulate();
+	{
+		// Simulate all the entities.
+		PIXEVENT( pRenderContext, "SimulateEntities" );
+		SimulateEntities();
+	}
+
+	{
+		PIXEVENT( pRenderContext, "PhysicsSimulate" );
+		PhysicsSimulate();
+	}
+	
 
 	{
 		VPROF_("Client TempEnts", 0, VPROF_BUDGETGROUP_CLIENT_SIM, false, BUDGETFLAG_CLIENT);
@@ -2740,18 +3087,23 @@ void CHLClient::WriteSaveHeaders( CSaveRestoreData *s )
 	g_pGameSaveRestoreBlockSet->PostSave();
 }
 
-void CHLClient::ReadRestoreHeaders( CSaveRestoreData *s )
+CEG_NOINLINE void CHLClient::ReadRestoreHeaders( CSaveRestoreData *s )
 {
 	CRestore restoreHelper( s );
+
+	CEG_PROTECT_VIRTUAL_FUNCTION( CHLClient_ReadRestoreHeaders );
+
 	g_pGameSaveRestoreBlockSet->PreRestore();
 	g_pGameSaveRestoreBlockSet->ReadRestoreHeaders( &restoreHelper );
 }
 
-void CHLClient::Restore( CSaveRestoreData *s, bool b )
+CEG_NOINLINE void CHLClient::Restore( CSaveRestoreData *s, bool b )
 {
 	CRestore restore(s);
 	g_pGameSaveRestoreBlockSet->Restore( &restore, b );
 	g_pGameSaveRestoreBlockSet->PostRestore();
+
+	CEG_PROTECT_VIRTUAL_FUNCTION( CHLClient_Restore );
 }
 
 static CUtlVector<EHANDLE> g_RestoredEntities;
@@ -2809,6 +3161,7 @@ void CHLClient::EmitCloseCaption( char const *captionname, float duration )
 
 	if ( m_pHudCloseCaption )
 	{
+		RANDOM_CEG_TEST_SECRET_PERIOD( 0x40, 0xff )
 		m_pHudCloseCaption->ProcessCaption( captionname, duration );
 	}
 }
@@ -2884,6 +3237,10 @@ void CHLClient::OnDemoPlaybackStop()
 #if defined( REPLAY_ENABLED )
 	CReplayRagdollCache::Instance().Shutdown();
 #endif
+
+#if defined( PORTAL2_PUZZLEMAKER )
+	engine->ClientCmd_Unrestricted( "gameui_activate" );
+#endif // PORTAL2_PUZZLEMAKER
 }
 
 void CHLClient::RecordDemoPolishUserInput( int nCmdIndex )
@@ -2913,12 +3270,133 @@ bool CHLClient::CacheReplayRagdolls( const char* pFilename, int nStartTick )
 #endif
 }
 
-// NEW INTERFACES
-// save game screenshot writing
-void CHLClient::WriteSaveGameScreenshotOfSize( const char *pFilename, int width, int height, bool bCreatePowerOf2Padded, bool bWriteVTF )
+void CHLClient::ReplayUI_SendMessage( KeyValues *pMsg )
 {
-	view->WriteSaveGameScreenshotOfSize( pFilename, width, height );
+#if defined( REPLAY_ENABLED ) && defined( TF_CLIENT_DLL )
+	const char *pType = pMsg->GetString( "type", NULL );
+	if ( !V_stricmp( pType, "newentry" ) )
+	{
+		if ( pMsg->GetInt( "showinputdlg", 0 ) )
+		{
+			// Get a name for the replay, saves to disk, add thumbnail to replay browser
+			ShowReplayInputPanel( pMsg );
+		}
+		else
+		{
+			// Just add the thumbnail if the replay browser exists
+			CReplayBrowserPanel* pReplayBrowser = ReplayUI_GetBrowserPanel();
+			if ( pReplayBrowser )
+			{
+				pReplayBrowser->SendMessage( pMsg );
+			}
+		}
+	}
+
+	// If we're deleting a replay notify the replay browser if necessary
+	else if ( !V_stricmp( pType, "delete" ) )
+	{
+		CReplayBrowserPanel* pReplayBrowser = ReplayUI_GetBrowserPanel();
+		if ( pReplayBrowser )
+		{
+			pReplayBrowser->SendMessage( pMsg );
+		}
+	}
+
+	// Confirm that the user wants to quit, even if there are unrendered replays
+	else if ( !V_stricmp( pType, "confirmquit" ) )
+	{
+//		ReplayUI_ShowConfirmQuitDlg();
+
+		// Until rendering actually works, just quit - don't display the confirmation dialog
+		engine->ClientCmd_Unrestricted( "quit" );
+	}
+	
+	else if ( !V_stricmp( pType, "display_message" ) )
+	{
+		const char *pLocalizeStr = pMsg->GetString( "localize" );
+
+		// Display a message?
+		if ( pLocalizeStr && pLocalizeStr[0] )
+		{
+			char szLocalized[256];
+			g_pVGuiLocalize->ConvertUnicodeToANSI( g_pVGuiLocalize->Find( pLocalizeStr ), szLocalized, sizeof(szLocalized) );
+			g_pClientMode->DisplayReplayMessage( szLocalized, -1.0f, NULL, pMsg->GetString( "sound", NULL ), false );
+		}
+	}
+
+	else if ( !V_stricmp( pType, "render_start" ) )
+	{
+		extern void ReplayUI_OpenReplayEditPanel();
+		ReplayUI_OpenReplayEditPanel();
+	}
+
+	else if ( !V_stricmp( pType, "render_complete" ) )
+	{
+		extern void ReplayUI_HideRenderEditPanel();
+		ReplayUI_HideRenderEditPanel();
+		ReplayUI_ReloadBrowser();
+	}
+
+	// Delete the KeyValues unless delete is explicitly set to 0
+	if ( pMsg->GetInt( "should_free", 1 ) )
+	{
+		pMsg->deleteThis();
+	}
+#endif
 }
+
+// Get the client replay factory
+IReplayFactory *CHLClient::GetReplayFactory()
+{
+#if defined( REPLAY_ENABLED ) && defined( TF_CLIENT_DLL ) // FIXME: Need run-time check for whether replay is enabled
+	extern IReplayFactory *g_pReplayFactory;
+	return g_pReplayFactory;
+#else
+	return NULL;
+#endif
+}
+
+// Clear out the local player's replay pointer so it doesn't get deleted
+void CHLClient::ClearLocalPlayerReplayPtr()
+{
+#if defined( REPLAY_ENABLED )
+	C_BasePlayer *pLocalPlayer = C_BasePlayer::GetLocalPlayer();
+	Assert( pLocalPlayer );
+
+	pLocalPlayer->ClearCachedReplayPtr();
+#endif
+}
+
+
+int CHLClient::GetScreenWidth()
+{
+	return ScreenWidth();
+}
+
+int CHLClient::GetScreenHeight()
+{
+	return ScreenHeight();
+}
+
+void CHLClient::WriteSaveGameScreenshotOfSize( const char *pFilename, int width, int height, bool bCreatePowerOf2Padded /* = false */, bool bWriteVTF /* = false */ )
+{
+	view->WriteSaveGameScreenshotOfSize( pFilename, width, height /*, bCreatePowerOf2Padded, bWriteVTF */ );
+}
+
+void CHLClient::WriteReplayScreenshot( WriteReplayScreenshotParams_t &params )
+{
+#if defined( TF_CLIENT_DLL ) && defined( REPLAY_ENABLED ) // FIXME: Need run-time check for whether replay is enabled
+	view->WriteReplayScreenshot( params );
+#endif
+}
+
+void CHLClient::UpdateReplayScreenshotCache()
+{
+#if defined( TF_CLIENT_DLL ) && defined( REPLAY_ENABLED ) // FIXME: Need run-time check for whether replay is enabled
+	view->UpdateReplayScreenshotCache();
+#endif
+}
+
 
 // See RenderViewInfo_t
 void CHLClient::RenderView( const CViewSetup &setup, int nClearFlags, int whatToDraw )
@@ -2937,7 +3415,7 @@ void CHLClient::OnActiveSplitscreenPlayerChanged( int nNewSlot )
 {
 }
 
-void CHLClient::OnSplitScreenStateChanged()
+CEG_NOINLINE void CHLClient::OnSplitScreenStateChanged()
 {
 	VGui_OnSplitScreenStateChanged();
 	IterateRemoteSplitScreenViewSlots_Push( true );
@@ -2949,9 +3427,21 @@ void CHLClient::OnSplitScreenStateChanged()
 	}
 	IterateRemoteSplitScreenViewSlots_Pop();
 
+	CEG_PROTECT_MEMBER_FUNCTION( CHLClient_OnSplitScreenStateChanged );
+
 	GetFullscreenClientMode()->Layout( true );
 
+#if 0
+	// APS: This cannot be done in this way, the schemes also need to be reloaded as they hook the fonts and
+	// various font metrics for custom drawing/sizing etc.
+	// See CMatSystemSurface::OnScreenSizeChanged() which is doing the better thing.
+	// However, that is still not good enough due to questionable code in CScheme::ReloadFontGlyphs() which
+	// prevents the reload due to it's cached concept of the screensize not changing, except the purge is already partialy done,
+	// which results in a broken font state.
+	// Instead, we are doing the same thing the consoles do (which cannot change video sizes) which is to NOT ditch the glyphs
+	// when changing split screen state. When SS for PC gets turned into a primary concept this can be revisited.
 	vgui::surface()->ResetFontCaches();
+#endif
 
 	// Update visibility for all ents so that the second viewport for the split player guy looks right, etc.
 	C_BaseEntityIterator iterator;
@@ -2976,12 +3466,6 @@ void CHLClient::OnScreenSizeChanged( int nOldWidth, int nOldHeight )
 {
 	// Tell split screen system
 	VGui_OnScreenSizeChanged();
-
-	// These were renamed, update them to new values when the game resolution changes.
-	// Only required on consoles
-	KeyValuesSystem()->SetKeyValuesExpressionSymbol( "GAMECONSOLEWIDE", KeyValuesSystem()->GetKeyValuesExpressionSymbol("X360WIDE") );
-	KeyValuesSystem()->SetKeyValuesExpressionSymbol( "GAMECONSOLEHIDEF", KeyValuesSystem()->GetKeyValuesExpressionSymbol("X360HIDEF") );
-	KeyValuesSystem()->SetKeyValuesExpressionSymbol( "GAMECONSOLELODEF", KeyValuesSystem()->GetKeyValuesExpressionSymbol("X360LODEF") );
 }
 
 IMaterialProxy *CHLClient::InstantiateMaterialProxy( const char *proxyName )
@@ -3124,7 +3608,7 @@ void CHLClient::SetBlurFade( float scale )
 
 void CHLClient::ResetHudCloseCaption()
 {
-	if ( !IsX360() )
+	if ( !IsGameConsole() )
 	{
 		// only xbox needs to force the close caption system to remount
 		return;
@@ -3135,54 +3619,6 @@ void CHLClient::ResetHudCloseCaption()
 		// force the caption dictionary to remount
 		m_pHudCloseCaption->InitCaptionDictionary( NULL, true );
 	}
-}
-
-void CHLClient::Disconnect()
-{
-}
-
-// There is no replay system in Portal 2.
-void CHLClient::ReplayUI_SendMessage( KeyValues *pMsg )
-{
-}
-
-IReplayFactory *CHLClient::GetReplayFactory()
-{
-	return NULL;
-}
-
-void CHLClient::ClearLocalPlayerReplayPtr()
-{
-}
-
-void CHLClient::WriteReplayScreenshot( WriteReplayScreenshotParams_t &params )
-{
-}
-
-void CHLClient::UpdateReplayScreenshotCache()
-{
-}
-
-int CHLClient::GetScreenWidth()
-{
-	return ScreenWidth();
-}
-
-int CHLClient::GetScreenHeight()
-{
-	return ScreenHeight();
-}
-
-// Portal 2 uses the GameUI console; the engine's drop-down console has no font set up.
-bool CHLClient::ShouldDrawDropdownConsole()
-{
-	return false;
-}
-
-// No client override: keep the engine's spatialization.
-bool CHLClient::GetSoundSpatialization( SpatializationInfo_t& info )
-{
-	return true;
 }
 
 void CHLClient::Hud_SaveStarted()
@@ -3196,28 +3632,56 @@ void CHLClient::Hud_SaveStarted()
 
 void CHLClient::ShutdownMovies()
 {
+	VGui_StopAllVideoPanels();
 }
+
+//-----------------------------------------------------------------------------
+// Purpose: Spew application info (primarily for log file data mining)
+//-----------------------------------------------------------------------------
+void SpewInstallStatus( void )
+{
+#if defined( _X360 )
+	g_pXboxInstaller->SpewStatus();
+#endif
+}
+
 
 bool CHLClient::IsPuzzleMakerBlockingInGameMenu( void )
 {
+#if defined( PORTAL2_PUZZLEMAKER )
+	return !g_pPuzzleMaker->CanShowInGameMenu();
+#else
 	return false;
+#endif
 }
 
 bool CHLClient::IsPuzzleMakerActive( void )
 {
+#if defined( PORTAL2_PUZZLEMAKER )
+	return g_pPuzzleMaker->GetActive();
+#else
 	return false;
+#endif
 }
 
 bool CHLClient::IsPuzzleMakerCompiling( void )
 {
+#if defined( PORTAL2_PUZZLEMAKER )
+	return g_pPuzzleMaker->IsCompiling();
+#else
 	return false;
+#endif
 }
 
-// The engine's quit and exit commands only quit when this returns true.
 bool CHLClient::PuzzleMakerRequestQuitGame( void )
 {
+#if defined( PORTAL2_PUZZLEMAKER )
+	return g_pPuzzleMaker->RequestQuitGame( PUZZLEMAKER_QUIT_APPLICATION );
+#else
 	return true;
+#endif
 }
+
 
 extern IViewRender *view;
 
@@ -3226,9 +3690,6 @@ extern IViewRender *view;
 //-----------------------------------------------------------------------------
 class CClientMaterialSystem : public IClientMaterialSystem
 {
-public:
-	CClientMaterialSystem() : m_pProxyData( NULL ) {}
-private:
 	virtual HTOOLHANDLE GetCurrentRecordingEntity()
 	{
 		if ( !ToolsEnabled() )
@@ -3237,25 +3698,28 @@ private:
 		if ( !clienttools->IsInRecordingMode() )
 			return HTOOLHANDLE_INVALID;
 
-		C_BaseEntity *pEnt = NULL;
-		if ( m_pProxyData )
+		const C_BaseEntity *pEnt = NULL;
+		if( m_pProxyData ) //dynamic_cast not possible with void *. Just going to have to search to verify that it actually is an entity
 		{
-			for ( C_BaseEntity *pCandidate = cl_entitylist->FirstBaseEntity(); pCandidate;
-				pCandidate = cl_entitylist->NextBaseEntity( pCandidate ) )
+			CClientEntityList &entList = ClientEntityList();
+			C_BaseEntity *pIter = entList.FirstBaseEntity();
+			while( pIter )
 			{
-				if ( pCandidate == m_pProxyData || pCandidate->GetClientRenderable() == m_pProxyData )
+				if( (pIter == m_pProxyData) || (pIter->GetClientRenderable() == m_pProxyData) )
 				{
-					pEnt = pCandidate;
+					pEnt = pIter;
 					break;
 				}
+				
+				pIter = entList.NextBaseEntity( pIter );
 			}
 		}
-		if ( !pEnt )
+		
+		if( !pEnt && (materials->GetThreadMode() == MATERIAL_SINGLE_THREADED) )
 		{
-			if ( materials->GetThreadMode() != MATERIAL_SINGLE_THREADED )
-				return HTOOLHANDLE_INVALID;
 			pEnt = view->GetCurrentlyDrawingEntity();
 		}
+
 		if ( !pEnt || !pEnt->IsToolRecording() )
 			return HTOOLHANDLE_INVALID;
 
@@ -3269,8 +3733,10 @@ private:
 	{
 		m_pProxyData = pProxyData;
 	}
+
 	void *m_pProxyData;
 };
+
 
 //-----------------------------------------------------------------------------
 // Singleton instance

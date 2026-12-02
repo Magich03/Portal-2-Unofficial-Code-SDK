@@ -51,7 +51,6 @@ CSOAContainer::CSOAContainer( int nCols, int nRows, int nSlices, ... )
 		EAttributeDataType nDataType = (EAttributeDataType)va_arg( args, int );
 		SetAttributeType( nFieldNumber, nDataType );
 	}
-	va_end( args );
 	AllocateData( nCols, nRows, nSlices );
 }
 

@@ -3,7 +3,7 @@
 // Purpose: Mesh clipping operations.
 //
 //===========================================================================//
-#include "meshutils/mesh.h"
+#include "mesh.h"
 
 void CopyVertex( float *pOut, const float *pIn, int nFloats )
 {

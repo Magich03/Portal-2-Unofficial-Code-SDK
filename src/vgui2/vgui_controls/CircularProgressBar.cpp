@@ -9,12 +9,12 @@
 #include <math.h>
 #include <stdio.h>
 
-#include <vgui_controls/CircularProgressBar.h>
-#include <vgui_controls/Controls.h>
+#include <vgui_controls/circularprogressbar.h>
+#include <vgui_controls/controls.h>
 
-#include <vgui/ILocalize.h>
-#include <vgui/IScheme.h>
-#include <vgui/ISurface.h>
+#include <vgui/ilocalize.h>
+#include <vgui/ischeme.h>
+#include <vgui/isurface.h>
 #include <keyvalues.h>
 
 #include "mathlib/mathlib.h"
@@ -48,6 +48,12 @@ CircularProgressBar::~CircularProgressBar()
 {
 	for ( int i = 0; i < NUM_PROGRESS_TEXTURES; i++ )
 	{
+		if ( vgui::surface() && m_nTextureId[i] )
+		{
+			vgui::surface()->DestroyTextureID( m_nTextureId[i] );
+			m_nTextureId[i] = -1;
+		}
+
 		delete [] m_pszImageName[i];
 		m_lenImageName[i] = 0;
 	}

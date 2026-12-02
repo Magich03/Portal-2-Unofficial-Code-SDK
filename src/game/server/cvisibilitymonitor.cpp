@@ -61,14 +61,14 @@ public:
 	bool IsTrackingEntity( CBaseEntity *pEntity );
 
 private:
-	CUtlVector<visibility_target_t> m_Entities;
-	float							m_flPollFrequency;
-	float							m_flTimeNextPoll;
+	CUtlVector< visibility_target_t >	m_Entities;
+	float								m_flPollFrequency;
+	float								m_flTimeNextPoll;
 
-	int								m_iMaxTracesPerThink;
-	int								m_iMaxEntitiesPerThink;
+	int									m_iMaxTracesPerThink;
+	int									m_iMaxEntitiesPerThink;
 
-	int								m_iStartElement;
+	int									m_iStartElement;
 };
 
 //=========================================================
@@ -244,6 +244,12 @@ void CVisibilityMonitor::FrameUpdatePostEntityThink()
 //---------------------------------------------------------
 bool CVisibilityMonitor::EntityIsVisibleToPlayer( const visibility_target_t &target, CBasePlayer *pPlayer, int *numTraces )
 {
+	if ( target.entity->m_nRenderMode == kRenderNone )
+	{
+		// It's invisible
+		return false;
+	}
+
 	CBaseCombatCharacter *pEyeEntity = pPlayer->ActivePlayerCombatCharacter();
 
 	Vector vecTargetOrigin = target.entity->WorldSpaceCenter();
@@ -255,7 +261,7 @@ bool CVisibilityMonitor::EntityIsVisibleToPlayer( const visibility_target_t &tar
 	{
 		// Increment the counter of traces done during this polling cycle
 		*numTraces += 1;
-		
+
 		int mask = MASK_BLOCKLOS_AND_NPCS & ~CONTENTS_BLOCKLOS;
 		if ( target.bNotVisibleThroughGlass )
 		{

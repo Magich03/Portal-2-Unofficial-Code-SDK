@@ -4,17 +4,17 @@
 //
 //=====================================================================================//
 
-#include "VCloud.h"
-#include "VFooterPanel.h"
-#include "VDropDownMenu.h"
-#include "VSliderControl.h"
-#include "VHybridButton.h"
-#include "EngineInterface.h"
+#include "vcloud.h"
+#include "vfooterpanel.h"
+#include "vdropdownmenu.h"
+#include "vslidercontrol.h"
+#include "vhybridbutton.h"
+#include "engineinterface.h"
 #include "gameui_util.h"
-#include "vgui/ISurface.h"
-#include "VGenericConfirmation.h"
+#include "vgui/isurface.h"
+#include "vgenericconfirmation.h"
 #include "materialsystem/materialsystem_config.h"
-#include "ConfigManager.h"
+#include "configmanager.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -133,6 +133,7 @@ void Cloud::OnKeyCodePressed(KeyCode code)
 	switch ( GetBaseButtonCode( code ) )
 	{
 	case KEY_XBUTTON_B:
+	case STEAMCONTROLLER_B:
 		// Ready to write that data... go ahead and nav back
 		BaseClass::OnKeyCodePressed(code);
 		break;

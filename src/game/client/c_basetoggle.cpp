@@ -8,7 +8,14 @@
 #include "tier0/memdbgon.h"
 
 IMPLEMENT_CLIENTCLASS_DT( C_BaseToggle, DT_BaseToggle, CBaseToggle )
+	RecvPropVector( RECVINFO( m_vecFinalDest ) ),
+	RecvPropInt( RECVINFO( m_movementType ) ),
+	RecvPropFloat( RECVINFO( m_flMoveTargetTime ) ),
 END_RECV_TABLE()
+
+BEGIN_PREDICTION_DATA( C_BaseToggle )
+END_PREDICTION_DATA()
+
 
 ConVar cl_predict_basetoggles("cl_predict_basetoggles", "1" );
 
@@ -17,7 +24,10 @@ ConVar cl_predict_basetoggles("cl_predict_basetoggles", "1" );
 void C_BaseToggle::GetGroundVelocityToApply( Vector &vecGroundVel )
 {
 	vecGroundVel = GetLocalVelocity();
-	vecGroundVel.z = 0.0f; // don't give upward velocity, or it could predict players into the air.
+	if( !GetPredictable() )
+	{
+		vecGroundVel.z = 0.0f; // don't give upward velocity, or it could predict players into the air.
+	}
 }
 
 bool C_BaseToggle::ShouldPredict( void )
@@ -95,6 +105,7 @@ Vector C_BaseToggle::PredictPosition( float fCurTime )
 		return m_vecFinalDest;
 	}
 }
+
 
 //--------------------------------------------------------------------------------------------------------
 IMPLEMENT_CLIENTCLASS_DT( C_BaseButton, DT_BaseButton, CBaseButton )

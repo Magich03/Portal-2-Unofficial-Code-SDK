@@ -12,9 +12,8 @@
 #include "filesystem.h"
 #include "tier1/keyvalues.h"
 #include "utlbuffer.h"
-#include "mathlib/IceKey.H"
+#include "mathlib/icekey.h"
 #include "tier0/icommandline.h"
-
 
 // Video Config Filenames
 #ifdef POSIX
@@ -27,14 +26,7 @@
 #define VIDEOCONFIG_FILENAME_BACKUP		"cfg\\video.bak"
 #endif
 
-#define VIDEOCONFIG_PATHID				"USRLOCAL"
-
-static void WriteVideoCfgDataToFile( char const *pszFile, CUtlBuffer &buf )
-{
-	// Video defaults and video settings detection runs very early, so we need to create cfg path in USRLOCAL storage
-	g_pFullFileSystem->CreateDirHierarchy( "cfg", "USRLOCAL" );
-	g_pFullFileSystem->WriteFile( pszFile, VIDEOCONFIG_PATHID, buf );
-}
+#define VIDEOCONFIG_PATHID				"MOD"
 
 enum AspectRatioMode_t
 {
@@ -62,11 +54,11 @@ struct RatioToAspectMode_t
 static VideoConfigSetting_t s_pVideoConfigSettingsWhitelist[] =
 {
 	// ConVars.
-	{ "setting.cpu_level",										true,		true,		true },
-	{ "setting.gpu_level",										true,		true,		true },
-	{ "setting.mat_antialias",									true,		true,		true },
-	{ "setting.mat_aaquality",									true,		true,		true },
-	{ "setting.mat_forceaniso",									true,		true,		true },
+	{ "setting.cpu_level",										true,		true,		true },				
+	{ "setting.gpu_level",										true,		true,		true },					
+	{ "setting.mat_antialias",									true,		true,		true },				
+	{ "setting.mat_aaquality",									true,		true,		true },				
+	{ "setting.mat_forceaniso",									true,		true,		true },				
 	{ "setting.mat_vsync",										true,		true,		true },
 	{ "setting.mat_triplebuffered",								true,		true,		true },
 	{ "setting.mat_grain_scale_override",						true,		true,		true },
@@ -81,28 +73,19 @@ static VideoConfigSetting_t s_pVideoConfigSettingsWhitelist[] =
 	{ "setting.fullscreen",										true,		true,		false },
 	{ "setting.nowindowborder",									true,		true,		false },
 	{ "setting.aspectratiomode",								true,		true,		false },
-	{ "setting.defaultres",										true,		true,		false },
-	{ "setting.defaultresheight",								true,		true,		false },
-	{ "setting.dxlevel",										true,		false,		false },
-	{ "setting.mindxlevel",										true,		false,		false },
-	{ "setting.maxdxlevel",										true,		false,		false },
+	{ "setting.defaultres",										true,		true,		false },							
+	{ "setting.defaultresheight",								true,		true,		false },							
+	{ "setting.dxlevel",										true,		false,		false },							
+	{ "setting.mindxlevel",										true,		false,		false },							
+	{ "setting.maxdxlevel",										true,		false,		false },							
 	{ "setting.preferhardwaresync",								true,		false,		false },
-	{ "setting.centroidhack",									true,		false,		false },
-	{ "setting.preferzprepass",									true,		false,		false },
-	{ "setting.prefertexturesinhwmemory",						true,		false,		false },
-	{ "setting.laptop",											true,		false,		false },
-	{ "setting.suppresspixelshadercentroidhackfixup",			true,		false,		false },
-	{ "setting.nouserclipplanes",								true,		false,		false },
+	{ "setting.centroidhack",									true,		false,		false },							
+	{ "setting.preferzprepass",									true,		false,		false },							
+	{ "setting.prefertexturesinhwmemory",						true,		false,		false },							
+	{ "setting.laptop",											true,		false,		false },							
+	{ "setting.suppresspixelshadercentroidhackfixup",			true,		false,		false },							
+	{ "setting.nouserclipplanes",								true,		false,		false },							
 };
-static VideoConfigSetting_t const * VideoConfigSettingFindWhitelistEntryByName( char const *szSettingName )
-{
-	for ( int k = 0; k < Q_ARRAYSIZE( s_pVideoConfigSettingsWhitelist ); ++ k )
-	{
-		if ( !V_stricmp( szSettingName, s_pVideoConfigSettingsWhitelist[k].m_pSettingVar ) )
-			return &s_pVideoConfigSettingsWhitelist[k];
-	}
-	return NULL;
-}
 
 static RatioToAspectMode_t g_pRatioToAspectModes[] =
 {
@@ -340,15 +323,15 @@ bool AddVideoCardKeys( KeyValues *pModKeys, int nVendorID, int nDeviceID, KeyVal
 		// Only initialize with unknown data if we didn't find the actual card.
 		bool bUnknownDevice = ( pModKey->FindKey( "makemelast" ) != NULL );
 
-		// Fixed for CS:GO - Don't apply this node's keys at all unless the node's vendor ID matches (for example, some NVidia device ID's, such as the 6800's, alias a few Intel ID's).
-		if ( ( iDeviceMin <= nDeviceID ) && ( nDeviceID <= iDeviceMax ) && ( nVendorID == iVender ) )
+		if ( iDeviceMin <= nDeviceID && nDeviceID <= iDeviceMax )
 		{
 			if ( !bUnknownDevice )
 			{
 				CopySettingKeysUsingVideoWhitelist( pModKey, pVideoConfigKeys );
 				bFoundDevice = true;
 			}
-			else
+			// It's a "makemelast" node - don't apply this node's keys unless the node's vendor ID matches.
+			else if ( nVendorID == iVender )
 			{
 				AddNewKeysUsingVideoWhitelist( pModKey, pVideoConfigKeys );
 			}
@@ -403,45 +386,21 @@ bool ParseConfigKeys( VidMatConfigData_t &configData )
 		return false;
 	}
 
-#ifdef _DEBUG
-	Msg( "VIDEOCFG.ParseConfigKeys: (start)\n" );
-	KeyValuesDumpAsDevMsg( configData.pConfigKeys, 0, 0 );
-#endif
-
 	// Add Config Keys based on cpu.
 	AddCPULevelKeys( pFileKeys, configData.pConfigKeys );
-#ifdef _DEBUG
-	Msg( "VIDEOCFG.ParseConfigKeys: (+cpu_level)\n" );
-	KeyValuesDumpAsDevMsg( configData.pConfigKeys, 0, 0 );
-#endif
 
 	// Add Config Keys based on memory.
 	AddMemoryKeys( pFileKeys, configData.nSystemMemory, configData.pConfigKeys );
-#ifdef _DEBUG
-	Msg( "VIDEOCFG.ParseConfigKeys: (+memory)\n" );
-	KeyValuesDumpAsDevMsg( configData.pConfigKeys, 0, 0 );
-#endif
 
 	// Add Config Keys based on video memory.
 	AddVideoMemoryKeys( pFileKeys, configData.nVideoMemory, configData.pConfigKeys );
-#ifdef _DEBUG
-	Msg( "VIDEOCFG.ParseConfigKeys: (+video memory)\n" );
-	KeyValuesDumpAsDevMsg( configData.pConfigKeys, 0, 0 );
-#endif
 
 	// Add Config Keys based on video card.
 	bool bFoundDevice = AddVideoCardKeys( pFileKeys, configData.nVendorID, configData.nDeviceID, configData.pConfigKeys );
-#ifdef _DEBUG
-	Msg( "VIDEOCFG.ParseConfigKeys: (+video card)\n" );
-	KeyValuesDumpAsDevMsg( configData.pConfigKeys, 0, 0 );
-#endif
 
 	// Add Config Keys based on DXLevel.
 	if ( !bFoundDevice )
 	{
-		//
-		// This actually doesn't work for CS:GO the way moddefaults.txt is setup
-		//
 		AddDXLevelKeys( pFileKeys, configData.nDXLevel, configData.pConfigKeys );
 	}
 
@@ -522,60 +481,23 @@ bool CreateDefaultVideoKeyValues( VidMatConfigData_t &configData )
 	configData.pConfigKeys->SetInt( "setting.fullscreen", 1 );
 	configData.pConfigKeys->SetInt( "setting.nowindowborder", 0 );
 	configData.pConfigKeys->SetInt( "setting.aspectratiomode", GetScreenAspectMode( configData.nPhysicalScreenWidth, configData.nPhysicalScreenHeight ) );
-	configData.pConfigKeys->SetInt( "setting.mat_vsync", IsGameConsole() ? 1 : 0 );
-	configData.pConfigKeys->SetInt( "setting.mat_triplebuffered", 0 );
+	configData.pConfigKeys->SetInt( "setting.mat_vsync", 1 );
 	configData.pConfigKeys->SetFloat( "setting.mat_monitorgamma", 2.2f );
 	configData.pConfigKeys->SetInt( "setting.mat_queue_mode", -1 );
-	// Not all video card DXSupport configs define GPU mem level, default it to High
-	#if defined( DX_TO_GL_ABSTRACTION )
-	configData.pConfigKeys->SetInt( "setting.gpu_mem_level", 3 );
-	#else
-	configData.pConfigKeys->SetInt( "setting.gpu_mem_level", 2 );
-	#endif
-	
-	// Assume if we don't find a GPU level then it's a high level recent GPU
-	configData.pConfigKeys->SetInt( "setting.gpu_level", 3 );
-
-	// Assume if we don't find a lower mat_antialias value then we will run at the highest support MSAA setting
-	
-#if defined( DX_TO_GL_ABSTRACTION )
-
-	configData.pConfigKeys->SetInt( "setting.mat_antialias", 0 );
-
-#else
-	if ( materials->SupportsMSAAMode( 8 ) )
-		configData.pConfigKeys->SetInt( "setting.mat_antialias", 8 );
-	else if ( materials->SupportsMSAAMode( 4 ) )
-		configData.pConfigKeys->SetInt( "setting.mat_antialias", 4 );
-	else if ( materials->SupportsMSAAMode( 2 ) )
-		configData.pConfigKeys->SetInt( "setting.mat_antialias", 2 );
-	else
-		configData.pConfigKeys->SetInt( "setting.mat_antialias", 0 );
-#endif
-
-	// None of our moddefaults.txt specify CSAA settings, so default quality to zero
-	configData.pConfigKeys->SetInt( "setting.mat_aaquality", 0 );
 
 	// Get the key value you data from the defined file.
 	if ( !ParseConfigKeys( configData ) )
 		return false;
 
-	// LEGACY: mat_antialias = 1 - if such configuration is found just set it to zero (CS:GO video options interpret NONE that way)
-	if ( configData.pConfigKeys->GetInt( "setting.mat_antialias", 0 ) == 1 )
-		configData.pConfigKeys->SetInt( "setting.mat_antialias", 0 );
-
 	// Set the default resolution based on the aspect ratio mode 
-// 	int nWidth = configData.pConfigKeys->GetInt( "setting.defaultres" );
-// 	int nHeight = configData.pConfigKeys->GetInt( "setting.defaultresheight" );
-	// Ignore moddefaults configuration that might be outdated, just default to user's desktop resolution
-	int nWidth = configData.nPhysicalScreenWidth;
-	int nHeight = configData.nPhysicalScreenHeight;
+	int nWidth = configData.pConfigKeys->GetInt( "setting.defaultres" );
+	int nHeight = configData.pConfigKeys->GetInt( "setting.defaultresheight" );
 	if ( GetNearestFullscreenResolution( nWidth, nHeight, configData ) )
 	{
 		configData.pConfigKeys->SetInt( "setting.defaultres", nWidth );
 		configData.pConfigKeys->SetInt( "setting.defaultresheight", nHeight );
 	}
-	
+
 	return true;
 }
 #endif
@@ -584,16 +506,6 @@ bool CreateDefaultVideoKeyValues( VidMatConfigData_t &configData )
 // Purpose:
 //-----------------------------------------------------------------------------
 #if !defined( _GAMECONSOLE )
-static bool VerifyVideoConfigSettingRequired( char const *szSetting )
-{
-	static char const * arrIgnoredSettings[] = { "setting.mem_level" };
-	for ( int j = 0; j < Q_ARRAYSIZE( arrIgnoredSettings ); ++ j )
-	{
-		if ( !V_stricmp( arrIgnoredSettings[j], szSetting ) )
-			return false;
-	}
-	return true;
-}
 bool VerifyDefaultVideoConfig( VidMatConfigData_t &configData )
 {
 	// Make sure the file exists to verify.
@@ -619,9 +531,6 @@ bool VerifyDefaultVideoConfig( VidMatConfigData_t &configData )
 		return false;
 	}
 
-	// Diagnostic buffer
-	CUtlBuffer bufDiagnostic( 0, 0, CUtlBuffer::TEXT_BUFFER );
-
 	// Start with the assumption they are the same.
 	bool bEqual = true;
 	for( KeyValues *pTestKey = configData.pConfigKeys->GetFirstSubKey(); pTestKey; pTestKey = pTestKey->GetNextKey() )
@@ -630,17 +539,14 @@ bool VerifyDefaultVideoConfig( VidMatConfigData_t &configData )
 		KeyValues *pFindKey = pDefaultKeys->FindKey( pszTestName );
 		if ( !pFindKey )
 		{
-			Warning( "The default video config has changed, config key '%s=%s' is no longer default.\n", pszTestName, pTestKey->GetString() );
-			bufDiagnostic.Printf( "config key '%s=%s' is no longer default.\n", pszTestName, pTestKey->GetString() );
-			if ( VerifyVideoConfigSettingRequired( pszTestName ) )
-				bEqual = false;
+			bEqual = false;
+			break;
 		}
-		else if ( V_stricmp( pFindKey->GetString(), pTestKey->GetString() ) )
+
+		if ( V_stricmp( pFindKey->GetString(), pTestKey->GetString() ) )
 		{
-			Warning( "The default video config has changed, config key '%s=%s' is no longer default '%s'.\n", pszTestName, pTestKey->GetString(), pFindKey->GetString() );
-			bufDiagnostic.Printf( "config key '%s=%s' is no longer default '%s'.\n", pszTestName, pTestKey->GetString(), pFindKey->GetString() );
-			if ( VerifyVideoConfigSettingRequired( pszTestName ) )
-				bEqual = false;
+			bEqual = false;
+			break;
 		}
 	}
 
@@ -653,10 +559,8 @@ bool VerifyDefaultVideoConfig( VidMatConfigData_t &configData )
 			KeyValues *pFindKey = configData.pConfigKeys->FindKey( pszTestName );
 			if ( !pFindKey )
 			{
-				Warning( "The default video config has changed, config key '%s=%s' has been added.\n", pszTestName, pTestKey->GetString() );
-				bufDiagnostic.Printf( "config key '%s=%s' has been added.\n", pszTestName, pTestKey->GetString() );
-				if ( VerifyVideoConfigSettingRequired( pszTestName ) )
-					bEqual = false;
+				bEqual = false;
+				break;
 			}
 		}
 	}
@@ -665,68 +569,14 @@ bool VerifyDefaultVideoConfig( VidMatConfigData_t &configData )
 	if ( !bEqual )
 	{
 		Warning( "VerifyDefaultVideoConfig: The default video config for the machine has changed, updating the current config to match.\n" );
-
-		bufDiagnostic.Printf( "--ConfigData--\n" );
-		configData.pConfigKeys->RecursiveSaveToFile( bufDiagnostic, 0 );
-		bufDiagnostic.Printf( "--Defaults--\n" );
-		pDefaultKeys->RecursiveSaveToFile( bufDiagnostic, 0 );
-		bufDiagnostic.Printf( "----\n" );
+	
+		g_pFullFileSystem->RenameFile( VIDEOCONFIG_FILENAME, VIDEOCONFIG_FILENAME_BACKUP, VIDEOCONFIG_PATHID );
 
 		// Create the file.
 		CUtlBuffer buf( 0, 0, CUtlBuffer::TEXT_BUFFER );
 		configData.pConfigKeys->RecursiveSaveToFile( buf, 0 );
-		WriteVideoCfgDataToFile( VIDEOCONFIG_DEFAULT_FILENAME, buf );
-
-		//
-		// Upgrade user's video preferences with new default autoconfig
-		//
-		KeyValues *kvPreviousVideoCfg = new KeyValues( "videocfg" );
-		if ( kvPreviousVideoCfg->LoadFromFile( g_pFullFileSystem, VIDEOCONFIG_FILENAME, VIDEOCONFIG_PATHID ) )
-		{
-			// Preserve all settings that support auto, but user had on a custom setting
-			for ( int k = 0; k < Q_ARRAYSIZE( s_pVideoConfigSettingsWhitelist ); ++ k )
-			{
-				if ( !false ) continue;
-				int nUserPreferenceValue = kvPreviousVideoCfg->GetInt( s_pVideoConfigSettingsWhitelist[k].m_pSettingVar, 9999999 );
-				if ( nUserPreferenceValue != 9999999 )
-				{
-					// User had explicit value, so store same explicit value in new video config
-					configData.pConfigKeys->SetInt( s_pVideoConfigSettingsWhitelist[ k ].m_pSettingVar, nUserPreferenceValue );
-				}
-				else
-				{
-					// User had auto configured value or no value at all, if the new default config has a value then
-					// make sure it is set on auto here
-					if ( KeyValues *kvSubKey = configData.pConfigKeys->FindKey( s_pVideoConfigSettingsWhitelist[ k ].m_pSettingVar ) )
-					{
-						char chNewAutoName[ 128 ];
-						// e.g.: "setting.cpu_level" -> "setauto.cpu_level"
-						V_sprintf_safe( chNewAutoName, "setauto.%s", s_pVideoConfigSettingsWhitelist[ k ].m_pSettingVar + 8 );
-						kvSubKey->SetName( chNewAutoName );
-					}
-				}
-			}
-		}
-		else
-		{
-			FOR_EACH_SUBKEY( configData.pConfigKeys, kvSubKey )
-			{
-				if ( VideoConfigSetting_t const *pSetting = VideoConfigSettingFindWhitelistEntryByName( kvSubKey->GetName() ) )
-				{
-					if ( false )
-					{
-						char chNewAutoName[ 128 ];
-						// e.g.: "setting.cpu_level" -> "setauto.cpu_level"
-						V_sprintf_safe( chNewAutoName, "setauto.%s", pSetting->m_pSettingVar + 8 );
-						kvSubKey->SetName( chNewAutoName );
-					}
-				}
-			}
-		}
-		kvPreviousVideoCfg->deleteThis();
-		buf.Purge();
-		configData.pConfigKeys->RecursiveSaveToFile( buf, 0 );
-		WriteVideoCfgDataToFile( VIDEOCONFIG_FILENAME, buf );
+		g_pFullFileSystem->WriteFile( VIDEOCONFIG_DEFAULT_FILENAME, VIDEOCONFIG_PATHID, buf );
+		g_pFullFileSystem->WriteFile( VIDEOCONFIG_FILENAME, VIDEOCONFIG_PATHID, buf );
 	}
 
 	// Destroy keys.
@@ -743,7 +593,7 @@ bool VerifyDefaultVideoConfig( VidMatConfigData_t &configData )
 #if !defined( _GAMECONSOLE )
 bool CopyDefaultVideoToCurrentVideoConfig( const char *pszDefaultFileName, const char *pszCurrentFileName )
 {
-	bool bFileExists = g_pFullFileSystem->FileExists( pszDefaultFileName, VIDEOCONFIG_PATHID );
+	bool bFileExists = g_pFullFileSystem->FileExists( pszDefaultFileName, "MOD" );
 	if ( !bFileExists )
 		return false;
 
@@ -752,7 +602,7 @@ bool CopyDefaultVideoToCurrentVideoConfig( const char *pszDefaultFileName, const
 	if ( !pDefaultKeys )
 		return false;
 
-	if ( !pDefaultKeys->LoadFromFile( g_pFullFileSystem, pszDefaultFileName, VIDEOCONFIG_PATHID ) )
+	if ( !pDefaultKeys->LoadFromFile( g_pFullFileSystem, pszDefaultFileName, "MOD" ) )
 	{
 		pDefaultKeys->deleteThis();
 		return false;
@@ -761,7 +611,7 @@ bool CopyDefaultVideoToCurrentVideoConfig( const char *pszDefaultFileName, const
 	// Create the file.
 	CUtlBuffer buf( 0, 0, CUtlBuffer::TEXT_BUFFER );
 	pDefaultKeys->RecursiveSaveToFile( buf, 0 );
-	WriteVideoCfgDataToFile( pszCurrentFileName, buf );
+	g_pFullFileSystem->WriteFile( pszCurrentFileName, "MOD", buf );
 
 	// Destroy the keys.
 	pDefaultKeys->deleteThis();
@@ -780,30 +630,11 @@ bool CreateDefaultVideoConfig( VidMatConfigData_t &configData )
 	if ( !CreateDefaultVideoKeyValues( configData ) )
 		return false;
 
-	// Create the file with default settings
+	// Create the file.
 	CUtlBuffer buf( 0, 0, CUtlBuffer::TEXT_BUFFER );
 	configData.pConfigKeys->RecursiveSaveToFile( buf, 0 );
-	WriteVideoCfgDataToFile( VIDEOCONFIG_DEFAULT_FILENAME, buf );
-
-	//
-	// Now write the file with user settings skipping the settings that support "AUTO" in options
-	//
-	FOR_EACH_SUBKEY( configData.pConfigKeys, kvSubKey )
-	{
-		if ( VideoConfigSetting_t const *pSetting = VideoConfigSettingFindWhitelistEntryByName( kvSubKey->GetName() ) )
-		{
-			if ( false )
-			{
-				char chNewAutoName[128];
-				// e.g.: "setting.cpu_level" -> "setauto.cpu_level"
-				V_sprintf_safe( chNewAutoName, "setauto.%s", pSetting->m_pSettingVar + 8 );
-				kvSubKey->SetName( chNewAutoName );
-			}
-		}
-	}
-	buf.Purge();
-	configData.pConfigKeys->RecursiveSaveToFile( buf, 0 );
-	WriteVideoCfgDataToFile( VIDEOCONFIG_FILENAME, buf );
+	g_pFullFileSystem->WriteFile( VIDEOCONFIG_DEFAULT_FILENAME, VIDEOCONFIG_PATHID, buf );
+	g_pFullFileSystem->WriteFile( VIDEOCONFIG_FILENAME, VIDEOCONFIG_PATHID, buf );
 
 	// Clear out the data after writing the file.
 	configData.pConfigKeys->Clear();
@@ -817,44 +648,6 @@ bool CreateDefaultVideoConfig( VidMatConfigData_t &configData )
 //   file if one doesn't already exist.
 //-----------------------------------------------------------------------------
 #if !defined( _GAMECONSOLE )
-bool BLoadUserVideoConfigFileFromDisk( KeyValues *pConfigKeys )
-{
-	// Parse current video file, note that some settings will be on AUTO with setauto
-	// their values are ensured by code above to match the default autoconfig values
-	if ( !pConfigKeys->LoadFromFile( g_pFullFileSystem, VIDEOCONFIG_FILENAME, VIDEOCONFIG_PATHID ) )
-		return false;
-
-	// load the default config as well to expand setauto. fields
-	KeyValues *kvDefaultSettings = new KeyValues( "default" );
-	if ( !kvDefaultSettings->LoadFromFile( g_pFullFileSystem, VIDEOCONFIG_DEFAULT_FILENAME, VIDEOCONFIG_PATHID ) )
-	{
-		kvDefaultSettings->deleteThis();
-		kvDefaultSettings = NULL;
-	}
-
-	// bloat the AUTO detected settings for compatibility as proper 'setting.' fields
-	FOR_EACH_SUBKEY( pConfigKeys, kvSubKey )
-	{
-		if ( char const *szSetting = StringAfterPrefix( kvSubKey->GetName(), "setauto." ) )
-		{
-			char chNewAutoName[ 128 ];
-			// e.g.: "setauto.cpu_level" -> "setting.cpu_level"
-			V_sprintf_safe( chNewAutoName, "setting.%s", szSetting );
-			if ( KeyValues *kvValueDefault = kvDefaultSettings->FindKey( chNewAutoName ) )
-			{
-				pConfigKeys->AddSubKey( kvValueDefault->MakeCopy() );
-			}
-		}
-	}
-
-	if ( kvDefaultSettings )
-	{
-		kvDefaultSettings->deleteThis();
-		kvDefaultSettings = NULL;
-	}
-
-	return true;
-}
 bool RecommendedVideoConfig( VidMatConfigData_t &configData )
 {
 	// Get the default video config file if it exists, create it otherwise.
@@ -870,7 +663,12 @@ bool RecommendedVideoConfig( VidMatConfigData_t &configData )
 		VerifyDefaultVideoConfig( configData );
 	}
 
-	return BLoadUserVideoConfigFileFromDisk( configData.pConfigKeys );
+	// Parse current video file.
+	if ( !configData.pConfigKeys->LoadFromFile( g_pFullFileSystem, VIDEOCONFIG_FILENAME, VIDEOCONFIG_PATHID ) )
+		return false;
+
+	return true;
+
 }
 #endif
 
@@ -943,43 +741,11 @@ bool UpdateCurrentVideoConfig( int nWidth, int nHeight, int nAspectRatioMode, bo
 
 		V_StrRight( s_pVideoConfigSettingsWhitelist[iVar].m_pSettingVar, nStringLength, szConVarName, sizeof( szConVarName ) );
 
-		bool bAutodetectedSetting = false;
-		{
-			char szConVarRestart[ 256 ];
-			if ( false )
-			{
-				V_snprintf( szConVarRestart, sizeof( szConVarRestart ), "%s_optionsui", szConVarName );
-				ConVarRef cvOptionsUi( szConVarRestart );
-				if ( cvOptionsUi.IsValid() )
-				{
-					bAutodetectedSetting = ( cvOptionsUi.GetInt() == 9999999 );
-				}
-			}
-			if ( false )
-			{
-				V_snprintf( szConVarRestart, sizeof( szConVarRestart ), "%s_restart", szConVarName );
-
-				if ( g_pCVar->FindVar( szConVarRestart ) )
-				{
-					V_strncpy( szConVarName, szConVarRestart, sizeof( szConVarName ) );
-				}
-			}
-		}
-
 		// Is it a CVar?  If so, get the value.
 		const ConVar *pVar = g_pCVar->FindVar( szConVarName );
 		if ( pVar )
 		{
-			if ( bAutodetectedSetting )
-			{
-				char chSettingAutoName[ 128 ];
-				V_sprintf_safe( chSettingAutoName, "setauto.%s", s_pVideoConfigSettingsWhitelist[ iVar ].m_pSettingVar + 8 );
-				pVideoConfigKeys->SetString( chSettingAutoName, pVar->GetString() );
-			}
-			else
-			{
-				pVideoConfigKeys->SetString( s_pVideoConfigSettingsWhitelist[ iVar ].m_pSettingVar, pVar->GetString() );
-			}
+			pVideoConfigKeys->SetString( s_pVideoConfigSettingsWhitelist[iVar].m_pSettingVar, pVar->GetString() );
 		}
 	}
 	
@@ -994,7 +760,7 @@ bool UpdateCurrentVideoConfig( int nWidth, int nHeight, int nAspectRatioMode, bo
 	// Create the file.
 	CUtlBuffer buf( 0, 0, CUtlBuffer::TEXT_BUFFER );
 	pVideoConfigKeys->RecursiveSaveToFile( buf, 0 );
-	WriteVideoCfgDataToFile( VIDEOCONFIG_FILENAME, buf );
+	g_pFullFileSystem->WriteFile( VIDEOCONFIG_FILENAME, VIDEOCONFIG_PATHID, buf );
 
 	// Destroy keys.
 	pVideoConfigKeys->deleteThis();
@@ -1017,7 +783,7 @@ bool UpdateVideoConfigConVars( KeyValues *pConfigKeys )
 		if ( !pConfigKeys )
 			return false;
 
-		if ( !BLoadUserVideoConfigFileFromDisk( pConfigKeys ) )
+		if ( !pConfigKeys->LoadFromFile( g_pFullFileSystem, VIDEOCONFIG_FILENAME, VIDEOCONFIG_PATHID ) )
 		{
 			pConfigKeys->deleteThis();
 			return false;
@@ -1025,13 +791,6 @@ bool UpdateVideoConfigConVars( KeyValues *pConfigKeys )
 
 		bAllocConfig = true;
 	}
-
-#ifdef _DEBUG
-	Msg( "UpdateVideoConfigConVars:\n" );
-	KeyValuesDumpAsDevMsg( pConfigKeys, 0, 0 );
-#endif
-
-	ConVar *pVarOptionsUiCallback = g_pCVar->FindVar( "videooptions_optionsui_callback_disabled" );
 
 	int nVideoConfigCount = ARRAYSIZE( s_pVideoConfigSettingsWhitelist );
 	for ( int iVar = 0; iVar < nVideoConfigCount; ++iVar )
@@ -1070,37 +829,6 @@ bool UpdateVideoConfigConVars( KeyValues *pConfigKeys )
 		}
 
 		pVar->SetValue( pFindKey->GetString() );
-
-		{
-			char szConVarRestart[ 256 ];
-			V_sprintf_safe( szConVarRestart, "%s_restart", szConVarName );
-			if ( ConVar *pVarRestart = g_pCVar->FindVar( szConVarRestart ) )
-			{
-				pVarRestart->SetValue( pFindKey->GetString() );
-			}
-		}
-
-		if ( false )
-		{
-			char szConVarOptionsUi[ 256 ];
-			V_sprintf_safe( szConVarOptionsUi, "%s_optionsui", szConVarName );
-			if ( ConVar *pVarOptionsUi = g_pCVar->FindVar( szConVarOptionsUi ) )
-			{
-				if ( pVarOptionsUiCallback )
-					pVarOptionsUiCallback->SetValue( 1 );
-
-				// Check if the config instructs the convar to list as "AUTO"?
-				char chSettingAutoName[128];
-				V_sprintf_safe( chSettingAutoName, "setauto.%s", s_pVideoConfigSettingsWhitelist[iVar].m_pSettingVar + 8 );
-				if ( pConfigKeys->FindKey( chSettingAutoName ) )
-					pVarOptionsUi->SetValue( 9999999 );
-				else
-					pVarOptionsUi->SetValue( pFindKey->GetString() );
-
-				if ( pVarOptionsUiCallback )
-					pVarOptionsUiCallback->SetValue( 0 );
-			}
-		}
 	}
 
 	// If we created it - destroy it!
@@ -1129,7 +857,7 @@ bool ReadCurrentVideoConfig( KeyValues *pConfigKeys, bool bDefault )
 			return false;
 
 		// Parse current video file.
-		return BLoadUserVideoConfigFileFromDisk( pConfigKeys );
+		return pConfigKeys->LoadFromFile( g_pFullFileSystem, VIDEOCONFIG_FILENAME, VIDEOCONFIG_PATHID );
 	}
 	else
 	{
@@ -1149,8 +877,6 @@ const unsigned char *GetModEncryptionKey( const char *pModName )
 		return (unsigned char*)"zp14Hi(]";
 	else if ( !V_strnicmp( "portal2", pModName, V_strlen("portal2") ) )
 		return (unsigned char *)"UrE66!Ap"; 
-	else if ( !V_strnicmp( "csgo", pModName, V_strlen("csgo") ) )
-		return (unsigned char *)"aY7!rn[z";
 	else if ( !V_strnicmp( "infested", pModName, V_strlen("infested") ) )
 		return (unsigned char *)"sW9.JupP"; 
 	else if ( !V_strnicmp( "ep2", pModName, V_strlen("ep2") ) )
@@ -1182,7 +908,26 @@ KeyValues* ReadEncryptedKVFile( const char *pRelativePath, const char *pPathID, 
 	buffer[fileSize] = 0;
 	g_pFullFileSystem->Close( f );
 
-	DecodeICE( (unsigned char*)buffer, fileSize, GetModEncryptionKey( pModName ) );
+	// PUNT ships these files as plain KeyValues text ("kv" { ... }); only decrypt what is not text
+	bool bPlainText = true;
+	for ( int i = 0; i < fileSize && i < 64; i++ )
+	{
+		unsigned char c = (unsigned char)buffer[i];
+		if ( c < 0x20 && c != '\t' && c != '\r' && c != '\n' )
+		{
+			bPlainText = false;
+			break;
+		}
+		if ( c >= 0x7f )
+		{
+			bPlainText = false;
+			break;
+		}
+	}
+	if ( !bPlainText )
+	{
+		DecodeICE( (unsigned char*)buffer, fileSize, GetModEncryptionKey( pModName ) );
+	}
 
 	KeyValues *pKV = new KeyValues( "kv" );
 	bool retOK = pKV->LoadFromBuffer( pRelativePath, buffer, g_pFullFileSystem );
@@ -1199,83 +944,79 @@ struct SystemLevelConvar_t
 {
 	const char *m_pConVar;
 	bool m_bChooseLower;
-	bool m_bAllowed;
 };
 
 SystemLevelConvar_t s_pConVarsAllowedInSystemLevel[] = 
 {
-	{ "lower_body",						true, true },
-	{ "r_shadow_half_update_rate",		false, true },
-	{ "r_rainparticledensity",			true, true },
-	{ "cl_particle_fallback_base",		false, true },
-	{ "cl_particle_fallback_multiplier",false, true },
-	{ "r_flashlightdepthtexture",		true, true },
-	{ "r_shadowrendertotexture",		true, true },
-	{ "r_shadowfromworldlights",		true, true },
-	{ "cl_detaildist",					true, true },
-	{ "cl_detailfade",					true, true },
-	{ "r_drawmodeldecals",				true, false },		// force consistency across all levels
-#ifndef _PS3
-	{ "r_decalstaticprops",				true, false },		// force consistency across all levels
-#endif
-	{ "ragdoll_sleepaftertime",			true, true },
-	{ "cl_phys_maxticks",				true, true },
-	{ "r_worldlightmin",				true, true },
-	{ "props_break_max_pieces",			true, true },
-	{ "r_worldlights",					true, true },
-	{ "r_decals",						true, false },		// force consistency across all levels
-	{ "r_decal_overlap_count",			true, false },		// force consistency across all levels
-	{ "mat_bumpmap",					true, true },
-	{ "mat_detail_tex",					true, true },
-	{ "mat_specular",					true, true },
-	{ "mat_phong",						true, true },
-	{ "mat_grain_enable",				true, true },
-	{ "mat_local_contrast_enable",		true, true },
-	{ "mat_motion_blur_enabled",		true, true },
-	{ "mat_disablehwmorph",				false, true },
-	{ "r_overlayfademin",				true, true },
-	{ "r_overlayfademax",				true, true },
-	{ "z_mob_simple_shadows",			false, true },
-	{ "cl_ragdoll_maxcount",			true, true },
-	{ "cl_ragdoll_maxcount_gib",		true, true },
-	{ "cl_ragdoll_maxcount_generic",	true, true },
-	{ "cl_ragdoll_maxcount_special",	true, true },
-	{ "sv_ragdoll_maxcount",			true, true },
-	{ "sv_ragdoll_maxcount_gib",		true, true },
-	{ "sv_ragdoll_maxcount_generic",	true, true },
-	{ "sv_ragdoll_maxcount_special",	true, true },
-	{ "z_infected_decals",				true, true },
-	{ "cl_impacteffects_limit_general",	true, true },
-	{ "cl_impacteffects_limit_exit",	true, true },
-	{ "cl_impacteffects_limit_water",	true, true },
-	{ "cl_ragdoll_self_collision",		true, true },
-	{ "cl_player_max_decal_count",		true, true },
-	{ "cl_footstep_fx",					true, true },
-	{ "mp_usehwmvcds",					true, true },
-	{ "mp_usehwmmodels",				true, true },
-	{ "mat_depthfeather_enable",		true, true },
-	{ "mat_dxlevel",					true, true },
-	{ "r_flashlightinfectedfov",		true, true },
-	{ "r_flashlightinfectedfar",		true, true },
-	{ "r_flashlightinfectedlinear",		true, true },
-	{ "r_rootlod",						false, true },
-	{ "mat_picmip",						false, true },
-	{ "mat_force_vertexfog",			false, true },
-	{ "r_simpleworldmodel_waterreflections_fullscreen",		 false, true },
-	{ "r_simpleworldmodel_drawforrecursionlevel_fullscreen", true, true },
-	{ "r_simpleworldmodel_drawbeyonddistance_fullscreen",	 true, true },
-	{ "r_simpleworldmodel_waterreflections_splitscreen",	 true, true },
-	{ "r_simpleworldmodel_drawforrecursionlevel_splitscreen",true, true },
-	{ "r_simpleworldmodel_drawbeyonddistance_splitscreen",	 true, true },
-	{ "r_simpleworldmodel_waterreflections_pip",			 true, true },
-	{ "r_simpleworldmodel_drawforrecursionlevel_pip",		 true, true },
-	{ "r_simpleworldmodel_drawbeyonddistance_pip",			 true, true },
-	{ "r_lod_switch_scale",									 true, true },
-	{ "r_lod",												 false, true },
-	{ "r_paintblob_highres_cube",							 false, true },
-	{ "r_paintblob_force_single_pass",						 true, true },
-	{ "r_paintblob_max_number_of_threads",					 true, true },
-	{ "cl_csm_enabled",										 true, true },
+	{ "lower_body",						true },
+	{ "r_shadow_half_update_rate",		false },
+	{ "r_rainparticledensity",			true },
+	{ "cl_particle_fallback_base",		false },
+	{ "cl_particle_fallback_multiplier",false },
+	{ "r_flashlightdepthtexture",		true },
+	{ "r_shadowrendertotexture",		true },
+	{ "r_shadowfromworldlights",		true },
+	{ "cl_detaildist",					true },
+	{ "cl_detailfade",					true },
+	{ "r_drawmodeldecals",				true },
+	{ "r_decalstaticprops",				true },
+	{ "ragdoll_sleepaftertime",			true },
+	{ "cl_phys_maxticks",				true },
+	{ "r_worldlightmin",				true },
+	{ "props_break_max_pieces",			true },
+	{ "r_worldlights",					true },
+	{ "r_decals",						true },
+	{ "r_decal_overlap_count",			true },
+	{ "mat_bumpmap",					true },
+	{ "mat_detail_tex",					true },
+	{ "mat_specular",					true },
+	{ "mat_phong",						true },
+	{ "mat_grain_enable",				true },
+	{ "mat_local_contrast_enable",		true },
+	{ "mat_motion_blur_enabled",		true },
+	{ "mat_disablehwmorph",				false },
+	{ "r_overlayfademin",				true },
+	{ "r_overlayfademax",				true },
+	{ "z_mob_simple_shadows",			false },
+	{ "cl_ragdoll_maxcount",			true },
+	{ "cl_ragdoll_maxcount_gib",		true },
+	{ "cl_ragdoll_maxcount_generic",	true },
+	{ "cl_ragdoll_maxcount_special",	true },
+	{ "sv_ragdoll_maxcount",			true },
+	{ "sv_ragdoll_maxcount_gib",		true },
+	{ "sv_ragdoll_maxcount_generic",	true },
+	{ "sv_ragdoll_maxcount_special",	true },
+	{ "z_infected_decals",				true },
+	{ "cl_impacteffects_limit_general",	true },
+	{ "cl_impacteffects_limit_exit",	true },
+	{ "cl_impacteffects_limit_water",	true },
+	{ "cl_ragdoll_self_collision",		true },
+	{ "cl_player_max_decal_count",		true },
+	{ "cl_footstep_fx",					true },
+	{ "mp_usehwmvcds",					true },
+	{ "mp_usehwmmodels",				true },
+	{ "mat_depthfeather_enable",		true },
+	{ "mat_dxlevel",					true },
+	{ "r_flashlightinfectedfov",		true },
+	{ "r_flashlightinfectedfar",		true },
+	{ "r_flashlightinfectedlinear",		true },
+	{ "r_rootlod",						false },
+	{ "mat_picmip",						false },
+	{ "mat_force_vertexfog",			false },
+	{ "r_simpleworldmodel_waterreflections_fullscreen",		 true },
+	{ "r_simpleworldmodel_drawforrecursionlevel_fullscreen", true },
+	{ "r_simpleworldmodel_drawbeyonddistance_fullscreen",	 true },
+	{ "r_simpleworldmodel_waterreflections_splitscreen",	 true },
+	{ "r_simpleworldmodel_drawforrecursionlevel_splitscreen",true },
+	{ "r_simpleworldmodel_drawbeyonddistance_splitscreen",	 true },
+	{ "r_simpleworldmodel_waterreflections_pip",			 true },
+	{ "r_simpleworldmodel_drawforrecursionlevel_pip",		 true },
+	{ "r_simpleworldmodel_drawbeyonddistance_pip",			 true },
+	{ "r_lod_switch_scale",									 true },
+	{ "r_lod",												 false },
+	{ "r_paintblob_highres_cube",							 false },
+	{ "r_paintblob_force_single_pass",						 true },
+	{ "r_paintblob_max_number_of_threads",					 true },
 };
 
 void PerformSystemConfiguration( KeyValues *pResult, int nSystemLevel, const char *pConfigFile, const char *pModName, bool bUseSplitScreenCfg, bool bVGUIIsSplitscreen )
@@ -1326,13 +1067,6 @@ void PerformSystemConfiguration( KeyValues *pResult, int nSystemLevel, const cha
 		if ( !bLegalVar )
 		{
 			DevWarning("PerformSystemConfiguration: Bad convar found in %s - %s\n", pConfigFile, pCVarName );
-			continue;
-		}
-		if ( !s_pConVarsAllowedInSystemLevel[i].m_bAllowed )
-		{
-#ifdef _DEBUG
-			DevWarning("PerformSystemConfiguration: Skipping convar found in %s - %s\n", pConfigFile, pCVarName );
-#endif
 			continue;
 		}
 
@@ -1394,7 +1128,7 @@ void UpdateSystemLevel( int nCPULevel, int nGPULevel, int nMemLevel, int nGPUMem
 			}
 		}
 
-		if ( pConVar->GetFlags() & ( FCVAR_ARCHIVE | FCVAR_ARCHIVE_XBOX | FCVAR_CHEAT ) )
+		if ( pConVar->GetFlags() & ( FCVAR_ARCHIVE | FCVAR_ARCHIVE_GAMECONSOLE | FCVAR_CHEAT ) )
 		{
 			Warning( "UpdateSystemLevel: ConVar %s controlled by gpu_level/cpu_level must not be marked as FCVAR_ARCHIVE or FCVAR_CHEAT!\n", pCVarName );
 			continue;

@@ -14,8 +14,8 @@
 
 #include "tier1/interface.h"
 #include "tier1/keyvalues.h"
-#include <vgui/VGUI.h>
-#include <vgui/KeyCode.h>
+#include <vgui/vgui.h>
+#include <vgui/keycode.h>
 
 #ifdef PlaySound
 #undef PlaySound

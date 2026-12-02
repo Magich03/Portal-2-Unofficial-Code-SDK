@@ -5,11 +5,11 @@
 //=====================================================================================//
 
 #include "vextrasdialog.h"
-#include "VFooterPanel.h"
-#include "VGenericPanelList.h"
-#include "vgui_controls/ImagePanel.h"
-#include "vgui/ISurface.h"
-#include "vgui/IVGui.h"
+#include "vfooterpanel.h"
+#include "vgenericpanellist.h"
+#include "vgui_controls/imagepanel.h"
+#include "vgui/isurface.h"
+#include "vgui/ivgui.h"
 #include "vgui/ilocalize.h"
 #include "filesystem.h"
 #include "gameui_util.h"
@@ -171,6 +171,7 @@ public:
 		switch( GetBaseButtonCode( code ) )
 		{
 		case KEY_XBUTTON_A: 
+		case STEAMCONTROLLER_A:
 		case KEY_ENTER: 
 			ActivateSelectedItem();
 			return;
@@ -645,7 +646,7 @@ void CExtrasDialog::OnKeyCodePressed( vgui::KeyCode code )
 		CInfoListItem* pListItem = static_cast< CInfoListItem* >( m_pInfoList->GetSelectedPanelItem() );
 		if ( pListItem )
 		{
-			if ( code == KEY_XBUTTON_A )
+			if ( code == KEY_XBUTTON_A || code == STEAMCONTROLLER_A )
 			{
 				pListItem->OnKeyCodePressed( code );
 				return;

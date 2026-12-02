@@ -4,15 +4,16 @@
 //
 //=======================================================================================//
 
-#include "VAudioVideo.h"
-#include "VFooterPanel.h"
-#include "VDropDownMenu.h"
-#include "VSliderControl.h"
-#include "EngineInterface.h"
+#include "vaudiovideo.h"
+#include "vfooterpanel.h"
+#include "vdropdownmenu.h"
+#include "vslidercontrol.h"
+#include "engineinterface.h"
 #include "gameui_util.h"
-#include "vgui/ISurface.h"
-#include "VGenericConfirmation.h"
-#include "VHybridButton.h"
+#include "vgui/isurface.h"
+#include "vgenericconfirmation.h"
+#include "vhybridbutton.h"
+#include "inputsystem/iinputsystem.h"
 #ifdef _X360
 #include "xbox/xbox_launch.h"
 #endif
@@ -55,13 +56,11 @@ BaseClass(parent, panelName)
 
 AudioVideo::~AudioVideo()
 {
-	// TODO: engine->AudioLanguageChanged() is available now
-	// Seems to be mostly Xbox specific anyway
-	//CGameUIConVarRef force_audio_english( "force_audio_english" );
-	//if ( m_bOldForceEnglishAudio != force_audio_english.GetBool() )
-	//{
-	//	engine->AudioLanguageChanged();
-	//}
+	CGameUIConVarRef force_audio_english( "force_audio_english" );
+	if ( m_bOldForceEnglishAudio != force_audio_english.GetBool() )
+	{
+		engine->AudioLanguageChanged();
+	}
 }
 
 void AudioVideo::Activate()
@@ -266,17 +265,8 @@ void AudioVideo::ApplySchemeSettings( vgui::IScheme *pScheme )
 
 	if ( m_drpSplitScreenDirection )
 	{
-		//const AspectRatioInfo_t &aspectRatioInfo = materials->GetAspectRatioInfo();
-		//bool bWidescreen = aspectRatioInfo.m_bIsWidescreen;
-
-		// Alternate method for checking for widescreen
-		// TODO: use materials->GetAspectRatioInfo() once IMaterialSystem has the Portal 2 declaration
-		int screenWide, screenTall;
-		surface()->GetScreenSize( screenWide, screenTall );
-
-		bool bWidescreen;
-		float aspectRatio = (float)screenWide/(float)screenTall;
-		bWidescreen = aspectRatio >= 1.5999f;
+		const AspectRatioInfo_t &aspectRatioInfo = materials->GetAspectRatioInfo();
+		bool bWidescreen = aspectRatioInfo.m_bIsWidescreen;
 
 		if ( !bWidescreen )
 		{

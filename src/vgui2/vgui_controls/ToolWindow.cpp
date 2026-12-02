@@ -5,14 +5,14 @@
 // $NoKeywords: $
 //=============================================================================//
 
-#include <vgui/KeyCode.h>
+#include <vgui/keycode.h>
 #include <keyvalues.h>
-#include "vgui/IInput.h"
-#include "vgui/MouseCode.h"
-#include "vgui/ISurface.h"
+#include "vgui/iinput.h"
+#include "vgui/mousecode.h"
+#include "vgui/isurface.h"
 
-#include <vgui_controls/ToolWindow.h>
-#include <vgui_controls/PropertySheet.h>
+#include <vgui_controls/toolwindow.h>
+#include <vgui_controls/propertysheet.h>
 
 #include "tier1/tokenset.h"
 

@@ -43,4 +43,12 @@ private:
 	bool m_bIsTransition;
 };
 
+HUDVideoPanel *HUDVideoPanel_Create( vgui::Panel *pParent,
+							unsigned int iWide, unsigned int iTall, 
+							const char *pVideoFilename, 
+							const char *pExitCommand = NULL,
+							float flFadeInTime = 1,
+							bool bLoop = false,
+							bool bPreloadVideo = false );
+
 #endif // VGUI_HUDVIDEO_H

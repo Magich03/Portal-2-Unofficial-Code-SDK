@@ -16,7 +16,6 @@
 #include "mathlib/vector.h"
 #include "materialsystem/imaterial.h"
 #include "rendersystem/irenderdevice.h"
-#include "bitvec.h"
 
 class CDmeModel;
 class CDmeMesh;
@@ -55,23 +54,6 @@ class CMeshVertexAttribute
 public:
 	int						m_nOffsetFloats;	// Offset is in # of floats
 	VertexElement_t			m_nType;
-
-	inline bool IsJointWeight() const // { return !V_stricmp( m_name.Get(), "blendweight" ) || !V_stricmp( m_name.Get(), "blendweights" ); }
-	{
-		return m_nType == VERTEX_ELEMENT_BONEWEIGHTS1 || m_nType == VERTEX_ELEMENT_BONEWEIGHTS2 || m_nType == VERTEX_ELEMENT_BONEWEIGHTS3 || m_nType == VERTEX_ELEMENT_BONEWEIGHTS4;
-	}
-	inline bool IsJointIndices() const //{ return !V_stricmp( m_name.Get(), "blendindices" ); }
-	{
-		return m_nType == VERTEX_ELEMENT_BONEINDEX;
-	}
-	inline bool IsClothEnable()const //{ return !V_stricmp( m_name.Get(), "cloth_enable" ); }
-	{
-		return false; // needs to be string-based
-	}
-	inline bool IsPositionRemap()const //{ return !V_stricmp( m_name.Get(), "dme_position_map" ); }
-	{
-		return false; // needs to be string-based
-	}
 };
 
 class CMesh
@@ -79,7 +61,7 @@ class CMesh
 public:
 	CMesh();
 	~CMesh();
-	
+
 	// -----------------------------------------------------------------------------------------
 	// Allocate vertex and index space for a mesh, this memory will automatically be freed in the destructor
 	void AllocateMesh( int nVertexCount, int nIndexCount, int nVertexStride, CMeshVertexAttribute *pAttributes, int nAtrributeCount );
@@ -91,121 +73,6 @@ public:
 	// NOTE: VertexStrideFloats is 3 for a normal vector of 3 floats
 	// External meshes are allocated by external code and not freed in the destructor
 	void InitExternalMesh( float *pVerts, int nVertexCount, uint32 *pIndices, int nIndexCount, int nVertexStrideFloats = 3, CMeshVertexAttribute *pAttributes = NULL, int nAtrributeCount = 0 );
-
-	inline int IndexCount() const
-	{
-		return m_nIndexCount;
-	}
-	inline int VertexCount() const
-	{
-		return m_nVertexCount;
-	}
-	inline void SetVertexPosition( int nIndex, const Vector & v )
-	{
-		*( Vector * )GetVertex( nIndex ) = v ;
-	}
-
-	struct SkinningDataFields_t
-	{
-		SkinningDataFields_t ():m_nBoneWeights( -1 ),  m_nBoneIndices( -1 ){}
-		bool HasSkinningData() const { return m_nBoneIndices >= 0; }
-		int m_nBoneWeights,	m_nBoneIndices;
-	};
-
-
-	struct ClothDataFields_t
-	{
-		ClothDataFields_t() : m_nClothEnable( -1 ), m_nPositionRemap( -1 ) {}
-		bool HasClothData() const { return m_nClothEnable >= 0 && m_nPositionRemap >= 0; }
-		int m_nClothEnable, m_nPositionRemap;
-	};
-
-	// accessing a single attribute of a single vertex (attribute may be scalar or an array of T; scalar and array of size 1 are one and the same)
-	template <typename T>
-	class CSingleVertexFieldAccessor
-	{
-	public:
-		CSingleVertexFieldAccessor( T*pBase, int nCount ) : m_pBase( pBase ), m_nCount( nCount ) {}
-	protected:
-		T *m_pBase;
-		int m_nCount;
-	public:
-		T& operator [] ( int i ) { AssertDbg( i < m_nCount ); return m_pBase[ i ]; }
-		const T& operator [] ( int i ) const { AssertDbg( i < m_nCount ); return m_pBase[ i ]; }
-		T& operator *( ){ AssertDbg( m_nCount > 0 ); return *m_pBase; }
-		const T& operator *( ) const { AssertDbg( m_nCount > 0 ); return *m_pBase; }
-		T& Tail() { AssertDbg( m_nCount > 0 ); return m_pBase[ m_nCount - 1 ]; }
-		const T& Tail() const { AssertDbg( m_nCount > 0 ); return m_pBase[ m_nCount - 1 ]; }
-
-		int Count()const { return m_nCount; }
-	};
-
-	template <typename T>
-	class CScalarAttrArray;
-
-	// an accessor for a common attribute of all vertices  (e.g. blendweights, or position, or normal)
-	template < typename T >
-	class CAttrArray
-	{
-	protected:
-		friend class CScalarAttrArray < T > ;
-
-
-		float *m_pBase; // this points to the first vertex field (first vertex + field offset)
-		int m_nStride; // this is the stride between fields
-		int m_nElementCount;
-		int m_nAttrCount;
-	public:
-		CAttrArray( float *pBase = NULL, int nStride = 0, int nVertexCount = 0, int nAttrCount = 0 )
-			: m_pBase( pBase )
-			, m_nStride( nStride )
-			, m_nElementCount( nVertexCount )
-			, m_nAttrCount( nAttrCount )
-		{ }
-
-
-		struct Range_t
-		{
-			T m_Min;
-			T m_Max;
-			Range_t();
-			void Append( T val )
-			{
-				if ( val < m_Min )
-					m_Min = val;
-				if ( val > m_Max )
-					m_Max = val;
-			}
-		};
-		Range_t GetRange()const
-		{
-			Range_t range;
-
-			for ( int v = 0; v < m_nElementCount; ++v )
-			{
-				const T *pValues = ( const T* )( m_pBase + m_nStride * v );
-				for ( int na = 0; na < m_nAttrCount; ++na )
-				{
-					range.Append( pValues[ na ] );
-				}
-			}
-			return range;
-		}
-	public:
-		// converting to bool to use this in if() to check for NULL
-		operator bool() const { return m_pBase != NULL; }
-		CSingleVertexFieldAccessor< T > operator []( int nVertex ) { AssertDbg( nVertex < m_nElementCount ); return CSingleVertexFieldAccessor< T >( ( T* )( m_pBase + m_nStride * nVertex ), m_nAttrCount ); }
-		CSingleVertexFieldAccessor< const T > operator []( int nVertex ) const { AssertDbg( nVertex < m_nElementCount ); return CSingleVertexFieldAccessor< const T >( ( const T* )( m_pBase + m_nStride * nVertex ), m_nAttrCount ); }
-
-		int GetElementCount()const { return m_nElementCount; }
-		int GetAttrCount()const { return m_nAttrCount; }
-	};
-
-
-	bool HasSkinningData() const;
-	SkinningDataFields_t GetSkinningDataFields() const;
-	ClothDataFields_t GetClothDataFields() const;
-	float GetVertexJointSumWeight( const SkinningDataFields_t &skinData, int nVertex, const CVarBitVec &jointSet ); // get the weight of this vertex at this joint; 1.0 for vertices rigdly bound to the given bone, 0.0 for vertices not bound to this bone
 	
 	void AppendMesh( const CMesh &inputMesh );
 
@@ -228,7 +95,6 @@ public:
 	void CalculateTangents();
 	bool CalculateTangentSpaceWorldLengthsPerFace( Vector2D *pLengthsOut, int nLengthsOut, float flMaxWorldPerUV = 256.0f );
 	bool CalculateFaceCenters( Vector *pCentersOut, int nCentersOut );
-	int GetAttrSizeFloats( int nAttribute );
 
 	float					*m_pVerts;
 	CMeshVertexAttribute	*m_pAttributes;

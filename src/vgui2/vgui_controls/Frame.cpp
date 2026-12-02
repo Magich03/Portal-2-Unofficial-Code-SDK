@@ -10,23 +10,23 @@
 #define PROTECTED_THINGS_DISABLE
 
 #include "tier1/utlstring.h"
-#include "vgui/Cursor.h"
-#include "vgui/MouseCode.h"
-#include "vgui/IBorder.h"
-#include "vgui/IInput.h"
-#include "vgui/ILocalize.h"
-#include "vgui/IPanel.h"
-#include "vgui/ISurface.h"
-#include "vgui/IScheme.h"
-#include "vgui/KeyCode.h"
+#include "vgui/cursor.h"
+#include "vgui/mousecode.h"
+#include "vgui/iborder.h"
+#include "vgui/iinput.h"
+#include "vgui/ilocalize.h"
+#include "vgui/ipanel.h"
+#include "vgui/isurface.h"
+#include "vgui/ischeme.h"
+#include "vgui/keycode.h"
 
-#include "vgui_controls/AnimationController.h"
-#include "vgui_controls/Controls.h"
-#include "vgui_controls/Frame.h"
-#include "vgui_controls/Button.h"
-#include "vgui_controls/Menu.h"
-#include "vgui_controls/MenuButton.h"
-#include "vgui_controls/TextImage.h"
+#include "vgui_controls/animationcontroller.h"
+#include "vgui_controls/controls.h"
+#include "vgui_controls/frame.h"
+#include "vgui_controls/button.h"
+#include "vgui_controls/menu.h"
+#include "vgui_controls/menubutton.h"
+#include "vgui_controls/textimage.h"
 
 #include "keyvalues.h"
 
@@ -768,7 +768,7 @@ Frame::Frame(Panel *parent, const char *panelName, bool showTaskbarIcon /*=true*
 
 	m_hPreviousModal = 0;
 
-	_title=0;
+	_title=null;
 	_moveable=true;
 	_sizeable=true;
 	m_bHasFocus=false;

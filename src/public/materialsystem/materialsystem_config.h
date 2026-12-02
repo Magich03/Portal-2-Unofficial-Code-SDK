@@ -1,4 +1,4 @@
-//===== Copyright � 1996-2005, Valve Corporation, All rights reserved. ======//
+//===== Copyright (c) 1996-2005, Valve Corporation, All rights reserved. ======//
 //
 // Purpose: 
 //
@@ -31,6 +31,7 @@ enum MaterialSystem_Config_Flags_t
 	MATSYS_VIDCFG_FLAGS_USING_MULTIPLE_WINDOWS      = ( 1 << 15 ),
 	MATSYS_VIDCFG_FLAGS_DISABLE_PHONG				= ( 1 << 16 ),
 	MATSYS_VIDCFG_FLAGS_NO_WINDOW_BORDER			= ( 1 << 17 ),
+	MATSYS_VIDCFG_FLAGS_DISABLE_DETAIL				= ( 1 << 18 ),
 };
 
 struct MaterialSystemHardwareIdentifier_t
@@ -49,6 +50,7 @@ struct MaterialSystem_Config_t
 	bool Stencil() const { return (m_Flags & MATSYS_VIDCFG_FLAGS_STENCIL ) != 0; }
 	bool UseSpecular() const { return ( m_Flags & MATSYS_VIDCFG_FLAGS_DISABLE_SPECULAR ) == 0; }
 	bool UseBumpmapping() const { return ( m_Flags & MATSYS_VIDCFG_FLAGS_DISABLE_BUMPMAP ) == 0; }
+	bool UseDetailTexturing() const { return ( m_Flags & MATSYS_VIDCFG_FLAGS_DISABLE_DETAIL ) == 0; }
 	bool UseParallaxMapping() const { return ( m_Flags & MATSYS_VIDCFG_FLAGS_ENABLE_PARALLAX_MAPPING ) != 0; }
 	bool UseZPrefill() const { return ( m_Flags & MATSYS_VIDCFG_FLAGS_USE_Z_PREFILL ) != 0; }
 	bool HDREnabled() const { return ( m_Flags & MATSYS_VIDCFG_FLAGS_ENABLE_HDR ) != 0; }
@@ -118,7 +120,10 @@ struct MaterialSystem_Config_t
 	bool m_bMotionBlur;
 	bool m_bSupportFlashlight;
 
+	// PAINT
+	// True if the current mod supports paint at all (should be always true or always false in a game, and is practically only true in Portal2)
 	bool m_bPaintInGame;
+	// True if the current level supports paint (should be only true if m_bPaintInGame is true AND the currently loaded level supports paint)
 	bool m_bPaintInMap;
 	
 
@@ -134,6 +139,7 @@ struct MaterialSystem_Config_t
 		SetFlag( MATSYS_VIDCFG_FLAGS_STENCIL, false );
 		SetFlag( MATSYS_VIDCFG_FLAGS_DISABLE_SPECULAR, false );
 		SetFlag( MATSYS_VIDCFG_FLAGS_DISABLE_BUMPMAP, false );
+		SetFlag( MATSYS_VIDCFG_FLAGS_DISABLE_DETAIL, false );
 		SetFlag( MATSYS_VIDCFG_FLAGS_ENABLE_PARALLAX_MAPPING, true );
 		SetFlag( MATSYS_VIDCFG_FLAGS_USE_Z_PREFILL, false );
 		SetFlag( MATSYS_VIDCFG_FLAGS_LIMIT_WINDOWED_SIZE, false );
@@ -154,7 +160,7 @@ struct MaterialSystem_Config_t
 		m_fGammaTVRangeMin = 16.0f;
 		m_fGammaTVRangeMax = 255.0f;
 		m_fGammaTVExponent = 2.5;
-		m_bGammaTVEnabled = IsX360();
+		m_bGammaTVEnabled = IsGameConsole();
 
 		m_bWantTripleBuffered = false;
 		m_nAASamples = 1;

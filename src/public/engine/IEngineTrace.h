@@ -16,7 +16,6 @@
 #include "utlvector.h" //need CUtlVector for IEngineTrace::GetBrushesIn*()
 #include "mathlib/vector4d.h"
 #include "bspflags.h"
-#include "mathlib/mathlib.h"
 
 class Vector;
 class IHandleEntity;
@@ -147,7 +146,7 @@ public:
 		m_iMaxBrushSides = 0;
 		m_pReleaseFunc = NULL;
 		m_pData = NULL;
-	}
+	}		
 	~CBrushQuery( void )
 	{
 		ReleasePrivateData();
@@ -168,8 +167,8 @@ public:
 
 	inline int Count( void ) const { return m_iCount; }
 	inline uint32 *Base( void ) { return m_pBrushes; }
-	inline uint32 operator[]( int iIndex ) const { return m_pBrushes[iIndex]; }
-	inline uint32 GetBrushNumber( int iIndex ) const { return m_pBrushes[iIndex]; }
+	inline uint32 operator[]( int iIndex ) const { return m_pBrushes[iIndex]; }	
+	inline uint32 GetBrushNumber( int iIndex ) const { return m_pBrushes[iIndex]; }	
 
 	//maximum number of sides of any 1 brush in the query results
 	inline int MaxBrushSides( void ) const { return m_iMaxBrushSides; }
@@ -177,7 +176,7 @@ public:
 protected:
 	int m_iCount;
 	uint32 *m_pBrushes;
-	int m_iMaxBrushSides;
+	int m_iMaxBrushSides; 
 	void (*m_pReleaseFunc)(CBrushQuery *); //release function is almost always in a different dll than calling code
 	void *m_pData;
 };
@@ -249,7 +248,7 @@ public:
 	// gets a specific diplacement mesh
 	virtual void GetDisplacementMesh( int nIndex, virtualmeshlist_t *pMeshTriList ) = 0;
 	
-	//retrieve brush planes and contents, returns zero if the brush doesn't exist,
+	//retrieve brush planes and contents, returns zero if the brush doesn't exist, 
 	//returns positive number of sides filled out if the array can hold them all, negative number of slots needed to hold info if the array is too small
 	virtual int GetBrushInfo( int iBrush, int &ContentsOut, BrushSideInfo_t *pBrushSideInfoOut, int iBrushSideInfoArraySize ) = 0;
 

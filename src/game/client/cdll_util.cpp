@@ -9,9 +9,9 @@
 #include <stdarg.h>
 #include "hud.h"
 #include "itextmessage.h"
-#include "materialsystem/IMaterial.h"
-#include "materialsystem/ITexture.h"
-#include "materialsystem/IMaterialSystem.h"
+#include "materialsystem/imaterial.h"
+#include "materialsystem/itexture.h"
+#include "materialsystem/imaterialsystem.h"
 #include "imovehelper.h"
 #include "checksum_crc.h"
 #include "decals.h"
@@ -19,16 +19,16 @@
 #include "view_scene.h"
 #include "filesystem.h"
 #include "model_types.h"
-#include "engine/IEngineTrace.h"
+#include "engine/ienginetrace.h"
 #include "engine/ivmodelinfo.h"
 #include "c_te_effect_dispatch.h"
-#include <vgui_controls/Controls.h>
-#include <vgui/ISurface.h>
-#include <vgui/ILocalize.h>
+#include <vgui_controls/controls.h>
+#include <vgui/isurface.h>
+#include <vgui/ilocalize.h>
 #include "view.h"
 #include "ixboxsystem.h"
 #include <ctype.h>
-#include <vgui_controls/EditablePanel.h>
+#include <vgui_controls/editablepanel.h>
 #include "vgui_int.h"
 #include "cdll_client_int.h"
 
@@ -547,10 +547,12 @@ int UTIL_EntitiesInSphere( C_BaseEntity **pList, int listMax, const Vector &cent
 
 }
 
+
 int	UTIL_RenderablesInBox( C_BaseEntity** pList, int listMax, const Vector &mins, const Vector &maxs )
 {
 	return g_pClientLeafSystem->GetEntitiesInBox( pList, listMax, mins, maxs );
 }
+
 
 CEntitySphereQuery::CEntitySphereQuery( const Vector &center, float radius, int flagMask, int partitionMask )
 {
@@ -578,8 +580,10 @@ CBaseEntity *CEntitySphereQuery::GetCurrentEntity()
 //			sep - Character to use as separator. UNDONE: allow multiple separator chars
 // Output : Returns a pointer to the next token to be parsed.
 //-----------------------------------------------------------------------------
-const char *nexttoken(char *token, const char *str, char sep)
+const char *nexttoken(char *token, size_t nMaxTokenLen, const char *str, char sep)
 {
+	if ( nMaxTokenLen == 0 )
+		return NULL;
 	if ((str == NULL) || (*str == '\0'))
 	{
 		*token = '\0';
@@ -590,9 +594,16 @@ const char *nexttoken(char *token, const char *str, char sep)
 	// Copy everything up to the first separator into the return buffer.
 	// Do not include separators in the return buffer.
 	//
+	// Bounded copy (CVE-2017-20205: model/ragdoll keyvalues overflowed the caller's token buffer).
+	size_t nCopied = 0;
 	while ((*str != sep) && (*str != '\0'))
 	{
-		*token++ = *str++;
+		if ( nCopied + 1 < nMaxTokenLen )
+		{
+			*token++ = *str;
+			++nCopied;
+		}
+		++str;
 	}
 	*token = '\0';
 
@@ -751,13 +762,13 @@ void UTIL_ReplaceKeyBindings( const wchar_t *inbuf, int inbufsizebytes, wchar_t 
 				const char *key = engine->Key_LookupBindingEx( *binding == '+' ? binding + 1 : binding, nSlot );
 				if ( !key )
 				{
-					key = IsX360() ? "" : "< not bound >";
+					key = IsGameConsole() ? "" : "< not bound >";
 				}
 
 				//!! change some key names into better names
 				char friendlyName[64];
 				bool bAddBrackets = false;
-				if ( IsX360() )
+				if ( IsGameConsole() )
 				{
 					if ( !key || !key[0] )
 					{
@@ -947,7 +958,7 @@ unsigned char UTIL_ComputeEntityFade( C_BaseEntity *pEntity, float flMinDist, fl
 	unsigned char nAlpha = 255;
 
 	// If we're taking devshots, don't fade props at all
-	if ( g_MakingDevShots || cl_leveloverview.GetFloat() > 0 )
+	if ( g_MakingDevShots || cl_leveloverview.GetInt() != 0 )
 		return 255;
 
 #ifdef _DEBUG
@@ -976,7 +987,7 @@ unsigned char UTIL_ComputeEntityFade( C_BaseEntity *pEntity, float flMinDist, fl
 			vecAbsCenter = pEntity->GetRenderOrigin();
 		}
 
-		unsigned char nGlobalAlpha = IsXbox() ? 255 : modelinfo->ComputeLevelScreenFade( vecAbsCenter, flRadius, flFadeScale );
+		unsigned char nGlobalAlpha = modelinfo->ComputeLevelScreenFade( vecAbsCenter, flRadius, flFadeScale );
 		unsigned char nDistAlpha;
 
 		if ( !engine->IsLevelMainMenuBackground() )
@@ -1016,7 +1027,7 @@ void UTIL_BoundToWorldSize( Vector *pVecPos )
 	}
 }
 
-#ifdef _X360
+#ifdef _GAMECONSOLE
 #define MAP_KEY_FILE_DIR	"cfg"
 #else
 #define MAP_KEY_FILE_DIR	"media"
@@ -1082,168 +1093,6 @@ void UTIL_ApproachTarget( const Vector &target, float increaseSpeed, float decre
 	UTIL_ApproachTarget( target.z, increaseSpeed, decreaseSpeed, &val->z );
 }
 
-//-----------------------------------------------------------------------------
-// Purpose: Returns the filename to count map loads in
-//-----------------------------------------------------------------------------
-bool UTIL_GetMapLoadCountFileName( int iController, const char *pszFilePrependName, char *pszBuffer, int iBuflen )
-{
-	if ( IsX360() )
-	{
-#ifdef _X360
-		if ( iController < 0 || iController >= XUSER_MAX_COUNT )
-			return false;
-
-		int iSlot = -1;
-		for ( unsigned int k = 0; k < XBX_GetNumGameUsers(); ++ k )
-		{
-			if ( XBX_GetUserId( k ) == iController )
-			{
-				iSlot = k;
-				if ( XBX_GetUserIsGuest( k ) )
-					return false;
-			}
-		}
-		if ( iSlot < 0 )
-			return false;
-
-		DWORD nStorageDevice = XBX_GetStorageDeviceId( iController );
-		if ( !XBX_DescribeStorageDevice( nStorageDevice ) )
-			return false;
-#endif
-	}
-
-#ifdef _X360
-	if ( IsX360() )
-	{
-		XBX_MakeStorageContainerRoot( iController, XBX_USER_SETTINGS_CONTAINER_DRIVE, pszBuffer, iBuflen );
-		int nLen = strlen( pszBuffer );
-		Q_snprintf( pszBuffer + nLen, iBuflen - nLen, ":/%s", pszFilePrependName );
-	}
-	else
-#endif
-	{
-		Q_snprintf( pszBuffer, iBuflen, "%s/%s", MAP_KEY_FILE_DIR, pszFilePrependName );
-	}
-
-	return true;
-}
-
-
-#define MAP_KEY_FILE "mapkeys.res"
-
-
-void UTIL_IncrementMapKey( const char *pszCustomKey )
-{
-#ifdef _X360
-	// TODO: controller-specific code required
-	return;
-#endif
-	int iController = -1;
-
-	if ( !pszCustomKey )
-		return;
-
-	char szFilename[ _MAX_PATH ];
-	if ( !UTIL_GetMapLoadCountFileName( iController, MAP_KEY_FILE, szFilename, _MAX_PATH ) )
-		return;
-
-	int iCount = 1;
-
-	KeyValues *kvMapLoadFile = new KeyValues( MAP_KEY_FILE );
-	if ( kvMapLoadFile )
-	{
-		kvMapLoadFile->LoadFromFile( g_pFullFileSystem, szFilename, "MOD" );
-
-		char mapname[MAX_MAP_NAME];
-		Q_FileBase( engine->GetLevelName(), mapname, sizeof( mapname) );
-		Q_strlower( mapname );
-
-		// Increment existing, or add a new one
-		KeyValues *pMapKey = kvMapLoadFile->FindKey( mapname );
-		if ( pMapKey )
-		{
-			iCount = pMapKey->GetInt( pszCustomKey, 0 ) + 1;
-			pMapKey->SetInt( pszCustomKey, iCount );
-		}
-		else 
-		{
-			KeyValues *pNewKey = new KeyValues( mapname );
-			if ( pNewKey )
-			{
-				pNewKey->SetString( pszCustomKey, "1" );
-				kvMapLoadFile->AddSubKey( pNewKey );
-			}
-		}
-
-		// Write it out
-
-		// force create this directory incase it doesn't exist
-		filesystem->CreateDirHierarchy( MAP_KEY_FILE_DIR, "MOD");
-
-		CUtlBuffer buf( 0, 0, CUtlBuffer::TEXT_BUFFER );
-		kvMapLoadFile->RecursiveSaveToFile( buf, 0 );
-		g_pFullFileSystem->WriteFile( szFilename, "MOD", buf );
-
-		kvMapLoadFile->deleteThis();
-	}
-
-#ifdef _X360
-	if ( xboxsystem )
-	{
-		xboxsystem->FinishContainerWrites( iController );
-	}
-#endif
-}
-
-int UTIL_GetMapKeyCount( const char *pszCustomKey )
-{
-#ifdef _X360
-	// TODO: controller-specific code required
-	return 0;
-#endif
-	int iController = -1;
-
-	if ( !pszCustomKey )
-		return 0;
-
-	char szFilename[ _MAX_PATH ];
-	if ( !UTIL_GetMapLoadCountFileName( iController, MAP_KEY_FILE, szFilename, _MAX_PATH ) )
-		return 0;
-
-	int iCount = 0;
-
-	KeyValues *kvMapLoadFile = new KeyValues( MAP_KEY_FILE );
-	if ( kvMapLoadFile )
-	{
-		// create an empty file if none exists
-		if ( !g_pFullFileSystem->FileExists( szFilename, "MOD" ) )
-		{
-			// force create this directory incase it doesn't exist
-			filesystem->CreateDirHierarchy( MAP_KEY_FILE_DIR, "MOD");
-
-			CUtlBuffer buf( 0, 0, CUtlBuffer::TEXT_BUFFER );
-			g_pFullFileSystem->WriteFile( szFilename, "MOD", buf );
-		}
-
-		kvMapLoadFile->LoadFromFile( g_pFullFileSystem, szFilename, "MOD" );
-
-		char mapname[MAX_MAP_NAME];
-		Q_FileBase( engine->GetLevelName(), mapname, sizeof( mapname) );
-		Q_strlower( mapname );
-
-		KeyValues *pMapKey = kvMapLoadFile->FindKey( mapname );
-		if ( pMapKey )
-		{
-			iCount = pMapKey->GetInt( pszCustomKey );
-		}
-
-		kvMapLoadFile->deleteThis();
-	}
-
-	return iCount;
-}
-
-
 wchar_t *UTIL_GetLocalizedKeyString( const char *command, const char *fmt, const wchar_t *arg1, const wchar_t *arg2, const wchar_t *arg3 )
 {
 	static wchar_t useString[4][256];
@@ -1293,153 +1142,4 @@ void UTIL_ClearTrace( trace_t &trace )
 	trace.fraction = 1.f;
 	trace.fractionleftsolid = 0;
 	trace.surface = g_NullSurface;
-}
-
-extern int ScreenTransform( const Vector& point, Vector& screen );
-
-void UTIL_WorldToScreenCoords( const Vector &vecWorld, int *pScreenX, int *pScreenY )
-{
-	Vector vecTransform;
-
-	*pScreenX = 0;
-	*pScreenY = 0;
-	if ( !ScreenTransform( vecWorld, vecTransform ) )
-	{
-		int v3 = ScreenWidth();
-		float v5 = 0.5 * vecTransform.x;
-		*pScreenX = (int)(float)((float)((float)(v3 / 2) + (float)((float)ScreenWidth() * v5)) + 0.5);
-		int v4 = ScreenHeight();
-		float v6 = 0.5 * vecTransform.y;
-		*pScreenY = (int)(float)((float)((float)(v4 / 2) - (float)((float)ScreenHeight() * v6)) + 0.5);
-	}
-}
-
-void UTIL_GenerateBoxVertices( const Vector &vOrigin, const Vector &vMins, const Vector &vMaxs, Vector *pVerts )
-{
-	float x; // xmm2_4
-	float y; // xmm1_4
-	float z; // xmm0_4
-	vec_t v9; // xmm0_4
-	vec_t v10; // xmm2_4
-
-	int v4 = 0;
-	do
-	{
-		if ((v4 & 1) != 0)
-		{
-			x = vMaxs.x;
-			if ((v4 & 2) != 0)
-				goto LABEL_3;
-		}
-		else
-		{
-			x = vMins.x;
-			if ((v4 & 2) != 0)
-			{
-			LABEL_3:
-				y = vMaxs.y;
-				if ((v4 & 4) != 0)
-					goto LABEL_4;
-				goto LABEL_9;
-			}
-		}
-		y = vMins.y;
-		if ((v4 & 4) != 0)
-		{
-		LABEL_4:
-			z = vMaxs.z;
-			goto LABEL_5;
-		}
-	LABEL_9:
-		z = vMins.z;
-	LABEL_5:
-		++v4;
-		v9 = z + vOrigin.z;
-		v10 = x + vOrigin.x;
-		pVerts->y = y + vOrigin.y;
-		pVerts->z = v9;
-		pVerts->x = v10;
-		++pVerts;
-	} while (v4 != 8);
-}
-
-
-bool UTIL_WorldSpaceToScreensSpaceBounds( const Vector &vecCenter, const Vector &mins, const Vector &maxs, Vector2D *pMins, Vector2D *pMaxs )
-{
-	int v9;
-	Vector vecBoxVerts[8];
-	int nX;
-	int nY[7];
-
-	int v5 = 0;
-	UTIL_GenerateBoxVertices( vecCenter, mins, maxs, vecBoxVerts );
-	int v6 = ScreenWidth();
-	int nMaxY = 0;
-	int nMinY = ScreenHeight();
-	int v7 = v6;
-	int v8 = 0;
-	do
-	{
-		while (1)
-		{
-			UTIL_WorldToScreenCoords( vecBoxVerts[v5], &nX, nY );
-			if (nX <= v8)
-				break;
-			v8 = nX;
-			v9 = nY[0];
-			if (nY[0] <= nMaxY)
-				goto LABEL_5;
-		LABEL_10:
-			++v5;
-			nMaxY = v9;
-			if (v5 == 8)
-				goto LABEL_11;
-		}
-		if (nX < v7)
-			v7 = nX;
-		v9 = nY[0];
-		if (nY[0] > nMaxY)
-			goto LABEL_10;
-	LABEL_5:
-		if (v9 >= nMinY)
-			v9 = nMinY;
-		++v5;
-		nMinY = v9;
-	} while (v5 != 8);
-LABEL_11:
-	if (pMins)
-	{
-		pMins->x = (float)v7;
-		pMins->y = (float)nMinY;
-	}
-	if (pMaxs)
-	{
-		pMaxs->x = (float)v8;
-		pMaxs->y = (float)nMaxY;
-	}
-	return true;
-}
-
-bool UTIL_EntityBoundsToSizes( C_BaseEntity *pTarget, int *pMinX, int *pMinY, int *pMaxX, int *pMaxY )
-{
-	Vector vOBBMins;
-	Vector vOBBMaxs;
-	Vector2D maxs;
-	Vector2D mins;
-
-	Vector vOrigin = pTarget->GetAbsOrigin();
-	pTarget->CollisionProp()->WorldSpaceSurroundingBounds( &vOBBMins, &vOBBMaxs);
-	vOBBMaxs = vOBBMaxs - vOrigin;
-	vOBBMins = vOBBMins - vOrigin;
-
-	UTIL_WorldSpaceToScreensSpaceBounds( vOrigin, vOBBMins, vOBBMaxs, &mins, &maxs);
-	if (pMinX)
-		*pMinX = mins.x;
-	if (pMinY)
-		*pMinY = mins.y;
-	if (pMaxX)
-		*pMaxX = maxs.x;
-	if (pMaxY)
-		*pMaxY = maxs.y;
-	return true;
 }

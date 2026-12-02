@@ -6,11 +6,14 @@
 //=============================================================================//
 
 #include "cbase.h"
-#include "IEffects.h"
-#include "engine/IEngineSound.h"
+#include "ieffects.h"
+#include "engine/ienginesound.h"
+#include "particle_parse.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
+
+ConVar fx_new_sparks ( "fx_new_sparks", "1", FCVAR_CHEAT, "Use new style sparks.\n" );
 
 //-----------------------------------------------------------------------------
 // Purpose: Emits sparks from the given location and plays a random spark sound.
@@ -20,11 +23,6 @@
 void DoSpark( CBaseEntity *ent, const Vector &location, int nMagnitude, int nTrailLength, bool bPlaySound, const Vector &vecDir )
 {
 	g_pEffects->Sparks( location, nMagnitude, nTrailLength, &vecDir );
-
-	if ( bPlaySound )
-	{
-		ent->EmitSound( "DoSpark" );
-	}
 }
 
 
@@ -133,6 +131,8 @@ void CEnvSpark::Precache(void)
 	if ( IsPrecacheAllowed() )
 	{
 		PrecacheScriptSound( "DoSpark" );
+		PrecacheParticleSystem( "env_sparks_omni" );
+		PrecacheParticleSystem( "env_sparks_directional" );
 	}
 }
 
@@ -145,20 +145,35 @@ void CEnvSpark::SparkThink(void)
 {
 	SetNextThink( gpGlobals->curtime + 0.1 + random->RandomFloat(0, m_flDelay) );
 
-	Vector vecDir = vec3_origin;
-	if ( FBitSet( m_spawnflags, SF_SPARK_DIRECTIONAL ) )
-	{
-		AngleVectors( GetAbsAngles(), &vecDir );
-	}
-
-	DoSpark( this, WorldSpaceCenter(), m_nMagnitude, m_nTrailLength, !( m_spawnflags & SF_SPARK_SILENT ), vecDir );
-
 	m_OnSpark.FireOutput( this, this );
 
-	if (FBitSet(m_spawnflags, SF_SPARK_GLOW))
+	if ( !( m_spawnflags & SF_SPARK_SILENT ) )
 	{
-		CPVSFilter filter( GetAbsOrigin() );
-		te->GlowSprite( filter, 0.0, &GetAbsOrigin(), m_nGlowSpriteIndex, 0.2, 1.5, 25 );
+		EmitSound( "DoSpark" );
+	}
+
+	if ( fx_new_sparks.GetBool() )
+	{
+		if ( FBitSet( m_spawnflags, SF_SPARK_DIRECTIONAL ) )
+			DispatchParticleEffect( "env_sparks_directional", WorldSpaceCenter(), Vector ( m_nMagnitude, m_nTrailLength, FBitSet(m_spawnflags, SF_SPARK_GLOW) ), GetAbsAngles() );
+		else
+			DispatchParticleEffect( "env_sparks_omni", WorldSpaceCenter(), Vector ( m_nMagnitude, m_nTrailLength, FBitSet(m_spawnflags, SF_SPARK_GLOW) ), GetAbsAngles() );
+	}
+	else
+	{
+		Vector vecDir = vec3_origin;
+		if ( FBitSet( m_spawnflags, SF_SPARK_DIRECTIONAL ) )
+		{
+			AngleVectors( GetAbsAngles(), &vecDir );
+		}
+
+		DoSpark( this, WorldSpaceCenter(), m_nMagnitude, m_nTrailLength, !( m_spawnflags & SF_SPARK_SILENT ), vecDir );
+
+		if (FBitSet(m_spawnflags, SF_SPARK_GLOW))
+		{
+			CPVSFilter filter( GetAbsOrigin() );
+			te->GlowSprite( filter, 0.0, &GetAbsOrigin(), m_nGlowSpriteIndex, 0.2, 1.5, 25 );
+		}
 	}
 }
 

@@ -6,7 +6,7 @@
 #if defined( PORTAL2_PUZZLEMAKER )
 
 #include "vpuzzlemakerpublishprogress.h"
-#include "vgui_controls/ImagePanel.h"
+#include "vgui_controls/imagepanel.h"
 #include "vfooterpanel.h"
 #include "vgenericconfirmation.h"
 #include <time.h>
@@ -76,6 +76,7 @@ void CPuzzleMakerPublishProgress::OnKeyCodePressed( vgui::KeyCode code )
 	switch( GetBaseButtonCode( code ) )
 	{
 	case KEY_XBUTTON_B:
+	case STEAMCONTROLLER_B:
 		// Suppress this command from chaining to the base
 		return;
 	}

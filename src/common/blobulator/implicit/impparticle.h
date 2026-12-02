@@ -1,54 +1,107 @@
-//========= Copyright Valve Corporation, All rights reserved. ============//
-//
-// Purpose: ImpParticle: one particle of the implicit surface.
-//
-// $NoKeywords: $
-//===========================================================================//
+//==== Blobulator. Copyright © 2005-2006, Rosware LLC, All rights reserved. ====//
 
-#ifndef IMPPARTICLE_H
-#define IMPPARTICLE_H
-
-#ifdef _WIN32
 #pragma once
+
+#include "../point3d.h"
+#include "impdefines.h"
+
+#if !IsPlatformPS3_SPU()
+#include "utlvector.h"
 #endif
 
-#include "blobulator/point3d.h"
-#include "tier1/utlvector.h"
+class ImpParticleCacheNode;
 
-namespace Blobulator
+#if (RENDER_MODE == RENDER_SWEEP) || (RENDER_MODE == RENDER_MC) || (RENDER_MODE == RENDER_HASH) || (RENDER_MODE == RENDER_INF_HASH) || (RENDER_MODE == RENDER_VOLUMETRIC)
+#define USE_VMX_PARTICLE 0
+#else
+#define USE_VMX_PARTICLE (BLR_USE_SSE2)
+#endif
+
+class ALIGN16 ImpParticle
 {
+ public:
+	ALIGN16 Point3D center;	// X | Y | Z | fieldRScaleSq
 
-struct ImpParticle
-{
-	// center[3] is 1 / scale^2: the field is evaluated at d^2 * center[3].
-	Point3D center;
-	float scale;
-	float pad1;
-	float pad2;
-	float pad3;
+#if USE_VMX_PARTICLE == 0
+	// In case this has not been integrated in the vector above
+	float fieldRScaleSq;
+#endif
 
-	// Scales the field of the particle (radius scale). Particles are never
-	// grown past their normal size.
-	void setFieldScale( float fScale )
+	// Do we actually need this anymore? (in some cases yes, it would be better to remove this).
+	float scale, pad1, pad2, pad3;
+	// NOTE: I can fit three more floats in here without sacrificing SSE alignment
+
+	ImpParticle() {}
+
+	void setFieldScale(float _scale)
 	{
-		scale = fScale;
-		if ( fScale > 1.0f )
-		{
-			center[3] = 1.0f;
-		}
-		else if ( fScale > 0.0f )
-		{
-			center[3] = ( 1.0f / fScale ) * ( 1.0f / fScale );
-		}
-		else
-		{
-			center[3] = 999999.9f;
-		}
+		scale = _scale;
+		if(_scale > 1.0f) _scale = 1.0f;
+		if(_scale <= 0.0f) _scale = 0.001f;
+
+		float fieldRScale = (1.0f/_scale);
+
+#if USE_VMX_PARTICLE
+		center[W] = fieldRScale*fieldRScale;
+#else
+		fieldRScaleSq = fieldRScale*fieldRScale;
+#endif
 	}
+
+	float GetFieldRScaleSq() const
+	{
+#if USE_VMX_PARTICLE
+		return center[W];
+#else
+		return fieldRScaleSq;
+#endif
+	}
+
+	ImpParticle(const ImpParticle & other)
+		:
+#if USE_VMX_PARTICLE == 0
+		fieldRScaleSq(other.fieldRScaleSq),
+#endif
+		scale(other.scale)
+	{
+		center.sse_vec = other.center.sse_vec;
+	}	
+
+	ImpParticle & operator=(const ImpParticle & other)
+	{
+		// No need to self test here
+		center.sse_vec = other.center.sse_vec;
+#if USE_VMX_PARTICLE == 0
+		fieldRScaleSq = other.fieldRScaleSq;
+#endif
+		scale = other.scale;
+		return (*this);
+	}
+
+private:
+	static const int W = 3;
+} ALIGN16_POST;
+
+
+class ImpParticleWithOneInterpolant : public ImpParticle
+{
+public:
+	ALIGN16 Point3D interpolants1;
 };
 
-typedef CUtlVector< ImpParticle > ImpParticleList;
+class ImpParticleWithTwoInterpolants : public ImpParticleWithOneInterpolant
+{
+public:
+	ALIGN16 Point3D interpolants2;
+};
 
-} // namespace Blobulator
+class ImpParticleWithFourInterpolants : public ImpParticleWithTwoInterpolants
+{
+public:
+	ALIGN16 Point3D interpolants3;
+	ALIGN16 Point3D interpolants4;
+};
 
-#endif // IMPPARTICLE_H
+#if !IsPlatformPS3_SPU()
+typedef CUtlVector< ImpParticle, CUtlMemoryAligned< ImpParticle, 16 > > ImpParticleList;
+#endif

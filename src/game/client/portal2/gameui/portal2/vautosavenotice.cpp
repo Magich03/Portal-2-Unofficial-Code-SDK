@@ -6,11 +6,11 @@
 
 #include "vautosavenotice.h"
 #include "vfooterpanel.h"
-#include "vgui/ISurface.h"
-#include "vgui_controls/ImagePanel.h"
+#include "vgui/isurface.h"
+#include "vgui_controls/imagepanel.h"
 #include "inputsystem/iinputsystem.h"
 #include "filesystem.h"
-#include "filesystem/IXboxInstaller.h"
+#include "filesystem/ixboxinstaller.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -85,6 +85,7 @@ void CAutoSaveNotice::OnKeyCodePressed( KeyCode code )
 	switch( GetBaseButtonCode( code ) )
 	{
 	case KEY_XBUTTON_A:
+	case STEAMCONTROLLER_A:
 		{
 			m_flAutoContinueTimeout = 0;
 
@@ -99,6 +100,7 @@ void CAutoSaveNotice::OnKeyCodePressed( KeyCode code )
 		break;
 
 	case KEY_XBUTTON_B:
+	case STEAMCONTROLLER_B:
 		// fall through
 		m_flAutoContinueTimeout = 0;
 

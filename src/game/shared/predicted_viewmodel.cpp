@@ -48,16 +48,11 @@ ConVar cl_wpn_sway_interp( "cl_wpn_sway_interp", "0.1", FCVAR_CLIENTDLL );
 ConVar cl_wpn_sway_scale( "cl_wpn_sway_scale", "1.0", FCVAR_CLIENTDLL|FCVAR_CHEAT );
 #endif
 
-void CPredictedViewModel::CalcViewModelLag( Vector& origin, QAngle& angles, QAngle& original_angles )
+void CPredictedViewModel::CalcViewModelLag( Vector& origin, QAngle& angles, QAngle& /*original_angles*/ )
 {
 #ifdef CLIENT_DLL
-
-#ifdef PORTAL2 // Modern Portal 2 has this, older builds didn't though
-	BaseClass::CalcViewModelLag( origin, angles, original_angles );
-#else
-
 	float interp = cl_wpn_sway_interp.GetFloat();
-	if ( !interp /*|| m_bShouldIgnoreOffsetAndAccuracy */ )
+	if ( !interp )
 		return;
 
 	if ( prediction->InPrediction() && !prediction->IsFirstTimePredicted() )
@@ -72,7 +67,7 @@ void CPredictedViewModel::CalcViewModelLag( Vector& origin, QAngle& angles, QAng
 	
 	// Add an entry to the history.
 	m_vLagAngles = angles;
-	m_LagAnglesHistory.NoteChanged( gpGlobals->curtime, gpGlobals->curtime, interp, false );
+	m_LagAnglesHistory.NoteChanged( gpGlobals->curtime, interp, false );
 	
 	// Interpolate back 100ms.
 	m_LagAnglesHistory.Interpolate( gpGlobals->curtime, interp );
@@ -83,18 +78,9 @@ void CPredictedViewModel::CalcViewModelLag( Vector& origin, QAngle& angles, QAng
 	AngleVectors( -angleDiff, &vLaggedForward, 0, 0 );
 	Vector vForwardDiff = Vector(1,0,0) - vLaggedForward;
 
-	//if ( ShouldFlipViewModel() )
-	//	right = -right;
-
 	// Now offset the origin using that.
 	vForwardDiff *= cl_wpn_sway_scale.GetFloat();
 	m_vPredictedOffset = forward*vForwardDiff.x + right*-vForwardDiff.y + up*vForwardDiff.z;
-
-	// reduce offset as viewmodel angle approaches nearly vertical
-	float flMult = clamp( abs(DotProduct(up, Vector(0,0,1))) - 0.02f, 0, 1 );
-
-	origin += (m_vPredictedOffset * flMult);
-#endif // PORTAL2
-
+	origin += m_vPredictedOffset;
 #endif
 }

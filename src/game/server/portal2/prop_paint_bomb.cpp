@@ -1,4 +1,4 @@
-//========= Copyright 1996-2009, Valve Corporation, All rights reserved. ============//
+//========= Copyright © 1996-2009, Valve Corporation, All rights reserved. ============//
 //
 //=============================================================================//
 #include "cbase.h"
@@ -9,16 +9,11 @@
 #include "paint_stream_manager.h"
 #include "paint_blobs_shared.h"
 #include "paint_database.h"
-
-#ifdef PORTAL2
 #include "portal_player.h"
 #include "trigger_portal_cleanser.h"
-#endif //PORTAL2
-
 #include "paint_cleanser_manager.h"
 #include "trigger_paint_cleanser.h"
 #include "collisionutils.h"
-#include "cegclientwrapper.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -101,6 +96,7 @@ void CPropPaintBomb::Precache( void )
 	case SPEED_POWER:
 		PrecacheParticleSystem( "paint_bomb_speed" );
 		break;
+	case STICK_POWER:
 	case REFLECT_POWER:
 		PrecacheParticleSystem( "paint_bomb_stick" );
 		break;
@@ -116,7 +112,7 @@ void CPropPaintBomb::Precache( void )
 void CPropPaintBomb::Spawn( void )
 {
 	Precache();
-	
+
 	SetModel( PAINT_BOMB_MODEL_NAME );
 	AddEffects( EF_NODRAW );
 
@@ -129,7 +125,7 @@ void CPropPaintBomb::Spawn( void )
 
 	//HACKHACK : Set the surface properties of the paint bomb.
 	//This should be temp since we are using the glass futbol model for the paint bomb.
-	int nPaintBombSurfaceIndex = physprops->GetSurfaceIndex("PaintBomb");
+	int nPaintBombSurfaceIndex = physprops->GetSurfaceIndex( "PaintBomb" );
 	IPhysicsObject* pPhysObject = VPhysicsGetObject();
 	if( pPhysObject )
 	{
@@ -217,6 +213,7 @@ void DispatchDryBombParticleEffect( const Vector& pos, PaintPowerType paintType,
 	case SPEED_POWER:
 		DispatchParticleEffect( "paint_bomb_speed", pos, angSplash );
 		break;
+	case STICK_POWER:
 	case REFLECT_POWER:
 		DispatchParticleEffect( "paint_bomb_stick", pos, angSplash );
 		break;
@@ -230,7 +227,7 @@ void DispatchDryBombParticleEffect( const Vector& pos, PaintPowerType paintType,
 }
 
 
-CEG_NOINLINE void CreatePaintBombExplosion( PaintPowerType paintType, const Vector& vecExplosionPos, bool bSpawnBlobs )
+void CreatePaintBombExplosion( PaintPowerType paintType, const Vector& vecExplosionPos, bool bSpawnBlobs )
 {
 	//Only do the particle effect if not spawning blobs
 	if( !bSpawnBlobs )
@@ -295,12 +292,9 @@ CEG_NOINLINE void CreatePaintBombExplosion( PaintPowerType paintType, const Vect
 				flCleanserFraction = cleanserTrace.fraction;
 			}
 		}
-#ifdef PORTAL2
-		CProp_Portal *pPortal = UTIL_Portal_TraceRay( ray, MASK_SHOT, &filter, &tr );
+
+		CPortal_Base2D *pPortal = UTIL_Portal_TraceRay( ray, MASK_SHOT, &filter, &tr );
 		if ( tr.fraction < flCleanserFraction && tr.m_pEnt != NULL && pPortal == NULL )
-#else
-		if ( tr.fraction < flCleanserFraction && tr.m_pEnt != NULL )
-#endif
 		{
 			PaintDatabase.AddPaint( tr.m_pEnt, tr.endpos, tr.plane.normal, paintType, flPaintRadius, flAlphaPercent );
 
@@ -314,7 +308,7 @@ CEG_NOINLINE void CreatePaintBombExplosion( PaintPowerType paintType, const Vect
 	{
 		for( int i = 1; i <= gpGlobals->maxClients; ++i )
 		{
-			CBasePlayer *pPlayer = ToBasePlayer( UTIL_PlayerByIndex( i ) );
+			CPortal_Player *pPlayer = ToPortalPlayer( UTIL_PlayerByIndex( i ) );
 
 			//If the other player exists and is connected
 			if( pPlayer != NULL && pPlayer->IsConnected() )
@@ -343,7 +337,6 @@ CEG_NOINLINE void CreatePaintBombExplosion( PaintPowerType paintType, const Vect
 	}
 }
 
-CEG_PROTECT_FUNCTION( CreatePaintBombExplosion );
 
 void CPropPaintBomb::Event_Killed( const CTakeDamageInfo &info )
 {
@@ -396,23 +389,17 @@ void CPropPaintBomb::InputSilentDissolve( inputdata_t &in )
 
 void CPropPaintBomb::InputDissolve( inputdata_t &in ) 
 { 
-#ifdef PORTAL2
 	CTriggerPortalCleanser::FizzleBaseAnimating( NULL, this );
-#endif
 }
 
 void CPropPaintBomb::InputDisablePortalFunnel( inputdata_t &in )
 {
-#ifdef PORTAL2
 	m_bAllowPortalFunnel = false;
-#endif
 }
 
 void CPropPaintBomb::InputEnablePortalFunnel( inputdata_t &in )
 {
-#ifdef PORTAL2
 	m_bAllowPortalFunnel = true;
-#endif
 }
 
 void CreatePaintBomb( PaintPowerType paintType )
@@ -461,11 +448,15 @@ CON_COMMAND_F( ent_create_paint_bomb_speed, "Creates a paint bomb with the speed
 	CreatePaintBomb( SPEED_POWER );
 }
 
-// FIXME: Bring this back for DLC2
-//CON_COMMAND_F( ent_create_paint_bomb_reflect, "Creates a paint bomb with the reflect paint paint power", FCVAR_CHEAT )
-//{
-//	CreatePaintBomb( REFLECT_POWER );
-//}
+CON_COMMAND_F( ent_create_paint_bomb_reflect, "Creates a paint bomb with the reflect paint paint power", FCVAR_CHEAT )
+{
+	CreatePaintBomb( REFLECT_POWER );
+}
+
+CON_COMMAND_F( ent_create_paint_bomb_stick, "Creates a paint bomb with the stick paint power", FCVAR_CHEAT )
+{
+	CreatePaintBomb( STICK_POWER );
+}
 
 CON_COMMAND_F( ent_create_paint_bomb_portal, "Creates a paint bomb with the portal paint paint power", FCVAR_CHEAT )
 {

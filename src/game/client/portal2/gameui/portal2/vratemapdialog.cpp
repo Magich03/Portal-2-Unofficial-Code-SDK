@@ -5,30 +5,31 @@
 
 #include "cbase.h"
 #include <time.h>
-#include "VFooterPanel.h"
-#include "VGenericPanelList.h"
-#include "vgui_controls/ImagePanel.h"
-#include "vgui/ISurface.h"
-#include "vgui/IVGui.h"
+#include "vfooterpanel.h"
+#include "vgenericpanellist.h"
+#include "vgui_controls/imagepanel.h"
+#include "vgui/isurface.h"
+#include "vgui/ivgui.h"
 #include "vgui/ilocalize.h"
-#include "FileSystem.h"
-#include "VGenericConfirmation.h"
+#include "filesystem.h"
+#include "vgenericconfirmation.h"
 #include "bitmap/tgaloader.h"
 #include "steamcloudsync.h"
 #ifdef _PS3
 #include "sysutil/sysutil_savedata.h"
 #endif
 #include "vgui_controls/scrollbar.h"
-#include <vgui_controls/ImageList.h>
+#include <vgui_controls/imagelist.h>
 #include "vgui_avatarimage.h"
 
-#ifdef PORTAL2_PUZZLEMAKER
 #include "gc_clientsystem.h"
 #include "econ_gcmessages.h"
 #include "vratemapdialog.h"
 #include "imageutils.h"
 #include "rtime.h"
+#include "inputsystem/iinputsystem.h"
 
+#ifdef PORTAL2_PUZZLEMAKER
 #include "c_community_coop.h"
 #endif // PORTAL2_PUZZLEMAKER
 
@@ -600,6 +601,11 @@ void RateMapDialog::Activate()
 
 	m_flTransitionStartTime = 0;
 
+	if ( g_pInputSystem->IsSteamControllerActive() )
+	{
+		g_pInputSystem->ActivateSteamControllerActionSetForSlot( STEAM_CONTROLLER_HANDLE_ALL_CONTROLLERS, GAME_ACTION_SET_PUZZLEMAKER );
+	}
+
 	UpdateFooter();
 }
 
@@ -765,6 +771,7 @@ void RateMapDialog::OnKeyCodePressed( vgui::KeyCode code )
 	switch( GetBaseButtonCode( code ) )
 	{
 	case KEY_XBUTTON_A:	
+	case STEAMCONTROLLER_A:
 		// If we're in the end of level version, A means continue to the next map in the queue
 		if ( m_bEndOfLevelVersion )
 		{
@@ -777,15 +784,18 @@ void RateMapDialog::OnKeyCodePressed( vgui::KeyCode code )
 		break;
 
 	case KEY_XBUTTON_Y:
+	case STEAMCONTROLLER_Y:
 		ViewMapInWorkshop();
 		break;
 		
 	case KEY_XBUTTON_X:
+	case STEAMCONTROLLER_X:
 		// Skip to the next level
 		ProceedToNextMapInQueue();
 		break;
 
 	case KEY_XBUTTON_B:
+	case STEAMCONTROLLER_B:
 		if ( m_bEndOfLevelVersion )
 		{
 			// This means "Return to Queue" if we're at the end of a map
@@ -950,7 +960,7 @@ void RateMapDialog::UpdateFooter()
 //-----------------------------------------------------------------------------
 // Purpose:	
 //-----------------------------------------------------------------------------
-void RateMapDialog::ThumbnailLoaded( const FileAsyncRequest_t &asyncRequest, int nNumReadBytes, FSAsyncStatus_t err )
+void RateMapDialog::ThumbnailLoaded( CUtlBuffer& srcBuf, FSAsyncStatus_t err )
 {
 	int nSaveGameImageId = -1;
 
@@ -959,7 +969,6 @@ void RateMapDialog::ThumbnailLoaded( const FileAsyncRequest_t &asyncRequest, int
 	{
 		int nWidth, nHeight;
 		CUtlBuffer srcBuf;
-		srcBuf.SetExternalBuffer( asyncRequest.pData, nNumReadBytes, 0, CUtlBuffer::READ_ONLY );
 
 		CUtlBuffer dstBuf;
 
@@ -988,16 +997,37 @@ void RateMapDialog::ThumbnailLoaded( const FileAsyncRequest_t &asyncRequest, int
 #endif
 }
 
+struct SMapThumbnailLoadedInfo
+{
+	explicit SMapThumbnailLoadedInfo( FSAsyncStatus_t error=FSASYNC_OK )
+	  : pszData( NULL ), nDataLen( 0 ), err( error )
+	{}
+
+	char *pszData;
+	int nDataLen;
+	FSAsyncStatus_t err;
+};
+
+static CUtlQueue<SMapThumbnailLoadedInfo> g_mapThumbNailLoadedInfoQueue;
+static CThreadMutex g_mapThumbNailLoadedInfoQueueMutex;
+
 //-----------------------------------------------------------------------------
 // Purpose:	
 //-----------------------------------------------------------------------------
 void MapThumbnailLoaded( const FileAsyncRequest_t &asyncRequest, int numReadBytes, FSAsyncStatus_t err )
 {
-	RateMapDialog *pDialog = static_cast< RateMapDialog* >( BASEMODPANEL_SINGLETON.GetWindow( WT_RATEMAP ) );
-	if ( pDialog )
+	SMapThumbnailLoadedInfo info( err );
+
+	if ( err == FSASYNC_OK )
 	{
-		pDialog->ThumbnailLoaded( asyncRequest, numReadBytes, err );
+		info.pszData = reinterpret_cast< char* >( malloc( numReadBytes ) );
+		memcpy( info.pszData, asyncRequest.pData, numReadBytes );
+		info.nDataLen = numReadBytes;
 	}
+
+	g_mapThumbNailLoadedInfoQueueMutex.Lock();
+	g_mapThumbNailLoadedInfoQueue.Insert( info );
+	g_mapThumbNailLoadedInfoQueueMutex.Unlock();
 }	
 
 //-----------------------------------------------------------------------------
@@ -1042,6 +1072,33 @@ bool RateMapDialog::StartAsyncThumbnailLoad( const char *pThumbnailFilename )
 void RateMapDialog::RunFrame()
 {
 	BaseClass::RunFrame();
+
+	g_mapThumbNailLoadedInfoQueueMutex.Lock();
+	while ( g_mapThumbNailLoadedInfoQueue.Count() )
+	{
+		SMapThumbnailLoadedInfo info = g_mapThumbNailLoadedInfoQueue.RemoveAtHead();
+		g_mapThumbNailLoadedInfoQueueMutex.Unlock();
+
+		CUtlBuffer dataBuf;
+		dataBuf.SetBufferType( true, true );
+
+		if ( info.pszData )
+		{
+			dataBuf.Put( info.pszData, info.nDataLen );
+		}
+
+		RateMapDialog *pDialog = static_cast< RateMapDialog* >( BASEMODPANEL_SINGLETON.GetWindow( WT_RATEMAP ) );
+		if ( pDialog )
+		{
+			pDialog->ThumbnailLoaded( dataBuf, info.err );
+		}
+
+		free( info.pszData );
+
+		g_mapThumbNailLoadedInfoQueueMutex.Lock();
+	}
+
+	g_mapThumbNailLoadedInfoQueueMutex.Unlock();
 
 	// Update the wait screen status if we're waiting to launch a map
 	if ( m_bWaitingForMapDownload )

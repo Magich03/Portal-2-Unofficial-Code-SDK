@@ -1,0 +1,21 @@
+"GameInfo"
+{
+    "game" "Portal 2 Unofficial SDK"
+    "title" "PORTAL 2"
+    "GameData" "portal2.fgd"
+    "SupportsDX8" "0"
+    "FileSystem"
+    {
+        "SteamAppId" "620"
+        "SearchPaths"
+        {
+            "GameBin" "|gameinfo_path|bin"
+            "Game" "|gameinfo_path|."
+            "Game" "update"
+            "Game" "portal2_dlc2"
+            "Game" "portal2_dlc1"
+            "Game" "portal2"
+            "Platform" "platform"
+        }
+    }
+}

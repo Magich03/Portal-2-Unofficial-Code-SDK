@@ -16,7 +16,7 @@
 #include "const.h"
 #include "iserverentity.h"
 #include "globalvars_base.h"
-#include "engine/ICollideable.h"
+#include "engine/icollideable.h"
 #include "iservernetworkable.h"
 #include "bitvec.h"
 #include "tier1/convar.h"
@@ -127,10 +127,8 @@ public:
 	// change info is valid.
 	unsigned short m_iSerialNumber;
 	
-#ifdef NETWORK_VARS_ENABLED
 	CEdictChangeInfo m_ChangeInfos[MAX_EDICT_CHANGE_INFOS];
 	unsigned short m_nChangeInfos;	// How many are in use this frame.
-#endif
 };
 extern CSharedEdictChangeInfo *g_pSharedChangeInfo;
 
@@ -204,11 +202,7 @@ public:
 
 	// NOTE: this is in the edict instead of being accessed by a virtual because the engine needs fast access to it.
 	// NOTE: YOU CAN'T CHANGE THE LAYOUT OR SIZE OF CBASEEDICT AND REMAIN COMPATIBLE WITH HL2_VC6!!!!!
-#ifdef _XBOX
-	unsigned short m_fStateFlags;	
-#else
 	int	m_fStateFlags;	
-#endif	
 
 	// NOTE: this is in the edict instead of being accessed by a virtual because the engine needs fast access to it.
 	int m_NetworkSerialNumber;	// Game DLL sets this when it gets a serial number for its EHANDLE.
@@ -275,7 +269,6 @@ inline void	CBaseEdict::StateChanged()
 
 inline void	CBaseEdict::StateChanged( unsigned short offset )
 {
-#ifdef NETWORK_VARS_ENABLED
 	if ( m_fStateFlags & FL_FULL_EDICT_CHANGED )
 		return;
 
@@ -325,9 +318,6 @@ inline void	CBaseEdict::StateChanged( unsigned short offset )
 			p->m_nChangeOffsets = 1;
 		}
 	}
-#else
-	StateChanged();
-#endif
 }
 
 

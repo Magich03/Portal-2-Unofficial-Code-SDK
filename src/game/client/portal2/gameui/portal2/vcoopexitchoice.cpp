@@ -6,13 +6,13 @@
 
 #include "cbase.h"
 #include "vcoopexitchoice.h"
-#include "VFooterPanel.h"
-#include "VHybridButton.h"
-#include "EngineInterface.h"
-#include "IGameUIFuncs.h"
+#include "vfooterpanel.h"
+#include "vhybridbutton.h"
+#include "engineinterface.h"
+#include "igameuifuncs.h"
 #include "gameui_util.h"
-#include "vgui/ISurface.h"
-#include "VGenericConfirmation.h"
+#include "vgui/isurface.h"
+#include "vgenericconfirmation.h"
 #include "vportalleaderboard.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -21,17 +21,14 @@
 using namespace vgui;
 using namespace BaseModUI;
 
-#ifdef P2ASW_LEADERBOARDS
 extern int g_nPortalScoreTempUpdate;
 extern int g_nTimeScoreTempUpdate;
-#endif
 
 //=============================================================================
 static void LeaveGameOkCallback()
 {
 	COM_TimestampedLog( "Exit Game" );
 
-#ifdef P2ASW_LEADERBOARDS
 	CUIGameData::Get()->GameStats_ReportAction( "challenge_quit", engine->GetLevelNameShort(), g_nTimeScoreTempUpdate );
 
 	CPortalLeaderboardPanel* self = 
@@ -41,7 +38,6 @@ static void LeaveGameOkCallback()
 	{
 		self->Close();
 	}
-#endif
 
 	GameUI().HideGameUI();
 
@@ -73,7 +69,6 @@ static void LeaveGameOkCallback()
 static void GoToHubOkCallback()
 {
 	GameUI().AllowEngineHideGameUI();
-#ifdef P2ASW_LEADERBOARDS
 	CPortalLeaderboardPanel* pSelf = 
 		static_cast< CPortalLeaderboardPanel* >( CBaseModPanel::GetSingleton().GetWindow( WT_COOPEXITCHOICE ) );
 
@@ -82,7 +77,6 @@ static void GoToHubOkCallback()
 		bool bWaitScreen =  CUIGameData::Get()->OpenWaitScreen( "#PORTAL2_WaitScreen_GoingToHub", 0.0f, NULL );
 		pSelf->PostMessage( pSelf, new KeyValues( "MsgPreGoToHub" ), bWaitScreen ? 2.0f : 0.0f );
 	}
-#endif
 }
 
 
@@ -129,6 +123,7 @@ void CCoopExitChoice::OnKeyCodePressed( KeyCode code )
 	switch ( GetBaseButtonCode( code ) )
 	{
 	case KEY_XBUTTON_B:
+	case STEAMCONTROLLER_B:
 		BaseClass::OnKeyCodePressed( code );
 		break;
 
@@ -169,9 +164,7 @@ void CCoopExitChoice::OnCommand(const char *command)
 	}
 	else if ( !V_stricmp( "BtnGoToHub", command ) )
 	{
-#ifdef P2ASW_LEADERBOARDS
 		CUIGameData::Get()->GameStats_ReportAction( "challenge_hub", engine->GetLevelNameShort(), g_nTimeScoreTempUpdate );
-#endif
 		
 		GenericConfirmation* confirmation = 
 			static_cast< GenericConfirmation* >( CBaseModPanel::GetSingleton().OpenWindow( WT_GENERICCONFIRMATION, this, true ) );

@@ -273,7 +273,7 @@ void Interpolator_CurveInterpolate( int interpolationType,
 	case INTERPOLATE_KOCHANEK_BARTELS_EARLY:
 	case INTERPOLATE_KOCHANEK_BARTELS_LATE:
 		{
-			float t, b, c;
+			float t = 0, b = 0, c = 0;
 			Interpolator_GetKochanekBartelsParams( interpolationType, t, b, c );
 			Kochanek_Bartels_Spline_NormalizeX
 			( 
@@ -385,7 +385,7 @@ void Interpolator_CurveInterpolate_NonNormalized( int interpolationType,
 	case INTERPOLATE_KOCHANEK_BARTELS_EARLY:
 	case INTERPOLATE_KOCHANEK_BARTELS_LATE:
 		{
-			float t, b, c;
+			float t = 0, b = 0, c = 0;
 			Interpolator_GetKochanekBartelsParams( interpolationType, t, b, c );
 			Kochanek_Bartels_Spline
 			( 

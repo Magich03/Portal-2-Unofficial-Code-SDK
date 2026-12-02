@@ -6,10 +6,10 @@
 //=============================================================================//
 #include "cbase.h"
 
-#include "C_VGuiScreen.h"
-#include <vgui/IVGUI.h>
-#include <vgui_controls/Controls.h>
-#include <vgui_controls/Label.h>
+#include "c_vguiscreen.h"
+#include <vgui/ivgui.h>
+#include <vgui_controls/controls.h>
+#include <vgui_controls/label.h>
 #include "clientmode_hlnormal.h"
 #include "tier1/utllinkedlist.h"
 

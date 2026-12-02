@@ -13,8 +13,8 @@
 
 #include <color.h>
 #include "tier1/utlvector.h"
-#include "vgui_controls/EditablePanel.h"
-#include "vgui_controls/Frame.h"
+#include "vgui_controls/editablepanel.h"
+#include "vgui_controls/frame.h"
 #include "icvar.h"
 
 class ConCommandBase;
@@ -172,6 +172,8 @@ public:
 	void ColorPrint( const Color& clr, const char *msg );
 	void Clear();
 	void DumpConsoleTextToFile();
+
+	virtual void OnKeyCodePressed( vgui::KeyCode code );
 
 protected:
 	CConsolePanel *m_pConsolePanel;

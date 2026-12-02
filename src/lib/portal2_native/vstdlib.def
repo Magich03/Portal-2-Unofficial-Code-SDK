@@ -29,6 +29,7 @@ EXPORTS
   CreateNewThreadPool
   DestroyThreadPool
   InstallUniformRandomStream
+  KeyValuesSystem
   RandomFloat
   RandomFloatExp
   RandomGaussianFloat

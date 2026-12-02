@@ -39,8 +39,6 @@
 #define CHAR_TEX_GLASS			'Y'
 #define CHAR_TEX_WARPSHIELD		'Z' ///< wierd-looking jello effect for advisor shield.
 
-#define CHAR_TEX_STEAM_PIPE		11
-
 abstract_class IDecalEmitterSystem
 {
 public:

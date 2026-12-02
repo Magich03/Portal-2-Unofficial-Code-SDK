@@ -4,25 +4,25 @@
 //
 //=====================================================================================//
 
-#include "VGameLobby.h"
-#include "KeyValues.h"
-#include "VGenericConfirmation.h"
-#include "VGenericPanelList.h"
-#include "VFooterPanel.h"
+#include "vgamelobby.h"
+#include "keyvalues.h"
+#include "vgenericconfirmation.h"
+#include "vgenericpanellist.h"
+#include "vfooterpanel.h"
 #include "gameui_util.h"
-#include "GameUI/IGameUI.h"
-#include "EngineInterface.h"
-#include "VHybridButton.h"
-#include "VGameSettings.h"
+#include "gameui/igameui.h"
+#include "engineinterface.h"
+#include "vhybridbutton.h"
+#include "vgamesettings.h"
 
-#include "vgui_controls/Button.h"
-#include "vgui_controls/ImagePanel.h"
-#include "vgui_controls/ListPanel.h"
-#include "vgui_controls/RichText.h"
-#include "vgui/ILocalize.h"
-#include "vgui/ISurface.h"
-#include "vgui/IVGui.h"
-#include "FileSystem.h"
+#include "vgui_controls/button.h"
+#include "vgui_controls/imagepanel.h"
+#include "vgui_controls/listpanel.h"
+#include "vgui_controls/richtext.h"
+#include "vgui/ilocalize.h"
+#include "vgui/isurface.h"
+#include "vgui/ivgui.h"
+#include "filesystem.h"
 
 #include "fmtstr.h"
 #include "smartptr.h"
@@ -165,6 +165,7 @@ void CPlayerItem::OnKeyCodePressed( KeyCode code )
 	switch ( GetBaseButtonCode( code ) )
 	{
 	case KEY_XBUTTON_A:
+	case STEAMCONTROLLER_A:
 		{
 #ifdef _X360
 			CBaseModPanel::GetSingleton().PlayUISound( UISOUND_ACCEPT );
@@ -185,6 +186,7 @@ void CPlayerItem::OnKeyCodePressed( KeyCode code )
 		return;
 
 	case KEY_XBUTTON_X:
+	case STEAMCONTROLLER_X:
 		{
 			bool bHost = !Q_stricmp( "host", g_pMatchFramework->GetMatchSession()->GetSessionSystemData()->
 				GetString( "type", "host" ) );
@@ -197,6 +199,7 @@ void CPlayerItem::OnKeyCodePressed( KeyCode code )
 		return;
 
 	case KEY_XBUTTON_Y:
+	case STEAMCONTROLLER_Y:
 		{
 			CBaseModPanel::GetSingleton().PlayUISound( UISOUND_ACCEPT );
 
@@ -982,11 +985,13 @@ void GameLobby::OnKeyCodePressed( vgui::KeyCode code )
 
 	switch( GetBaseButtonCode( code ) )
 	{
+	case STEAMCONTROLLER_B:
 	case KEY_XBUTTON_B: // the player is leaving the lobby, so cleanup
 		LeaveLobby();
 		return;
 
 	case KEY_XBUTTON_START:
+	case STEAMCONTROLLER_START:
 		{
 			vgui::Panel * btnStartGame = FindChildByName( "BtnStartGame" );
 			if( btnStartGame && btnStartGame->IsEnabled() )
@@ -1108,26 +1113,27 @@ void GameLobby::MsgNoValidMissionChapter( KeyValues *pSettings )
 {
 	LeaveLobbyImpl();	// Lobby is no valid at this point
 
-#ifdef _X360
-	// The required DLC is missing on the client, fire a notification that would
-	// allow us to download the DLC from the marketplace
-	uint64 uiDlcMask = pSettings->GetUint64( "game/dlcrequired" );
-	uint64 uiDlcInstalled = g_pMatchFramework->GetMatchSystem()->GetDlcManager()->GetDataInfo()->GetUint64( "@info/installed" );
+	if ( IsX360() )
+	{
+		// The required DLC is missing on the client, fire a notification that would
+		// allow us to download the DLC from the marketplace
+		uint64 uiDlcMask = pSettings->GetUint64( "game/dlcrequired" );
+		uint64 uiDlcInstalled = g_pMatchFramework->GetMatchSystem()->GetDlcManager()->GetDataInfo()->GetUint64( "@info/installed" );
 
-	uint64 uiDlcNotify = ( uiDlcMask &~uiDlcInstalled );
+		uint64 uiDlcNotify = ( uiDlcMask &~uiDlcInstalled );
 
-	KeyValues *kvDlcNotify = new KeyValues( "OnMatchSessionUpdate" );
-	KeyValues::AutoDelete autodelete_kvDlcNotify( kvDlcNotify );
+		KeyValues *kvDlcNotify = new KeyValues( "OnMatchSessionUpdate" );
+		KeyValues::AutoDelete autodelete_kvDlcNotify( kvDlcNotify );
 
-	kvDlcNotify->SetString( "state", "error" );
-	kvDlcNotify->SetString( "error", "dlcrequired" );
-	kvDlcNotify->SetUint64( "dlcrequired", uiDlcNotify );
-	kvDlcNotify->SetUint64( "dlcmask", uiDlcMask );
-	kvDlcNotify->SetString( "action", "kicked" );
+		kvDlcNotify->SetString( "state", "error" );
+		kvDlcNotify->SetString( "error", "dlcrequired" );
+		kvDlcNotify->SetUint64( "dlcrequired", uiDlcNotify );
+		kvDlcNotify->SetUint64( "dlcmask", uiDlcMask );
+		kvDlcNotify->SetString( "action", "kicked" );
 
-	CUIGameData::Get()->OnEvent( kvDlcNotify );
-	return;
-#endif
+		CUIGameData::Get()->OnEvent( kvDlcNotify );
+		return;
+	}
 
 	const char *szCampaignWebsite = pSettings->GetString( "game/missioninfo/website", NULL );
 
@@ -1847,7 +1853,6 @@ void GameLobby::ApplyUpdatedSettings( KeyValues *kvUpdate )
 		SetControlsLockedState( bHost, szLock );
 	}
 
-#if 0
 	// Check the DLC required setting if it changed
 	if ( uint64 uiDlcRequiredMask = kvUpdate->GetUint64( "game/dlcrequired" ) )
 	{
@@ -1861,7 +1866,6 @@ void GameLobby::ApplyUpdatedSettings( KeyValues *kvUpdate )
 			return;
 		}
 	}
-#endif
 
 	KeyValues *pInfoMission = NULL;
 	KeyValues *pInfoChapter = GetMapInfoRespectingAnyChapter( m_pSettings, &pInfoMission );

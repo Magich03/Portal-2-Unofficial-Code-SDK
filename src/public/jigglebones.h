@@ -13,7 +13,7 @@
 #endif
 
 #include "studio.h"
-#include "UtlVector.h"
+#include "utlvector.h"
 #include "utllinkedlist.h"
 
 //-----------------------------------------------------------------------------

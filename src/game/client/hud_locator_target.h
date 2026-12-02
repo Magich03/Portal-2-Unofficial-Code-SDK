@@ -12,7 +12,7 @@
 #endif
 
 
-#include "vgui_controls/PHandle.h"
+#include "vgui_controls/phandle.h"
 
 
 #define MAX_LOCATOR_BINDINGS_SHOWN	8
@@ -36,7 +36,7 @@
 #define LOCATOR_ICON_FX_SCALE_BY_DIST	0x00002000	// Scales the icon in the world by how far away it is
 #define LOCATOR_ICON_FX_SCALE_LARGE		0x00004000	// Scales the icon triple the normal size
 
-#include "tier1/UtlSymbol.h"
+#include "tier1/utlsymbol.h"
 
 // See comments in UtlSymbol on why this is useful
 DECLARE_PRIVATE_SYMBOLTYPE( CGameInstructorSymbol );
@@ -84,7 +84,8 @@ public:
 	float		m_pulseStart;			// time stamp when pulsing started
 	int			m_declutterIndex;		// sort order from the declutterer
 	int			m_lastDeclutterIndex;	// last sort order from the declutterer
-	int			m_drawArrowDirection;	// Whether to draw an arrow indicating this target is off-screen, also tells us which arrow to draw (left, up, etc.)
+	bool		m_bDrawArrow;			// Whether to draw an arrow indicating this target is off-screen
+	float		m_fDrawArrowAngle;		// Direction of the offscreen arrow (up, left, etc.)
 	int			m_captionWide;			// How wide (pixels) my caption is.
 	bool		m_bDrawControllerButton;
 	bool		m_bDrawControllerButtonOffscreen;
@@ -133,6 +134,7 @@ public:
 	void SetOnscreenIconTextureName( const char *pszTexture );
 	void SetOffscreenIconTextureName( const char *pszTexture );
 	void SetBinding( const char *pszBinding );
+	void SetSteamControllerBindingToOrigin( EControllerActionOrigin *pOrigins, int nOriginalToken, const char *pszActionName );
 	const char *UseBindingImage( char *pchIconTextureName, size_t bufSize );
 
 	const char *GetOnscreenIconTextureName()	{ return m_szOnscreenTexture.String(); }
@@ -167,6 +169,7 @@ private:
 	CGameInstructorSymbol	m_szBinding;
 
 	bool		m_bWasControllerLast;
+	bool		m_bWasSteamControllerLast;
 	const char	*m_pchDrawBindingName;
 	const char	*m_pchDrawBindingNameOffscreen;
 	int			m_iEffectsFlags;

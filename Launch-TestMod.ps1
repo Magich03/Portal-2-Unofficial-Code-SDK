@@ -1,28 +1,31 @@
-param([string]$Map)
+param(
+    [string]$Map,
+    [ValidateSet('Release', 'RelWithDebInfo')][string]$Configuration = 'Release',
+    [string]$BuildDirectory
+)
 $ErrorActionPreference = 'Stop'
-$gameRoot = 'D:\SteamLibrary\steamapps\common\Portal 2'
+if (Get-Process portal2 -ErrorAction SilentlyContinue) { throw 'Close the running Portal 2 instance before launching another.' }
+if (-not $BuildDirectory) {
+    $candidates = @('build\vs2026', 'build\vs2022', 'build\cmake\windows-x86') |
+        ForEach-Object { Join-Path $PSScriptRoot $_ } |
+        Where-Object { Test-Path (Join-Path $_ 'CMakeCache.txt') } |
+        Sort-Object { (Get-Item (Join-Path $_ 'CMakeCache.txt')).LastWriteTimeUtc } -Descending
+    $BuildDirectory = $candidates | Select-Object -First 1
+}
+if (-not $BuildDirectory) { throw 'Generate and build the SDK solution first.' }
+$cache = Get-Content -LiteralPath (Join-Path $BuildDirectory 'CMakeCache.txt')
+$gameRoot = ($cache | Where-Object { $_ -match '^PORTAL2_INSTALL_DIR:PATH=' }) -replace '^PORTAL2_INSTALL_DIR:PATH=', ''
 $modRoot = Join-Path $PSScriptRoot 'game\portal2_native'
-foreach ($name in @('client','server')) {
-    $buildRecord = Join-Path $PSScriptRoot "build\$name-build.json"
-    if (-not (Test-Path -LiteralPath $buildRecord)) {
-        throw "No successful native $name.dll build is recorded. The port is unfinished; see README_NATIVE.md."
-    }
-    $record = Get-Content -LiteralPath $buildRecord -Raw | ConvertFrom-Json
-    $dll = Join-Path $modRoot "bin\$name.dll"
-    if (-not (Test-Path -LiteralPath $dll)) { throw "Testing mod is missing its own $name.dll" }
-    $expected = $record.sha256
-    if (-not $expected -or (Get-FileHash -LiteralPath $dll -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) {
-        throw "Testing mod $name.dll does not match the recorded build."
-    }
+if (-not $gameRoot -or -not (Test-Path -LiteralPath (Join-Path $gameRoot 'portal2.exe'))) { throw 'Set PORTAL2_INSTALL_DIR in CMake to your Steam Portal 2 installation.' }
+foreach ($name in @('client.dll', 'server.dll')) {
+    $built = Join-Path $BuildDirectory "bin\$Configuration\$name"
+    $deployed = Join-Path $modRoot "bin\$name"
+    if (-not (Test-Path -LiteralPath $built) -or -not (Test-Path -LiteralPath $deployed)) { throw "Build and deploy $name first." }
+    if ((Get-FileHash -LiteralPath $built).Hash -ne (Get-FileHash -LiteralPath $deployed).Hash) { throw "The deployed $name does not match the latest $Configuration build. Build stage-mod after closing the game." }
 }
-$workspaceState = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'native-workspace.json') -Raw | ConvertFrom-Json
-if (-not $workspaceState.port_complete) {
-    throw 'The DLLs are built, but the native engine-interface port is incomplete. Launch is disabled until those known ABI mismatches are resolved; see README_NATIVE.md.'
-}
-# No copying, patching, or replacement of installed-game DLLs occurs here.
-$arguments = @('-game',('"' + $modRoot + '"'),'-insecure','-dev','-console','-novid','-windowed','-noborder','-w','1280','-h','720')
+$arguments = @('-game', ('"' + $modRoot + '"'), '-insecure', '-novid', '-windowed', '-nosteamcloud')
 if ($Map) {
     if ($Map -notmatch '^[A-Za-z0-9_/-]+$') { throw 'Map name contains unsupported characters.' }
-    $arguments += @('+map',$Map)
+    $arguments += @('+map', $Map)
 }
 Start-Process -FilePath (Join-Path $gameRoot 'portal2.exe') -WorkingDirectory $gameRoot -ArgumentList $arguments

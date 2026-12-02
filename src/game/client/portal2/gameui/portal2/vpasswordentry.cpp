@@ -4,10 +4,10 @@
 //
 //=====================================================================================//
 
-#include "VPasswordEntry.h"
+#include "vpasswordentry.h"
 
-#include "vgui_controls/Label.h"
-#include "vgui/ISurface.h"
+#include "vgui_controls/label.h"
+#include "vgui/isurface.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -83,6 +83,7 @@ void PasswordEntry::OnKeyCodePressed( KeyCode keycode )
 	switch ( code )
 	{
 	case KEY_XBUTTON_A:
+	case STEAMCONTROLLER_A:
 		if ( m_OkButtonEnabled )
 		{
 			CBaseModPanel::GetSingleton().PlayUISound( UISOUND_ACCEPT );
@@ -99,6 +100,7 @@ void PasswordEntry::OnKeyCodePressed( KeyCode keycode )
 		break;
 
 	case KEY_XBUTTON_B:
+	case STEAMCONTROLLER_B:
 		if ( m_CancelButtonEnabled )
 		{
 			CBaseModPanel::GetSingleton().PlayUISound( UISOUND_BACK );
@@ -126,9 +128,11 @@ void PasswordEntry::OnKeyCodeTyped( vgui::KeyCode code )
 	switch ( code )
 	{
 	case KEY_SPACE:
+	case STEAMCONTROLLER_A:
 		return OnKeyCodePressed( ButtonCodeToJoystickButtonCode( KEY_XBUTTON_A, CBaseModPanel::GetSingleton().GetLastActiveUserId() ) );
 
 	case KEY_ESCAPE:
+	case STEAMCONTROLLER_B:
 		return OnKeyCodePressed( ButtonCodeToJoystickButtonCode( KEY_XBUTTON_B, CBaseModPanel::GetSingleton().GetLastActiveUserId() ) );
 	}
 

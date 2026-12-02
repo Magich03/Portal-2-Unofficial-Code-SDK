@@ -10,7 +10,7 @@
 #include "entitylist.h"
 #include "locksounds.h"
 #include "ndebugoverlay.h"
-#include "engine/IEngineSound.h"
+#include "engine/ienginesound.h"
 #include "physics_saverestore.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -76,7 +76,19 @@ void CFuncMoveLinear::Spawn( void )
 {
 	// Convert movedir from angles to a vector
 	QAngle angMoveDir = QAngle( m_vecMoveDir.x, m_vecMoveDir.y, m_vecMoveDir.z );
+
 	AngleVectors( angMoveDir, &m_vecMoveDir );
+
+	// If we're parented, we need to convert our movedir into our local space, rather than global space
+	if ( GetMoveParent() ) 
+	{
+		Vector tempVector;
+		VectorCopy( m_vecMoveDir, tempVector );
+
+		matrix3x4_t tempMat;
+		matrix3x4_t &parentTransform = GetParentToWorldTransform( tempMat );
+		VectorIRotate( tempVector, parentTransform, m_vecMoveDir );
+	}
 
 	SetMoveType( MOVETYPE_PUSH );
 	SetModel( STRING( GetModelName() ) );
@@ -104,7 +116,8 @@ void CFuncMoveLinear::Spawn( void )
 
 	Precache();
 
-	AddFlag( FL_CONVEYOR );
+	// Disabling this flag, since it seems to just make the player move twice as fast when on one of these. -Brett
+	//AddFlag( FL_CONVEYOR );
 
 	// It is solid?
 	SetSolid( SOLID_VPHYSICS );

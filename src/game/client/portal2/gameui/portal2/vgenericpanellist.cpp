@@ -4,18 +4,20 @@
 //
 //=====================================================================================//
 
-#include "VGenericPanelList.h"
+#include "vgenericpanellist.h"
 
-#include "vgui_controls/Label.h"
-#include "vgui_controls/Panel.h"
-#include "vgui_controls/ScrollBar.h"
-#include "vgui/IInput.h"
-#include "vgui/ISurface.h"
-#include "vgui/IImage.h"
-#include "vgui/ILocalize.h"
-#include "vgui_controls/ImagePanel.h"
-#include "KeyValues.h"
-#include "VFlyoutMenu.h"
+#include "vgui_controls/label.h"
+#include "vgui_controls/panel.h"
+#include "vgui_controls/scrollbar.h"
+#include "vgui/iinput.h"
+#include "vgui/isurface.h"
+#include "vgui/iimage.h"
+#include "vgui/ilocalize.h"
+#include "vgui_controls/imagepanel.h"
+#include "keyvalues.h"
+#include "vflyoutmenu.h"
+#include "inputsystem/iinputsystem.h"
+#include "vgui/iinput.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -111,6 +113,9 @@ void GenericPanelList::OnKeyCodePressed( KeyCode code )
 	case KEY_XSTICK2_DOWN:
 	case KEY_XBUTTON_DOWN:
 	case KEY_DOWN:
+	case STEAMCONTROLLER_DPAD_DOWN:
+	case STEAMCONTROLLER_LEFT_PAD_DOWN:
+	case STEAMCONTROLLER_RIGHT_PAD_DOWN:
 		if( !s_NavLock && ( m_ItemSelectionModeMask & GenericPanelList::ISM_PERITEM ) )
 		{
 			s_NavLock = 1;
@@ -159,6 +164,9 @@ void GenericPanelList::OnKeyCodePressed( KeyCode code )
 	case KEY_XSTICK2_UP:
 	case KEY_XBUTTON_UP:
 	case KEY_UP:
+	case STEAMCONTROLLER_DPAD_UP:
+	case STEAMCONTROLLER_LEFT_PAD_UP:
+	case STEAMCONTROLLER_RIGHT_PAD_UP:
 		if( !s_NavLock && ( m_ItemSelectionModeMask & GenericPanelList::ISM_PERITEM ) )
 		{
 			s_NavLock = 1;

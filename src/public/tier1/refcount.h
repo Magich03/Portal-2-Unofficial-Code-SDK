@@ -348,7 +348,7 @@ public:
 //			referencing problems
 //-----------------------------------------------------------------------------
 
-template <class BASE_REFCOUNTED, int FINAL_REFS = 0, const char *pszName = NULL>
+template <class BASE_REFCOUNTED, int FINAL_REFS, const char *pszName>
 class CRefDebug : public BASE_REFCOUNTED
 {
 public:

@@ -8,13 +8,13 @@
 #include "decals.h"
 #include "basegrenade_shared.h"
 #include "shake.h"
-#include "engine/IEngineSound.h"
+#include "engine/ienginesound.h"
 
 #if !defined( CLIENT_DLL )
 
 #include "soundent.h"
 #include "entitylist.h"
-#include "GameStats.h"
+#include "gamestats.h"
 
 #endif
 
@@ -129,7 +129,11 @@ void CBaseGrenade::Explode( trace_t *pTrace, int bitsDamageType )
 	Vector vecAbsOrigin = GetAbsOrigin();
 	int contents = UTIL_PointContents ( vecAbsOrigin, MASK_ALL );
 
-
+#if defined( TF_DLL )
+	// Since this code only runs on the server, make sure it shows the tempents it creates.
+	// This solves a problem with remote detonating the pipebombs (client wasn't seeing the explosion effect)
+	CDisablePredictionFiltering disabler;
+#endif
 
 	if ( pTrace->fraction != 1.0 )
 	{

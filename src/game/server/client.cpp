@@ -16,29 +16,26 @@
 #include "globalstate.h"
 #include "event_tempentity_tester.h"
 #include "ndebugoverlay.h"
-#include "engine/IEngineSound.h"
+#include "engine/ienginesound.h"
 #include <ctype.h>
 #include "tier1/strtools.h"
 #include "te_effect_dispatch.h"
 #include "globals.h"
 #include "nav_mesh.h"
 #include "team.h"
-#include "EventLog.h"
+#include "eventlog.h"
 #include "datacache/imdlcache.h"
 #include "basemultiplayerplayer.h"
 #include "voice_gamemgr.h"
 #include "fmtstr.h"
 #include "videocfg/videocfg.h"
 
-
+#ifdef TF_DLL
+#include "tf_player.h"
+#endif
 
 #ifdef HL2_DLL
 #include "weapon_physcannon.h"
-#endif
-
-#ifdef INFESTED_DLL
-#include "asw_player.h"
-#include "asw_marine.h"
 #endif
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -299,6 +296,7 @@ void Host_Say( edict_t *pEdict, const CCommand &args, bool teamonly )
 }
 
 PRECACHE_REGISTER_BEGIN( GLOBAL, ClientPrecache )
+#ifndef DOTA_DLL
 	// Precache cable textures.
 	PRECACHE( MODEL, "cable/cable.vmt" )
 	PRECACHE( MODEL, "cable/cable_lit.vmt" )
@@ -336,7 +334,8 @@ PRECACHE_REGISTER_BEGIN( GLOBAL, ClientPrecache )
 
 	PRECACHE( GAMESOUND, "BaseEntity.EnterWater" )
 	PRECACHE( GAMESOUND, "BaseEntity.ExitWater" )
-	
+#endif
+
 #ifdef PORTAL2
 	PRECACHE( GAMESOUND, "GameUI.UiCoopHudActivate" )
 	PRECACHE( GAMESOUND, "GameUI.UiCoopHudClick" )
@@ -356,7 +355,7 @@ void ClientPrecache( void )
 {
 	ClientGamePrecache();
 
-	if ( !IsX360() && !engine->IsDedicatedServerForXbox() )
+	if ( !IsGameConsole() && !engine->IsDedicatedServerForXbox() )
 	{
 		// Force levels
 		char pBuf[MAX_PATH];
@@ -398,54 +397,6 @@ void ClientPrecache( void )
 	// Game Instructor lessons - don't want people making simple scripted wall hacks
 	engine->ForceExactFile( "scripts/instructor_lessons.txt" );
 	engine->ForceExactFile( "scripts/mod_lessons.txt" );
-
-	/*
-	// weapon scripts
-	engine->ForceExactFile( "scripts/asw_weapon_ammo_bag.txt" );
-	engine->ForceExactFile( "scripts/asw_weapon_ammo_satchel.txt" );
-	engine->ForceExactFile( "scripts/asw_weapon_autogun.txt" );
-	engine->ForceExactFile( "scripts/asw_weapon_blink.txt" );
-	engine->ForceExactFile( "scripts/asw_weapon_buff_grenade.txt" );
-	engine->ForceExactFile( "scripts/asw_weapon_chainsaw.txt" );
-	engine->ForceExactFile( "scripts/asw_weapon_electrified_armor.txt" );
-	engine->ForceExactFile( "scripts/asw_weapon_fire_extinguisher.txt" );
-	engine->ForceExactFile( "scripts/asw_weapon_fist.txt" );
-	engine->ForceExactFile( "scripts/asw_weapon_flamer.txt" );
-	engine->ForceExactFile( "scripts/asw_weapon_flares.txt" );
-	engine->ForceExactFile( "scripts/asw_weapon_flashlight.txt" );
-	engine->ForceExactFile( "scripts/asw_weapon_freeze_grenades.txt" );
-	engine->ForceExactFile( "scripts/asw_weapon_grenades.txt" );
-	engine->ForceExactFile( "scripts/asw_weapon_grenade_launcher.txt" );
-	engine->ForceExactFile( "scripts/asw_weapon_heal_grenade.txt" );
-	engine->ForceExactFile( "scripts/asw_weapon_heal_gun.txt" );
-	engine->ForceExactFile( "scripts/asw_weapon_hornet_barrage.txt" );
-	engine->ForceExactFile( "scripts/asw_weapon_jump_jet.txt" );
-	engine->ForceExactFile( "scripts/asw_weapon_laser_mines.txt" );
-	engine->ForceExactFile( "scripts/asw_weapon_medical_satchel.txt" );
-	engine->ForceExactFile( "scripts/asw_weapon_medkit.txt" );
-	engine->ForceExactFile( "scripts/asw_weapon_mines.txt" );
-	engine->ForceExactFile( "scripts/asw_weapon_minigun.txt" );
-	engine->ForceExactFile( "scripts/asw_weapon_mining_laser.txt" );
-	engine->ForceExactFile( "scripts/asw_weapon_night_vision.txt" );
-	engine->ForceExactFile( "scripts/asw_weapon_normal_armor.txt" );
-	engine->ForceExactFile( "scripts/asw_weapon_pdw.txt" );
-	engine->ForceExactFile( "scripts/asw_weapon_pistol.txt" );
-	engine->ForceExactFile( "scripts/asw_weapon_prifle.txt" );
-	engine->ForceExactFile( "scripts/asw_weapon_railgun.txt" );
-	engine->ForceExactFile( "scripts/asw_weapon_rifle.txt" );
-	engine->ForceExactFile( "scripts/asw_weapon_sentry.txt" );
-	engine->ForceExactFile( "scripts/asw_weapon_sentry_cannon.txt" );
-	engine->ForceExactFile( "scripts/asw_weapon_sentry_flamer.txt" );
-	engine->ForceExactFile( "scripts/asw_weapon_sentry_freeze.txt" );
-	engine->ForceExactFile( "scripts/asw_weapon_shotgun.txt" );
-	engine->ForceExactFile( "scripts/asw_weapon_smart_bomb.txt" );
-	engine->ForceExactFile( "scripts/asw_weapon_sniper_rifle.txt" );
-	engine->ForceExactFile( "scripts/asw_weapon_stim.txt" );
-	engine->ForceExactFile( "scripts/asw_weapon_tesla_gun.txt" );
-	engine->ForceExactFile( "scripts/asw_weapon_tesla_trap.txt" );
-	engine->ForceExactFile( "scripts/asw_weapon_vindicator.txt" );
-	engine->ForceExactFile( "scripts/asw_weapon_welder.txt" );
-	*/
 }
 
 CON_COMMAND_F( cast_ray, "Tests collision detection", FCVAR_CHEAT )
@@ -675,10 +626,66 @@ public:
 // Purpose: 
 // Input  : inputdata - 
 //-----------------------------------------------------------------------------
+// Map I/O (including workshop maps and their VScripts) runs these on the host's own console on a
+// listen server. Like retail, maps may bind keys, alias and exec (workshop maps use custom
+// keybinds; cl_restrict_map_binds 1 refuses that). Never allowed: loading plugins, RCON,
+// upload/download rules, console logging to files, passwords - no map needs those.
+static bool PointServerCommandIsDenied( const char *pszCommands )
+{
+	static const char *s_pAlwaysDenied[] =
+	{
+		"plugin_load", "plugin_unload", "rcon", "rcon_address", "rcon_password", "sv_password",
+		"remote_bug", "con_logfile", "writeid", "writeip", "motdfile", "logaddress_add", "net_public_adr",
+		"cl_allowupload", "cl_allowdownload", "cl_downloadfilter", "sv_allowupload", "sv_allowdownload",
+		"sv_downloadurl", "sv_rcon_whitelist_address", "cl_restrict_server_commands", "cl_restrict_map_binds",
+	};
+	static const char *s_pBindLike[] =
+	{
+		"bind", "bind_osx", "bindtoggle", "unbind", "unbindall", "unbindalljoystick", "alias",
+		"exec", "execifexists", "host_writeconfig", "host_writeconfig_ss",
+	};
+	static ConVarRef cl_restrict_map_binds( "cl_restrict_map_binds" );
+	const bool bRestrictBinds = cl_restrict_map_binds.IsValid() && cl_restrict_map_binds.GetBool();
+
+	// Every word is checked, so a denied command cannot hide inside a bind/alias/quoted argument.
+	const char *p = pszCommands;
+	char szWord[64];
+	while ( *p )
+	{
+		int n = 0;
+		while ( *p && ( ( ( *p >= 'a' && *p <= 'z' ) || ( *p >= 'A' && *p <= 'Z' ) || ( *p >= '0' && *p <= '9' ) ) || *p == '_' ) )
+		{
+			if ( n < (int)sizeof( szWord ) - 1 )
+				szWord[n++] = *p;
+			++p;
+		}
+		szWord[n] = 0;
+		for ( int i = 0; n && i < ARRAYSIZE( s_pAlwaysDenied ); ++i )
+		{
+			if ( !V_stricmp( szWord, s_pAlwaysDenied[i] ) )
+				return true;
+		}
+		for ( int i = 0; n && bRestrictBinds && i < ARRAYSIZE( s_pBindLike ); ++i )
+		{
+			if ( !V_stricmp( szWord, s_pBindLike[i] ) )
+				return true;
+		}
+		if ( *p )
+			++p;
+	}
+	return false;
+}
+
 void CPointServerCommand::InputCommand( inputdata_t& inputdata )
 {
 	if ( !inputdata.value.String()[0] )
 		return;
+
+	if ( PointServerCommandIsDenied( inputdata.value.String() ) )
+	{
+		Warning( "point_servercommand: blocked \"%s\"\n", inputdata.value.String() );
+		return;
+	}
 
 	engine->ServerCommand( UTIL_VarArgs( "%s\n", inputdata.value.String() ) );
 }
@@ -832,28 +839,28 @@ void kill_helper( const CCommand &args, bool bVector, bool bExplode )
 
 //------------------------------------------------------------------------------
 //------------------------------------------------------------------------------
-CON_COMMAND( kill, "Kills the player with generic damage" )
+CON_COMMAND_F( kill, "Kills the player with generic damage", FCVAR_CHEAT )
 {
 	kill_helper( args, false, false );
 }
 
 //------------------------------------------------------------------------------
 //------------------------------------------------------------------------------
-CON_COMMAND( explode, "Kills the player with explosive damage" )
+CON_COMMAND_F( explode, "Kills the player with explosive damage", FCVAR_CHEAT )
 {
 	kill_helper( args, false, true );
 }
 
 //------------------------------------------------------------------------------
 //------------------------------------------------------------------------------
-CON_COMMAND( killvector, "Kills a player applying force. Usage: killvector <player> <x value> <y value> <z value>" )
+CON_COMMAND_F( killvector, "Kills a player applying force. Usage: killvector <player> <x value> <y value> <z value>", FCVAR_CHEAT )
 {
 	kill_helper( args, true, false );
 }
 
 //------------------------------------------------------------------------------
 //------------------------------------------------------------------------------
-CON_COMMAND( explodevector, "Kills a player applying an explosive force. Usage: explodevector <player> <x value> <y value> <z value>" )
+CON_COMMAND_F( explodevector, "Kills a player applying an explosive force. Usage: explodevector <player> <x value> <y value> <z value>", FCVAR_CHEAT )
 {
 	kill_helper( args, true, true );
 }
@@ -1229,6 +1236,8 @@ void EnableNoClip( CBasePlayer *pPlayer )
 	pPlayer->AddEFlags( EFL_NOCLIP_ACTIVE );
 	pPlayer->NoClipStateChanged();
 
+	engine->SetNoClipEnabled( true );
+
 	UTIL_LogPrintf( "%s entered NOCLIP mode\n", GameLogSystem()->FormatPlayer( pPlayer ) );
 }
 
@@ -1258,6 +1267,8 @@ void DisableNoClip( CBasePlayer *pPlayer )
 	}
 
 	pPlayer->NoClipStateChanged();
+
+	engine->SetNoClipEnabled( false );
 
 	UTIL_LogPrintf( "%s left NOCLIP mode\n", GameLogSystem()->FormatPlayer( pPlayer ) );
 }
@@ -1405,24 +1416,16 @@ CON_COMMAND_F( setpos, "Move player to specified origin (must have sv_cheats).",
 		return;
 	}
 
-	CBaseEntity *pTeleportEnt = pPlayer;
-#ifdef INFESTED_DLL
-	CASW_Player *pASWPlayer = ToASW_Player( pPlayer );
-	pTeleportEnt = pASWPlayer->GetMarine();
-	if ( !pTeleportEnt )
-		return;
-#endif
-
-	Vector oldorigin = pTeleportEnt->GetAbsOrigin();
+	Vector oldorigin = pPlayer->GetAbsOrigin();
 
 	Vector newpos;
 	newpos.x = atof( args[1] );
 	newpos.y = atof( args[2] );
 	newpos.z = args.ArgC() == 4 ? atof( args[3] ) : oldorigin.z;
 
-	pTeleportEnt->SetAbsOrigin( newpos );
+	pPlayer->SetAbsOrigin( newpos );
 
-	if ( !TestEntityPosition( pTeleportEnt, MASK_PLAYERSOLID ) )
+	if ( !TestEntityPosition( pPlayer, MASK_PLAYERSOLID ) )
 	{
 		ClientPrint( pPlayer, HUD_PRINTCONSOLE, "setpos into world, use noclip to unstick yourself!\n");
 	}
@@ -1561,7 +1564,9 @@ CON_COMMAND_F( setang_exact, "Snap player eyes and orientation to specified pitc
 	pPlayer->Teleport( NULL, &newang, NULL );
 	pPlayer->SnapEyeAngles( newang );
 
-
+#ifdef TF_DLL
+	static_cast<CTFPlayer*>( pPlayer )->DoAnimationEvent( PLAYERANIMEVENT_SNAP_YAW );
+#endif
 }
 
 

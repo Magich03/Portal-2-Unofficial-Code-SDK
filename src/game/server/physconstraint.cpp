@@ -8,7 +8,7 @@
 #include "cbase.h"
 #include "physics.h"
 #include "entityoutput.h"
-#include "engine/IEngineSound.h"
+#include "engine/ienginesound.h"
 #include "vphysics/constraints.h"
 #include "igamesystem.h"
 #include "physics_saverestore.h"
@@ -787,7 +787,7 @@ public:
 		// than HL units (kg * in^2 / s ^2)
 		m_hinge.hingeAxis.SetAxisFriction( 0, 0, m_hingeFriction * 1000 );
 
-		int hingeAxis;
+		int hingeAxis = 0;
 		if ( IsWorldHinge( info, &hingeAxis ) )
 		{
 			info.pObjects[1]->BecomeHinged( hingeAxis );

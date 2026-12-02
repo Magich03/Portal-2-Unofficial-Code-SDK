@@ -59,6 +59,8 @@ enum ShaderTexWrapMode_t
 //-----------------------------------------------------------------------------
 enum Sampler_t
 {
+	SHADER_SAMPLER_INVALID = -1,
+
 	SHADER_SAMPLER0 = 0,
 	SHADER_SAMPLER1,
 	SHADER_SAMPLER2,
@@ -79,6 +81,28 @@ enum Sampler_t
 	SHADER_SAMPLER_COUNT,
 };
 
+//----------------------------------------------------------------------
+// texture binding options
+//----------------------------------------------------------------------
+enum TextureBindFlags_t
+{
+	// these flags are OR'd into the sampler index for texture binding commands
+	TEXTURE_BINDFLAGS_SRGBREAD =  ( 1 << 31 ),
+	
+	// Enables shadow filtering or ATI Fetch4 depending on the platform/device caps.
+	TEXTURE_BINDFLAGS_SHADOWDEPTH = ( 1 << 30 ),
+		
+	TEXTURE_BINDFLAGS_NONE = 0,
+};
+
+#define TEXTURE_BINDFLAGS_VALID_MASK ( TEXTURE_BINDFLAGS_SRGBREAD | TEXTURE_BINDFLAGS_SHADOWDEPTH )
+
+// return the appropriate bindflags based upon a bool which reflects whether srgbread is desired.
+static inline TextureBindFlags_t SRGBReadMask( bool bSRGBRead )
+{
+	return ( bSRGBRead ) ? TEXTURE_BINDFLAGS_SRGBREAD : TEXTURE_BINDFLAGS_NONE;
+}
+
 //-----------------------------------------------------------------------------
 // Vertex texture sampler identifiers
 //-----------------------------------------------------------------------------
@@ -90,6 +114,7 @@ enum VertexTextureSampler_t
 	SHADER_VERTEXTEXTURE_SAMPLER3,
 };
 
+
 #if defined( _X360 )
 #define REVERSE_DEPTH_ON_X360 //uncomment to use D3DFMT_D24FS8 with an inverted depth viewport for better performance. Keep this in sync with the same named #define in materialsystem/stdshaders/common_fxc.h
 #endif
@@ -99,5 +124,7 @@ enum VertexTextureSampler_t
 #else
 #define ReverseDepthOnX360() false
 #endif
+
+
 
 #endif // SHADERAPI_SHAREDDEFS_H

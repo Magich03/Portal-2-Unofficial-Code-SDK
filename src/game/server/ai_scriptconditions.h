@@ -36,7 +36,7 @@ public:
 
 	bool Check( CBaseEntity *pEntity1, CBaseEntity *pEntity2 )
 	{
-		if ( m_distSq != 0 )
+		if ( m_distSq != 0 && pEntity1 && pEntity2 )
 		{
 			float distSq = ( pEntity1->GetAbsOrigin() - pEntity2->GetAbsOrigin() ).LengthSqr();
 			bool fInside = ( distSq < m_distSq );

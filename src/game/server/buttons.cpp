@@ -1,15 +1,15 @@
-//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ====
+//========= Copyright (c) Valve Corporation, All rights reserved. ====
 //
 // Purpose: Implements buttons.
 //
-//=============================================================================
+//====================================================================
 
 #include "cbase.h"
 #include "doors.h"
 #include "ndebugoverlay.h"
 #include "spark.h"
 #include "vstdlib/random.h"
-#include "engine/IEngineSound.h"
+#include "engine/ienginesound.h"
 #include "tier1/strtools.h"
 #include "buttons.h"
 #include "eventqueue.h"

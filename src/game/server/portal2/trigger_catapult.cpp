@@ -1,9 +1,8 @@
-//========= Copyright Valve Corporation, All rights reserved. ============//
+//===== Copyright © 1996-2005, Valve Corporation, All rights reserved. ======//
 //
-// Purpose: 
+//  Purpose: Mousetrap
 //
-// $NoKeywords: $
-//=============================================================================//
+//===========================================================================//
 
 #include "cbase.h"
 
@@ -14,6 +13,7 @@
 #include "movevars_shared.h"
 #include "portal_player.h"
 #include "saverestore_utlvector.h"
+#include "portal_gamestats.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -21,6 +21,7 @@
 const char *CTriggerCatapult::s_szPlayerPassesTriggerFiltersThinkContext = "CTriggerCatapult::PlayerPassesTriggerFiltersThink";
 
 extern ConVar catapult_physics_drag_boost;
+IMPLEMENT_AUTO_LIST( ITriggerCatapultAutoList );
 
 
 BEGIN_DATADESC( CTriggerCatapult )
@@ -60,25 +61,25 @@ END_DATADESC()
 
 LINK_ENTITY_TO_CLASS( trigger_catapult, CTriggerCatapult );
 
-//IMPLEMENT_SERVERCLASS_ST( CTriggerCatapult, DT_TriggerCatapult )
-//	SendPropArray3( SENDINFO_ARRAY3(m_flRefireDelay), SendPropFloat(SENDINFO_ARRAY(m_flRefireDelay)) ),
-//	SendPropFloat( SENDINFO( m_flPlayerVelocity ) ),
-//	SendPropFloat( SENDINFO( m_flPhysicsVelocity ) ),
-//	SendPropQAngles( SENDINFO( m_vecLaunchAngles ) ),
-//	//SendPropStringT( SENDINFO( m_strLaunchTarget ) ),
-//	SendPropInt( SENDINFO( m_ExactVelocityChoice ) ),
-//	SendPropBool( SENDINFO( m_bUseExactVelocity ) ),
-//	SendPropBool( SENDINFO( m_bUseThresholdCheck ) ),
-//	SendPropBool( SENDINFO( m_bOnlyVelocityCheck ) ),
-//	SendPropFloat( SENDINFO( m_flLowerThreshold ) ),
-//	SendPropFloat( SENDINFO( m_flUpperThreshold ) ),
-//	SendPropFloat( SENDINFO( m_flAirControlSupressionTime ) ),
-//	SendPropBool( SENDINFO( m_bApplyAngularImpulse ) ),
-//	SendPropFloat( SENDINFO( m_flEntryAngleTolerance ) ),
-//	SendPropEHandle( SENDINFO( m_hLaunchTarget ) ),
-//	SendPropBool( SENDINFO( m_bPlayersPassTriggerFilters ) ),
-//	SendPropBool( SENDINFO( m_bDirectionSuppressAirControl ) ),
-//END_SEND_TABLE()
+IMPLEMENT_SERVERCLASS_ST( CTriggerCatapult, DT_TriggerCatapult )
+	SendPropArray3( SENDINFO_ARRAY3(m_flRefireDelay), SendPropFloat(SENDINFO_ARRAY(m_flRefireDelay)) ),
+	SendPropFloat( SENDINFO( m_flPlayerVelocity ) ),
+	SendPropFloat( SENDINFO( m_flPhysicsVelocity ) ),
+	SendPropQAngles( SENDINFO( m_vecLaunchAngles ) ),
+	//SendPropStringT( SENDINFO( m_strLaunchTarget ) ),
+	SendPropInt( SENDINFO( m_ExactVelocityChoice ) ),
+	SendPropBool( SENDINFO( m_bUseExactVelocity ) ),
+	SendPropBool( SENDINFO( m_bUseThresholdCheck ) ),
+	SendPropBool( SENDINFO( m_bOnlyVelocityCheck ) ),
+	SendPropFloat( SENDINFO( m_flLowerThreshold ) ),
+	SendPropFloat( SENDINFO( m_flUpperThreshold ) ),
+	SendPropFloat( SENDINFO( m_flAirControlSupressionTime ) ),
+	SendPropBool( SENDINFO( m_bApplyAngularImpulse ) ),
+	SendPropFloat( SENDINFO( m_flEntryAngleTolerance ) ),
+	SendPropEHandle( SENDINFO( m_hLaunchTarget ) ),
+	SendPropBool( SENDINFO( m_bPlayersPassTriggerFilters ) ),
+	SendPropBool( SENDINFO( m_bDirectionSuppressAirControl ) ),
+END_SEND_TABLE()
 
 
 //-----------------------------------------------------------------------------
@@ -209,20 +210,20 @@ int CTriggerCatapult::DrawDebugTextOverlays(void)
 
 		if ( m_bUseThresholdCheck )
 		{		
-			Q_snprintf(tempstr,sizeof(tempstr), "Lower threshold velocity: %.2f", m_flLowerThreshold );
+			Q_snprintf(tempstr,sizeof(tempstr), "Lower threshold velocity: %.2f", m_flLowerThreshold.Get() );
 			EntityText(text_offset,tempstr,0);
 			text_offset++;
 
-			Q_snprintf(tempstr,sizeof(tempstr), "Upper threshold velocity: %.2f", m_flUpperThreshold );
+			Q_snprintf(tempstr,sizeof(tempstr), "Upper threshold velocity: %.2f", m_flUpperThreshold.Get() );
 			EntityText(text_offset,tempstr,0);
 			text_offset++;
 		}
 
-		Q_snprintf(tempstr,sizeof(tempstr), "Player velocity: %.2f", m_flPlayerVelocity );
+		Q_snprintf(tempstr,sizeof(tempstr), "Player velocity: %.2f", m_flPlayerVelocity.Get() );
 		EntityText(text_offset,tempstr,0);
 		text_offset++;
 
-		Q_snprintf(tempstr,sizeof(tempstr), "Physics velocity: %.2f", m_flPhysicsVelocity );
+		Q_snprintf(tempstr,sizeof(tempstr), "Physics velocity: %.2f", m_flPhysicsVelocity.Get() );
 		EntityText(text_offset,tempstr,0);
 		text_offset++;
 
@@ -285,11 +286,11 @@ void CTriggerCatapult::Spawn( void )
 
 	for ( int i = 0; i < MAX_PLAYERS + 1; ++i )
 	{
-		m_flRefireDelay[i] = 0.0f;
+		m_flRefireDelay.GetForModify( i ) = 0.0f;
 	}
 
-	m_flLowerThreshold = clamp( m_flLowerThreshold, 0.0f, 1.0f );
-	m_flUpperThreshold = clamp( m_flUpperThreshold, 0.0f, 1.0f );
+	m_flLowerThreshold.GetForModify() = clamp( m_flLowerThreshold.Get(), 0.0f, 1.0f );
+	m_flUpperThreshold.GetForModify() = clamp( m_flUpperThreshold.Get(), 0.0f, 1.0f );
 
 	SetTransmitState( FL_EDICT_PVSCHECK );
 
@@ -410,3 +411,5 @@ void CTriggerCatapult::EndTouch( CBaseEntity *pOther )
 {
 	m_hAbortedLaunchees.FindAndFastRemove( pOther );
 }
+
+

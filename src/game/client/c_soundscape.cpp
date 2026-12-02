@@ -6,10 +6,10 @@
 
 
 #include "cbase.h"
-#include <KeyValues.h>
+#include <keyvalues.h>
 #include "engine/ienginesound.h"
 #include "filesystem.h"
-#include "SoundEmitterSystem/isoundemittersystembase.h"
+#include "soundemittersystem/isoundemittersystembase.h"
 #include "soundchars.h"
 #include "view.h"
 #include "engine/ivdebugoverlay.h"
@@ -142,6 +142,7 @@ struct randomsound_t
 
 struct subsoundscapeparams_t
 {
+	Vector  vForcedTextOriginAmbient;
 	int		recurseLevel;		// test for infinite loops in the script / circular refs
 	float	masterVolume;
 	float	flFadeRate;
@@ -151,6 +152,7 @@ struct subsoundscapeparams_t
 	bool	allowDSP;
 	bool	wroteSoundMixer;
 	bool	wroteDSPVolume;
+	bool	bForceTextOriginAmbient;
 };
 
 Vector getVectorFromString(const char *pString)
@@ -255,7 +257,7 @@ public:
 		{
 			Msg( "- PLAYING DEBUG SOUNDSCAPE: %d [%s]\n", slot.m_forcedSoundscapeIndex, SoundscapeNameByIndex(slot.m_forcedSoundscapeIndex) );
 		}
-		Msg( "- CURRENT SOUNDSCAPE: %d [%s]\n", slot.m_params.soundscapeIndex, SoundscapeNameByIndex(slot.m_params.soundscapeIndex) );
+		Msg( "- CURRENT SOUNDSCAPE: %d [%s]\n", slot.m_params.soundscapeIndex.Get(), SoundscapeNameByIndex(slot.m_params.soundscapeIndex) );
 		Msg( "----------------------------------\n\n" );
 	}
 
@@ -585,11 +587,6 @@ static int SoundscapeCompletion( const char *partial, char commands[ COMMAND_COM
 	return current;
 }
 
-void ForceSoundscape( const char *pSoundscapeName, float radius )
-{
-	GetClientSoundscapeSystem()->ForceSoundscape( pSoundscapeName, radius );
-}
-
 CON_COMMAND_F_COMPLETION( playsoundscape, "Forces a soundscape to play", FCVAR_CHEAT, SoundscapeCompletion )
 {
 	FOR_EACH_VALID_SPLITSCREEN_PLAYER( hh )
@@ -810,6 +807,9 @@ void C_SoundscapeSystem::StartNewSoundscape( KeyValues *pSoundscape )
 		params.positionOverride = -1;
 		params.ambientPositionOverride = -1;
 		params.flFadeRate = flFadeRate;
+		params.bForceTextOriginAmbient = false;
+		params.vForcedTextOriginAmbient.Init();
+
 		StartSubSoundscape( pSoundscape, params );
 
 		if ( !params.wroteDSPVolume )
@@ -1032,6 +1032,11 @@ void C_SoundscapeSystem::ProcessPlayLooping( KeyValues *pAmbient, const subsound
 	else if ( params.positionOverride >= 0 )
 	{
 		positionIndex = params.positionOverride;
+	}
+	if ( params.bForceTextOriginAmbient && positionIndex < 0 )
+	{
+		useTextOrigin = true;
+		textOrigin = params.vForcedTextOriginAmbient;
 	}
 
 	// Sound is mared as "suppress_on_restore" so don't restart it
@@ -1256,6 +1261,12 @@ void C_SoundscapeSystem::ProcessPlayRandom( KeyValues *pPlayRandom, const subsou
 		positionIndex = params.positionOverride;
 		randomPosition = false; // override trumps random position
 	}
+	if ( params.bForceTextOriginAmbient && positionIndex < 0 )
+	{
+		useTextOrigin = true;
+		textOrigin = params.vForcedTextOriginAmbient;
+		randomPosition = false;
+	}
 
 	// Sound is mared as "suppress_on_restore" so don't restart it
 	if ( IsBeingRestored() && suppress )
@@ -1336,6 +1347,11 @@ void C_SoundscapeSystem::ProcessPlaySoundscape( KeyValues *pPlaySoundscape, subs
 			{
 				subParams.ambientPositionOverride = paramsIn.startingPosition + pKey->GetInt();
 			}
+		}
+		else if ( !Q_strcasecmp( pKey->GetName(), "ambientoriginoverride" ) )
+		{
+			subParams.vForcedTextOriginAmbient = getVectorFromString(pKey->GetString());
+			subParams.bForceTextOriginAmbient = true;
 		}
 		else if ( !Q_strcasecmp( pKey->GetName(), "name" ) )
 		{

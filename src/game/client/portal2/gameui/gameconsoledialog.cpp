@@ -5,14 +5,13 @@
 // $NoKeywords: $
 //===========================================================================//
 
-#include "GameConsoleDialog.h"
-#include "GameUI_Interface.h"
+#include "gameconsoledialog.h"
+#include "gameui_interface.h"
 #include "vgui/iinput.h"
 #include "vgui/isurface.h"
 #include "vgui/keycode.h"
-#include "LoadingDialog.h"
+#include "loadingdialog.h"
 #include "igameuifuncs.h"
-#include "gameconsole.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -74,16 +73,6 @@ void CGameConsoleDialog::OnKeyCodeTyped(KeyCode code)
 	}
 }
 
-void CGameConsoleDialog::OnKeyCodePressed( KeyCode code )
-{
-	vgui::KeyCode basecode = GetBaseButtonCode( code );
-
-	// Allow controller B button to close the console (portal 2 parity)
-	if (basecode == KEY_XBUTTON_B)
-	{
-		GameConsole().Hide();
-	}
-}
 
 //-----------------------------------------------------------------------------
 // Submits a command

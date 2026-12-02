@@ -14,7 +14,7 @@
 #include "model_types.h"
 #include "portal/weapon_physcannon.h" //grab controllers
 
-#include "PortalSimulation.h"
+#include "portalsimulation.h"
 
 #define MAX_SHADOW_CLONE_COUNT 200
 
@@ -443,8 +443,7 @@ static void FullSyncPhysicsObject( IPhysicsObject *pSource, IPhysicsObject *pDes
 		pDest->SetMaterialIndex( pSource->GetMaterialIndex() );
 		pDest->SetContents( pSource->GetContents() );
 
-		// FIXME: Needs replacement?
-		//pDest->SyncWith( pSource );
+		pDest->SyncWith( pSource );
 	}	
 
 	//Damping

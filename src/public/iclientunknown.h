@@ -1,4 +1,4 @@
-//===== Copyright ï¿½ 1996-2005, Valve Corporation, All rights reserved. ======//
+//===== Copyright © 1996-2005, Valve Corporation, All rights reserved. ======//
 //
 // Purpose: 
 //
@@ -37,8 +37,6 @@ public:
 	virtual IClientEntity*		GetIClientEntity() = 0;
 	virtual C_BaseEntity*		GetBaseEntity() = 0;
 	virtual IClientThinkable*	GetClientThinkable() = 0;
-	// Portal 2 moved this virtual to IClientRenderable (see iclientrenderable.h).
-	IClientModelRenderable*		GetClientModelRenderable();
 	virtual IClientAlphaProperty*	GetClientAlphaProperty() = 0;
 };
 

@@ -7,19 +7,16 @@
 //===========================================================================//
 #include "cbase.h"
 #include "decals.h"
-#include "materialsystem/IMaterialVar.h"
+#include "materialsystem/imaterialvar.h"
 #include "ieffects.h"
 #include "fx.h"
 #include "fx_impact.h"
 #include "view.h"
-#include "engine/IStaticPropMgr.h"
+#include "engine/istaticpropmgr.h"
 #include "datacache/imdlcache.h"
 #include "debugoverlay_shared.h"
 #include "c_impact_effects.h"
 #include "tier0/vprof.h"
-#ifdef INFESTED_DLL
-#include "c_asw_fx.h"
-#endif
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -206,6 +203,7 @@ struct ImpactEffect_t
 
 static ImpactEffect_t s_pImpactEffect[26] = 
 {
+#ifndef DOTA_DLL
 	{ NULL,					NULL },							// CHAR_TEX_ANTLION
 	{ NULL,					NULL },							// CHAR_TEX_BLOODYFLESH	
 	{ "impact_concrete",	"impact_concrete_cheap" },		// CHAR_TEX_CONCRETE		
@@ -232,10 +230,12 @@ static ImpactEffect_t s_pImpactEffect[26] =
 	{ NULL,					NULL },							// CHAR_TEX_FAKE		
 	{ "impact_glass",		"impact_glass_cheap" },			// CHAR_TEX_GLASS			
 	{ NULL,					NULL },							// CHAR_TEX_WARPSHIELD	
+#endif
 };
 
-static ImpactEffect_t s_pImpactEffect2[11] = 
+static ImpactEffect_t s_pImpactEffect2[10] = 
 {
+#ifndef DOTA_DLL
 	{ "impact_clay",		"impact_clay_cheap" },			// CHAR_TEX_CLAY
 	{ "impact_plaster",		"impact_plaster_cheap" },		// CHAR_TEX_PLASTER	
 	{ "impact_rock",		"impact_rock_cheap" },			// CHAR_TEX_ROCK		
@@ -246,7 +246,7 @@ static ImpactEffect_t s_pImpactEffect2[11] =
 	{ "impact_paper",		"impact_paper_cheap" },			// CHAR_TEX_PAPER		
 	{ "impact_upholstery",	"impact_upholstery_cheap" },	// CHAR_TEX_UPHOLSTERY				
 	{ "impact_puddle",		"impact_puddle_cheap" },		// CHAR_TEX_PUDDLE
-	{ "impact_metal",		"impact_metal_cheap" },			// CHAR_TEX_STEAM_PIPE
+#endif
 };
 
 static int s_pImpactEffectIndex[ ARRAYSIZE( s_pImpactEffect ) ][2];
@@ -305,17 +305,22 @@ static void PerformNewCustomEffects( const Vector &vecOrigin, trace_t &tr, const
 	ImpactEffect_t *pEffectList;
 	int *pEffectIndex;
 	int nOffset;
-	if ( iMaterial >= 1 && iMaterial <= 11 )
+	if ( iMaterial >= 1 && iMaterial <= 10 )
 	{
 		pEffectList = s_pImpactEffect2;
 		nOffset = 1;
 		pEffectIndex = s_pImpactEffect2Index[iMaterial - nOffset];
 	}
-	else
+	else if ( ( iMaterial >= 'A' ) && ( iMaterial <= 'Z' ) )
 	{
 		pEffectList = s_pImpactEffect;
 		nOffset = 'A';
 		pEffectIndex = s_pImpactEffectIndex[iMaterial - nOffset];
+	}
+	else
+	{
+		DevMsg( "Invalid surface property.  Double-check surfaceproperties_manifest.txt\n" );
+		return;
 	}
 
 	const ImpactEffect_t &effect = pEffectList[ iMaterial - nOffset ];
@@ -339,13 +344,6 @@ static void PerformNewCustomEffects( const Vector &vecOrigin, trace_t &tr, const
 		
 	Vector vecImpactPoint = ( tr.fraction != 1.0f ) ? tr.endpos : vecOrigin;
 	AssertMsg( VectorsAreEqual( vecOrigin, tr.endpos, 1e-1 ), "Impact decal drawn too far from the surface impacted." );
-
-#ifdef INFESTED_DLL	// Randomly spawn a persistent jet of steam
-	if ( iMaterial == CHAR_TEX_STEAM_PIPE )
-	{
-		FX_ASW_Potential_Burst_Pipe( vecImpactPoint, vecReflect, vecShotBackward, tr.plane.normal );
-	}
-#endif
 
 	CSmartPtr<CNewParticleEffect> pEffect = CNewParticleEffect::CreateOrAggregatePrecached( NULL, nEffectIndex, vecImpactPoint );
 	if ( !pEffect->IsValid() )

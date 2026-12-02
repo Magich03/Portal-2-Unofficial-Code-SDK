@@ -13,8 +13,8 @@
 
 
 #include "materialsystem/itexture.h"
-#include "materialsystem/MaterialSystemUtil.h"
-#include "vgui_controls/EditablePanel.h"
+#include "materialsystem/materialsystemutil.h"
+#include "vgui_controls/editablepanel.h"
 
 
 //-----------------------------------------------------------------------------

@@ -13,9 +13,9 @@
 #include "choreoscene.h"
 #include "choreoactor.h"
 #include "vstdlib/random.h"
-#include "engine/IEngineSound.h"
+#include "engine/ienginesound.h"
 #include "tier1/strtools.h"
-#include "KeyValues.h"
+#include "keyvalues.h"
 #include "ai_basenpc.h"
 #include "ai_navigator.h"
 #include "ai_moveprobe.h"
@@ -971,7 +971,7 @@ public:
 		if ( pFolder == NULL )
 		{
 			pFolder = "expressions";
-			
+
 #if defined( PORTAL2 )
 			if ( IsGameConsole() )
 			{
@@ -1103,7 +1103,7 @@ public:
 		m_FileList.AddToTail( pfile );
 
 		// Swap the entire file
-		if ( IsX360() )
+		if ( IsGameConsole() )
 		{
 			CByteswap swap;
 			swap.ActivateByteSwapping( true );

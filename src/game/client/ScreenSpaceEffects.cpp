@@ -5,12 +5,12 @@
 #include "view_scene.h"
 #include "viewrender.h"
 #include "tier0/icommandline.h"
-#include "materialsystem/IMesh.h"
-#include "materialsystem/IMaterial.h"
-#include "materialsystem/IMaterialSystemHardwareConfig.h"
-#include "materialsystem/IMaterialVar.h"
+#include "materialsystem/imesh.h"
+#include "materialsystem/imaterial.h"
+#include "materialsystem/imaterialsystemhardwareconfig.h"
+#include "materialsystem/imaterialvar.h"
 
-#include "ScreenSpaceEffects.h"
+#include "screenspaceeffects.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"

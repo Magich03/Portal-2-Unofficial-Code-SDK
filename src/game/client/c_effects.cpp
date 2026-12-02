@@ -11,13 +11,13 @@
 #include "view.h"
 #include "particles_simple.h"
 #include "env_wind_shared.h"
-#include "engine/IEngineTrace.h"
+#include "engine/ienginetrace.h"
 #include "engine/ivmodelinfo.h"
 #include "precipitation_shared.h"
 #include "fx_water.h"
 #include "c_world.h"
 #include "iviewrender.h"
-#include "engine/IVDebugOverlay.h"
+#include "engine/ivdebugoverlay.h"
 #include "precache_register.h"
 #include "collisionutils.h"
 #include "tier0/vprof.h"
@@ -51,7 +51,6 @@ float GUST_LIFETIME_MAX = 3;
 
 float MIN_SCREENSPACE_RAIN_WIDTH = 1;
 
-#ifndef _XBOX
 ConVar r_RainHack( "r_RainHack", "0", FCVAR_CHEAT );
 ConVar r_RainRadius( "r_RainRadius", "1500", FCVAR_CHEAT );
 ConVar r_RainSideVel( "r_RainSideVel", "130", FCVAR_CHEAT, "How much sideways velocity rain gets." );
@@ -1093,7 +1092,7 @@ void CClient_Precipitation::UpdateParticlePrecip( C_BasePlayer *pPlayer, int nSl
 		//SubFloat( fl4Tolerance, 3 ) = 0.0f;
 
 		bool bInside = ( Result.HitIds[3] != -1 && Result.surface_normal.Vec( 3 ).z < 0.0f );
-		bool bNearby = (  IsAnyNegative ( CmpGeSIMD ( fl4HitIds, Four_Zeros ) ) && IsAnyNegative( CmpGeSIMD( fl4Tolerance, Result.HitDistance ) ) );
+		bool bNearby = (  IsAnyTrue( CmpGeSIMD ( fl4HitIds, Four_Zeros ) ) && IsAnyTrue( CmpGeSIMD( fl4Tolerance, Result.HitDistance ) ) );
 #endif
 
 		if ( bInside || bNearby )
@@ -1545,14 +1544,6 @@ public:
 	bool m_bLevelInitted;
 };
 CPrecipHack g_PrecipHack( "CPrecipHack" );
-
-#else
-
-void DrawPrecipitation()
-{
-}
-
-#endif	// _XBOX
 
 //-----------------------------------------------------------------------------
 // EnvWind - global wind info
@@ -2018,7 +2009,7 @@ private:
 	void CreateSnowFallParticle( const Vector &vecParticleSpawn, int iBBox, C_BasePlayer *pLocalPlayer );
 
 	int StandingInSnowVolume( Vector &vecPoint );
-	void FindSnowVolumes( Vector &vecCenter, float flRadius, Vector &vecEyePos, Vector &vecForward );
+	void FindSnowVolumes( Vector const &vecCenter, float flRadius, Vector const &vecEyePos, Vector const &vecForward );
 
 	void UpdateBounds( const Vector &vecSnowMin, const Vector &vecSnowMax );
 
@@ -2043,7 +2034,7 @@ private:
 
 	bool							m_bRayParticles;
 
-	typedef struct SnowFall_t
+	struct SnowFall_t
 	{
 		PMaterialHandle			m_hMaterial;
 		CClient_Precipitation	*m_pEntity;
@@ -2223,7 +2214,7 @@ int CSnowFallManager::StandingInSnowVolume( Vector &vecPoint )
 // Input  : &vecCenter - 
 //			flRadius - 
 //-----------------------------------------------------------------------------
-void CSnowFallManager::FindSnowVolumes( Vector &vecCenter, float flRadius, Vector &vecEyePos, Vector &vecForward )
+void CSnowFallManager::FindSnowVolumes( Vector const &vecCenter, float flRadius, Vector const &vecEyePos, Vector const &vecForward )
 {
 	// Reset.
 	m_nActiveSnowCount = 0;

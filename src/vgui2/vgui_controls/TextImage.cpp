@@ -13,15 +13,15 @@
 #endif
 #include <assert.h>
 
-#include <vgui/IPanel.h>
-#include <vgui/ISurface.h>
-#include <vgui/IScheme.h>
-#include <vgui/IInput.h>
-#include <vgui/ILocalize.h>
+#include <vgui/ipanel.h>
+#include <vgui/isurface.h>
+#include <vgui/ischeme.h>
+#include <vgui/iinput.h>
+#include <vgui/ilocalize.h>
 #include <keyvalues.h>
 
-#include <vgui_controls/TextImage.h>
-#include <vgui_controls/Controls.h>
+#include <vgui_controls/textimage.h>
+#include <vgui_controls/controls.h>
 
 #include "tier0/dbg.h"
 // memdbgon must be the last include file in a .cpp file!!!
@@ -253,7 +253,7 @@ void TextImage::GetText(char *buffer, int bufferSize)
 //-----------------------------------------------------------------------------
 void TextImage::GetText(wchar_t *buffer, int bufLenInBytes)
 {
-	V_wcsncpy(buffer, _utext, bufLenInBytes );
+	wcsncpy(buffer, _utext, bufLenInBytes / sizeof(wchar_t));
 
 	if ( m_bAllCaps )
 	{

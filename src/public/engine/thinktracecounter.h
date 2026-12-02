@@ -18,26 +18,34 @@
 
 #ifdef THINK_TRACE_COUNTER_COMPILED
 	// create a macro that is true if we are allowed to debug traces during thinks, and compiles out to nothing otherwise.
-	#ifdef _X360
+	#ifdef _GAMECONSOLE
 		#define DEBUG_THINK_TRACE_COUNTER_ALLOWED()  (!IsCert())
 	#else
 		#ifdef THINK_TRACE_COUNTER_COMPILE_FUNCTIONS_ENGINE
 			bool DEBUG_THINK_TRACE_COUNTER_ALLOWED()
 			{
-				// done as a static var to defer initialization until Steam is ready,
-				// but also to have the fastest check at runtime (rather than calling through
-				// the API each time)
-				static bool bIsPublic = GetSteamUniverse() == k_EUniversePublic;
-				return !bIsPublic;
+				#if defined( NO_STEAM )
+					return false;
+				#else
+					// done as a static var to defer initialization until Steam is ready,
+					// but also to have the fastest check at runtime (rather than calling through
+					// the API each time)
+					static bool bIsPublic = GetSteamUniverse() == k_EUniversePublic;
+					return !bIsPublic;
+				#endif
 			}
 		#elif defined( THINK_TRACE_COUNTER_COMPILE_FUNCTIONS_SERVER )
 			bool DEBUG_THINK_TRACE_COUNTER_ALLOWED()
 			{
-				// done as a static var to defer initialization until Steam is ready,
-				// but also to have the fastest check at runtime (rather than calling through
-				// the API each time)
-				static bool bIsPublic = steamapicontext->SteamUtils() != NULL && steamapicontext->SteamUtils()->GetConnectedUniverse() == k_EUniversePublic;
-				return !bIsPublic;
+				#if defined( NO_STEAM )
+					return false;
+				#else
+					// done as a static var to defer initialization until Steam is ready,
+					// but also to have the fastest check at runtime (rather than calling through
+					// the API each time)
+					static bool bIsPublic = steamapicontext->SteamUtils() != NULL && steamapicontext->SteamUtils()->GetConnectedUniverse() == k_EUniversePublic;
+					return !bIsPublic;
+				#endif
 			}
 		#else
 			extern bool DEBUG_THINK_TRACE_COUNTER_ALLOWED();

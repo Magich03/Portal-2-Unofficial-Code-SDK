@@ -11,7 +11,7 @@
 #pragma once
 #endif
 
-#include "Panel.h"
+#include "panel.h"
 #include "utlmap.h"
 #include "utlsymbol.h"
 

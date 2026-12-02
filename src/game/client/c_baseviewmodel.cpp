@@ -16,7 +16,7 @@
 #include "cl_animevent.h"
 #include "eventlist.h"
 #include "tools/bonelist.h"
-#include <KeyValues.h>
+#include <keyvalues.h>
 #include "hltvcamera.h"
 #include "r_efx.h"
 #include "dlight.h"
@@ -29,6 +29,9 @@
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
+#ifdef CSTRIKE_DLL
+	ConVar cl_righthand( "cl_righthand", "1", FCVAR_ARCHIVE, "Use right-handed view models." );
+#endif
 ConVar vm_debug( "vm_debug", "0", FCVAR_CHEAT );
 ConVar vm_draw_always( "vm_draw_always", "0" );
 
@@ -172,10 +175,7 @@ bool C_BaseViewModel::Interpolate( float currentTime )
 		float curtime = pPlayer ? pPlayer->GetFinalPredictedTime() : gpGlobals->curtime;
 		elapsed_time = curtime - m_flAnimTime;
 		// Adjust for interpolated partial frame
-		if ( !engine->IsPaused() )
-		{
-			elapsed_time += ( gpGlobals->interpolation_amount * TICK_INTERVAL );
-		}
+		elapsed_time += ( gpGlobals->interpolation_amount * TICK_INTERVAL );
 	}
 
 	// Prediction errors?	
@@ -202,8 +202,18 @@ bool C_BaseViewModel::Interpolate( float currentTime )
 }
 
 
-bool C_BaseViewModel::ShouldFlipViewModel() // not inline: called from baseviewmodel_shared.cpp
+inline bool C_BaseViewModel::ShouldFlipViewModel()
 {
+#ifdef CSTRIKE_DLL
+	// If cl_righthand is set, then we want them all right-handed.
+	CBaseCombatWeapon *pWeapon = m_hWeapon.Get();
+	if ( pWeapon )
+	{
+		const FileWeaponInfo_t *pInfo = &pWeapon->GetWpnData();
+		return pInfo->m_bAllowFlipping && pInfo->m_bBuiltRightHanded != cl_righthand.GetBool();
+	}
+#endif
+	
 	return false;
 }
 
@@ -256,7 +266,7 @@ bool C_BaseViewModel::ShouldDraw()
 				 HLTVCamera()->GetPrimaryTarget() == GetOwner()	);
 	}
 #if defined( REPLAY_ENABLED )
-	else if ( false )
+	else if ( engine->IsReplay() )
 	{
 		return ( ReplayCamera()->GetMode() == OBS_MODE_IN_EYE &&
 				 ReplayCamera()->GetPrimaryTarget() == GetOwner() );
@@ -267,51 +277,19 @@ bool C_BaseViewModel::ShouldDraw()
 		Assert( !IsEffectActive( EF_NODRAW ) );
 		Assert(	GetRenderMode() != kRenderNone );
 
-		if ( vm_draw_always.GetBool() )
-			return true;
-		if ( GetOwner() != C_BasePlayer::GetLocalPlayer() )
-			return false;
-
 		return BaseClass::ShouldDraw();
 	}
 }
 
 bool C_BaseViewModel::ShouldSuppressForSplitScreenPlayer( int nSlot )
 {
-	if ( vm_draw_always.GetBool() )
-	{
-		if ( vm_draw_always.GetInt() == 1 )
-		{
-			return false;
-		}
-		return true;
-	}
-
 	if ( BaseClass::ShouldSuppressForSplitScreenPlayer( nSlot ) )
-	{
 		return true;
-	}
-	
-	C_BasePlayer *pLocalPlayer = C_BasePlayer::GetLocalPlayer( nSlot );
-	C_BasePlayer *pOwner = ToBasePlayer( GetOwner() );
 
-	// We supress viewing of the view model if we are not looking through the eyes of the player who owns that view model.
-	// We still need to call animation updates on this view model.
-	if ( pOwner == pLocalPlayer )
-	{
+	if ( vm_draw_always.GetBool() )
 		return false;
-	}
 
-	C_BasePlayer *pObserverTarget = ToBasePlayer( pLocalPlayer->GetObserverTarget() );
-
-	if ( pOwner == pObserverTarget )
-	{
-		// [msmith] We only ever want to draw viewmodels if the player who owns this split screen is in the OBS_MODE_IN_EYE observer mode for view models.
-		return ( OBS_MODE_IN_EYE != pLocalPlayer->GetObserverMode() );
-	}
-
-	return true;
-
+	return ( GetOwner() != C_BasePlayer::GetLocalPlayer( nSlot ) );
 }
 
 //-----------------------------------------------------------------------------
@@ -322,26 +300,9 @@ int C_BaseViewModel::DrawModel( int flags, const RenderableInstance_t &instance 
 {
 	if ( !m_bReadyToDraw )
 		return 0;
-	
+
 	if ( !UpdateBlending( flags, instance ) )
 		return 0;
-
-	if ( flags & STUDIO_RENDER )
-	{
-		// Determine blending amount and tell engine
-		float blend = (float)( instance.m_nAlpha / 255.0f );
-
-		// Totally gone
-		if ( blend <= 0.0f )
-			return 0;
-
-		// Tell engine
-		render->SetBlend( blend );
-
-		float color[3];
-		GetColorModulation( color );
-		render->SetColorModulation(	color );
-	}
 	
 	CMatRenderContextPtr pRenderContext( materials );
 	
@@ -434,7 +395,7 @@ int C_BaseViewModel::DrawModel( int flags, const RenderableInstance_t &instance 
 //-----------------------------------------------------------------------------
 // Purpose: Called by the player when the player's overriding the viewmodel drawing. Avoids infinite recursion.
 //-----------------------------------------------------------------------------
-int C_BaseViewModel::DrawOverriddenViewmodel( int flags, const RenderableInstance_t &instance )
+int C_BaseViewModel::DrawOverriddenViewmodel( C_BaseViewModel *pViewmodel, int flags, const RenderableInstance_t &instance )
 {
 	return BaseClass::DrawModel( flags, instance );
 }

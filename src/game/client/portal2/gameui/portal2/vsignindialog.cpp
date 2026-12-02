@@ -4,13 +4,13 @@
 //
 //=====================================================================================//
 
-#include "VSignInDialog.h"
-#include "VAttractScreen.h"
-#include "VFooterPanel.h"
-#include "tier1/KeyValues.h"
-#include "vgui_controls/Label.h"
-#include "vgui_controls/Button.h"
-#include "vgui/ILocalize.h"
+#include "vsignindialog.h"
+#include "vattractscreen.h"
+#include "vfooterpanel.h"
+#include "tier1/keyvalues.h"
+#include "vgui_controls/label.h"
+#include "vgui_controls/button.h"
+#include "vgui/ilocalize.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -95,6 +95,7 @@ void SignInDialog::OnKeyCodePressed( vgui::KeyCode code )
 	switch( GetBaseButtonCode( code ) )
 	{
 	case KEY_XBUTTON_B:
+	case STEAMCONTROLLER_B:
 		NavigateBack( 0 );
 		break;
 	default:

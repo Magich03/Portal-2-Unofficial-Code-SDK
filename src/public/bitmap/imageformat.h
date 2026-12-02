@@ -17,6 +17,7 @@
 
 #include "bitmap/imageformat_declarations.h"
 
+
 //-----------------------------------------------------------------------------
 // Color structures
 //-----------------------------------------------------------------------------
@@ -34,7 +35,11 @@ template< int nBitCount > FORCEINLINE int ConvertTo10Bit( int x )
 	case 4:
 		return ( x << 6 ) | ( x << 2 ) | ( x >> 2 );
 	default:
+#if defined(POSIX) || defined(_PS3)
+		return ( x << ( 10 - nBitCount ) ) | ( x >> MAX( 0, MIN( 32, ( nBitCount - ( 10 - nBitCount ) ) ) ) );
+#else // !_PS3
 		return ( x << ( 10 - nBitCount ) ) | ( x >> ( nBitCount - ( 10 - nBitCount ) ) );
+#endif
 	}
 }
 #pragma warning ( default : 4293 )
@@ -246,6 +251,9 @@ struct BGRX8888_t
 // 360 uses this structure for x86 dxt decoding
 #if defined( _X360 )
 #pragma bitfield_order( push, lsb_to_msb )
+#elif defined( _PS3 )
+#pragma ms_struct on
+#pragma reverse_bitfields on
 #endif
 struct BGR565_t
 {
@@ -275,6 +283,9 @@ struct BGR565_t
 };
 #if defined( _X360 )
 #pragma bitfield_order( pop )
+#elif defined( _PS3 )
+#pragma ms_struct off
+#pragma reverse_bitfields off
 #endif
 
 struct BGRA5551_t
@@ -407,6 +418,16 @@ struct KernelInfo_t
 	int m_nDiameter;
 };
 
+//-----------------------------------------------------------------------------
+// Indicates the target console type that a given operation is for.
+// (e.g. you may be running on the PC but you're generating textures
+// for X360 or PS3, so IsPC, IsX360, etc. do not work)
+//-----------------------------------------------------------------------------
+enum VtfConsoleFormatType_t
+{
+	VTF_CONSOLE_360,
+	VTF_CONSOLE_PS3
+};
 
 //-----------------------------------------------------------------------------
 // Various methods related to pixelmaps and color formats
@@ -445,8 +466,8 @@ namespace ImageLoader
 							 int width, int height, int srcStride = 0, int dstStride = 0 );
 
 	// must be used in conjunction with ConvertImageFormat() to pre-swap and post-swap
-	void PreConvertSwapImageData( unsigned char *pImageData, int nImageSize, ImageFormat imageFormat, int width = 0, int stride = 0 );
-	void PostConvertSwapImageData( unsigned char *pImageData, int nImageSize, ImageFormat imageFormat, int width = 0, int stride = 0 );
+	void PreConvertSwapImageData( unsigned char *pImageData, int nImageSize, ImageFormat imageFormat, VtfConsoleFormatType_t targetConsole, int width = 0, int stride = 0 );
+	void PostConvertSwapImageData( unsigned char *pImageData, int nImageSize, ImageFormat imageFormat, VtfConsoleFormatType_t targetConsole, int width = 0, int stride = 0 );
 	void ByteSwapImageData( unsigned char *pImageData, int nImageSize, ImageFormat imageFormat, int width = 0, int stride = 0 );
 	bool IsFormatValidForConversion( ImageFormat fmt );
 

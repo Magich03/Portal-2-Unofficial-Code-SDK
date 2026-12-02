@@ -3,6 +3,7 @@
 // Purpose:
 //
 //=============================================================================//
+#ifndef _PS3
 #if !defined(_STATIC_LINKED) || defined(_SHARED_LIB)
 
 #include "stdlib.h"
@@ -21,7 +22,8 @@ void __cdecl srand(unsigned int)
 
 int __cdecl rand()
 {
-	return RandomInt( 0, 0x7fff );
+	return RandomInt( 0, VALVE_RAND_MAX );
 }
 
 #endif // !_STATIC_LINKED || _SHARED_LIB
+#endif // PS3

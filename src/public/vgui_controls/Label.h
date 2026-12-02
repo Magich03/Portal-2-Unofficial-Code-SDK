@@ -14,8 +14,8 @@
 
 #include "utlvector.h"
 #include "vgui/vgui.h"
-#include "vgui_controls/Panel.h"
-#include "vgui_controls/PHandle.h"
+#include "vgui_controls/panel.h"
+#include "vgui_controls/phandle.h"
 #include "dmxloader/dmxelement.h"
 
 namespace vgui
@@ -45,8 +45,8 @@ public:
 	virtual void SetText(const wchar_t *unicodeString, bool bClearUnlocalizedSymbol = false );
 
 	// Get the current text
-	virtual void GetText(OUT_Z_BYTECAP(bufferLen) char *textOut, int bufferLen);
-	virtual void GetText(OUT_Z_BYTECAP(bufLenInBytes) wchar_t *textOut, int bufLenInBytes);
+	virtual void GetText(char *textOut, int bufferLen);
+	virtual void GetText(wchar_t *textOut, int bufLenInBytes);
 
 	// Content alignment
 	// Get the size of the content within the label

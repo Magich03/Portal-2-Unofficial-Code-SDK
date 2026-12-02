@@ -4,13 +4,13 @@
 //
 //=====================================================================================//
 
-#include "VGenericWaitScreen.h"
-#include "EngineInterface.h"
-#include "tier1/KeyValues.h"
+#include "vgenericwaitscreen.h"
+#include "engineinterface.h"
+#include "tier1/keyvalues.h"
 
-#include "vgui_controls/Label.h"
-#include "vgui_controls/Button.h"
-#include "vgui_controls/ImagePanel.h"
+#include "vgui_controls/label.h"
+#include "vgui_controls/button.h"
+#include "vgui_controls/imagepanel.h"
 
 #include "vfooterpanel.h"
 
@@ -153,6 +153,10 @@ void GenericWaitScreen::ClearData()
 	m_MsgMaxDisplayTime = 0.0f;
 	m_pfnMaxTimeOut = NULL;
 	m_bClose = false;
+
+#if defined( PORTAL2_PUZZLEMAKER )
+	m_hTargetFileHandle = k_UGCHandleInvalid;
+#endif // PORTAL2_PUZZLEMAKER
 }
 
 void GenericWaitScreen::OnThink()
@@ -195,6 +199,7 @@ void GenericWaitScreen::OnKeyCodePressed(vgui::KeyCode code)
 	switch( GetBaseButtonCode( code ) )
 	{
 	case KEY_XBUTTON_B:
+	case STEAMCONTROLLER_B:
 		if ( m_pAsyncOperationAbortable &&
 			 AOS_RUNNING == m_pAsyncOperationAbortable->GetState() )
 		{

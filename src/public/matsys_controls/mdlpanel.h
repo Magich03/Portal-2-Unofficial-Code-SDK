@@ -12,7 +12,7 @@
 #endif
 
 
-#include "vgui_controls/Panel.h"
+#include "vgui_controls/panel.h"
 #include "datacache/imdlcache.h"
 #include "materialsystem/materialsystemutil.h"
 #include "matsys_controls/potterywheelpanel.h"
@@ -46,8 +46,8 @@ public:
 	virtual void OnTick();
 
 	// Sets the current mdl
-	virtual void SetMDL( MDLHandle_t handle );
-	virtual void SetMDL( const char *pMDLName );
+	virtual void SetMDL( MDLHandle_t handle, void *pProxyData = NULL );
+	virtual void SetMDL( const char *pMDLName, void *pProxyData = NULL );
 
 	// Sets the camera to look at the model
 	void LookAtMDL( );
@@ -77,10 +77,12 @@ public:
 	void SetModelAnglesAndPosition( const QAngle &angRot, const Vector &vecPos );
 
 	// Attached models.
-	void	SetMergeMDL( MDLHandle_t handle );
-	void	SetMergeMDL( const char *pMDLName );
+	void	SetMergeMDL( MDLHandle_t handle, void *pProxyData = NULL );
+	MDLHandle_t SetMergeMDL( const char *pMDLName, void *pProxyData = NULL );
 	int		GetMergeMDLIndex( MDLHandle_t handle );
+	CMDL	*GetMergeMDL(MDLHandle_t handle );
 	void	ClearMergeMDLs( void );
+
 
 protected:
 
@@ -93,6 +95,10 @@ protected:
 	MDLData_t				m_RootMDL;
 	CUtlVector<MDLData_t>	m_aMergeMDLs;
 
+	float	m_PoseParameters[ MAXSTUDIOPOSEPARAM ];
+	CTextureReference m_DefaultEnvCubemap;
+	CTextureReference m_DefaultHDREnvCubemap;
+
 private:
 	// paint it!
 	void OnPaint3D();
@@ -101,16 +107,11 @@ private:
 	void DrawCollisionModel();
 	void UpdateStudioRenderConfig( void );
 
-	CTextureReference m_DefaultEnvCubemap;
-	CTextureReference m_DefaultHDREnvCubemap;
-
 	bool	m_bDrawCollisionModel : 1;
 	bool	m_bGroundGrid : 1;
 	bool	m_bLockView : 1;
 	bool	m_bWireFrame : 1;
 	bool	m_bLookAtCamera : 1;
-
-	float	m_PoseParameters[ MAXSTUDIOPOSEPARAM ];
 
 	static const int MAX_SEQUENCE_LAYERS = 8;
 	int					m_nNumSequenceLayers;

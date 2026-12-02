@@ -10,10 +10,10 @@
 #pragma once
 
 
-#include <vgui_controls/Label.h>
-//#include "VGUI_Bitmap.h"
-#include <vgui_controls/Button.h>
-#include <vgui_controls/Image.h>
+#include <vgui_controls/label.h>
+//#include "vgui_bitmap.h"
+#include <vgui_controls/button.h>
+#include <vgui_controls/image.h>
 #include "voice_common.h"
 #include "voice_banmgr.h"
 #include "hudelement.h"
@@ -98,7 +98,6 @@ public:
 
 	// Call from the HUD_CreateEntities function so it can add sprites above player heads.
 	void	DrawHeadLabels();
-	void	SetHeadLabelOffset( float offset );
 	float	GetHeadLabelOffset( void ) const;
 	void	SetHeadLabelsDisabled( bool bDisabled ) { m_bHeadLabelsDisabled = bDisabled; }
 
@@ -190,6 +189,8 @@ private:
 	bool				m_bHeadLabelsDisabled;
 
 	CountdownTimer		m_bAboveThresholdTimer[ MAX_SPLITSCREEN_CLIENTS ];
+	float				m_flTalkTime[ VOICE_MAX_PLAYERS ];
+	float				m_flTimeLastUpdate[ VOICE_MAX_PLAYERS ];
 };
 
 //-----------------------------------------------------------------------------

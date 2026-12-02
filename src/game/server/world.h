@@ -66,7 +66,7 @@ public:
 	bool IsColdWorld( void );
 
 	int GetTimeOfDay()	{ return m_iTimeOfDay; }
-	
+
 #ifdef PORTAL2
 	virtual int Restore( IRestore &restore );
 	int GetMaxBlobCount() const { return m_nMaxBlobCount; }
@@ -91,16 +91,10 @@ private:
 	CNetworkVar( bool, m_bColdWorld );
 	CNetworkVar( int, m_iTimeOfDay );
 	bool m_bDisplayTitle;
-	
+
 #ifdef PORTAL2
 	CNetworkVar( int, m_nMaxBlobCount );
 #endif
-
-	// IVEngineClient is missing the HasPaintMap() function, so we must network it.
-	// Not that it matters much, but this technically doesn't need
-	// to be in a portal 2 ifdef since it's engine controlled.
-	CNetworkVar( bool, m_bHasPaintMap );
-
 };
 
 

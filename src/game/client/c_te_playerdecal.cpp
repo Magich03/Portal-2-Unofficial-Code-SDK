@@ -11,7 +11,7 @@
 #include "iefx.h"
 #include "fx.h"
 #include "decals.h"
-#include "materialsystem/IMaterialSystem.h"
+#include "materialsystem/imaterialsystem.h"
 #include "filesystem.h"
 #include "materialsystem/imaterial.h"
 #include "materialsystem/itexture.h"
@@ -24,8 +24,8 @@
 
 static ConVar cl_playerspraydisable( "cl_playerspraydisable", "0", FCVAR_CLIENTDLL | FCVAR_ARCHIVE, "Disable player sprays." );
 
-#ifndef _XBOX
 PRECACHE_REGISTER_BEGIN( GLOBAL, PrecachePlayerDecal )
+#ifndef DOTA_DLL
 PRECACHE( MATERIAL, "decals/playerlogo01" )
 #if !defined(HL2_DLL)
 PRECACHE( MATERIAL, "decals/playerlogo02" )
@@ -102,8 +102,8 @@ PRECACHE( MATERIAL, "decals/playerlogo62" )
 PRECACHE( MATERIAL, "decals/playerlogo63" )
 PRECACHE( MATERIAL, "decals/playerlogo64" )
 #endif
-PRECACHE_REGISTER_END()
 #endif
+PRECACHE_REGISTER_END()
 
 //-----------------------------------------------------------------------------
 // Purpose: Player Decal TE
@@ -244,7 +244,6 @@ void TE_PlayerDecal( IRecipientFilter& filter, float delay,
 //-----------------------------------------------------------------------------
 void C_TEPlayerDecal::PostDataUpdate( DataUpdateType_t updateType )
 {
-#ifndef _XBOX
 	VPROF( "C_TEPlayerDecal::PostDataUpdate" );
 
 	// Decals disabled?
@@ -253,7 +252,6 @@ void C_TEPlayerDecal::PostDataUpdate( DataUpdateType_t updateType )
 
 	CLocalPlayerFilter filter;
 	TE_PlayerDecal(  filter, 0.0f, &m_vecOrigin, m_nPlayer, m_nEntity );
-#endif
 }
 
 IMPLEMENT_CLIENTCLASS_EVENT_DT(C_TEPlayerDecal, DT_TEPlayerDecal, CTEPlayerDecal)

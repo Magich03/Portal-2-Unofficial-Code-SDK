@@ -151,37 +151,31 @@ void CClientAlphaProperty::SetFade( float flGlobalFadeScale, float flDistFadeSta
 }
 
 
-//-----------------------------------------------------------------------------
-// Computes alpha value based on render fx
-//-----------------------------------------------------------------------------
-uint8 CClientAlphaProperty::ComputeRenderAlpha( ) const
+int CClientAlphaProperty::ComputeRenderEffectBlend( int nRenderEffect ) const
 {
-	if ( m_nRenderMode == kRenderNone || m_nRenderMode == kRenderEnvironmental )
-		return 0;
-
-	int blend = 0;
+	int nBlend = 0;
 	float flOffset = ((int)m_nDesyncOffset) * 363.0;// Use ent index to de-sync these fx
 
-	switch( m_nRenderFX ) 
+	switch( nRenderEffect ) 
 	{
 	case kRenderFxPulseSlowWide:
-		blend = m_nAlpha + 0x40 * sin( gpGlobals->curtime * 2 + flOffset );	
+		nBlend = m_nAlpha + 0x40 * sin( gpGlobals->curtime * 2 + flOffset );	
 		break;
 
 	case kRenderFxPulseFastWide:
-		blend = m_nAlpha + 0x40 * sin( gpGlobals->curtime * 8 + flOffset );
+		nBlend = m_nAlpha + 0x40 * sin( gpGlobals->curtime * 8 + flOffset );
 		break;
 
 	case kRenderFxPulseFastWider:
-		blend = ( 0xff * fabs(sin( gpGlobals->curtime * 12 + flOffset ) ) );
+		nBlend = ( 0xff * fabs(sin( gpGlobals->curtime * 12 + flOffset ) ) );
 		break;
 
 	case kRenderFxPulseSlow:
-		blend = m_nAlpha + 0x10 * sin( gpGlobals->curtime * 2 + flOffset );
+		nBlend = m_nAlpha + 0x10 * sin( gpGlobals->curtime * 2 + flOffset );
 		break;
 
 	case kRenderFxPulseFast:
-		blend = m_nAlpha + 0x10 * sin( gpGlobals->curtime * 8 + flOffset );
+		nBlend = m_nAlpha + 0x10 * sin( gpGlobals->curtime * 8 + flOffset );
 		break;
 
 	case kRenderFxFadeOut:
@@ -191,7 +185,7 @@ uint8 CClientAlphaProperty::ComputeRenderAlpha( ) const
 			float flElapsed = gpGlobals->curtime - m_flRenderFxStartTime;
 			float flVal = RemapValClamped( flElapsed, 0, m_flRenderFxDuration, m_nAlpha, 0 );
 			flVal = clamp( flVal, 0, 255 );
-			blend = (int)flVal;
+			nBlend = (int)flVal;
 		}
 		break;
 
@@ -202,48 +196,67 @@ uint8 CClientAlphaProperty::ComputeRenderAlpha( ) const
 			float flElapsed = gpGlobals->curtime - m_flRenderFxStartTime;
 			float flVal = RemapValClamped( flElapsed, 0, m_flRenderFxDuration, 0, m_nAlpha );
 			flVal = clamp( flVal, 0, 255 );
-			blend = (int)flVal;
+			nBlend = (int)flVal;
 		}
 		break;
 
 	case kRenderFxStrobeSlow:
-		blend = 20 * sin( gpGlobals->curtime * 4 + flOffset );
-		blend = ( blend < 0 ) ? 0 : m_nAlpha;
+		nBlend = 20 * sin( gpGlobals->curtime * 4 + flOffset );
+		nBlend = ( nBlend < 0 ) ? 0 : m_nAlpha;
 		break;
 
 	case kRenderFxStrobeFast:
-		blend = 20 * sin( gpGlobals->curtime * 16 + flOffset );
-		blend = ( blend < 0 ) ? 0 : m_nAlpha;
+		nBlend = 20 * sin( gpGlobals->curtime * 16 + flOffset );
+		nBlend = ( nBlend < 0 ) ? 0 : m_nAlpha;
 		break;
 
 	case kRenderFxStrobeFaster:
-		blend = 20 * sin( gpGlobals->curtime * 36 + flOffset );
-		blend = ( blend < 0 ) ? 0 : m_nAlpha;
+		nBlend = 20 * sin( gpGlobals->curtime * 36 + flOffset );
+		nBlend = ( nBlend < 0 ) ? 0 : m_nAlpha;
 		break;
 
 	case kRenderFxFlickerSlow:
-		blend = 20 * (sin( gpGlobals->curtime * 2 ) + sin( gpGlobals->curtime * 17 + flOffset ));
-		blend = ( blend < 0 ) ? 0 : m_nAlpha;
+		nBlend = 20 * (sin( gpGlobals->curtime * 2 ) + sin( gpGlobals->curtime * 17 + flOffset ));
+		nBlend = ( nBlend < 0 ) ? 0 : m_nAlpha;
 		break;
 
 	case kRenderFxFlickerFast:
-		blend = 20 * (sin( gpGlobals->curtime * 16 ) + sin( gpGlobals->curtime * 23 + flOffset ));
-		blend = ( blend < 0 ) ? 0 : m_nAlpha;
+		nBlend = 20 * (sin( gpGlobals->curtime * 16 ) + sin( gpGlobals->curtime * 23 + flOffset ));
+		nBlend = ( nBlend < 0 ) ? 0 : m_nAlpha;
 		break;
 
 	case kRenderFxNone:
 	default:
-		blend = ( m_nRenderMode == kRenderNormal ) ? 255 : m_nAlpha;
+		nBlend = ( m_nRenderMode == kRenderNormal ) ? 255 : m_nAlpha;
 		break;	
 	}
+	return nBlend;
+}
 
-	blend = clamp( blend, 0, 255 );
+//-----------------------------------------------------------------------------
+// Computes alpha value based on render fx
+//-----------------------------------------------------------------------------
+uint8 CClientAlphaProperty::ComputeRenderAlpha( ) const
+{
+	if ( m_nRenderMode == kRenderNone || m_nRenderMode == kRenderEnvironmental )
+		return 0;
+
+	int nBlend = 0;
+
+	if ( m_nRenderFX > kRenderNone && m_nRenderFX < kRenderFxMax )
+	{
+		nBlend = ComputeRenderEffectBlend( m_nRenderFX );
+	}
+	else
+	{
+		nBlend = ( m_nRenderMode == kRenderNormal ) ? 255 : m_nAlpha;
+	}
 
 	if ( m_bAlphaOverride )
 	{
-		blend = m_pOuter->GetClientRenderable()->OverrideAlphaModulation( m_nAlpha );
-		blend = clamp( blend, 0, 255 );
+		nBlend = m_pOuter->GetClientRenderable()->OverrideAlphaModulation( m_nAlpha );
 	}
+	nBlend = clamp( nBlend, 0, 255 );
 
-	return blend;
+	return nBlend;
 }

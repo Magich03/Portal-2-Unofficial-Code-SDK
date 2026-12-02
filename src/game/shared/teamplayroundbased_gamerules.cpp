@@ -10,7 +10,7 @@
 
 #ifdef CLIENT_DLL
 	#include "iclientmode.h"
-	#include <vgui_controls/AnimationController.h>
+	#include <vgui_controls/animationcontroller.h>
 	#include <igameevents.h>
 	#include "c_team.h"
 
@@ -499,7 +499,7 @@ void CTeamplayRoundBasedRules::Think( void )
 		// check to see if we should change levels now
 		if ( m_flIntermissionEndTime && ( m_flIntermissionEndTime < gpGlobals->curtime ) )
 		{
-			if ( !IsX360() )
+			if ( !IsGameConsole() )
 			{
 				ChangeLevel(); // intermission is over
 			}
@@ -2695,9 +2695,12 @@ string_t CTeamplayRoundBasedRules::GetLastPlayedRound( void )
 //-----------------------------------------------------------------------------
 CTeamRoundTimer *CTeamplayRoundBasedRules::GetActiveRoundTimer( void )
 {
-
+#ifdef TF_DLL
+	int iTimerEntIndex = ObjectiveResource()->GetTimerInHUD();
+	return ( dynamic_cast<CTeamRoundTimer *>( UTIL_EntityByIndex( iTimerEntIndex ) ) );
+#else
 	return NULL;
-
+#endif
 }
 
 #endif // GAME_DLL

@@ -4,25 +4,25 @@
 //
 //=====================================================================================//
 
-#include "EngineInterface.h"
-#include "VGenericPanelList.h"
-#include "KeyValues.h"
-#include "VFooterPanel.h"
+#include "engineinterface.h"
+#include "vgenericpanellist.h"
+#include "keyvalues.h"
+#include "vfooterpanel.h"
 #include "fmtstr.h"
 
-#include "vgui/IBorder.h"
-#include "vgui_controls/Label.h"
-#include "vgui_controls/Button.h"
-#include "vgui_controls/Divider.h"
-#include "vgui_controls/CheckButton.h"
-#include "vgui_controls/ImagePanel.h"
-#include "vgui_controls/ProgressBar.h"
-#include "vgui_controls/Label.h"
-#include "vgui_controls/TextImage.h"
+#include "vgui/iborder.h"
+#include "vgui_controls/label.h"
+#include "vgui_controls/button.h"
+#include "vgui_controls/divider.h"
+#include "vgui_controls/checkbutton.h"
+#include "vgui_controls/imagepanel.h"
+#include "vgui_controls/progressbar.h"
+#include "vgui_controls/label.h"
+#include "vgui_controls/textimage.h"
 
-#include "FileSystem.h"
+#include "filesystem.h"
 
-#include "VAchievements.h"
+#include "vachievements.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -674,6 +674,7 @@ void Achievements::OnKeyCodePressed(KeyCode code)
 	switch( GetBaseButtonCode( code ) )
 	{
 	case KEY_XBUTTON_Y:
+	case STEAMCONTROLLER_Y:
 		ToggleDisplayType( !m_bShowingAssets );
 		break;
 	}

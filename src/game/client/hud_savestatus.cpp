@@ -9,8 +9,8 @@
 #include "hud_savestatus.h"
 #include "iclientmode.h"
 #include "view.h"
-#include "vgui_controls/Controls.h"
-#include "vgui_controls/EditablePanel.h"
+#include "vgui_controls/controls.h"
+#include "vgui_controls/editablepanel.h"
 #include "engineinterface.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -103,7 +103,7 @@ bool CHudSaveStatus::ShouldDraw()
 #ifdef _GAMECONSOLE
 	ASSERT_LOCAL_PLAYER_RESOLVABLE();
 	int nSlot = GET_ACTIVE_SPLITSCREEN_SLOT();
-	if ( XBX_GetUserId( nSlot ) != ( int )XBX_GetPrimaryUserId() )
+	if ( XBX_GetUserId( nSlot ) != XBX_GetPrimaryUserId() )
 	{
 		return false;
 	}
@@ -119,8 +119,6 @@ bool CHudSaveStatus::ShouldDraw()
 
 	// notify on autosaves, except autosavedangerous
 	// autosavedangerous notifications are suppressed until marked safe, and might get discarded
-
-#if 0
 	if ( engine->IsSaveInProgress() && 
 		!engine->IsAutoSaveDangerousInProgress() && 
 		!( IsPC() && engine->IsAutoSaveInProgress() ) ) 
@@ -138,13 +136,6 @@ bool CHudSaveStatus::ShouldDraw()
 		{
 			bNeedsDraw = true;
 		}
-	}
-#endif
-
-	// Once SaveStarted turned the element on, keep it visible while the engine is saving
-	if ( m_flSaveStartedTime && engine->IsSaveInProgress() )
-	{
-		bNeedsDraw = true;
 	}
 
 #if defined( _PS3 )
@@ -262,9 +253,7 @@ void CHudSaveStatus::SaveStarted()
 {
 	// external event to force the hud element to draw
 	// will automatically time out and go away
-	// The hud message still fires if save_disable is turned on, so check that here
-	ConVarRef save_disable("save_disable");
-	if ( !m_flSaveStartedTime && !save_disable.GetBool() )
+	if ( !m_flSaveStartedTime )
 	{
 		m_flSaveStartedTime = Plat_FloatTime();
 	}

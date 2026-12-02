@@ -31,9 +31,10 @@
 #include "portalrender.h"
 #endif
 
+
 extern ConVar cl_particleeffect_aabb_buffer;
 extern ConVar cl_particles_show_bbox;
-
+ConVar cl_particles_show_controlpoints( "cl_particles_show_controlpoints", "0", FCVAR_CHEAT );
 
 //-----------------------------------------------------------------------------
 // Constructor, destructor
@@ -280,6 +281,16 @@ void CNewParticleEffect::NotifyRemove()
 int CNewParticleEffect::IsReleased()
 {
 	return m_RefCount == 0;
+}
+
+
+void CNewParticleEffect::SetOwner( CBaseEntity *pOwner ) 
+{ 
+	if ( m_hOwner.Get()	!= pOwner )
+	{
+		m_hOwner = pOwner; 
+		ClientLeafSystem()->RenderInFastReflections( RenderHandle(), pOwner ? pOwner->IsRenderingInFastReflections() : false );
+	}
 }
 
 
@@ -598,15 +609,14 @@ int CNewParticleEffect::DrawModel( int flags, const RenderableInstance_t &instan
 	int nViewRecursionLevel = 0;
 #ifdef PORTAL
 	nViewRecursionLevel = g_pPortalRender->GetViewRecursionLevel();
-#if 0 // Not supported by the particle library
 	if ( m_pDef->GetMaxRecursionDepth() < nViewRecursionLevel )
 	{
 		//DevMsg( "---Aborted at Particle Portal Recursion Level : %d - Max : %d\n", g_pPortalRender->GetViewRecursionLevel(), m_pDef->GetMaxRecursionDepth() );
 		return 0;
 	}
 #endif
-#endif
 
+	
 	// do distance cull check here. We do it here instead of in particles so we can easily only do
 	// it for root objects, not bothering to cull children individually
 	CMatRenderContextPtr pRenderContext( materials );
@@ -617,7 +627,7 @@ int CNewParticleEffect::DrawModel( int flags, const RenderableInstance_t &instan
 		if ( ( CalcSqrDistanceToAABB( m_MinBounds, m_MaxBounds, vecCamera ) > ( m_pDef->m_flMaxDrawDistance * m_pDef->m_flMaxDrawDistance ) ) )
 			return 0;
 	}
-	
+
 	if ( m_pDef->IsViewModelEffect() )
 	{
 		C_BasePlayer* pPlayer = C_BasePlayer::GetLocalPlayer();
@@ -631,20 +641,19 @@ int CNewParticleEffect::DrawModel( int flags, const RenderableInstance_t &instan
 
 	if ( ( flags & STUDIO_TRANSPARENCY ) || !IsBatchable() || !m_pDef->IsDrawnThroughLeafSystem() )
 	{
-		//int viewentity = render->GetViewEntity();
 		C_BaseEntity *pCameraObject = GetSplitScreenViewPlayer();
 		if( ((C_BasePlayer *)pCameraObject)->GetViewEntity() )
 		{
 			pCameraObject = ((C_BasePlayer *)pCameraObject)->GetViewEntity();
 		}
 
-		C_BaseEntity *pSkipRenderObject = ( m_pDef->m_nSkipRenderControlPoint != -1 ) ? GetControlPointEntity( m_pDef->m_nSkipRenderControlPoint ).Get() : nullptr;
-		C_BaseEntity *pAllowRenderObject = ( m_pDef->m_nAllowRenderControlPoint != -1 ) ? GetControlPointEntity( m_pDef->m_nAllowRenderControlPoint ).Get() : nullptr;
+		C_BaseEntity *pSkipRenderObject = ( m_pDef->m_nSkipRenderControlPoint != -1? GetControlPointEntity(  m_pDef->m_nSkipRenderControlPoint ) : 0 );
+		C_BaseEntity *pAllowRenderObject = ( m_pDef->m_nAllowRenderControlPoint != -1? GetControlPointEntity( m_pDef->m_nAllowRenderControlPoint ) : 0 );
 		if ( pSkipRenderObject && ( pSkipRenderObject->IsBaseCombatWeapon() || ( pSkipRenderObject->GetBaseAnimating() && pSkipRenderObject->GetBaseAnimating()->IsViewModel() ) ) )
 			pSkipRenderObject = pSkipRenderObject->GetOwnerEntity();
 		if ( pAllowRenderObject && ( pAllowRenderObject->IsBaseCombatWeapon() || ( pAllowRenderObject->GetBaseAnimating() && pAllowRenderObject->GetBaseAnimating()->IsViewModel() ) ) )
 			pAllowRenderObject = pAllowRenderObject->GetOwnerEntity();
-		
+
 		// apply logic that lets you skip rendering a system if the camera is attached to its entity
 		if ( pCameraObject )
 		{
@@ -672,8 +681,7 @@ int CNewParticleEffect::DrawModel( int flags, const RenderableInstance_t &instan
 		pRenderContext->MatrixMode( MATERIAL_MODEL );
 		pRenderContext->PushMatrix();
 		pRenderContext->LoadIdentity();
-		Render( pRenderContext, vecDiffuseModulation, ( flags & STUDIO_TRANSPARENCY ) ? IsTwoPass() : false, pCameraObject );
-		// NOTE: If your call stack leads here, then it's because C_PortalBlast is being fucky, we need to fix that class asap!
+		Render( nViewRecursionLevel, pRenderContext, vecDiffuseModulation, ( flags & STUDIO_TRANSPARENCY ) ? IsTwoPass() : false, pCameraObject );
 		pRenderContext->MatrixMode( MATERIAL_MODEL );
 		pRenderContext->PopMatrix();
 	}
@@ -706,6 +714,21 @@ int CNewParticleEffect::DrawModel( int flags, const RenderableInstance_t &instan
 		debugoverlay->AddTextOverlayRGB( center, 0, 0, r, g, 0, 64, "%s:(%d)", GetEffectName(),
 										 m_nActiveParticles );
 	}
+	if ( cl_particles_show_controlpoints.GetBool() )
+	{
+		for ( int i = 0; i < MAX_PARTICLE_CONTROL_POINTS; ++i )
+		{
+			if ( ReadsControlPoint( i ) )
+			{
+				Vector vecPos = GetControlPointAtCurrentTime( i );
+				Vector vecForward, vecRight, vecUp;
+				GetControlPointOrientationAtCurrentTime( i, &vecForward, &vecRight, &vecUp );
+				NDebugOverlay::Line( vecPos, vecPos + ( vecForward * 4.0f ), 255, 0, 0, true, 0.05f );
+				NDebugOverlay::Line( vecPos, vecPos + ( vecRight * 4.0f ), 0, 255, 0, true, 0.05f );
+				NDebugOverlay::Line( vecPos, vecPos + ( vecUp * 4.0f ), 0, 0, 255, true, 0.05f );
+			}
+		}
+	}
 
 	return 1;
 }
@@ -728,8 +751,6 @@ bool CNewParticleEffect::ShouldDrawForSplitScreenUser( int nSlot )
 		return true;
 	return m_nSplitScreenUser == nSlot;
 }
-
-
 
 bool CNewParticleEffect::SetupBones( matrix3x4a_t *pBoneToWorldOut, int nMaxBones, int boneMask, float currentTime )
 {

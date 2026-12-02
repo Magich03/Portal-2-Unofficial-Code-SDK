@@ -1,4 +1,4 @@
-//========= Copyright Valve Corporation, All rights reserved. ============//
+//========= Copyright © 1996-2006, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: noise() primitives.
 //
@@ -6,7 +6,9 @@
 
 #include <math.h>
 #include "basetypes.h"
+#ifndef _PS3
 #include <memory.h>
+#endif
 #include "tier0/dbg.h"
 #include "mathlib/mathlib.h"
 #include "mathlib/vector.h"
@@ -32,8 +34,7 @@ static inline int LatticeCoord(float x)
 
 static inline int Hash4D(int ix, int iy, int iz, int idx)
 {
-	// Neighbor cells can be -1 or 256 at the periodic boundary.
-	int ret=perm_a[ix & 0xff];
+	int ret=perm_a[ix];
 	ret=perm_b[(ret+iy) & 0xff];
 	ret=perm_c[(ret+iz) & 0xff];
 	ret=perm_d[(ret+idx) & 0xff];
@@ -131,18 +132,43 @@ float SparseConvolutionNoise(Vector const &pnt, float (*pNoiseShapeFunction)(flo
 									  pNoiseShapeFunction );
 			}
 #ifdef MEASURE_RANGE
-	fmin1=MIN(sum_out,fmin1);
-	fmax1=MAX(sum_out,fmax1);
+	fmin1=min(sum_out,fmin1);
+	fmax1=max(sum_out,fmax1);
 #endif
 	return RemapValClamped( sum_out, .544487, 9.219176, 0.0, 1.0 );
 }
 
 
-// The reference exports both names with identical implementations.
-float TileableSparseConvolutionNoise(const Vector &point, float (*shape)(float))
+float TileableSparseConvolutionNoise(Vector const &pnt, float (*pNoiseShapeFunction)(float) )
 {
-	return SparseConvolutionNoise(point, shape);
+	// computer integer lattice point
+	int ix=LatticeCoord(pnt.x);
+	int iy=LatticeCoord(pnt.y);
+	int iz=LatticeCoord(pnt.z);
+
+	// compute offsets within unit cube
+	float xfrac=pnt.x-floor(pnt.x);
+	float yfrac=pnt.y-floor(pnt.y);
+	float zfrac=pnt.z-floor(pnt.z);
+
+	float sum_out=0.;
+
+	for(int ox=-1; ox<=1; ox++)
+		for(int oy=-1; oy<=1; oy++)
+			for(int oz=-1; oz<=1; oz++)
+			{
+				sum_out += CellNoise( ix+ox, iy+oy, iz+oz,
+									  xfrac-ox, yfrac-oy, zfrac-oz,
+									  pNoiseShapeFunction );
+			}
+#ifdef MEASURE_RANGE
+	fmin1=min(sum_out,fmin1);
+	fmax1=max(sum_out,fmax1);
+#endif
+	return RemapValClamped( sum_out, .544487, 9.219176, 0.0, 1.0 );
 }
+
+
 
 // Improved Perlin Noise
 // The following code is the c-ification of Ken Perlin's new noise algorithm

@@ -7,11 +7,11 @@
 #ifndef __UIGAMEDATA_H__
 #define __UIGAMEDATA_H__
 
-#include "vgui_controls/Panel.h"
-#include "vgui_controls/Frame.h"
-#include "vgui_controls/Button.h"
+#include "vgui_controls/panel.h"
+#include "vgui_controls/frame.h"
+#include "vgui_controls/button.h"
 #include "tier1/utllinkedlist.h"
-#include "tier1/UtlMap.h"
+#include "tier1/utlmap.h"
 #include "tier1/keyvalues.h"
 #include "tier1/fmtstr.h"
 
@@ -29,10 +29,10 @@
 
 #include "basemodpanel.h"
 #include "basemodframe.h"
-#include "UIAvatarImage.h"
+#include "uiavatarimage.h"
 #include "tokenset.h"
 
-#include "EngineInterface.h"
+#include "engineinterface.h"
 
 #include "matchmaking/mm_helpers.h"
 
@@ -218,8 +218,7 @@ public:
 #if !defined( NO_STEAM )
 	STEAM_CALLBACK( CUIGameData, Steam_OnGameOverlayActivated, GameOverlayActivated_t, m_CallbackGameOverlayActivated );
 	STEAM_CALLBACK( CUIGameData, Steam_OnPersonaStateChanged, PersonaStateChange_t, m_CallbackPersonaStateChanged );
-	// Not in Swarm
-	//STEAM_CALLBACK( CUIGameData, Steam_OnAvatarImageLoaded, AvatarImageLoaded_t, m_CallbackAvatarImageLoaded );
+	STEAM_CALLBACK( CUIGameData, Steam_OnAvatarImageLoaded, AvatarImageLoaded_t, m_CallbackAvatarImageLoaded );
 	STEAM_CALLBACK( CUIGameData, Steam_OnUserStatsReceived, UserStatsReceived_t, m_CallbackUserStatsReceived );
 	STEAM_CALLBACK( CUIGameData, Steam_OnUserStatsStored, UserStatsStored_t, m_CallbackUserStatsStored );
 	bool CanInitiateConnectionToSteam();

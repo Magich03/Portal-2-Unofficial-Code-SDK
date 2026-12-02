@@ -6,7 +6,7 @@
 #include "cbase.h"
 #include "fx_impact.h"
 #include "fx.h"
-#include "decals.h" 
+#include "decals.h"
 #include "fx_quad.h"
 #include "fx_sparks.h"
 

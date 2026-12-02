@@ -21,41 +21,41 @@
 #undef SendMessage
 #endif
 																
-#include "FileSystem.h"
-#include "GameUI_Interface.h"
-#include "Sys_Utils.h"
+#include "filesystem.h"
+#include "gameui_interface.h"
+#include "sys_utils.h"
 #include "string.h"
 #include "tier0/icommandline.h"
 
 // interface to engine
-#include "EngineInterface.h"
+#include "engineinterface.h"
 
-#include "VGuiSystemModuleLoader.h"
-#include "bitmap/TGALoader.h"
+#include "vguisystemmoduleloader.h"
+#include "bitmap/tgaloader.h"
 
-#include "GameConsole.h"
-#include "LoadingDialog.h"
-#include "CDKeyEntryDialog.h"
-#include "ModInfo.h"
-#include "game/client/IGameClientExports.h"
+#include "gameconsole.h"
+#include "loadingdialog.h"
+#include "cdkeyentrydialog.h"
+#include "modinfo.h"
+#include "game/client/igameclientexports.h"
 #include "materialsystem/imaterialsystem.h"
 #include "matchmaking/imatchframework.h"
 #include "ixboxsystem.h"
-#include "IGameUIFuncs.h"
-#include "IEngineVGUI.h"
+#include "igameuifuncs.h"
+#include "ienginevgui.h"
 
 // vgui2 interface
 // note that GameUI project uses ..\vgui2\include, not ..\utils\vgui\include
-#include "vgui/Cursor.h"
-#include "tier1/KeyValues.h"
-#include "vgui/ILocalize.h"
-#include "vgui/IPanel.h"
-#include "vgui/IScheme.h"
-#include "vgui/IVGui.h"
-#include "vgui/ISystem.h"
-#include "vgui/ISurface.h"
-#include "vgui_controls/Menu.h"
-#include "vgui_controls/PHandle.h"
+#include "vgui/cursor.h"
+#include "tier1/keyvalues.h"
+#include "vgui/ilocalize.h"
+#include "vgui/ipanel.h"
+#include "vgui/ischeme.h"
+#include "vgui/ivgui.h"
+#include "vgui/isystem.h"
+#include "vgui/isurface.h"
+#include "vgui_controls/menu.h"
+#include "vgui_controls/phandle.h"
 #include "tier3/tier3.h"
 #include "matsys_controls/matsyscontrols.h"
 #ifndef NO_STEAM
@@ -97,7 +97,7 @@ class IMatchExtPortal2 *g_pMatchExtPortal2 = &g_MatchExtPortal2;
 
 #else
 
-#include "BasePanel.h"
+#include "Basepanel.h"
 typedef CBasePanel UI_BASEMOD_PANEL_CLASS;
 inline UI_BASEMOD_PANEL_CLASS & GetUiBaseModPanelClass() { return *BasePanel(); }
 inline UI_BASEMOD_PANEL_CLASS & ConstructUiBaseModPanelClass() { return *BasePanelSingleton(); }
@@ -115,12 +115,10 @@ inline UI_BASEMOD_PANEL_CLASS & ConstructUiBaseModPanelClass() { return *BasePan
 #endif // _GAMECONSOLE
 
 #include "tier0/dbg.h"
-#include "engine/IEngineSound.h"
+#include "engine/ienginesound.h"
 #include "gameui_util.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
-#include "portal2_native/native_abi.h"
-
 #include "tier0/memdbgon.h"
 
 IEngineVGui *enginevguifuncs = NULL;
@@ -140,9 +138,7 @@ vgui::VPANEL g_hLoadingBackgroundDialog = NULL;
 
 static CGameUI g_GameUI;
 
-# if 0 // FIXME: Some video related things need to be ported
 extern void VGui_ClearTransitionVideoPanels();
-#endif
 extern bool VGui_IsPlayingFullScreenVideo();
 
 static IGameClientExports *g_pGameClientExports = NULL;
@@ -203,7 +199,6 @@ CGameUI::~CGameUI()
 //-----------------------------------------------------------------------------
 void CGameUI::Initialize( CreateInterfaceFn factory )
 {
-	factory = NativeWrapFactory( factory );
 	MEM_ALLOC_CREDIT();
 	ConnectTier1Libraries( &factory, 1 );
 	ConnectTier2Libraries( &factory, 1 );
@@ -482,6 +477,9 @@ bool CGameUI::FindPlatformDirectory(char *platformDir, int bufferSize)
 			if ( getcwd( platformDir, bufferSize ) )
 #endif
 			{
+#ifdef IS_WINDOWS_PC
+				V_StripFilename( platformDir );
+#endif
 				V_AppendSlash( platformDir, bufferSize );
 				Q_strncat(platformDir, "platform", bufferSize, COPY_ALL_CHARACTERS );
 				V_AppendSlash( platformDir, bufferSize );
@@ -576,7 +574,7 @@ void CGameUI::OnGameUIActivated()
 {
 	bool bWasActive = m_bActivatedUI;
 	m_bActivatedUI = true;
-	//materials->OnDebugEvent( "CGameUI::OnGameUIActivated" );
+	materials->OnDebugEvent( "CGameUI::OnGameUIActivated" );
 
 	// Lock the UI to a particular player
 	if ( !bWasActive )
@@ -597,12 +595,6 @@ void CGameUI::OnGameUIActivated()
 		if ( ( !IsInLevel() && IsInBackgroundLevel() ) || ( !IsGameConsole() && !IsInLevel() ) )
 		{
 			bNeedActivation = false;
-		}
-		// The Portal 2 engine shows the base panel before its first activation;
-		// without a front window yet, activate anyway so the main menu opens.
-		if ( ui.GetActiveWindowType() == BaseModUI::WT_NONE )
-		{
-			bNeedActivation = true;
 		}
 	}
 	if ( bNeedActivation )
@@ -641,9 +633,6 @@ void CGameUI::OnGameUIHidden()
 //-----------------------------------------------------------------------------
 void CGameUI::RunFrame()
 {
-	static int s_nTraceFrame = 0;
-	const bool bTraceFrame = UI_IsDebug() && ++s_nTraceFrame <= 8;
-	if ( bTraceFrame ) Msg( "[UI-FRAME] %d enter\n", s_nTraceFrame );
 	if ( IsGameConsole() && m_bOpenProgressOnStart )
 	{
 		StartProgressBar();
@@ -667,10 +656,8 @@ void CGameUI::RunFrame()
 
 	// Run frames
 	g_VModuleLoader.RunFrame();
-	if ( bTraceFrame ) Msg( "[UI-FRAME] %d modules returned\n", s_nTraceFrame );
 
 	GetUiBaseModPanelClass().RunFrame();
-	if ( bTraceFrame ) Msg( "[UI-FRAME] %d panel returned\n", s_nTraceFrame );
 
 	// Play the start-up music the first time we run frame
 	if ( IsPC() && m_iPlayGameStartupSound > 0 )
@@ -765,8 +752,7 @@ void CGameUI::OnDisconnectFromServer( uint8 eSteamLoginFailure )
 	m_iGameConnectionPort = 0;
 	m_iGameQueryPort = 0;
 
-	// FIXME
-	//VGui_ClearTransitionVideoPanels();
+	VGui_ClearTransitionVideoPanels();
 
 	if ( g_hLoadingBackgroundDialog )
 	{

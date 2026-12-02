@@ -12,7 +12,7 @@
 #ifdef CLIENT_DLL
 
 #include "c_portal_player.h"
-#include "paint/c_paintblob.h"
+#include "c_paintblob.h"
 #include "portal_mp_gamerules.h"
 
 #else
@@ -20,7 +20,7 @@
 #include "portal_player.h"
 #include "npc_portal_turret_floor.h"
 #include "prop_weightedcube.h"
-#include "paint/cpaintblob.h"
+#include "cpaintblob.h"
 
 #endif
 
@@ -46,11 +46,6 @@ void CTrigger_TractorBeam::EndTouch( CBaseEntity *pOther )
 #endif
 
 	BaseClass::EndTouch( pOther );
-#ifdef GAME_DLL
-	if ( pOther && ( FClassnameIs( pOther, "prop_monster_box" ) || FClassnameIs( pOther, "npc_portal_turret_floor" ) ) )
-		Msg( "[funnel-touch] time=%.3f end beam=%d cube=%d pos=%.1f %.1f %.1f\n", gpGlobals->curtime, entindex(), pOther->entindex(), pOther->GetAbsOrigin().x, pOther->GetAbsOrigin().y, pOther->GetAbsOrigin().z );
-#endif
-
 
 #ifdef GAME_DLL
 	if ( FClassnameIs( pOther, "npc_portal_turret_floor" ) )
@@ -283,16 +278,6 @@ IMotionEvent::simresult_e CTrigger_TractorBeam::Simulate( IPhysicsMotionControll
 	CBaseEntity *pEntity = static_cast<CBaseEntity *>(pObject->GetGameData());
 
 	CalculateFrameMovement( pObject, pEntity, deltaTime, linear, angular );
-#ifdef GAME_DLL
-	static float nextLog = 0;
-	if ( ( FClassnameIs( pEntity, "prop_monster_box" ) || FClassnameIs( pEntity, "npc_portal_turret_floor" ) ) && (gpGlobals->curtime >= nextLog || gpGlobals->curtime < nextLog - 1) )
-	{
-		nextLog = gpGlobals->curtime + 0.25f;
-		Vector pos, vel; pObject->GetPosition( &pos, NULL ); pObject->GetVelocity( &vel, NULL );
-		Msg( "[funnel-sim] time=%.3f beam=%d cube=%d phys=%p pos=%.1f %.1f %.1f vel=%.1f %.1f %.1f accel=%.1f %.1f %.1f force=%.1f gravity=%.1f\n", gpGlobals->curtime, entindex(), pEntity->entindex(), pObject, pos.x,pos.y,pos.z,vel.x,vel.y,vel.z,linear.x,linear.y,linear.z,(float)m_linearForce,(float)m_gravityScale );
-	}
-#endif
-
 
 	return SIM_GLOBAL_ACCELERATION;
 }

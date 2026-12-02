@@ -9,9 +9,9 @@
 #include <materialsystem/imaterialsystem.h>
 #include <materialsystem/imaterialsystemhardwareconfig.h>
 #include <datacache/imdlcache.h>
-#include <VGuiMatSurface/IMatSystemSurface.h>
+#include <vguimatsurface/imatsystemsurface.h>
 #include <istudiorender.h>
-#include "vgui_controls/Controls.h"
+#include "vgui_controls/controls.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"

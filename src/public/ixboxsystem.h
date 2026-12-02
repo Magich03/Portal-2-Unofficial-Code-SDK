@@ -1,4 +1,4 @@
-//===== Copyright 1996-2005, Valve Corporation, All rights reserved. ======//
+//===== Copyright © 1996-2005, Valve Corporation, All rights reserved. ======//
 //
 // Purpose: Interface to Xbox 360 system functions. Helps deal with the async system and Live
 //			functions by either providing a handle for the caller to check results or handling
@@ -19,11 +19,15 @@
 typedef void* AsyncHandle_t;
 typedef void* XboxHandle_t;
 
-#ifdef POSIX
+#if !defined( _PS3 ) && defined( POSIX )
 
 struct XOVERLAPPED
 {
 };
+
+#endif
+
+#ifdef POSIX
 
 #define ERROR_SUCCESS 0
 #define ERROR_IO_PENDING 1
@@ -32,6 +36,7 @@ struct XOVERLAPPED
 #define ERROR_NO_SUCH_USER 4
 #define ERROR_NO_SUCH_PRIVILEGE 5
 #define ERROR_ACCESS_DISABLED_BY_POLICY 6
+
 #endif
 
 //-----------------------------------------------------------------------------
@@ -56,7 +61,7 @@ public:
 	virtual uint			GetContainerOpenResult( int iController ) = 0;
 	virtual uint			OpenContainers( int iController ) = 0;
 	virtual void			CloseContainers( int iController ) = 0;
-	
+
 	virtual void			FinishAllContainerWrites( void ) = 0;
 	virtual void			CloseAllContainers( void ) = 0;
 
@@ -115,7 +120,7 @@ public:
 	virtual XUSER_SIGNIN_STATE UserGetSigninState( int iCtrlr ) = 0;
 };
 
-#define XBOXSYSTEM_INTERFACE_VERSION	"XboxSystemInterface001"
+#define XBOXSYSTEM_INTERFACE_VERSION	"XboxSystemInterface002"
 
 
 
@@ -155,6 +160,14 @@ public:
 	virtual DWORD XInviteGetAcceptedInfo(
 		DWORD dwUserIndex,
 		XINVITE_INFO *pInfo
+		) = 0;
+
+	virtual DWORD XInviteSend(
+		DWORD dwUserIndex,
+		DWORD cInvitees,
+		const XUID *pXuidInvitees,
+		const WCHAR *pszText,
+		XOVERLAPPED *pXOverlapped
 		) = 0;
 
 	virtual DWORD XTitleServerCreateEnumerator(
@@ -411,9 +424,6 @@ public:
 		DWORD dwContentCategories
 		) = 0;
 
-
-public:	// party section
-
 	virtual DWORD XShowGameInviteUI(
 		DWORD dwUserIndex,
 		CONST XUID *pXuidRecipients,
@@ -434,6 +444,16 @@ public:	// party section
 		DWORD dwUserIndex,
 		DWORD dwSocialSessionsFlags
 		) = 0;
+
+	virtual INT XNetXnAddrToMachineId(
+		const XNADDR *pxnaddr,
+		ULONGLONG *pqwMachineId
+		) = 0;
+
+	virtual DWORD XNetGetEthernetLinkStatus() = 0;
+
+	virtual XONLINE_NAT_TYPE XOnlineGetNatType() = 0;
+
 
 };
 

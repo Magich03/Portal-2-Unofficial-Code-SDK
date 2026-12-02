@@ -1,4 +1,4 @@
-//========== Copyright © 2008, Valve Corporation, All rights reserved. ========
+//========== Copyright ï¿½ 2008, Valve Corporation, All rights reserved. ========
 //
 // Purpose:
 //
@@ -15,9 +15,17 @@
 #include "sceneentity.h"		// for exposing scene precache function
 #include "isaverestore.h"
 #include "gamerules.h"
-#ifdef _WIN32
+#if defined( _WIN32 ) || defined( POSIX )
 #include "vscript_server_nut.h"
-#include "spawn_helper_nut.h"
+#endif
+
+#if defined( PORTAL2_PUZZLEMAKER )
+#include "matchmaking/imatchframework.h"
+#include "portal2_research_data_tracker.h"
+#endif // PORTAL2_PUZZLEMAKER
+
+#ifdef DOTA_DLL
+#include "dota_animation.h"
 #endif
 
 extern ScriptClassDesc_t * GetScriptDesc( CBaseEntity * );
@@ -36,6 +44,7 @@ extern ScriptClassDesc_t * GetScriptDesc( CBaseEntity * );
 
 #endif // VMPROFILE
 
+ConVar script_connect_debugger_on_mapspawn( "script_connect_debugger_on_mapspawn", "0" );
 
 //-----------------------------------------------------------------------------
 //
@@ -212,7 +221,7 @@ void CScriptKeyValues::ScriptReleaseKeyValues( )
 
 
 // constructors
-CScriptKeyValues::CScriptKeyValues( KeyValues *pKeyValues = NULL )
+CScriptKeyValues::CScriptKeyValues( KeyValues *pKeyValues )
 {
 	m_pKeyValues = pKeyValues;
 }
@@ -274,40 +283,6 @@ static const char *DoUniqueString( const char *pszBase )
 	return szBuf;
 }
 
-static void DoEntFireNoHandle(const char *pszTarget, const char *pszAction, const char *pszValue, float delay)
-{
-	const char *target = "", *action = "Use";
-	variant_t value;
-
-	target = STRING(AllocPooledString(pszTarget));
-
-	// Don't allow them to run anything on a point_servercommand unless they're the host player. Otherwise they can ent_fire
-	// and run any command on the server. Admittedly, they can only do the ent_fire if sv_cheats is on, but 
-	// people complained about users resetting the rcon password if the server briefly turned on cheats like this:
-	//    give point_servercommand
-	//    ent_fire point_servercommand command "rcon_password mynewpassword"
-	if (gpGlobals->maxClients > 1 && V_stricmp(target, "point_servercommand") == 0)
-	{
-		return;
-	}
-
-	if (*pszAction)
-	{
-		action = STRING(AllocPooledString(pszAction));
-	}
-	if (*pszValue)
-	{
-		value.SetString(AllocPooledString(pszValue));
-	}
-	if (delay < 0)
-	{
-		delay = 0;
-	}
-
-	g_EventQueue.AddEvent(target, action, value, delay, 0, 0);
-}
-
-
 static void DoEntFire( const char *pszTarget, const char *pszAction, const char *pszValue, float delay, HSCRIPT hActivator, HSCRIPT hCaller )
 {
 	const char *target = "", *action = "Use";
@@ -341,6 +316,26 @@ static void DoEntFire( const char *pszTarget, const char *pszAction, const char 
 	g_EventQueue.AddEvent( target, action, value, delay, ToEnt(hActivator), ToEnt(hCaller) );
 }
 
+static void DoRecordAchievementEvent( const char *pszAchievementname, int iPlayerIndex )
+{
+	if ( iPlayerIndex < 0 )
+	{
+		DevWarning( "DoRecordAchievementEvent called with invalid player index (%s, %d)!\n", pszAchievementname, iPlayerIndex );
+		return;
+	}
+	CBasePlayer *pPlayer = NULL;
+	if ( iPlayerIndex > 0 )
+	{
+		pPlayer = UTIL_PlayerByIndex( iPlayerIndex );
+		if ( !pPlayer )
+		{
+			DevWarning( "DoRecordAchievementEvent called with a player index that doesn't resolve to a player (%s, %d)!\n", pszAchievementname, iPlayerIndex );
+			return;
+		}
+	}
+	UTIL_RecordAchievementEvent( pszAchievementname, pPlayer );
+}
+
 
 bool DoIncludeScript( const char *pszScript, HSCRIPT hScope )
 {
@@ -350,6 +345,11 @@ bool DoIncludeScript( const char *pszScript, HSCRIPT hScope )
 		return false;
 	}
 	return true;
+}
+
+int GetDeveloperLevel()
+{
+	return developer.GetInt();
 }
 
 HSCRIPT CreateProp( const char *pszEntityName, const Vector &vOrigin, const char *pszModelName, int iAnim )
@@ -418,6 +418,105 @@ static float ScriptTraceLine( const Vector &vecStart, const Vector &vecEnd, HSCR
 }
 
 #if defined ( PORTAL2 )
+
+#define LOCAL_MAP_PLAY_ORDER_FILENAME	"scripts/vo_progress.txt"
+
+// Used for scripts playing Cave VO
+CUtlVector< PublishedFileId_t >	g_vecLocalMapPlayOrder;
+
+//-----------------------------------------------------------------------------
+// Purpose: Load the user's played map order off the disk, disallowing duplicates and allowing us to know what's already been played
+// FIXME:	For lack of a better place, I'm putting this here
+//-----------------------------------------------------------------------------
+bool LoadLocalMapPlayOrder( void )
+{
+	// Load our keyvalues from disk
+	KeyValues *pKV = new KeyValues( "MapPlayOrder" );
+	if ( pKV->LoadFromFile( g_pFullFileSystem, LOCAL_MAP_PLAY_ORDER_FILENAME, "MOD" ) == false )
+		return false;
+
+	// Grab all of our subkeys (should all be maps)
+	for ( KeyValues *sub = pKV->GetFirstSubKey(); sub != NULL; sub = sub->GetNextKey() )
+	{
+		if ( !Q_stricmp( sub->GetName(), "map" ) )
+		{
+			// Add the map's ID to our list
+			PublishedFileId_t mapID = sub->GetUint64();
+			if ( g_vecLocalMapPlayOrder.Find( mapID ) == g_vecLocalMapPlayOrder.InvalidIndex() )
+			{
+				g_vecLocalMapPlayOrder.AddToTail( mapID );
+			}
+		}
+		else
+		{
+			Warning("Ill-formed parameter found in map progress file!\n" );
+		}
+	}
+
+	pKV->deleteThis();
+	return true;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Load the user's played map order off the disk, disallowing duplicates and allowing us to know what's already been played
+// FIXME:	For lack of a better place, I'm putting this here
+//-----------------------------------------------------------------------------
+bool SaveLocalMapPlayOrder( void )
+{
+	// Load our keyvalues from disk
+	KeyValues *pKV = new KeyValues( "MapPlayOrder" );
+	KeyValues *pSubKeyTemplate = new KeyValues( "Map" );
+	pSubKeyTemplate->SetUint64( "map", 0 );
+
+	// Take all the maps in our list and dump them to the file
+	for ( int i=0; i < g_vecLocalMapPlayOrder.Count(); i++ )
+	{
+		KeyValues *pNewKey = pSubKeyTemplate->MakeCopy();
+		pNewKey->SetUint64( "map", g_vecLocalMapPlayOrder[i] );
+		pKV->AddSubKey( pNewKey );
+		pKV->ElideSubKey( pNewKey ); // This strips the outer "map"{ } parent and leaves the sub-keys as peers to one another in the final file
+	}
+
+	// Serialize it
+	if ( pKV->SaveToFile( g_pFullFileSystem, LOCAL_MAP_PLAY_ORDER_FILENAME, "MOD" ) == false )
+	{
+		Assert( 0 );
+		return false;
+	}
+
+	pSubKeyTemplate->deleteThis();
+	pKV->deleteThis();
+	return true;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Get the order index of the local map (order played) by its published file ID
+//-----------------------------------------------------------------------------
+int GetLocalMapIndexByPublishedFileID( PublishedFileId_t unFileID )
+{
+	int nIndex = g_vecLocalMapPlayOrder.Find( unFileID );
+	if ( nIndex == g_vecLocalMapPlayOrder.InvalidIndex() )
+		return -1;
+
+	return nIndex;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Get the order index of the local map (order played) by its published file ID
+//-----------------------------------------------------------------------------
+bool SetLocalMapPlayed( PublishedFileId_t unFileID )
+{
+	// Don't allow dupes
+	int nIndex = g_vecLocalMapPlayOrder.Find( unFileID );
+	if ( nIndex != g_vecLocalMapPlayOrder.InvalidIndex() )
+		return false;
+
+	// New entry, take it
+	g_vecLocalMapPlayOrder.AddToTail( unFileID );
+
+	return SaveLocalMapPlayOrder();	// FIXME: We probably don't need to do this every time and right away, but convenient for now
+}
+
 static void SetDucking( const char *pszLayerName, const char *pszMixGroupName, float factor )
 {
 	CReliableBroadcastRecipientFilter filter;
@@ -428,6 +527,60 @@ static void SetDucking( const char *pszLayerName, const char *pszMixGroupName, f
 	MessageEnd();
 }
 #endif
+
+#if defined( PORTAL2_PUZZLEMAKER )
+ConVar cm_current_community_map( "cm_current_community_map", "0", FCVAR_HIDDEN | FCVAR_REPLICATED );
+
+void RequestMapRating( void )
+{
+	// Request this blindly and make the listener decide if it's valid
+	g_pMatchFramework->GetEventsSubscription()->BroadcastEvent( new KeyValues( "OnRequestMapRating" ) );
+	g_Portal2ResearchDataTracker.Event_LevelCompleted();
+}
+
+//
+// Get the index of the map in our play order (-1 if not there, -2 if the current map isn't a community map)
+//
+
+int GetMapIndexInPlayOrder( void )
+{
+	PublishedFileId_t nMapID = (uint64) atol(cm_current_community_map.GetString());
+
+	// Coop maps will NOT play dialog.  The hooks remain in the maps, so we can change this in
+	// the future if we need to.
+	if ( nMapID == 0 || GameRules()->IsCoOp() )
+		return -2;	// This map isn't a known community map!
+
+	// Returns -1 if it's not found (but IS a valid community map. The user needs to add it at this point).
+	return GetLocalMapIndexByPublishedFileID( nMapID );
+}
+
+//
+// Get the number of maps the player has played through
+//
+
+int GetNumMapsPlayed( void )
+{
+	return g_vecLocalMapPlayOrder.Count();
+}
+
+//
+// Set the currently map has having been "played" in the eyes of the VO (-1 denotes a failure, -2 if the current map isn't a community map)
+//
+
+int SetMapAsPlayed( void )
+{
+	PublishedFileId_t nMapID = (uint64) atol(cm_current_community_map.GetString());
+	if ( nMapID == 0 )
+		return -2;	// This map isn't a known community map!
+
+	// Add our map as being "played" in the eyes of the VO scripts
+	if ( SetLocalMapPlayed( nMapID ) )
+		return GetLocalMapIndexByPublishedFileID( nMapID );
+
+	return -1;
+}
+#endif // PORTAL2_PUZZLEMAKER
 
 bool VScriptServerInit()
 {
@@ -477,18 +630,27 @@ bool VScriptServerInit()
 
 				ScriptRegisterFunction( g_pScriptVM, Time, "Get the current server time" );
 				ScriptRegisterFunction( g_pScriptVM, FrameTime, "Get the time spent on the server in the last frame" );
-				ScriptRegisterFunction(g_pScriptVM, DoEntFire, SCRIPT_ALIAS("EntFire", "Generate and entity i/o event"));
+				ScriptRegisterFunction( g_pScriptVM, DoEntFire, SCRIPT_ALIAS( "EntFire", "Generate and entity i/o event" ) );
 				ScriptRegisterFunctionNamed( g_pScriptVM, DoEntFireByInstanceHandle, "EntFireByHandle", "Generate and entity i/o event. First parameter is an entity instance." );
 				ScriptRegisterFunction( g_pScriptVM, DoUniqueString, SCRIPT_ALIAS( "UniqueString", "Generate a string guaranteed to be unique across the life of the script VM, with an optional root string. Useful for adding data to tables when not sure what keys are already in use in that table." ) );
 				ScriptRegisterFunctionNamed( g_pScriptVM, ScriptCreateSceneEntity, "CreateSceneEntity", "Create a scene entity to play the specified scene." );
 				ScriptRegisterFunctionNamed( g_pScriptVM, NDebugOverlay::Box, "DebugDrawBox", "Draw a debug overlay box" );
 				ScriptRegisterFunctionNamed( g_pScriptVM, NDebugOverlay::Line, "DebugDrawLine", "Draw a debug overlay box" );
 				ScriptRegisterFunction( g_pScriptVM, DoIncludeScript, "Execute a script (internal)" );
-				ScriptRegisterFunction( g_pScriptVM, CreateProp, "Create a physics prop");
+				ScriptRegisterFunction( g_pScriptVM, CreateProp, "Create a physics prop" );
+				ScriptRegisterFunctionNamed( g_pScriptVM, DoRecordAchievementEvent, "RecordAchievementEvent", "Records achievement event or progress" );
+				ScriptRegisterFunction( g_pScriptVM, GetDeveloperLevel, "Gets the level of 'develoer'" );
 #if defined ( PORTAL2 )
 				ScriptRegisterFunction( g_pScriptVM, SetDucking, "Set the level of an audio ducking channel" );
-#endif
+#if defined( PORTAL2_PUZZLEMAKER )
+				ScriptRegisterFunction( g_pScriptVM, RequestMapRating, "Pops up the map rating dialog for user input" );
+				ScriptRegisterFunction( g_pScriptVM, GetMapIndexInPlayOrder, "Determines which index (by order played) this map is. Returns -1 if entry is not found. -2 if this is not a known community map." );
+				ScriptRegisterFunction( g_pScriptVM, GetNumMapsPlayed, "Returns how many maps the player has played through." );
+				ScriptRegisterFunction( g_pScriptVM, SetMapAsPlayed, "Adds the current map to the play order and returns the new index therein. Returns -2 if this is not a known community map." );
+#endif	// PORTAL2_PUZZLEMAKER
+#endif	// PORTAL2
 
+				g_pScriptVM->RegisterAllClasses();
 				
 				if ( GameRules() )
 				{
@@ -499,13 +661,24 @@ bool VScriptServerInit()
 
 				if ( scriptLanguage == SL_SQUIRREL )
 				{
-					g_pScriptVM->Run(g_Script_vscript_server);
-					g_pScriptVM->Run(g_Script_spawn_helper);
+					g_pScriptVM->Run( g_Script_vscript_server );
 				}
 
 				VScriptRunScript( "mapspawn", false );
 
+				if ( script_connect_debugger_on_mapspawn.GetBool() )
+				{
+					g_pScriptVM->ConnectDebugger();
+				}
+
 				VMPROF_SHOW( pszScriptLanguage, "virtual machine startup" );
+
+				// FIXME: We want to do this on load, is this the right place?
+				// Try to load our local play order
+				if ( LoadLocalMapPlayOrder() == false )
+				{
+					g_vecLocalMapPlayOrder.Purge();
+				}
 
 				return true;
 			}
@@ -519,6 +692,7 @@ bool VScriptServerInit()
 	{
 		Log_Msg( LOG_VScript, "\nVSCRIPT: Scripting is disabled.\n" );
 	}
+	
 	g_pScriptVM = NULL;
 	return false;
 }
@@ -551,10 +725,13 @@ bool VScriptServerReplaceClosures( const char *pszScriptName, HSCRIPT hScope, bo
 	HSCRIPT hNewScript =  VScriptCompileScript( pszScriptName, bWarnMissing );
 	if ( !hNewScript )
 	{
+		g_pScriptVM->ReleaseFunction( hReplaceClosuresFunc );
 		return false;
 	}
 
 	g_pScriptVM->Call( hReplaceClosuresFunc, NULL, true, NULL, hNewScript, hScope );
+	g_pScriptVM->ReleaseFunction( hReplaceClosuresFunc );
+	g_pScriptVM->ReleaseScript( hNewScript );
 	return true;
 }
 
@@ -649,6 +826,11 @@ public:
 	// Inherited from IAutoServerSystem
 	virtual void LevelInitPreEntity( void )
 	{
+		// <sergiy> Note: we may need script VM garbage collection at this point in the future. Currently, VM does not persist 
+		//          across level boundaries. GC is not necessary because our scripts are supposed to never create circular references
+		//          and everything else is handled with ref counting. For the case of bugs creating circular references, the plan is to add
+		//          diagnostics that detects such loops and warns the developer.
+		
 		m_bAllowEntityCreationInScripts = true;
 		VScriptServerInit();
 	}

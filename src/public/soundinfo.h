@@ -16,8 +16,6 @@
 #include "soundflags.h"
 #include "coordsize.h"
 #include "mathlib/vector.h"
-#include "tier1/utlvector.h"
-#include <stddef.h>
 
 
 #define WRITE_DELTA_UINT( name, length )	\
@@ -88,13 +86,14 @@ struct SoundInfo_t
 	int				nChannel;
 	int				nPitch;
 	int				nFlags;
-	int 			nSoundNum;
+	unsigned int 	nSoundNum;
 	int				nSpeakerEntity;
 	int				nRandomSeed;
 	soundlevel_t	Soundlevel;
 	bool			bIsSentence;
 	bool			bIsAmbient;
 	bool			bLooping;
+
 	
 	//---------------------------------
 	
@@ -104,7 +103,7 @@ struct SoundInfo_t
 	}
 
 	void Set(int newEntity, int newChannel, const char *pszNewName, const Vector &newOrigin, const Vector& newDirection, 
-			float newVolume, soundlevel_t newSoundLevel, bool newLooping, int newPitch, const Vector &vecListenerOrigin, int speakerentity )
+			float newVolume, soundlevel_t newSoundLevel, bool newLooping, int newPitch, const Vector &vecListenerOrigin, int speakerentity, int nSeed )
 	{
 		nEntityIndex = newEntity;
 		nChannel = newChannel;
@@ -117,6 +116,7 @@ struct SoundInfo_t
 		nPitch = newPitch;
 		vListenerOrigin = vecListenerOrigin;
 		nSpeakerEntity = speakerentity;
+		nRandomSeed = nSeed;
 	}
 
 	void SetDefault()
@@ -129,11 +129,11 @@ struct SoundInfo_t
 
 		nEntityIndex = 0;
 		nSpeakerEntity = -1;
-		nRandomSeed = 0;
 		nChannel = CHAN_STATIC;
 		nSoundNum = 0;
 		nFlags = 0;
 		nSequenceNumber = 0;
+		nRandomSeed = 0;
 
 		pszName = NULL;
 	
@@ -182,9 +182,17 @@ struct SoundInfo_t
 			}
 		}
 
-		WRITE_DELTA_UINT( nSoundNum, MAX_SOUND_INDEX_BITS );
-
 		WRITE_DELTA_UINT( nFlags, SND_FLAG_BITS_ENCODE );
+
+		// Scriptable sounds are written as a hash, uses full 32 bits
+		if( nFlags & SND_IS_SCRIPTHANDLE )
+		{
+			WRITE_DELTA_UINT( nSoundNum, 32 );
+		}
+		else
+		{
+			WRITE_DELTA_UINT( nSoundNum, MAX_SOUND_INDEX_BITS );
+		}
 
 		WRITE_DELTA_UINT( nChannel, 3 );
 
@@ -224,6 +232,8 @@ struct SoundInfo_t
 			WRITE_DELTA_UINT( Soundlevel, MAX_SNDLVL_BITS );
 
 			WRITE_DELTA_UINT( nPitch, 8 );
+
+			WRITE_DELTA_UINT( nRandomSeed, MAX_SOUND_SEED_BITS );
 
 			float delayValue = fDelay;
 			if ( (nFlags & SND_DELAY) && fTickTime != finalTickTime )
@@ -290,9 +300,17 @@ struct SoundInfo_t
 			}
 		}
 
-		READ_DELTA_UINT( nSoundNum, MAX_SOUND_INDEX_BITS );
-
 		READ_DELTA_UINT( nFlags, SND_FLAG_BITS_ENCODE );
+
+		// Scriptable sounds are written as a hash, uses full 32 bits
+		if( nFlags & SND_IS_SCRIPTHANDLE )
+		{
+			READ_DELTA_UINT( nSoundNum, 32 );
+		}
+		else
+		{
+			READ_DELTA_UINT( nSoundNum, MAX_SOUND_INDEX_BITS );
+		}
 
 		READ_DELTA_UINT( nChannel, 3 );
 
@@ -333,6 +351,8 @@ struct SoundInfo_t
 			}
 
 			READ_DELTA_UINT( nPitch, 8 );
+
+			READ_DELTA_UINT( nRandomSeed, MAX_SOUND_SEED_BITS );
 
 
 			if ( buffer.ReadOneBit() != 0 )
@@ -386,16 +406,11 @@ struct SpatializationInfo_t
 	Vector				*pOrigin;
 	QAngle				*pAngles;
 	float				*pflRadius;
-	CUtlVector<Vector> *m_pUtlVecMultiOrigins;
-	CUtlVector<QAngle> *m_pUtlVecMultiAngles;
+
+	CUtlVector< Vector > *m_pUtlVecMultiOrigins;
+	CUtlVector< QAngle > *m_pUtlVecMultiAngles;
+
 };
-// Matches the supplied Portal 2 PDB; entity callbacks receive this layout raw.
-static_assert( sizeof(SoundInfo_t) == 92, "Portal 2 sound-info layout" );
-static_assert( offsetof(SoundInfo_t, nRandomSeed) == 80, "Portal 2 sound seed" );
-static_assert( sizeof(SpatializationInfo_t) == 116, "Portal 2 spatialization layout" );
-static_assert( offsetof(SpatializationInfo_t, pOrigin) == 96, "Portal 2 sound origin pointer" );
-static_assert( offsetof(SpatializationInfo_t, pAngles) == 100, "Portal 2 sound angles pointer" );
-static_assert( offsetof(SpatializationInfo_t, pflRadius) == 104, "Portal 2 sound radius pointer" );
 #pragma pack()
 
 #endif // SOUNDINFO_H

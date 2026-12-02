@@ -10,7 +10,7 @@
 #include "ai_basenpc.h"
 #include "game.h"
 #include "in_buttons.h"
-#include "GameStats.h"
+#include "gamestats.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -84,7 +84,9 @@ void CHLMachineGun::PrimaryAttack( void )
 	}
 
 	m_iPrimaryAttacks++;
+	#if !defined( _GAMECONSOLE ) && !defined( NO_STEAM )
 	gamestats->Event_WeaponFired( pPlayer, true, GetClassname() );
+	#endif
 
 	// Fire the bullets
 	FireBulletsInfo_t info;
@@ -192,7 +194,7 @@ void CHLMachineGun::DoMachineGunKick( CBasePlayer *pPlayer, float dampEasy, floa
 		}
 	}
 
-	//Clip this to our desired MIN/max
+	//Clip this to our desired min/max
 	UTIL_ClipPunchAngleOffset( vecScratch, pPlayer->m_Local.m_vecPunchAngle, QAngle( 24.0f, 3.0f, 1.0f ) );
 
 	//Add it to the view punch
@@ -278,7 +280,7 @@ BEGIN_DATADESC( CHLSelectFireMachineGun )
 	DEFINE_FIELD( m_iFireMode,		FIELD_INTEGER ),
 	
 	// Function pinters
-	DEFINE_FUNCTION( BurstThink ),
+	DEFINE_THINKFUNC( BurstThink ),
 
 END_DATADESC()
 
@@ -357,7 +359,9 @@ void CHLSelectFireMachineGun::PrimaryAttack( void )
 	if ( pOwner )
 	{
 		m_iPrimaryAttacks++;
+		#if !defined( _GAMECONSOLE ) && !defined( NO_STEAM )
 		gamestats->Event_WeaponFired( pOwner, true, GetClassname() );
+		#endif
 	}
 }
 
@@ -393,7 +397,9 @@ void CHLSelectFireMachineGun::SecondaryAttack( void )
 	if ( pOwner )
 	{
 		m_iSecondaryAttacks++;
+		#if !defined( _GAMECONSOLE ) && !defined( NO_STEAM )
 		gamestats->Event_WeaponFired( pOwner, false, GetClassname() );
+		#endif
 	}
 }
 

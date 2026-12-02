@@ -4,11 +4,11 @@
 //
 //=====================================================================================//
 
-#include "VGenericConfirmation.h"
-#include "VFooterPanel.h"
-#include "vgui_controls/Label.h"
+#include "vgenericconfirmation.h"
+#include "vfooterpanel.h"
+#include "vgui_controls/label.h"
 #include "vgui_controls/imagepanel.h"
-#include "vgui/ISurface.h"
+#include "vgui/isurface.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -97,6 +97,7 @@ void GenericConfirmation::OnKeyCodePressed( KeyCode keycode )
 	switch ( code )
 	{
 	case KEY_XBUTTON_A:
+	case STEAMCONTROLLER_A:
 		if ( m_OkButtonEnabled )
 		{
 			CBaseModPanel::GetSingleton().PlayUISound( UISOUND_ACCEPT );
@@ -113,6 +114,7 @@ void GenericConfirmation::OnKeyCodePressed( KeyCode keycode )
 		break;
 
 	case KEY_XBUTTON_B:
+	case STEAMCONTROLLER_B:
 		if ( m_CancelButtonEnabled )
 		{
 			CBaseModPanel::GetSingleton().PlayUISound( UISOUND_BACK );
@@ -142,9 +144,12 @@ void GenericConfirmation::OnKeyCodeTyped( vgui::KeyCode code )
 	{
 	case KEY_SPACE:
 	case KEY_ENTER:
+	case STEAMCONTROLLER_A:
 		return OnKeyCodePressed( ButtonCodeToJoystickButtonCode( KEY_XBUTTON_A, CBaseModPanel::GetSingleton().GetLastActiveUserId() ) );
 
 	case KEY_ESCAPE:
+	case STEAMCONTROLLER_B:
+	case STEAMCONTROLLER_START:
 		return OnKeyCodePressed( ButtonCodeToJoystickButtonCode( KEY_XBUTTON_B, CBaseModPanel::GetSingleton().GetLastActiveUserId() ) );
 	}
 

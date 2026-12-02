@@ -9,31 +9,18 @@
 
 #if defined( CLIENT_DLL )
 
-#ifdef HL2_DLL
 #include "c_basehlplayer.h"
 #define CHL2_Player C_BaseHLPlayer
-#elif defined ( PORTAL2 )
-
-#include "c_portal_player.h"
-#define CHL2_Player C_Portal_Player
-
-#endif
 #else
 
-#ifdef HL2_DLL
 #include "hl2_player.h"
-
-#elif defined ( PORTAL2 )
-
-#include "portal_player.h"
-#define CHL2_Player CPortal_Player
-
-#endif
 
 #endif
 
 struct LadderMove_t;
 class CInfoLadderDismount;
+class CIceSculpture;
+struct icesphere_t;
 
 struct NearbyDismount_t
 {
@@ -58,8 +45,13 @@ public:
 	virtual int GetCheckInterval( IntervalType_t type );
 	virtual void	SetGroundEntity( trace_t *pm );
 	virtual bool CanAccelerate( void );
-
-	virtual unsigned int PlayerSolidMask( bool brushOnly = false );
+	
+#if !defined( CLIENT_DLL )
+#ifdef HL2_EP3
+	virtual void WalkMove();
+	virtual void AirMove();
+#endif // HL2_EP3
+#endif // !CLIENT_DLL
 
 private:
 
@@ -94,6 +86,17 @@ private:
 
 	void		SetLadder( CFuncLadder *ladder );
 	CFuncLadder *GetLadder();
+	
+#if !defined( CLIENT_DLL )
+#ifdef HL2_EP3
+	void IceMove( icesphere_t *pGround );
+	void IceStepMove( Vector &vecDestination, trace_t &trace );
+	void StayOnIce( void );
+	
+	CIceSculpture *m_pOldGround;
+	float m_flIceTime;
+#endif // HL2_EP3
+#endif // !CLIENT_DLL
 };
 
 
@@ -111,16 +114,12 @@ inline CHL2_Player	*CHL2GameMovement::GetHL2Player()
 //-----------------------------------------------------------------------------
 inline LadderMove_t *CHL2GameMovement::GetLadderMove()
 {
-#ifndef PORTAL2
 	CHL2_Player *p = GetHL2Player();
 	if ( !p )
 	{
 		return NULL;
 	}
 	return p->GetLadderMove();
-#else
-	return NULL;
-#endif
 }
 
 //-----------------------------------------------------------------------------
@@ -129,7 +128,6 @@ inline LadderMove_t *CHL2GameMovement::GetLadderMove()
 //-----------------------------------------------------------------------------
 inline void CHL2GameMovement::SetLadder( CFuncLadder *ladder )
 {
-#ifndef PORTAL2
 	CFuncLadder* oldLadder = GetLadder();
 
 	if ( !ladder && oldLadder )
@@ -139,7 +137,6 @@ inline void CHL2GameMovement::SetLadder( CFuncLadder *ladder )
 
 
 	GetHL2Player()->m_HL2Local.m_hLadder.Set( ladder );
-#endif
 }
 
 //-----------------------------------------------------------------------------
@@ -148,9 +145,5 @@ inline void CHL2GameMovement::SetLadder( CFuncLadder *ladder )
 //-----------------------------------------------------------------------------
 inline CFuncLadder *CHL2GameMovement::GetLadder()
 {
-#ifdef HL2_DLL
 	return static_cast<CFuncLadder*>( static_cast<CBaseEntity *>( GetHL2Player()->m_HL2Local.m_hLadder.Get() ) );
-#elif PORTAL2
-	return NULL;
-#endif
 }

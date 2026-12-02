@@ -1,4 +1,4 @@
-//========= Copyright Valve Corporation, All rights reserved. ============//
+//========= Copyright © 1996-2006, Valve LLC, All rights reserved. ============
 //
 // Purpose: Low level byte swapping routines.
 //
@@ -6,7 +6,10 @@
 //=============================================================================
 
 #include "byteswap.h"
-#include <cassert>
+
+// NOTE: This has to be the last file included!
+#include "tier0/memdbgon.h"
+
 
 //-----------------------------------------------------------------------------
 // Copy a single field from the input buffer to the output buffer, swapping the bytes if necessary
@@ -17,6 +20,10 @@ void CByteswap::SwapFieldToTargetEndian( void* pOutputBuffer, void *pData, typed
 	{
 	case FIELD_CHARACTER:
 		SwapBufferToTargetEndian<char>( (char*)pOutputBuffer, (char*)pData, pField->fieldSize );
+		break;
+
+	case FIELD_COLOR32:
+		SwapBufferToTargetEndian<char>( (char*)pOutputBuffer, (char*)pData, pField->fieldSize * 4 );
 		break;
 
 	case FIELD_BOOLEAN:
@@ -33,6 +40,10 @@ void CByteswap::SwapFieldToTargetEndian( void* pOutputBuffer, void *pData, typed
 
 	case FIELD_INTEGER:
 		SwapBufferToTargetEndian<int>( (int*)pOutputBuffer, (int*)pData, pField->fieldSize );
+		break;
+
+	case FIELD_INTEGER64:
+		SwapBufferToTargetEndian<uint64>( (uint64*)pOutputBuffer, (uint64*)pData, pField->fieldSize );
 		break;
 
 	case FIELD_VECTOR:
@@ -63,7 +74,7 @@ void CByteswap::SwapFieldToTargetEndian( void* pOutputBuffer, void *pData, typed
 		break;
 		
 	default:
-		assert(0); 
+		Assert(0); 
 	}
 }
 

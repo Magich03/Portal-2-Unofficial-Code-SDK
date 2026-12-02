@@ -5,8 +5,8 @@
 //=============================================================================//
 
 #include "cbase.h"
-#include "vgui/IInput.h"
-#include <vgui/IVGUI.h>
+#include "vgui/iinput.h"
+#include <vgui/ivgui.h>
 #include "commentary_modelviewer.h"
 #include "iclientmode.h"
 #include "baseviewport.h"

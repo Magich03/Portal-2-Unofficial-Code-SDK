@@ -12,6 +12,11 @@
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
+#ifdef _PS3
+#define _vscprintf vprintf
+#define vsprintf_s vsnprintf
+#endif
+
 
 CGlobalEventLog	GlobalEventLog;
 
@@ -303,10 +308,15 @@ void CGlobalEventLog::AddKeyValue( CGlobalEvent *pEvent, bool bVarying, const ch
 	bool		bResult;
 
 	va_start( Args, pszValueFormat );
-	nLen = _vscprintf( pszValueFormat, Args ) + 1;
-	pszBuffer = ( char * )stackalloc( nLen * sizeof( char ) );
-	vsprintf_s( pszBuffer, nLen, pszValueFormat, Args );
 
+#if defined(_WIN32) || defined(_PS3)
+	nLen = _vscprintf( pszValueFormat, Args ) + 1;
+#else
+	nLen = vsnprintf( NULL, 0, pszValueFormat, Args ) + 1;
+#endif
+	pszBuffer = ( char * )stackalloc( nLen * sizeof( char ) );
+	V_vsnprintf( pszBuffer, nLen, pszValueFormat, Args );
+	
 	bResult = pEvent->AddValue( bVarying, pszKey, pszBuffer );
 
 	if ( bResult == true && m_DirtyEvents.Find( pEvent ) == -1 )

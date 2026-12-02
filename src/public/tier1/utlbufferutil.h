@@ -1,4 +1,4 @@
-//====== Copyright © 1996-2005, Valve Corporation, All rights reserved. =======//
+//====== Copyright ï¿½ 1996-2005, Valve Corporation, All rights reserved. =======//
 //
 // Purpose: 
 //
@@ -32,7 +32,6 @@ class CUtlBinaryBlock;
 class CUtlString;
 class CUtlCharConversion;
 class CUtlSymbolLarge;
-
 	
 //-----------------------------------------------------------------------------
 // For string serialization, set the delimiter rules
@@ -185,13 +184,8 @@ bool Unserialize( CUtlBuffer &buf, CUtlVector<T> &dest )
 		if ( !buf.IsValid() )
 			break;
 
-		int nStartGet = buf.TellGet();
 		int i = dest.AddToTail( );
 		if ( ! ::Unserialize( buf, dest[i] ) )
-			return false;
-		// Some value readers accept an empty token without consuming input.
-		// Reject it here instead of growing the array indefinitely.
-		if ( buf.TellGet() <= nStartGet )
 			return false;
 	}
 	return true;

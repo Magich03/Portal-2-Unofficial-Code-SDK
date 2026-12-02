@@ -6,7 +6,7 @@
 
 #include "cbase.h"
 #include "iconpanel.h"
-#include "KeyValues.h"
+#include "keyvalues.h"
 
 // NOTE: This has to be the last file included!
 #include "tier0/memdbgon.h"

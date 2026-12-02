@@ -11,7 +11,7 @@
 #include "ai_component.h"
 #include "ai_basenpc.h"
 #include "ai_default.h"
-#include "AI_Criteria.h"
+#include "ai_criteria.h"
 #include "networkvar.h"
 #include "delegates.h"
 #include "tier1/utlvector.h"
@@ -94,7 +94,7 @@ public:
 		return false;
 	}
 	
-	bool IsRunning() { if (GetOuter()) { return (GetOuter()->GetPrimaryBehavior() == this); } return false; }
+	bool IsRunning()								{ Assert( GetOuter() ); return ( GetOuter()->GetPrimaryBehavior() == this ); }
 	virtual bool CanSelectSchedule()				{ return true; }
 	virtual void BeginScheduleSelection() 			{}
 	virtual void EndScheduleSelection() 			{}
@@ -265,7 +265,9 @@ protected:
 	bool				m_bAllocated;
 
 public:
-	static				CGenericClassmap< CAI_BehaviorBase >	m_BehaviorClasses;
+	static CGenericClassmap< CAI_BehaviorBase > *GetBehaviorClasses();
+private:
+	static CGenericClassmap< CAI_BehaviorBase > *GetBehaviorClassesInternal();
 
 private:
 	
@@ -282,7 +284,7 @@ private:
 	public:																								\
 		C##localName##Foo( void )																		\
 		{																								\
-			CAI_BehaviorBase::m_BehaviorClasses.Add( #localName, #className,							\
+			CAI_BehaviorBase::GetBehaviorClasses()->Add( #localName, #className,							\
 				sizeof( className ),&C##className##Factory );											\
 		}																								\
 	};																									\
@@ -298,7 +300,7 @@ private:
 	public:																								\
 		C##className##Foo( void )																		\
 		{																								\
-		CAI_BehaviorBase::m_BehaviorClasses.Add( ##className::GetClassName(), #className,				\
+		CAI_BehaviorBase::GetBehaviorClasses()->Add( className::GetClassName(), #className,				\
 				sizeof( className ),&C##className##Factory );											\
 		}																								\
 	};																									\

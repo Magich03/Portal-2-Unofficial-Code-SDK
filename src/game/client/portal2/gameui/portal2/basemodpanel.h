@@ -10,25 +10,25 @@
 #define GAMEUI_BASEMODPANEL_VGUI
 #define GAMEUI_BASEMODPANEL_SCHEME "basemodui_scheme"
 
-#include "vgui_controls/Panel.h"
-#include "vgui_controls/Frame.h"
-#include "vgui_controls/Button.h"
+#include "vgui_controls/panel.h"
+#include "vgui_controls/frame.h"
+#include "vgui_controls/button.h"
 #include "tier1/utllinkedlist.h"
-#include "../OptionsDialog.h"
-#include "../OptionsSubKeyboard.h"
+#include "../optionsdialog.h"
+#include "../optionssubkeyboard.h"
 #include "avi/ibik.h"
 #include "ixboxsystem.h"
 #include "matchmaking/imatchframework.h"
 #include "utlmap.h"
-#if defined( PORTAL2_PUZZLEMAKER )
 #include "ugc_workshop_manager.h"
 
+#if defined( PORTAL2_PUZZLEMAKER )
 extern ConVar cm_current_community_map;
 #endif // PORTAL2_PUZZLEMAKER
 
 #define BASEMODPANEL_SINGLETON BaseModUI::CBaseModPanel::GetSingleton()
 
-#if !defined( NO_STEAM ) && defined( PORTAL2_PUZZLEMAKER )
+#if !defined( NO_STEAM )
 extern CWorkshopManager &WorkshopManager( void );
 #endif // 
 
@@ -63,7 +63,7 @@ enum ECommunityMapQueueMode {
 	QUEUEMODE_COOP_QUICK_PLAY,	// User is quick playing coop maps
 };
 
-#if !defined( NO_STEAM ) && defined( PORTAL2_PUZZLEMAKER )
+#if !defined( NO_STEAM )
 
 // Handle file requests for community maps (downloads thumbnail / content)
 class CBaseCommunityRequest : public CBasePublishedFileRequest
@@ -435,6 +435,8 @@ namespace BaseModUI
 		bool RenderMovie( BIKMaterial_t hBIKMaterial );
 		void CalculateMovieParameters( BIKMaterial_t hBIKMaterial, bool bLetterbox = false );
 
+		static void SetControllerModeActive( bool bActive );
+
 		void ResetAttractDemoTimeout( bool bForce = false );
 		void DrawColoredText( int x, int y, Color color, const char *pAnsiText, vgui::HFont hFont = vgui::INVALID_FONT );
 
@@ -463,7 +465,7 @@ namespace BaseModUI
 		void MoveToCommunityMapQueue( void ) { m_bMoveToCommunityMapQueue = true; }
 		void MoveToEditorMainMenu( void ) { m_bMoveToEditorMainMenu = true; }
 
-#if !defined( NO_STEAM ) && defined( PORTAL2_PUZZLEMAKER )
+#if !defined( NO_STEAM )
 
 		// 
 		// Community map queue methods
@@ -569,9 +571,6 @@ namespace BaseModUI
 		bool						QueryForQuickPlayMaps();
 #endif // !_GAMECONSOLE
 
-		bool IsControllerActive() const;
-		void SetControllerActive( bool active ) { m_bControllerActive = active; }
-
 		// --------------------------------------
 
 	protected:
@@ -604,7 +603,7 @@ namespace BaseModUI
 		void			GetBackgroundMusicName( char *pOutBuffer, int nOutBufferSize, bool bMono );
 		void			TransitionToNewBackgroundMovie( void );
 
-#if !defined( NO_STEAM ) && defined( PORTAL2_PUZZLEMAKER )
+#if !defined( NO_STEAM )
 
 		//
 		// Community map files
@@ -768,8 +767,6 @@ namespace BaseModUI
 		bool			m_bForceUseAlternateTileSet;
 
 		CUtlVector< int >	m_CommonImages;
-
-		bool m_bControllerActive;
 	};
 };
 

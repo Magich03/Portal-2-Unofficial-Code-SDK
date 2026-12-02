@@ -6,7 +6,7 @@
 
 #include "cbase.h"
 #include "particles_ez.h"
-#include "IGameSystem.h"
+#include "igamesystem.h"
 #include "model_types.h"
 
 // memdbgon must be the last include file in a .cpp file!!!

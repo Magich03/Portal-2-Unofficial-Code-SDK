@@ -67,8 +67,8 @@ public:
 
 	CNetworkVar( bool, m_bShatter );
 	CNetworkVar( int, m_nShatterFlags );
-	CNetworkVar( Vector, m_vShatterPosition );
-	CNetworkVar( Vector, m_vShatterForce );
+	CNetworkVector( m_vShatterPosition );
+	CNetworkVector( m_vShatterForce );
 
 	const CUtlVector<outer_collision_obb_t>	*m_pInitOBBs;
 };

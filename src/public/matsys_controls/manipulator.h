@@ -10,8 +10,8 @@
 #pragma once
 #endif
 
-#include "vgui_controls/Panel.h"
-#include "mathlib/Vector.h"
+#include "vgui_controls/panel.h"
+#include "mathlib/vector.h"
 
 //-----------------------------------------------------------------------------
 // Manipulator interface

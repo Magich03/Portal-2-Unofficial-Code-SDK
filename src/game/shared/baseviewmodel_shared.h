@@ -22,6 +22,7 @@ class CVGuiScreen;
 
 #if defined( CLIENT_DLL )
 #define CBaseViewModel C_BaseViewModel
+#undef CBaseCombatWeapon
 #define CBaseCombatWeapon C_BaseCombatWeapon
 #endif
 
@@ -105,19 +106,13 @@ public:
 
 	bool					ShouldFlipViewModel();
 	void					UpdateAnimationParity( void );
-	
-	virtual void			PostBuildTransformations( CStudioHdr *pStudioHdr, BoneVector *pos, BoneQuaternion q[] );
-	Vector m_vecCamDriverLastPos;
-	QAngle m_angCamDriverLastAng;
-	float m_flCamDriverAppliedTime;
-	float m_flCamDriverWeight;
 
 	virtual void			ApplyBoneMatrixTransform( matrix3x4_t& transform );
 
 	virtual bool			ShouldDraw();
 	virtual bool			ShouldSuppressForSplitScreenPlayer( int nSlot );
 	virtual int				DrawModel( int flags, const RenderableInstance_t &instance );
-	int						DrawOverriddenViewmodel( int flags, const RenderableInstance_t &instance );
+	virtual int				DrawOverriddenViewmodel( C_BaseViewModel *pViewmodel, int flags, const RenderableInstance_t &instance );
 	virtual uint8			OverrideAlphaModulation( uint8 nAlpha );
 	RenderableTranslucencyType_t ComputeTranslucencyType( void );
 
@@ -154,12 +149,11 @@ private:
 	CBaseViewModel( const CBaseViewModel & ); // not defined, not accessible
 
 #endif
-	
+
 #ifdef PORTAL2
 	// We need to always transition because we handle our transition volumes in a different manner
 	virtual int				ObjectCaps( void ) { return BaseClass::ObjectCaps() | FCAP_FORCE_TRANSITION; }
 #endif // PORTAL2
-
 
 private:
 	typedef CHandle< CBaseCombatWeapon > CBaseCombatWeaponHandle;

@@ -6,8 +6,8 @@
 //===========================================================================//
 
 #include "cbase.h"
-#include "C_PortalGhostRenderable.h"
-#include "PortalRender.h"
+#include "c_portalghostrenderable.h"
+#include "portalrender.h"
 #include "c_portal_player.h"
 #include "model_types.h"
 #include "c_basecombatweapon.h"
@@ -509,13 +509,17 @@ int C_PortalGhostRenderable::DrawModel( int flags, const RenderableInstance_t &i
 	}
 	else
 	{
+		DrawBrushModelMode_t mode = DBM_DRAW_ALL;
+		if ( flags & STUDIO_TWOPASS )
+		{
+			mode = ( flags & STUDIO_TRANSPARENCY ) ? DBM_DRAW_TRANSLUCENT_ONLY : DBM_DRAW_OPAQUE_ONLY;
+		}
 
-		render->DrawBrushModel( m_hGhostedRenderable, 
+		render->DrawBrushModelEx( m_hGhostedRenderable, 
 								(model_t *)m_hGhostedRenderable->GetModel(), 
 								GetRenderOrigin(), 
-								GetRenderAngles(),
-								true // TODO: or false??
-								);
+								GetRenderAngles(), 
+								mode );
 		
 		return 1;
 	}

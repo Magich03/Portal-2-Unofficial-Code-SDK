@@ -89,17 +89,29 @@ public:
 
 	virtual void SetProgressOnStart() = 0;
 	virtual void OnDisconnectFromServer( uint8 eSteamLoginFailure ) = 0;
+/*
+	virtual void OnConfirmQuit( void ) = 0;
 
+	virtual bool IsMainMenuVisible( void ) = 0;
+
+	// Client DLL is providing us with a panel that it wants to replace the main menu with
+	virtual void SetMainMenuOverride( vgui::VPANEL panel ) = 0;
+	
+	// Client DLL is telling us that a main menu command was issued, probably from its custom main menu panel
+	virtual void SendMainMenuCommand( const char *pszCommand ) = 0;
+*/	
 	virtual void NeedConnectionProblemWaitScreen() = 0;
 	virtual void ShowPasswordUI( char const *pchCurrentPW ) = 0;
 
 #if defined( _X360 ) && defined( _DEMO )
 	virtual void OnDemoTimeout( void ) = 0;
 #endif
-	virtual bool LoadingProgressWantsIsolatedRender( bool bContextValid ) = 0;
-	virtual bool IsPlayingFullScreenVideo() = 0;
-	virtual bool IsTransitionEffectEnabled() = 0;
 
+	virtual bool LoadingProgressWantsIsolatedRender( bool bContextValid ) = 0;
+
+	virtual bool IsPlayingFullScreenVideo() = 0;
+
+	virtual bool IsTransitionEffectEnabled() = 0;
 };
 
 #define GAMEUI_INTERFACE_VERSION "GameUI011"

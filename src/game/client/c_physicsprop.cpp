@@ -28,7 +28,12 @@ IMPLEMENT_CLIENTCLASS_DT(C_PhysicsProp, DT_PhysicsProp, CPhysicsProp)
 	RecvPropInt( RECVINFO( m_spawnflags ) ),
 END_RECV_TABLE()
 
+// We discard VVD data on consoles to save memory, so we cannot compute static lighting for models at run-time:
+#if defined( _GAMECONSOLE )
+ConVar r_PhysPropStaticLighting( "r_PhysPropStaticLighting", "0" );
+#else
 ConVar r_PhysPropStaticLighting( "r_PhysPropStaticLighting", "1" );
+#endif // _GAMECONSOLE
 
 // @MULTICORE (toml 9/18/2006): this visualization will need to be implemented elsewhere
 ConVar r_visualizeproplightcaching( "r_visualizeproplightcaching", "0" );
@@ -55,6 +60,21 @@ C_PhysicsProp::~C_PhysicsProp( void )
 {
 }
 
+void C_PhysicsProp::OnPreDataChanged( DataUpdateType_t updateType )
+{
+#ifdef PORTAL2
+	// UNDONE: This was supposed to do something when the player had m_pHeldEntityClone set?
+	// It was causing problems in single player where the cube would freeze in place whenever this was true
+	/*
+	C_Portal_Player *pPlayer = static_cast<C_Portal_Player *>( GetPlayerHoldingEntity( this ) );
+	if ( pPlayer && pPlayer->IsUsingVMGrab() )
+	{
+		m_vecClientOrigin = GetAbsOrigin();
+		m_vecClientAngles = GetAbsAngles();
+	}
+	*/
+#endif
+}
 
 // Used to indicate if we can use the static lighting baking
 //-----------------------------------------------------------------------------
@@ -67,8 +87,21 @@ void C_PhysicsProp::OnDataChanged( DataUpdateType_t type )
 	{
 		CreateModelInstance();
 	}
-}
 
+#ifdef PORTAL2
+	// UNDONE: This was supposed to do something when the player had m_pHeldEntityClone set?
+	// It was causing problems in single player where the cube would freeze in place whenever this was true
+	/*
+	// Put these values back to the client simulated ones if we're player held
+	C_Portal_Player *pPlayer = static_cast<C_Portal_Player *>( GetPlayerHoldingEntity( this ) );
+	if ( pPlayer && pPlayer->IsUsingVMGrab() )
+	{
+		SetAbsOrigin( m_vecClientOrigin );
+		SetAbsAngles( m_vecClientAngles );
+	}
+	*/
+#endif
+}
 
 //-----------------------------------------------------------------------------
 // Hooks for the fast model rendering path

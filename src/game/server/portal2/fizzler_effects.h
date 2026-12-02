@@ -1,43 +1,31 @@
-//===== Copyright ï¿½ 1996-2005, Valve Corporation, All rights reserved. ======//
+//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
 //
-// Purpose:
-//
-// $NoKeywords: $
-//===========================================================================//
+// Purpose: Attaches to a fizzling entity to simulate the physical and graphical
+//			effects.
+//=============================================================================//
 
-#ifndef FIZZLER_EFFECTS_H
-#define FIZZLER_EFFECTS_H
-#ifdef _WIN32
-#pragma once
-#endif
+#ifndef FIZZLER_EFFECTS_ENTITY_H
+#define FIZZLER_EFFECTS_ENTITY_H
 
-#include "baseentity.h"
-
-//-----------------------------------------------------------------------------
-// Purpose: Entity to apply a dynamic fizzle effect to
-//-----------------------------------------------------------------------------
-// idk if any of these are static or not
 class FizzlerEffects : public CBaseEntity
 {
 public:
-    DECLARE_CLASS( FizzlerEffects, CBaseEntity );
-    DECLARE_DATADESC();
-    DECLARE_SERVERCLASS();
+	DECLARE_CLASS( FizzlerEffects, CBaseEntity );
+	DECLARE_DATADESC();
+	DECLARE_SERVERCLASS();
 
-    FizzlerEffects();
+	FizzlerEffects();
+	static FizzlerEffects* Create( CBaseEntity* pAttachTo );
 
-    static FizzlerEffects *Create( CBaseEntity *pAttachTo );
-
-    virtual void Spawn();
-    virtual int UpdateTransmitState();
-
-    void AttachToEntity( CBaseEntity *pAttachTo );
+	virtual void Spawn();
+	virtual int UpdateTransmitState( void )	{ return SetTransmitState( FL_EDICT_ALWAYS ); }
+	void AttachToEntity( CBaseEntity* pAttachTo );
 
 private:
-    void FizzleThink();
+	void FizzleThink();
 
-    float m_ElapsedAnimationTime;
-    bool m_ScaleStarted;
+	float m_ElapsedAnimationTime;
+	bool m_ScaleStarted;
 };
 
-#endif // FIZZLER_EFFECTS_H
+#endif // ifndef FIZZLER_EFFECTS_ENTITY_H

@@ -1,29 +1,30 @@
-//========= Copyright Valve Corporation, All rights reserved. ============//
+//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: 
 //
 // $NoKeywords: $
+//
 //=============================================================================//
-
-// copied from portal2 code; original code came with client-predicted counterpart,
-// but implementing predictable triggers in tf2 wasn't trivial so this is just the
-// server component. it works but causes prediction errors.
 #ifndef TRIGGER_CATAPULT_H
 #define TRIGGER_CATAPULT_H
-#ifdef _WIN32
 #pragma once
-#endif
+
 
 #include "triggers.h"
 
 
-class CTriggerCatapult : public CBaseTrigger
+DECLARE_AUTO_LIST( ITriggerCatapultAutoList );
+
+
+class CTriggerCatapult : public CBaseTrigger, public ITriggerCatapultAutoList
 {
 	DECLARE_CLASS( CTriggerCatapult, CBaseTrigger );
 	DECLARE_DATADESC();
-	//DECLARE_SERVERCLASS();
+	DECLARE_SERVERCLASS();
 
 public:
+	// ITriggerCatapultAutoList
+	IMPLEMENT_AUTO_LIST_GET();
 
 	CTriggerCatapult( void );
 
@@ -51,51 +52,33 @@ private:
 	void			LaunchByDirection( CBaseEntity *pVictim  );
 	void			OnLaunchedVictim( CBaseEntity *pVictim );
 
-	float m_flRefireDelay[MAX_PLAYERS + 1];
-	float m_flPlayerVelocity;
-	float m_flPhysicsVelocity;
-	QAngle m_vecLaunchAngles;
+	CNetworkArray( float, m_flRefireDelay, MAX_PLAYERS + 1 ); // 0 for physics object the rest for each player userid
+	CNetworkVar( float, m_flPlayerVelocity );
+	CNetworkVar( float, m_flPhysicsVelocity );
+	CNetworkQAngle( m_vecLaunchAngles );
+	//CNetworkVar( string_t, m_strLaunchTarget );
 	string_t m_strLaunchTarget;
-	int m_ExactVelocityChoice;
-	bool m_bUseExactVelocity;
-	bool m_bUseThresholdCheck;
-	float m_flLowerThreshold;
-	float m_flUpperThreshold;
-	float m_flEntryAngleTolerance;
-	EHANDLE m_hLaunchTarget;
-	bool m_bOnlyVelocityCheck;
-	bool m_bApplyAngularImpulse;
-	bool m_bPlayersPassTriggerFilters;
-	float m_flAirControlSupressionTime;
-	bool m_bDirectionSuppressAirControl;
 
-	//CNetworkArray( float, m_flRefireDelay, MAX_PLAYERS + 1 ); // 0 for physics object the rest for each player userid
-	//CNetworkVar( float, m_flPlayerVelocity );
-	//CNetworkVar( float, m_flPhysicsVelocity );
-	//CNetworkQAngle( m_vecLaunchAngles );
-	////CNetworkVar( string_t, m_strLaunchTarget );
-	//string_t m_strLaunchTarget;
+	CNetworkVar( int, m_ExactVelocityChoice );
+	CNetworkVar( bool, m_bUseExactVelocity );
 
-	//CNetworkVar( int, m_ExactVelocityChoice );
-	//CNetworkVar( bool, m_bUseExactVelocity );
+	CNetworkVar( bool, m_bUseThresholdCheck );
+	CNetworkVar( float, m_flLowerThreshold );
+	CNetworkVar( float, m_flUpperThreshold );
+	CNetworkVar( float, m_flEntryAngleTolerance );
 
-	//CNetworkVar( bool, m_bUseThresholdCheck );
-	//CNetworkVar( float, m_flLowerThreshold );
-	//CNetworkVar( float, m_flUpperThreshold );
-	//CNetworkVar( float, m_flEntryAngleTolerance );
+	CNetworkHandle( CBaseEntity, m_hLaunchTarget );
 
-	//CNetworkHandle( CBaseEntity, m_hLaunchTarget );
+	CNetworkVar( bool, m_bOnlyVelocityCheck );
+	CNetworkVar( bool, m_bApplyAngularImpulse );
+	CNetworkVar( bool, m_bPlayersPassTriggerFilters );
 
-	//CNetworkVar( bool, m_bOnlyVelocityCheck );
-	//CNetworkVar( bool, m_bApplyAngularImpulse );
-	//CNetworkVar( bool, m_bPlayersPassTriggerFilters );
-
-	//CNetworkVar( float, m_flAirControlSupressionTime ); // After catapult, stop air control for this long (or default of quarter second if this value is negative)
-	//CNetworkVar( bool, m_bDirectionSuppressAirControl );	// Do we want to use air control suppression for directional catapults.
+	CNetworkVar( float, m_flAirControlSupressionTime ); // After catapult, stop air control for this long (or default of quarter second if this value is negative)
+	CNetworkVar( bool, m_bDirectionSuppressAirControl );	// Do we want to use air control suppression for directional catapults.
 
 	COutputEvent	m_OnCatapulted;
 
 	CUtlVector< EHANDLE > m_hAbortedLaunchees;
 };
 
-#endif // TRIGGER_CATAPULT_H  
+#endif //TRIGGER_CATAPULT_H

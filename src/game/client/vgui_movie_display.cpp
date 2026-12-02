@@ -6,15 +6,15 @@
 
 #include "cbase.h"
 #include "c_vguiscreen.h"
-#include "vgui_controls/ImagePanel.h"
-#include <vgui/IVGui.h>
+#include "vgui_controls/imagepanel.h"
+#include <vgui/ivgui.h>
 #include "ienginevgui.h"
 #include "fmtstr.h"
-#include "vgui_controls/ImagePanel.h"
-#include <vgui/ISurface.h>
+#include "vgui_controls/imagepanel.h"
+#include <vgui/isurface.h>
 #include "avi/ibik.h"
-#include "engine/IEngineSound.h"
-#include "VGuiMatSurface/IMatSystemSurface.h"
+#include "engine/ienginesound.h"
+#include "vguimatsurface/imatsystemsurface.h"
 #include "c_movie_display.h"
 
 // NOTE: This has to be the last file included!
@@ -337,11 +337,11 @@ void CMovieDisplayScreen::UpdateMovie( void )
 				bik->SetFrame( m_BIKHandle, 1.0f );
 			}
 			
-			bik->Unpause( m_BIKHandle );
+//LINUXTODO : Bink Support			bik->Unpause( m_BIKHandle );
 		}
 		else
 		{
-			bik->Pause( m_BIKHandle );
+//LINUXTODO : Bink Support			bik->Pause( m_BIKHandle );
 		}
 	}
 
@@ -443,7 +443,7 @@ bool CMovieDisplayScreen::BeginPlayback( const char *pFilename )
 		}
 
 		// Load and create our BINK video
-		int nFlags = BIK_NO_AUDIO;	// FIXME: Allow?
+		int nFlags = 0;//LINUXTODO : Bink Support BIK_NO_AUDIO;	// FIXME: Allow?
 
 		nFlags |= BIK_PRELOAD;
 		if ( m_hScreenEntity->IsLooping() )

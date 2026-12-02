@@ -8,9 +8,7 @@
 #ifndef _IPLAYER_H_
 #define _IPLAYER_H_
 
-#include "tier1/KeyValues.h"
-
-struct TitleDataFieldsDescription_t;
+#include "tier1/keyvalues.h"
 
 struct UserProfileData
 {

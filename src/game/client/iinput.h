@@ -56,9 +56,14 @@ public:
 	// Issue commands from controllers
 	virtual void		ControllerCommands( void ) = 0;
 	// Extra initialization for some joysticks
+	virtual void		SetControllerModeActive( bool bActive ) = 0;
 	virtual bool		ControllerModeActive() = 0;
+	virtual void		SetLastUsedInput( int nLastUsedInput ) = 0;
+	virtual int			GetLastUsedInput( void ) = 0;
 	virtual void		Joystick_Advanced( bool bSilent ) = 0;
 	virtual void		Joystick_SetSampleTime( float frametime ) = 0;
+	virtual float		Joystick_GetPitch( void ) = 0;
+	virtual float		Joystick_GetYaw( void ) = 0;
 	virtual void		Joystick_Querry( float &forward, float &side, float &pitch, float &yaw ) = 0;
 	virtual void		Joystick_ForceRecentering( int nStick, bool bSet = true ) = 0;
 	virtual void		IN_SetSampleTime( float frametime ) = 0;

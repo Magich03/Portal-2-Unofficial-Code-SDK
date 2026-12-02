@@ -253,6 +253,7 @@ bool CBoneFollower::Init( CBaseEntity *pOwner, const char *pModelName, solid_t &
 	if ( !pPhysics )
 		return false;
 
+	PhysSetGameFlags( pPhysics, FVPHYSICS_PUSH_PLAYER );
 	// we can't use the default model bounds because each entity is only one bone of the model
 	// so compute the OBB of the physics model and use that.
 	Vector mins, maxs;
@@ -482,4 +483,5 @@ void CreateBoneFollowersFromRagdoll( CBaseAnimating *pEntity, CBoneFollowerManag
 			pParse->SkipBlock();
 		}
 	}
+	physcollision->VPhysicsKeyParserDestroy( pParse );
 }

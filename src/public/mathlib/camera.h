@@ -147,19 +147,13 @@ public:
 		// dotBack0 = DotProduct( normal, normals.x < 0 ? mins.x : maxs.x );
 		for ( int i = 0; i < 2; i++ )
 		{
-			fltx4 xTotalBack = MulSIMD( m_frustum.planes[i].nX, MaskedAssign( m_frustum.planes[i].xSign, minx, maxx ) );
-			fltx4 yTotalBack = MulSIMD( m_frustum.planes[i].nY, MaskedAssign( m_frustum.planes[i].ySign, miny, maxy ) );
-			fltx4 zTotalBack = MulSIMD( m_frustum.planes[i].nZ, MaskedAssign( m_frustum.planes[i].zSign, minz, maxz ) );
+			fltx4 xTotalBack = MulSIMD( m_frustum.planes[i].nX, MaskedAssign( (bi32x4) m_frustum.planes[i].xSign, minx, maxx ) );
+			fltx4 yTotalBack = MulSIMD( m_frustum.planes[i].nY, MaskedAssign( (bi32x4) m_frustum.planes[i].ySign, miny, maxy ) );
+			fltx4 zTotalBack = MulSIMD( m_frustum.planes[i].nZ, MaskedAssign( (bi32x4) m_frustum.planes[i].zSign, minz, maxz ) );
 			fltx4 dotBack = AddSIMD( xTotalBack, AddSIMD(yTotalBack, zTotalBack) );
 			// if plane of the farthest corner is behind the plane, then the box is completely outside this plane
-#if _X360
-			if  ( !XMVector3GreaterOrEqual( dotBack, m_frustum.planes[i].dist ) )
+			if  ( IsVector3LessThan( dotBack, m_frustum.planes[i].dist ) )
 				return false;
-#else
-			fltx4 isOut = CmpLtSIMD( dotBack, m_frustum.planes[i].dist );
-			if ( IsAnyNegative(isOut) )
-				return false;
-#endif
 		}
 		return true;
 	}

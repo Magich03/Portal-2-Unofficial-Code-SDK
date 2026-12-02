@@ -28,7 +28,7 @@ public:
 
 	void AddPlayerSpeakTime( int nPlayerIndex );
 	void AddPlayerSpeakTime( CBasePlayer *pPlayer );
-	
+
 	float GetPlayerLastSpeechTime( int nPlayerIndex );
 	float GetPlayerLastSpeechTime( CBasePlayer *pPlayer );
 

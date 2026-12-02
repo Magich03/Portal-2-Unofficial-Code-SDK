@@ -1,38 +1,30 @@
-#ifndef FUNC_PORTAL_BUMPER_H
-#define FUNC_PORTAL_BUMPER_H
-//========= Copyright Valve Corporation, All rights reserved. ============//
+//====== Copyright © 1996-2005, Valve Corporation, All rights reserved. =======
 //
-// Purpose: A volume which bumps portal placement. Keeps a global list loaded in from the map
-//			and provides an interface with which prop_portal can get this list and avoid successfully
-//			creating portals partially inside the volume.
+// Purpose: 
 //
-// $NoKeywords: $
-//======================================================================================//
+//=============================================================================
 
-#include "cbase.h"
+#ifndef C_FUNC_PORTAL_BUMPER_H
+#define C_FUNC_PORTAL_BUMPER_H
+#ifdef _WIN32
+#pragma once
+#endif
 
-#define CFuncPortalBumper C_FuncPortalBumper
-
-// Spawnflags
-#define SF_START_INACTIVE			0x01
-
+#include "c_baseentity.h"
 
 class C_FuncPortalBumper : public C_BaseEntity
 {
 public:
 	DECLARE_CLASS( C_FuncPortalBumper, C_BaseEntity );
 	DECLARE_CLIENTCLASS();
-	C_FuncPortalBumper();
 
-	// Overloads from base entity
-	virtual void	Spawn( void );
+	bool m_bActive;
 
-	// misc public methods
-	bool IsActive() { return m_bActive; }	// is this area currently bumping portals
-
-	DECLARE_DATADESC();
-
-private:
-	bool					m_bActive;			// are we currently blocking portals
+	bool IsActive( void ) { return m_bActive; };
 };
-#endif
+
+
+
+typedef C_FuncPortalBumper CFuncPortalBumper;
+
+#endif // C_FUNC_PORTAL_BUMPER_H

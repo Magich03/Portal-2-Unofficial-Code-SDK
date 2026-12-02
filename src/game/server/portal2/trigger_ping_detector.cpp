@@ -1,99 +1,80 @@
-//===== Copyright ï¿½ 1996-2005, Valve Corporation, All rights reserved. ======//
+//========= Copyright © Valve Corporation, All rights reserved. ============//
 //
-//  Purpose: (IDA Pro + 2014 dev leak PDB = this file made from scratch)
+// Purpose: Detects a player placing a "ping" indicator within a specified area
 //
-//============================================================================//
+//==========================================================================//
 
 #include "cbase.h"
-#include "baseentity.h"
 #include "triggers.h"
+#include "gameeventlistener.h"
 #include "portal_mp_gamerules.h"
-#include "./../../../public/mathlib/vector.h"
 
-// memdbgon must be the last include file in a .cpp file!!!
-#include "tier0/memdbgon.h"
-
-//-----------------------------------------------------------------------------
-// Purpose: Brush entity that fires outputs from ping tool based on whether a player is on TEAM_BLUE or TEAM_RED
-// TODO: This class MUST be defined elsewhere oddly since there is literally no room given the line defs...
-//-----------------------------------------------------------------------------
-// idk if any of these are static, however, they are all correctly placed
 class CTriggerPingDetector : public CBaseTrigger, public CGameEventListener
 {
 public:
-    DECLARE_CLASS( CTriggerPingDetector, CBaseTrigger );
-    DECLARE_DATADESC();
+	DECLARE_CLASS( CTriggerPingDetector, CBaseTrigger );
+	DECLARE_DATADESC();
 
-    virtual void Spawn();
-    virtual void FireGameEvent( IGameEvent *event ); // virtual ?
+	//-----------------------------------------------------------------------------
+	virtual void Spawn( void )
+	{
+		ClearSpawnFlags();
+		BaseClass::Spawn();
+		InitTrigger();
+		ListenForGameEvent( "portal_player_ping" );
+	}
+
+	//-----------------------------------------------------------------------------
+	virtual void FireGameEvent( IGameEvent *event )
+	{
+		const char *name = event->GetName();
+		if ( Q_strcmp( name, "portal_player_ping" ) == 0 )
+		{
+			int nPlayerTeam = TEAM_INVALID;
+			int	playerId = event->GetInt( "userid", 0 );
+			
+			Vector vecPingPos;
+			vecPingPos.x = event->GetFloat( "ping_x", 0.0f );
+			vecPingPos.y = event->GetFloat( "ping_y", 0.0f );
+			vecPingPos.z = event->GetFloat( "ping_z", 0.0f );
+
+			for ( int i = 1; i <= MAX_PLAYERS; i++ )
+			{
+				CBasePlayer *pPlayer = UTIL_PlayerByIndex( i );
+				if ( pPlayer && pPlayer->GetUserID() == playerId )
+				{
+					nPlayerTeam = pPlayer->GetTeamNumber();
+					break;
+				}
+			}
+
+			Ray_t shotRay;
+			shotRay.Init( vecPingPos, vecPingPos );
+			trace_t tr;
+			enginetrace->ClipRayToEntity( shotRay, MASK_ALL, this, &tr );
+
+			if ( tr.DidHitNonWorldEntity() && tr.m_pEnt == this )
+			{
+				if ( nPlayerTeam == TEAM_RED )
+				{
+					m_OnOrangePlayerPinged.FireOutput( NULL, NULL );
+				}
+				else
+				{
+					m_OnBluePlayerPinged.FireOutput( NULL, NULL );
+				}
+			}
+		}
+	}
 
 private:
-    COutputEvent m_OnOrangePlayerPinged;
-    COutputEvent m_OnBluePlayerPinged;
+	COutputEvent	m_OnOrangePlayerPinged;
+	COutputEvent	m_OnBluePlayerPinged;
 };
 
-//-----------------------------------------------------------------------------
-// Purpose: Completely restored
-//-----------------------------------------------------------------------------
-void CTriggerPingDetector::Spawn()
-{ // Line 20
-    ClearSpawnFlags(); // Line 21
-    BaseClass::Spawn(); // Line 22
-    InitTrigger(); // Line 23
-    ListenForGameEvent( "portal_player_ping" ); // Line 24
-}
+BEGIN_DATADESC( CTriggerPingDetector )
+	DEFINE_OUTPUT( m_OnOrangePlayerPinged,	"OnOrangePlayerPinged" ),
+	DEFINE_OUTPUT( m_OnBluePlayerPinged,	"OnBluePlayerPinged" ),
+END_DATADESC()
 
-
-void CTriggerPingDetector::FireGameEvent( IGameEvent *event ) // Purpose: Completely restored
-{ // Line 29
-    const char *name = event->GetName();
-    if ( !Q_strcmp( name, "portal_player_ping" ) ) // Line 31
-    {
-        // Get player ID
-        int playerId = event->GetInt( "userid" ); // Line 34
-        int nPlayerTeam = -1;
-        Vector vecPingPos;
-        vecPingPos.x = event->GetFloat( "ping_x" ); // Line 37
-        vecPingPos.y = event->GetFloat( "ping_y" ); // Line 38
-        vecPingPos.z = event->GetFloat( "ping_z" ); // Line 39
-
-        for ( int i = 1; i <= MAX_PLAYERS; i++ ) // Line 41
-        {
-            CBasePlayer *pPlayer = UTIL_PlayerByIndex( i ); // Line 43
-            if ( pPlayer && playerId == pPlayer->GetUserID() )
-            {
-                nPlayerTeam = pPlayer->GetTeamNumber(); // Line 46
-                break;
-            }
-        }
-
-        Ray_t shotRay;
-        shotRay.Init( vecPingPos, vecPingPos ); // Line 52
-        trace_t tr;
-        enginetrace->ClipRayToEntity( shotRay, MASK_ALL, this, &tr ); // Line 54
-
-        if ( tr.DidHitNonWorldEntity() && tr.m_pEnt == this ) // If the trace hit THIS entity (Line 56)
-        {
-            if ( nPlayerTeam == TEAM_RED )
-            {
-                m_OnOrangePlayerPinged.FireOutput( NULL, NULL ); // Line 60
-            }
-            else
-            {
-                m_OnBluePlayerPinged.FireOutput( NULL, NULL ); // Line 64
-            }
-        }
-    }
-} // Line 68
-
-
-
-
-
-
-BEGIN_DATADESC( CTriggerPingDetector ) // Line 75
-    DEFINE_OUTPUT( m_OnOrangePlayerPinged, "OnOrangePlayerPinged" ), // (L76 BP)
-    DEFINE_OUTPUT( m_OnBluePlayerPinged, "OnBluePlayerPinged" ), // (L77 BP)
-END_DATADESC() // (L78 BP)
-
-LINK_ENTITY_TO_CLASS( trigger_ping_detector, CTriggerPingDetector ); // (L80 BP)
+LINK_ENTITY_TO_CLASS( trigger_ping_detector, CTriggerPingDetector );

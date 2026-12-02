@@ -4,20 +4,20 @@
 //
 //=====================================================================================//
 
-#include "VQuickJoin.h"
-#include "VGenericPanelList.h"
-#include "VHybridButton.h"
-#include "VMainMenu.h"
-#include "EngineInterface.h"
+#include "vquickjoin.h"
+#include "vgenericpanellist.h"
+#include "vhybridbutton.h"
+#include "vmainmenu.h"
+#include "engineinterface.h"
 #include "gameui_util.h"
 
-#include "tier1/KeyValues.h"
-#include "vgui/ILocalize.h"
-#include "vgui_controls/Tooltip.h"
-#include "vgui_controls/ImagePanel.h"
-#include "vgui/ISurface.h"
-#include "vgui/IVGui.h"
-#include "vgui/ISystem.h"
+#include "tier1/keyvalues.h"
+#include "vgui/ilocalize.h"
+#include "vgui_controls/tooltip.h"
+#include "vgui_controls/imagepanel.h"
+#include "vgui/isurface.h"
+#include "vgui/ivgui.h"
+#include "vgui/isystem.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"

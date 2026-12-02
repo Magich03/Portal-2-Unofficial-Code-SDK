@@ -17,9 +17,9 @@
 #include <ctype.h>
 #include <wchar.h>
 #include <math.h>
+#include <wctype.h>
 #endif
 
-#include <ctype.h>
 #include <string.h>
 #include <stdlib.h>
 
@@ -57,6 +57,9 @@ char*	_V_strupr	( char *start );
 char*	_V_strlower	( char *start );
 int		_V_wcslen	( const wchar_t *pwch );
 
+wchar_t*	_V_wcslower (const char* file, int line, wchar_t *start);
+wchar_t*	_V_wcsupr (const char* file, int line, wchar_t *start);
+
 #ifdef POSIX
 inline char *strupr( char *start )
 {
@@ -80,10 +83,56 @@ inline char *strlwr( char *start )
       return start;
 }
 
+inline wchar_t *_wcslwr( wchar_t *start )
+{
+	wchar_t *str = start;
+	while( str && *str )
+	{
+		*str = (wchar_t)towlower(static_cast<wint_t>(*str));
+		str++;
+	}
+	return start;
+};
+
+inline wchar_t *_wcsupr( wchar_t *start )
+{
+	wchar_t *str = start;
+	while( str && *str )
+	{
+		*str = (wchar_t)towupper(static_cast<wint_t>(*str));
+		str++;
+	}
+	return start;
+};
+
 #endif // POSIX
 
 // there are some users of these via tier1 templates in used in tier0. but tier0 can't depend on vstdlib which means in tier0 we always need the inlined ones
 #if ( !defined( TIER0_DLL_EXPORT ) )
+
+#if !defined( _DEBUG ) && defined( _PS3 )
+
+#include "tier1/strtools_inlines.h"
+
+// To avoid cross-prx calls, making the V_* fucntions that don't do anything but debug checks and call through to the non V_* function
+// go ahead and call the non-V_* functions directly.
+#define V_memset(dest, fill, count)		memset   ((dest), (fill), (count))	
+#define V_memcpy(dest, src, count)		memcpy	((dest), (src), (count))	
+#define V_memmove(dest, src, count)		memmove	((dest), (src), (count))	
+#define V_memcmp(m1, m2, count)			memcmp	((m1), (m2), (count))		
+#define V_strcpy(dest, src)				strcpy	((dest), (src))			
+#define V_strcmp(s1, s2)				strcmp	((s1), (s2))			
+#define V_strupr(start)					strupr	((start))				
+#define V_strlower(start)				strlwr ((start))		
+#define V_wcslen(pwch)					wcslen	((pwch))		
+// To avoid cross-prx calls, using inline versions of these custom functions:
+#define V_strlen(str)					_V_strlen_inline	((str))				
+#define V_strrchr(s, c)					_V_strrchr_inline	((s), (c))				
+#define V_wcscmp(s1, s2)				_V_wcscmp_inline	((s1), (s2))			
+#define V_stricmp(s1, s2 )				_V_stricmp_inline	((s1), (s2) )			
+#define V_strstr(s1, search )			_V_strstr_inline	((s1), (search) )		
+
+#else
 
 #define V_memset(dest, fill, count)		_V_memset   ((dest), (fill), (count))	
 #define V_memcpy(dest, src, count)		_V_memcpy	((dest), (src), (count))	
@@ -100,6 +149,8 @@ inline char *strlwr( char *start )
 #define V_strlower(start)				_V_strlower ((start))		
 #define V_wcslen(pwch)					_V_wcslen	((pwch))		
 
+#endif
+
 #else
 
 inline void		V_memset (void *dest, int fill, int count)			{ memset( dest, fill, count ); }
@@ -114,8 +165,11 @@ inline int		V_strcmp (const char *s1, const char *s2)			{ return strcmp( s1, s2 
 inline int		V_wcscmp (const wchar_t *s1, const wchar_t *s2)		{ return wcscmp( s1, s2 ); }
 inline int		V_stricmp( const char *s1, const char *s2 )			{ return stricmp( s1, s2 ); }
 inline char*	V_strstr( const char *s1, const char *search )		{ return (char*)strstr( s1, search ); }
+#ifndef COMPILER_PS3
 inline char*	V_strupr (char *start)								{ return strupr( start ); }
 inline char*	V_strlower (char *start)							{ return strlwr( start ); }
+inline wchar_t*	V_wcsupr (wchar_t *start)							{ return _wcsupr( start ); }
+#endif
 
 #endif
 
@@ -143,30 +197,6 @@ inline bool	StringHasPrefixCaseSensitive( const char *str, const char *prefix ) 
 // Normalizes a float string in place.  
 // (removes leading zeros, trailing zeros after the decimal point, and the decimal point itself where possible)
 void			V_normalizeFloatString( char* pFloat );
-
-// this is locale-unaware and therefore faster version of standard isdigit()
-// It also avoids sign-extension errors.
-inline bool V_isdigit( char c )
-{
-	return c >= '0' && c <= '9';
-}
-
-inline bool V_iswdigit( int c ) 
-{ 
-	return ( ( (uint)( c - '0' ) ) < 10 ); 
-}
-
-inline bool V_isempty( const char* pszString ) { return !pszString || !pszString[ 0 ]; }
-
-// The islower/isdigit/etc. functions all expect a parameter that is either
-// 0-0xFF or EOF. The V_ functions take a char and cast it to unsigned char so
-// that chars with the sign bit set are zero extended instead of sign extended.
-inline bool V_isalpha(char c) { return isalpha( (unsigned char)c ) != 0; }
-inline bool V_isalnum(char c) { return isalnum( (unsigned char)c ) != 0; }
-inline bool V_isprint(char c) { return isprint( (unsigned char)c ) != 0; }
-inline bool V_isxdigit(char c) { return isxdigit( (unsigned char)c ) != 0; }
-inline bool V_ispunct(char c) { return ispunct( (unsigned char)c ) != 0; }
-inline bool V_isgraph(char c) { return isgraph( (unsigned char)c ) != 0; }
 
 inline bool V_isspace(int c)
 {
@@ -207,10 +237,11 @@ inline bool V_isspace(int c)
 void V_strncpy( char *pDest, const char *pSrc, int maxLen );
 int V_snprintf( char *pDest, int destLen, const char *pFormat, ... ) FMTFUNCTION( 3, 4 );
 void V_wcsncpy( wchar_t *pDest, wchar_t const *pSrc, int maxLenInBytes );
-int V_snwprintf( wchar_t *pDest, int destLen, const wchar_t *pFormat, ... );
+int V_snwprintf( wchar_t *pDest, int maxLenInNumWideCharacters, const wchar_t *pFormat, ... );
 
 #define COPY_ALL_CHARACTERS -1
-char *V_strncat(char *, const char *, size_t destBufferSize, int max_chars_to_copy=COPY_ALL_CHARACTERS );
+char *V_strncat(char *, const char *, size_t maxLenInBytes, int max_chars_to_copy=COPY_ALL_CHARACTERS );
+wchar_t *V_wcsncat(wchar_t *, const wchar_t *, int maxLenInBytes, int max_chars_to_copy=COPY_ALL_CHARACTERS );
 char *V_strnlwr(char *, size_t);
 
 
@@ -245,7 +276,7 @@ typedef char *  va_list;
 #define CORRECT_PATH_SEPARATOR_S "\\"
 #define INCORRECT_PATH_SEPARATOR '/'
 #define INCORRECT_PATH_SEPARATOR_S "/"
-#elif POSIX
+#elif POSIX || defined( _PS3 )
 #define CORRECT_PATH_SEPARATOR '/'
 #define CORRECT_PATH_SEPARATOR_S "/"
 #define INCORRECT_PATH_SEPARATOR '\\'
@@ -253,6 +284,7 @@ typedef char *  va_list;
 #endif
 
 int V_vsnprintf( char *pDest, int maxLen, const char *pFormat, va_list params );
+int V_vsnprintfRet( char *pDest, int maxLen, const char *pFormat, va_list params, bool *pbTruncated );
 
 // Prints out a pretified memory counter string value ( e.g., 7,233.27 Mb, 1,298.003 Kb, 127 bytes )
 char *V_pretifymem( float value, int digitsafterdecimal = 2, bool usebinaryonek = false );
@@ -261,10 +293,41 @@ char *V_pretifymem( float value, int digitsafterdecimal = 2, bool usebinaryonek 
 char *V_pretifynum( int64 value );
 
 // conversion functions wchar_t <-> char, returning the number of characters converted
-int V_UTF8ToUnicode( const char *pUTF8, wchar_t *pwchDest, int cubDestSizeInBytes );
-int V_UnicodeToUTF8( const wchar_t *pUnicode, char *pUTF8, int cubDestSizeInBytes );
-int V_UCS2ToUnicode( const ucs2 *pUCS2, wchar_t *pUnicode, int cubDestSizeInBytes );
-int V_UCS2ToUTF8( const ucs2 *pUCS2, char *pUTF8, int cubDestSizeInBytes );
+int _V_UTF8ToUnicode( const char *pUTF8, OUT_Z_BYTECAP(cubDestSizeInBytes) wchar_t *pwchDest, int cubDestSizeInBytes );
+template< typename T > inline int V_UTF8ToUnicode( const char *pUTF8, OUT_Z_BYTECAP(cubDestSizeInBytes) wchar_t *pwchDest, T cubDestSizeInBytes )
+{
+	return _V_UTF8ToUnicode( pUTF8, pwchDest, static_cast<int>(cubDestSizeInBytes) );
+}
+
+int _V_UnicodeToUTF8( const wchar_t *pUnicode, OUT_Z_BYTECAP(cubDestSizeInBytes) char *pUTF8, int cubDestSizeInBytes );
+template< typename T > inline int V_UnicodeToUTF8( const wchar_t *pUnicode, OUT_Z_BYTECAP(cubDestSizeInBytes) char *pUTF8, T cubDestSizeInBytes )
+{
+	return _V_UnicodeToUTF8( pUnicode, pUTF8, static_cast<int>(cubDestSizeInBytes) );
+}
+
+int _V_UCS2ToUnicode( const ucs2 *pUCS2, OUT_Z_BYTECAP(cubDestSizeInBytes) wchar_t *pUnicode, int cubDestSizeInBytes );
+template< typename T > inline int V_UCS2ToUnicode( const ucs2 *pUCS2, OUT_Z_BYTECAP(cubDestSizeInBytes) wchar_t *pUnicode, T cubDestSizeInBytes )
+{
+	return _V_UCS2ToUnicode( pUCS2, pUnicode, static_cast<int>(cubDestSizeInBytes) );
+}
+
+int _V_UCS2ToUTF8( const ucs2 *pUCS2, OUT_Z_BYTECAP(cubDestSizeInBytes) char *pUTF8, int cubDestSizeInBytes );
+template< typename T > inline int V_UCS2ToUTF8( const ucs2 *pUCS2, OUT_Z_BYTECAP(cubDestSizeInBytes) char *pUTF8, T cubDestSizeInBytes )
+{
+	return _V_UCS2ToUTF8( pUCS2, pUTF8, static_cast<int>(cubDestSizeInBytes) );
+}
+
+int _V_UnicodeToUCS2( const wchar_t *pUnicode, int cubSrcInBytes, OUT_Z_BYTECAP(cubDestSizeInBytes) char *pUCS2, int cubDestSizeInBytes );
+template< typename T, typename U > inline int V_UnicodeToUCS2( const wchar_t *pUnicode, T cubSrcInBytes, OUT_Z_BYTECAP(cubDestSizeInBytes) char *pUCS2, U cubDestSizeInBytes )
+{
+	return _V_UnicodeToUCS2( pUnicode, static_cast<int>(cubSrcInBytes), pUCS2, static_cast<int>(cubDestSizeInBytes) );
+}
+
+int _V_UTF8ToUCS2( const char *pUTF8, int cubSrcInBytes, OUT_Z_BYTECAP(cubDestSizeInBytes) ucs2 *pUCS2, int cubDestSizeInBytes );
+template< typename T, typename U > inline int V_UTF8ToUCS2( const char *pUTF8, T cubSrcInBytes, OUT_Z_BYTECAP(cubDestSizeInBytes) ucs2 *pUCS2, U cubDestSizeInBytes )
+{
+	return _V_UTF8ToUCS2( pUTF8, static_cast<int>(cubSrcInBytes), pUCS2, static_cast<int>(cubDestSizeInBytes) );
+}
 
 // Functions for converting hexidecimal character strings back into binary data etc.
 //
@@ -306,6 +369,10 @@ bool V_ExtractFilePath( const char *path, char *dest, int destSize );
 void V_ExtractFileExtension( const char *path, char *dest, int destSize );
 
 const char *V_GetFileExtension( const char * path );
+
+// returns a pointer to just the filename part of the path
+// (everything after the last path seperator)
+const char *V_GetFileName( const char * path );
 
 // This removes "./" and "../" from the pathname. pFilename should be a full pathname.
 // Returns false if it tries to ".." past the root directory in the drive (in which case 
@@ -383,36 +450,15 @@ void V_strtowcs( const char *pString, int nInSize, wchar_t *pWString, int nOutSi
 void V_wcstostr( const wchar_t *pWString, int nInSize, char *pString, int nOutSize );
 
 // buffer-safe strcat
-inline void V_strcat( char *dest, const char *src, int cchDest )
+inline void V_strcat( char *dest, const char *src, int maxLenInBytes )
 {
-	V_strncat( dest, src, cchDest, COPY_ALL_CHARACTERS );
+	V_strncat( dest, src, maxLenInBytes, COPY_ALL_CHARACTERS );
 }
 
-
-namespace AsianWordWrap
+// buffer-safe strcat
+inline void V_wcscat( wchar_t *dest, const wchar_t *src, int maxLenInBytes )
 {
-	// Functions used by Asian language line wrapping to determine if a character can end a line, begin a line, or be broken up when repeated (eg: "...")
-	bool CanEndLine( wchar_t wcCandidate );
-	bool CanBeginLine( wchar_t wcCandidate );
-	bool CanBreakRepeated( wchar_t wcCandidate );
-
-	// Used to determine if we can break a line between the first two characters passed; calls the above functions on each character
-	bool CanBreakAfter( const wchar_t* wsz );
-}
-
-// We use this function to determine where it is permissible to break lines
-// of text while wrapping them. It returns false for the non-breaking spaces
-// and calls through to iswspace() for everything else.
-int isbreakablewspace( wchar_t ch );
-
-// Prints into a fixed-size char array, using the array's size as the buffer length.
-template <size_t maxLenInChars> int V_sprintf_safe( char (&pDest)[maxLenInChars], const char *pFormat, ... )
-{
-	va_list params;
-	va_start( params, pFormat );
-	int result = V_vsnprintf( pDest, maxLenInChars, pFormat, params );
-	va_end( params );
-	return result;
+	V_wcsncat( dest, src, maxLenInBytes, COPY_ALL_CHARACTERS );
 }
 
 // Convert from a string to an array of integers.
@@ -578,12 +624,12 @@ inline BinString_t<T> MakeBinString( const T& that )
 #define Q_snwprintf				V_snwprintf
 #define Q_wcsncpy				V_wcsncpy
 #define Q_strncat				V_strncat
+#define Q_wcsncat				V_wcsncat
 #define Q_strnlwr				V_strnlwr
 #define Q_vsnprintf				V_vsnprintf
+#define Q_vsnprintfRet			V_vsnprintfRet
 #define Q_pretifymem			V_pretifymem
 #define Q_pretifynum			V_pretifynum
-#define Q_UTF8ToUnicode			V_UTF8ToUnicode
-#define Q_UnicodeToUTF8			V_UnicodeToUTF8
 #define Q_hextobinary			V_hextobinary
 #define Q_binarytohex			V_binarytohex
 #define Q_FileBase				V_FileBase
@@ -612,6 +658,7 @@ inline BinString_t<T> MakeBinString( const T& that )
 #define Q_strtowcs				V_strtowcs
 #define Q_wcstostr				V_wcstostr
 #define Q_strcat				V_strcat
+#define Q_wcscat				V_wcscat
 #define Q_MakeRelativePath		V_MakeRelativePath
 #define Q_FixupPathName			V_FixupPathName
 
@@ -629,5 +676,24 @@ inline BinString_t<T> MakeBinString( const T& that )
 #define PRI_S_FOR_WS L"%S"
 #define PRI_S_FOR_S "%s"
 #endif
+
+namespace AsianWordWrap
+{
+	// Functions used by Asian language line wrapping to determine if a character can end a line, begin a line, or be broken up when repeated (eg: "...")
+	bool CanEndLine( wchar_t wcCandidate );
+	bool CanBeginLine( wchar_t wcCandidate );
+	bool CanBreakRepeated( wchar_t wcCandidate );
+
+	// Used to determine if we can break a line between the first two characters passed; calls the above functions on each character
+	bool CanBreakAfter( const wchar_t* wsz );
+}
+
+// We use this function to determine where it is permissible to break lines
+// of text while wrapping them. On most platforms, the native iswspace() function
+// returns FALSE for the "non-breaking space" characters 0x00a0 and 0x202f, and so we don't
+// break on them. On the 360, however, iswspace returns TRUE for them. So, on that
+// platform, we work around it by defining this wrapper which returns false
+// for &nbsp; and calls through to the library function for everything else.
+int isbreakablewspace( wchar_t ch );
 
 #endif	// TIER1_STRTOOLS_H

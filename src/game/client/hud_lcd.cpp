@@ -4,7 +4,7 @@
 //
 //=====================================================================================//
 
-#if defined( WIN32 ) && !defined( _X360 )
+#if defined( WIN32 ) && !defined( _GAMECONSOLE )
 #include <windows.h>
 #endif
 
@@ -19,13 +19,13 @@ const int DT_RIGHT = 3;
 
 #include "hud_lcd.h"
 
-#include "vgui_controls/Controls.h"
-#include "vgui_controls/SectionedListPanel.h"
-#include "vgui/ISurface.h"
-#include "vgui/IScheme.h"
-#include "vgui/IVGui.h"
-#include "vgui/ILocalize.h"
-#include "vgui/IPanel.h"
+#include "vgui_controls/controls.h"
+#include "vgui_controls/sectionedlistpanel.h"
+#include "vgui/isurface.h"
+#include "vgui/ischeme.h"
+#include "vgui/ivgui.h"
+#include "vgui/ilocalize.h"
+#include "vgui/ipanel.h"
 
 #include "c_team.h"
 #include "c_playerresource.h"
@@ -48,7 +48,7 @@ const int DT_RIGHT = 3;
 #define G15_DEFAULT_MAX_CHAT_HISTORY 4
 
 CLCD gLCD;
-IHudLCD *hudlcd = &gLCD;
+IHudLCD *hudlcd = IsGameConsole() ? NULL : &gLCD;
 
 CON_COMMAND( g15_reload, "Reloads the Logitech G-15 Keyboard configs." )
 {
@@ -857,7 +857,8 @@ static typedescription_t *FindField( datamap_t *pMap, char const *relativePath )
 //-----------------------------------------------------------------------------
 void CDescribeData::Describe( const datamap_t *dmap, const typedescription_t *pField, const char *fmt, ... )
 {
-	const char *fieldname = pField->fieldName ? pField->fieldName : "null";
+	const char *fieldname;
+	fieldname = pField->fieldName ? pField->fieldName : "null";
 
 	va_list argptr;
 	char data[ 4096 ];

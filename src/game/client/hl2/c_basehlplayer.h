@@ -15,12 +15,11 @@
 
 #include "c_baseplayer.h"
 #include "c_hl2_playerlocaldata.h"
-#include "multiplayer/basenetworkedplayer_cl.h"
 
-class C_BaseHLPlayer : public C_BaseNetworkedPlayer
+class C_BaseHLPlayer : public C_BasePlayer
 {
 public:
-	DECLARE_CLASS( C_BaseHLPlayer, C_BaseNetworkedPlayer );
+	DECLARE_CLASS( C_BaseHLPlayer, C_BasePlayer );
 	DECLARE_CLIENTCLASS();
 	DECLARE_PREDICTABLE();
 
@@ -35,25 +34,24 @@ public:
 	float				GetZoom( void );
 	bool				IsZoomed( void )	{ return m_HL2Local.m_bZooming; }
 
-	//Tony; minor cosmetic really, fix confusion by simply renaming this one; everything calls IsSprinting(), and this isn't really even used.
-	bool				IsSprintActive( void ) { return !!(m_HL2Local.m_bitsActiveDevices & bits_SUIT_DEVICE_SPRINT); }
-	bool				IsFlashlightActive( void ) { return !!(m_HL2Local.m_bitsActiveDevices & bits_SUIT_DEVICE_FLASHLIGHT); }
-	bool				IsBreatherActive( void ) { return !!(m_HL2Local.m_bitsActiveDevices & bits_SUIT_DEVICE_BREATHER); }
+	bool				IsSprinting( void ) { return ( m_HL2Local.m_bitsActiveDevices & bits_SUIT_DEVICE_SPRINT ) ? true : false; }
+	bool				IsFlashlightActive( void ) { return ( m_HL2Local.m_bitsActiveDevices & bits_SUIT_DEVICE_FLASHLIGHT ) ? true : false; }
+	bool				IsBreatherActive( void ) { return ( m_HL2Local.m_bitsActiveDevices & bits_SUIT_DEVICE_BREATHER ) ? true : false; }
 
 	virtual int			DrawModel( int flags, const RenderableInstance_t &instance );
 
 	LadderMove_t		*GetLadderMove() { return &m_HL2Local.m_LadderMove; }
 	virtual void		ExitLadder();
 	bool				IsSprinting() const { return m_fIsSprinting; }
-
-	virtual bool ShouldRegenerateOriginFromCellBits() const{return true;}
-
+	
 	// Input handling
 	virtual bool	CreateMove( float flInputSampleTime, CUserCmd *pCmd );
 	void			PerformClientSideObstacleAvoidance( float flFrameTime, CUserCmd *pCmd );
 	void			PerformClientSideNPCSpeedModifiers( float flFrameTime, CUserCmd *pCmd );
 
 	bool				IsWeaponLowered( void ) { return m_HL2Local.m_bWeaponLowered; }
+
+	virtual bool ShouldRegenerateOriginFromCellBits() const;
 
 public:
 

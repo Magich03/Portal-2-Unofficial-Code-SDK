@@ -8,7 +8,7 @@
 #include "cbase.h"
 #include "fmtstr.h"
 #include "filesystem.h"
-#include "filesystem/IQueuedLoader.h"
+#include "filesystem/iqueuedloader.h"
 #include "utlbuffer.h"
 #include "utlrbtree.h"
 #include "editor_sendcommand.h"
@@ -41,12 +41,7 @@ inline void DebugConnectMsg( int node1, int node2, const char *pszFormat, ... )
 {
 	if ( DebuggingConnect( node1, node2 ) )
 	{
-		va_list args;
-		va_start( args, pszFormat );
-		CFmtStr message;
-		message.VSprintf( pszFormat, args );
-		va_end( args );
-		DevMsg( "%s", message.Access() );
+		DevMsg( CFmtStr( &pszFormat ) );
 	}
 }
 
@@ -257,7 +252,7 @@ void CAI_NetworkManager::SaveNetworkGraph( void )
 	// Now add the real map filename.
 	Q_strncat( szNrpFilename, "/", sizeof( szNrpFilename ), COPY_ALL_CHARACTERS  );
 	Q_strncat( szNrpFilename, STRING( gpGlobals->mapname ), sizeof( szNrpFilename ), COPY_ALL_CHARACTERS );
-	Q_strncat( szNrpFilename, IsX360() ? ".360.ain" : ".ain", sizeof( szNrpFilename ), COPY_ALL_CHARACTERS  );
+	Q_strncat( szNrpFilename, PLATFORM_EXT ".ain", sizeof( szNrpFilename ), COPY_ALL_CHARACTERS  );
 
 	CUtlBuffer buf;
 
@@ -285,7 +280,7 @@ void CAI_NetworkManager::SaveNetworkGraph( void )
 		buf.PutFloat( pNode->GetYaw() );
 		buf.Put( pNode->m_flVOffset, sizeof( pNode->m_flVOffset ) );
 		buf.PutChar( pNode->GetType() );
-		if ( IsX360() )
+		if ( IsGameConsole() )
 		{
 			buf.SeekPut( CUtlBuffer::SEEK_CURRENT, 3 );
 		}
@@ -483,6 +478,7 @@ void CAI_NetworkManager::LoadNetworkGraph( void )
 	// not used
 	return;
 #endif
+
 	// ---------------------------------------------------
 	// If I'm in edit mode don't load, always recalculate
 	// ---------------------------------------------------
@@ -507,14 +503,14 @@ void CAI_NetworkManager::LoadNetworkGraph( void )
 
 	Q_strncat( szNrpFilename, "/", sizeof( szNrpFilename ), COPY_ALL_CHARACTERS );
 	Q_strncat( szNrpFilename, STRING( gpGlobals->mapname ), sizeof( szNrpFilename ), COPY_ALL_CHARACTERS );
-	Q_strncat( szNrpFilename, IsX360() ? ".360.ain" : ".ain", sizeof( szNrpFilename ), COPY_ALL_CHARACTERS );
+	Q_strncat( szNrpFilename, PLATFORM_EXT ".ain", sizeof( szNrpFilename ), COPY_ALL_CHARACTERS );
 
 	MEM_ALLOC_CREDIT();
 
 	// Read the file in one gulp
 	CUtlBuffer buf;
 	bool bHaveAIN = false;
-	if ( IsX360() && g_pQueuedLoader->IsMapLoading() )
+	if ( IsGameConsole() && g_pQueuedLoader->IsMapLoading() )
 	{
 		// .ain was loaded anonymously by bsp, should be ready
 		void *pData;
@@ -603,7 +599,7 @@ void CAI_NetworkManager::LoadNetworkGraph( void )
 
 		buf.Get( new_node->m_flVOffset, sizeof(new_node->m_flVOffset) );
 		new_node->m_eNodeType = (NodeType_e)buf.GetChar();
-		if ( IsX360() )
+		if ( IsGameConsole() )
 		{
 			buf.SeekGet( CUtlBuffer::SEEK_CURRENT, 3 );
 		}
@@ -948,7 +944,7 @@ bool CAI_NetworkManager::IsAIFileCurrent ( const char *szMapName )
 		return false;
 	}
 
-	if ( IsX360() && ( filesystem->GetDVDMode() == DVDMODE_STRICT ) )
+	if ( IsGameConsole() && ( filesystem->GetDVDMode() == DVDMODE_STRICT ) )
 	{
 		// dvd build process validates and guarantees correctness, timestamps are allowed to be wrong
 		return true;
@@ -1003,7 +999,7 @@ void CAI_NetworkManager::Spawn ( void )
 void CAI_NetworkManager::DelayedInit( void )
 {
 #if defined( PORTAL2 )
-	SetThink(NULL);
+	SetThink ( NULL );
 	m_fInitalized = true;
 #else
 	if ( !g_pGameRules->FAllowNPCs() )
@@ -1077,7 +1073,10 @@ void CAI_NetworkManager::DelayedInit( void )
 			}
 #endif
 			DevMsg( "Node Graph out of Date. Rebuilding...\n" );
-			UTIL_CenterPrintAll( "Node Graph out of Date. Rebuilding...\n" );
+			if ( developer.GetInt() )
+			{
+				UTIL_CenterPrintAll( "Node Graph out of Date. Rebuilding...\n" );
+			}
 			m_bNeedGraphRebuild = true;
 			g_pAINetworkManager->SetNextThink( gpGlobals->curtime + 1 );
 			return;
@@ -1142,7 +1141,9 @@ void CAI_NetworkManager::ThreadedInit( void )
 			// kick off a threaded map build. first, temporarily reset the global ai network
 			// pointer as a hack so all ais think it doesn't exist yet
 			m_ThreadedBuild.pBuildingNetwork = GetNetwork();
+#ifndef LINUX
 #pragma message("Warning: find some way to prevent AI from using network before it's ready, but allowing the TestHull to still instantiate.")
+#endif
 			// g_pBigAINet = m_pNetwork = NULL;
 			// // fire off a thread to build the map
 			m_ThreadedBuild.nBuildStage = ThreadedGraphBuildData::BUILD_UNDERWAY;
@@ -1198,7 +1199,7 @@ void CAI_NetworkManager::ThreadedInit( void )
 
 			break;
 		default:
-			AssertMsg1( false, "Invalid threaded node graph build stage %d!\n", m_ThreadedBuild.nBuildStage );
+			AssertMsg1( false, "Invalid threaded node graph build stage %d!\n", (int) m_ThreadedBuild.nBuildStage );
 		}
 	}
 

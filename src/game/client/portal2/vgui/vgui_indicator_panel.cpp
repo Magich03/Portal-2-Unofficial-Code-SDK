@@ -1,446 +1,466 @@
+//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
+//
+// Purpose: 
+//
+//=====================================================================================//
 
 #include "cbase.h"
 #include "c_vguiscreen.h"
-#include "vgui_controls/Label.h"
-#include "vgui_BitmapPanel.h"
-#include <vgui/IVGUI.h>
-#include <vgui/ISurface.h>
-#include "c_neurotoxin_countdown.h"
+#include "vgui_controls/label.h"
+#include "vgui_bitmappanel.h"
+#include <vgui/ivgui.h>
+#include <vgui/isurface.h>
 #include "ienginevgui.h"
 #include "fmtstr.h"
-#include "vgui_controls/ImagePanel.h"
+#include "vgui_controls/imagepanel.h"
+
 #include "c_indicator_panel.h"
 
 using namespace vgui;
 
+#define PROGRAMMATIC_PIE 0
+
+//-----------------------------------------------------------------------------
+// Control screen 
+//-----------------------------------------------------------------------------
 class CIndicatorScreen : public CVGuiScreenPanel
 {
 	DECLARE_CLASS( CIndicatorScreen, CVGuiScreenPanel );
 
 public:
-	
 	CIndicatorScreen( vgui::Panel *parent, const char *panelName );
-    ~CIndicatorScreen();
-	
+	virtual ~CIndicatorScreen();
+
 	virtual void ApplySchemeSettings( IScheme *pScheme );
-	
+
 	virtual bool Init( KeyValues* pKeyValues, VGuiScreenInitData_t* pInitData );
-    void OnTick();
-    void Paint();
-	
+	virtual void OnTick( void );
+	virtual void Paint( void );
+
 private:
-	
-    void PaintCountdownTimer();
-    void PaintIndicator();
-	
-    int m_nCheckTextureID;
-    int m_nUncheckedTextureID;
-    int m_nXTextureID;
-    int m_nOTextureID;
-    int m_nTimerBackgroundTextureID;
-    int m_nTimerBackgroundActiveTextureID;
-    int m_nTimerUpperSliceTextureID;
-    int m_nTimerLowerSliceTextureID;
-	
-    bool m_bWasCounting;
-    float m_flFadeUpTime;
-    CHandle<C_VGuiScreen> m_hVGUIScreen;
-    CHandle<C_LabIndicatorPanel> m_hScreenEntity;
+	void	PaintCountdownTimer( void );
+	void	PaintIndicator( void );
+
+	int		m_nCheckTextureID;
+	int		m_nUncheckedTextureID;
+
+	int		m_nXTextureID;
+	int		m_nOTextureID;
+
+	int		m_nTimerBackgroundTextureID;
+
+#if !PROGRAMMATIC_PIE
+	int		m_nTimerBackgroundActiveTextureID;
+	int		m_nTimerUpperSliceTextureID;
+	int		m_nTimerLowerSliceTextureID;
+#endif // PROGRAMMATIC_PIE
+
+	bool	m_bWasCounting;
+	float	m_flFadeUpTime;
+
+	// Internal data pointers
+	CHandle<C_VGuiScreen>			m_hVGUIScreen;
+	CHandle<C_LabIndicatorPanel>	m_hScreenEntity;
 };
+
 
 DECLARE_VGUI_SCREEN_FACTORY( CIndicatorScreen, "indicator_panel" );
 
+//-----------------------------------------------------------------------------
+// Constructor: 
+//-----------------------------------------------------------------------------
 CIndicatorScreen::CIndicatorScreen( vgui::Panel *parent, const char *panelName )
 	: BaseClass( parent, "CIndicatorScreen", vgui::scheme()->LoadSchemeFromFileEx( enginevgui->GetPanel( PANEL_CLIENTDLL ), "scripts/screens/indicator_panel.res", "IndicatorPanelScreen" ) ) 
 {
-
-	m_hVGUIScreen = NULL;
-	m_hScreenEntity = NULL;
 	m_bWasCounting = false;
-	m_flFadeUpTime = 0.0;
+	m_flFadeUpTime = 0.0f;
 	m_nTimerBackgroundTextureID = -1;
+#if !PROGRAMMATIC_PIE
 	m_nTimerBackgroundActiveTextureID = -1;
 	m_nTimerUpperSliceTextureID = -1;
 	m_nTimerLowerSliceTextureID = -1;
+#endif // PROGRAMMATIC_PIE
 	m_nCheckTextureID = -1;
 	m_nUncheckedTextureID = -1;
 	m_nXTextureID = -1;
 	m_nOTextureID = -1;
 }
-
 CIndicatorScreen::~CIndicatorScreen()
 {
-	if ( vgui::surface() )
+	// Try not to leave crap lying around
+	if ( surface() )
 	{
-		if (m_nTimerBackgroundTextureID != -1)
-		{
-			vgui::surface()->DestroyTextureID( m_nTimerBackgroundTextureID );
-		}
-		if (m_nTimerBackgroundActiveTextureID != -1)
-		{
-			vgui::surface()->DestroyTextureID( m_nTimerBackgroundActiveTextureID );
-		}
-		if (m_nTimerUpperSliceTextureID != -1)
-		{
-			vgui::surface()->DestroyTextureID( m_nTimerUpperSliceTextureID );
-		}
-		if (m_nTimerLowerSliceTextureID != -1)
-		{
-			vgui::surface()->DestroyTextureID( m_nTimerLowerSliceTextureID );
-		}
-		if (m_nCheckTextureID != -1)
-		{
-			vgui::surface()->DestroyTextureID( m_nCheckTextureID );
-		}
-		if (m_nUncheckedTextureID != -1)
-		{
-			vgui::surface()->DestroyTextureID( m_nUncheckedTextureID );
-		}
-		if (m_nXTextureID != -1)
-		{
-			vgui::surface()->DestroyTextureID( m_nXTextureID );
-		}
-		if (m_nOTextureID != -1)
-		{
-			vgui::surface()->DestroyTextureID( m_nOTextureID );
-		}
+		if ( m_nTimerBackgroundTextureID != -1 )
+			surface()->DestroyTextureID( m_nTimerBackgroundTextureID );
+#if !PROGRAMMATIC_PIE
+		if ( m_nTimerBackgroundActiveTextureID != -1 )
+			surface()->DestroyTextureID( m_nTimerBackgroundActiveTextureID );
+		if ( m_nTimerUpperSliceTextureID != -1 )
+			surface()->DestroyTextureID( m_nTimerUpperSliceTextureID );
+		if ( m_nTimerLowerSliceTextureID != -1 )
+			surface()->DestroyTextureID( m_nTimerLowerSliceTextureID );
+#endif // PROGRAMMATIC_PIE
+		if ( m_nCheckTextureID != -1 )
+			surface()->DestroyTextureID( m_nCheckTextureID );
+		if ( m_nUncheckedTextureID != -1 )
+			surface()->DestroyTextureID( m_nUncheckedTextureID );
+		if ( m_nXTextureID != -1 )
+			surface()->DestroyTextureID( m_nXTextureID );
+		if ( m_nOTextureID != -1 )
+			surface()->DestroyTextureID( m_nOTextureID );
 	}
-
 }
 
-bool CIndicatorScreen::Init( KeyValues *pKeyValues, VGuiScreenInitData_t *pInitData )
+void CIndicatorScreen::ApplySchemeSettings( IScheme *pScheme )
+{
+	Assert( pScheme );
+}
+
+//-----------------------------------------------------------------------------
+// Initialization 
+//-----------------------------------------------------------------------------
+bool CIndicatorScreen::Init( KeyValues* pKeyValues, VGuiScreenInitData_t* pInitData )
 {
 	// Make sure we get ticked...
 	vgui::ivgui()->AddTickSignal( GetVPanel() );
-	
-	if ( !BaseClass::Init( pKeyValues, pInitData ) )
+
+	if (!BaseClass::Init(pKeyValues, pInitData))
 		return false;
+
+	// Save this for simplicity later on
+	m_hVGUIScreen = dynamic_cast<C_VGuiScreen *>( GetEntity() );
+	if ( m_hVGUIScreen != NULL )
+	{
+		// Also get the associated entity
+		m_hScreenEntity = dynamic_cast<C_LabIndicatorPanel*>(m_hVGUIScreen->GetOwnerEntity());
+	}
+
+#if PROGRAMMATIC_PIE
+
+	// Background texture
+	if ( m_nTimerBackgroundTextureID == -1 )
+	{
+		m_nTimerBackgroundTextureID = surface()->CreateNewTextureID();
+		surface()->DrawSetTextureFile( m_nTimerBackgroundTextureID, "vgui/screens/screen", true, false );
+	}
 	
-	CBaseEntity *pEntity = GetEntity();
+#else
 
-	if (pEntity)
+	// Background textures
+	if ( m_nTimerBackgroundTextureID == -1 )
 	{
-		m_hVGUIScreen = assert_cast<C_VGuiScreen *>(pEntity);
-
-		Assert( m_hVGUIScreen.IsValid() );
-
-		if ( m_hVGUIScreen )
-		{		
-			m_hScreenEntity = assert_cast<C_LabIndicatorPanel*>( m_hVGUIScreen.Get()->GetOwnerEntity() );
-			Assert( m_hScreenEntity.IsValid() );
-		}
+		m_nTimerBackgroundTextureID = surface()->CreateNewTextureID();
+		surface()->DrawSetTextureFile( m_nTimerBackgroundTextureID, "vgui/signage/vgui_countdown_background", true, false );
+	}
+	if ( m_nTimerBackgroundActiveTextureID == -1 )
+	{
+		m_nTimerBackgroundActiveTextureID = surface()->CreateNewTextureID();
+		surface()->DrawSetTextureFile( m_nTimerBackgroundActiveTextureID, "vgui/signage/vgui_countdown_background_on", true, false );
+	}
+	// Progress slices
+	if ( m_nTimerUpperSliceTextureID == -1 )
+	{
+		m_nTimerUpperSliceTextureID = surface()->CreateNewTextureID();
+		surface()->DrawSetTextureFile( m_nTimerUpperSliceTextureID, "vgui/signage/vgui_countdown_slice1", true, false );
+	}
+	if ( m_nTimerLowerSliceTextureID == -1 )
+	{
+		m_nTimerLowerSliceTextureID = surface()->CreateNewTextureID();
+		surface()->DrawSetTextureFile( m_nTimerLowerSliceTextureID, "vgui/signage/vgui_countdown_slice2", true, false );
 	}
 
-	if (m_nTimerBackgroundTextureID == -1)
+#endif // PROGRAMMATIC_PIE
+
+	// Background textures
+	if ( m_nCheckTextureID == -1 )
 	{
-		m_nTimerBackgroundTextureID = vgui::surface()->CreateNewTextureID( false );
-		vgui::surface()->DrawSetTextureFile( m_nTimerBackgroundTextureID, "vgui/signage/vgui_countdown_background", 1, false );
+		m_nCheckTextureID = surface()->CreateNewTextureID();
+		surface()->DrawSetTextureFile( m_nCheckTextureID, "vgui/signage/vgui_indicator_checked", true, false );
 	}
-	if (m_nTimerBackgroundActiveTextureID == -1)
+	if ( m_nUncheckedTextureID == -1 )
 	{
-		m_nTimerBackgroundActiveTextureID = vgui::surface()->CreateNewTextureID( false );
-		vgui::surface()->DrawSetTextureFile( m_nTimerBackgroundActiveTextureID, "vgui/signage/vgui_countdown_background_on", 1, false );
+		m_nUncheckedTextureID = surface()->CreateNewTextureID();
+		surface()->DrawSetTextureFile( m_nUncheckedTextureID, "vgui/signage/vgui_indicator_unchecked", true, false );
 	}
-	if (m_nTimerUpperSliceTextureID == -1)
+	if ( m_nXTextureID == -1 )
 	{
-		m_nTimerUpperSliceTextureID = vgui::surface()->CreateNewTextureID( false );
-		vgui::surface()->DrawSetTextureFile( m_nTimerUpperSliceTextureID, "vgui/signage/vgui_countdown_slice1", 1, false );
+		m_nXTextureID = surface()->CreateNewTextureID();
+		surface()->DrawSetTextureFile( m_nXTextureID, "vgui/signage/vgui_shape04", true, false );
 	}
-	if (m_nTimerLowerSliceTextureID == -1)
+	if ( m_nOTextureID == -1 )
 	{
-		m_nTimerLowerSliceTextureID = vgui::surface()->CreateNewTextureID( false );
-		vgui::surface()->DrawSetTextureFile( m_nTimerLowerSliceTextureID, "vgui/signage/vgui_countdown_slice2", 1, false );
-	}
-	if ( m_nCheckTextureID == -1)
-	{
-		m_nCheckTextureID = vgui::surface()->CreateNewTextureID( false );
-		vgui::surface()->DrawSetTextureFile( m_nCheckTextureID, "vgui/signage/vgui_indicator_checked", 1, false );
-	}
-	if (m_nUncheckedTextureID == -1)
-	{
-		m_nUncheckedTextureID = vgui::surface()->CreateNewTextureID( false );
-		vgui::surface()->DrawSetTextureFile( m_nUncheckedTextureID, "vgui/signage/vgui_indicator_unchecked", 1, false );
-	}
-	if (m_nXTextureID == -1)
-	{
-		m_nXTextureID = vgui::surface()->CreateNewTextureID( false );
-		vgui::surface()->DrawSetTextureFile( m_nXTextureID, "vgui/signage/vgui_shape04", 1, false );
-	}
-	if (m_nOTextureID == -1)
-	{
-		m_nOTextureID = vgui::surface()->CreateNewTextureID( false );
-		vgui::surface()->DrawSetTextureFile( m_nOTextureID, "vgui/signage/vgui_shape05", 1, false );
+		m_nOTextureID = surface()->CreateNewTextureID();
+		surface()->DrawSetTextureFile( m_nOTextureID, "vgui/signage/vgui_shape05", true, false );
 	}
 
 	return true;
 }
 
-void CIndicatorScreen::OnTick( void )
+//-----------------------------------------------------------------------------
+// Update the display string
+//-----------------------------------------------------------------------------
+void CIndicatorScreen::OnTick()
 {
-	//BaseClass::OnTick();
-
-	// Might be better to use baseclass instead, but this is what IDA gave us
-	vgui::Panel::OnTick();
+	BaseClass::OnTick();
 }
 
-void CIndicatorScreen::ApplySchemeSettings( vgui::IScheme *HScheme )
-{
-	// fixme?
-}
+#define	FADE_UP_DURATION	0.25f
 
-void CIndicatorScreen::Paint( void )
-{
-	vgui::Panel::Paint();
-
-	if ( m_hScreenEntity )
-	{
-		if ( m_hScreenEntity->IsCountingDown() )
-			PaintCountdownTimer();
-		else
-			PaintIndicator();
-	}
-}
-
-void CIndicatorScreen::PaintIndicator( void )
-{
-	if (m_hScreenEntity)
-	{
-		int nCurTextureID = m_nOTextureID;
-		
-		if ( m_hScreenEntity->IsChecked() )
-			nCurTextureID = m_nCheckTextureID;
-		else
-			nCurTextureID = m_nUncheckedTextureID;
-
-		vgui::surface()->DrawSetColor( 255, 255, 255, 255 );
-		vgui::surface()->DrawSetTexture( nCurTextureID );		
-		vgui::surface()->DrawTexturedRect( 0, 0, GetWide(), GetTall() );
-	}
-	else
-	{
-		vgui::surface()->DrawFilledRect( 0, 0, GetWide(), GetTall() );
-	}
-}
-
-// This code is absolutely awful and needs to be fixed
+//-----------------------------------------------------------------------------
+// Purpose: 
+//-----------------------------------------------------------------------------
 void CIndicatorScreen::PaintCountdownTimer( void )
-{	
-	float flPerc = m_hScreenEntity->GetCountdownPercentage() * 8.0;
-	
-	float v5 = ceil(flPerc) - flPerc;
+{
+#if PROGRAMMATIC_PIE
 
-	if (v5 >= 0.0)
+	// Draw the background first
+	surface()->DrawSetColor( Color( 255, 255, 255, 255 ) );
+	surface()->DrawSetTexture( m_nTimerBackgroundTextureID );
+	surface()->DrawTexturedRect( 0, 0, GetWide(), GetTall() );
+
+	// Must have an entity to access
+	if ( m_hScreenEntity.Get() == NULL )
+		return;
+
+	const int NUM_PIE_SECTIONS = 64;	// NEAT!
+	const int PIE_INSET = 2;
+	const int PIE_RADIUS = ( GetWide() / 2 ) - PIE_INSET;
+
+	const float PIE_INCR = (2*M_PI) / NUM_PIE_SECTIONS;
+	// const float PIE_SURROUND_INCR = PIE_INCR / 4.0f;
+	// const int PIE_SECTION_WIDTH = 4;
+
+	// Find the number of slices, currently
+	int	nNumSections = (float) NUM_PIE_SECTIONS * m_hScreenEntity->GetCountdownPercentage();
+
+	int cx = GetWide() / 2;
+	int cy = GetTall() / 2;
+
+	// Draw the surrounding border
+	surface()->DrawSetColor( Color(0, 0, 0, 255) );
+	surface()->DrawOutlinedCircle( cx, cy, PIE_RADIUS, 32 );
+
+	float x, y;
+	for ( int i = 0; i < nNumSections; i++ )
 	{
-		if (v5 > 1.0)
-			v5 = 1.0;
+		float flRad = ( -PIE_INCR * i ) - (M_PI/2.0f);
+		SinCos( flRad, &y, &x );
+
+		surface()->DrawLine( cx, cy, cx + (x*(float)PIE_RADIUS), cy + (y*(float)PIE_RADIUS) );
+	}
+
+#else
+	const int NUM_PIE_SECTIONS = 8;
+
+	// Drawing info
+	float flPerc = (float) NUM_PIE_SECTIONS * m_hScreenEntity->GetCountdownPercentage();
+	int	nWhole = ceil( flPerc );
+	float flFraction =  nWhole - flPerc;
+	float flAlpha = RemapValClamped( flFraction, 0.0f, 1.0f, 255, 0 );
+
+	// Find the middle
+	int cx = GetWide() / 2;
+	int cy = GetTall() / 2;
+
+	// Draw the background first
+	surface()->DrawSetColor( Color( 255, 255, 255, 255 ) );
+
+	bool bTimedOut = flPerc <= FLT_EPSILON;
+
+	if ( m_hScreenEntity->IsCountingDown() && bTimedOut == false ) 
+	{
+		surface()->DrawSetTexture( m_nTimerBackgroundActiveTextureID );
 	}
 	else
 	{
-		v5 = 0.0;
+		surface()->DrawSetTexture( m_nTimerBackgroundTextureID );
 	}
 
-	float flAlpha = 255.0 - (v5 * 255.0);
+	surface()->DrawTexturedRect( 0, 0, GetWide(), GetTall() );
 
-	int iHalfWide = GetWide() / 2;
-	int iHalfTall = GetTall() / 2;
-	
-	vgui::surface()->DrawSetColor( 255, 255, 255, 255 );
-	
-	if ( flPerc > 0.00000011920929 )
-		vgui::surface()->DrawSetTexture( m_nTimerBackgroundActiveTextureID );
-	else
-		vgui::surface()->DrawSetTexture( m_nTimerBackgroundTextureID );
+	float flGlobalAlpha = 255.0f;
 
-	vgui::surface()->DrawTexturedRect( 0, 0, GetWide(), GetTall() );
-
-	float flGlobalAlpha = 255.0;
-	float flNewAlpha;
-	if (flPerc <= 0.00000011920929)
+	// HACK!
+	if ( bTimedOut )
 	{
-		flPerc = 8.0;
-		if (m_bWasCounting)
+		flPerc = NUM_PIE_SECTIONS;
+		if ( m_bWasCounting )
 		{
-			flNewAlpha = 0.0;
 			m_flFadeUpTime = gpGlobals->curtime;
-			flGlobalAlpha = 0.0;
+			flGlobalAlpha = 0.0f;
 			m_bWasCounting = false;
 		}
 		else
 		{
-			float v15 = m_flFadeUpTime + 0.25;
-			if (m_flFadeUpTime == (m_flFadeUpTime + 0.25))
-			{
-				if ((gpGlobals->curtime - v15) < 0.0)
-				{
-					flNewAlpha = 0.0;
-					flGlobalAlpha = 0.0;
-				}
-				else
-				{
-					flNewAlpha = 255.0;
-					flGlobalAlpha = 255.0;
-				}
-			}
-			else
-			{
-				float flFade = (gpGlobals->curtime - m_flFadeUpTime) / (v15 - m_flFadeUpTime);
-				float v17 = 0;
-				if (flFade < 0.0 || (v17 = 1.0, flFade > 1.0))
-					flFade = v17;
-
-				flNewAlpha = flFade * 255.0;
-				flGlobalAlpha = flNewAlpha;
-			}
+			flGlobalAlpha = RemapValClamped( gpGlobals->curtime, m_flFadeUpTime, m_flFadeUpTime+FADE_UP_DURATION, 0.0f, 255.0f );
 		}
-		goto LABEL_30;
-	}
-
-	int v57;
-	m_bWasCounting = true;
-	if (flPerc > 7.0)
-	{
-		flNewAlpha = flAlpha;
-	LABEL_30:
-		vgui::surface()->DrawSetColor( 255, 255, 255, flAlpha );
-		vgui::surface()->DrawSetTexture( m_nTimerUpperSliceTextureID );
-		vgui::surface()->DrawTexturedRect( GetWide() / 2, 0, iHalfWide + GetWide() / 2, GetTall() / 2 );
-	}
-
-	if (flPerc > 6.0 && 7.0 > flPerc)
-	{
-		vgui::surface()->DrawSetColor( 255, 255, 255, flAlpha );
-		vgui::surface()->DrawSetTexture( m_nTimerLowerSliceTextureID );
-		v57 = GetTall() / 2;
-
-		vgui::surface()->DrawTexturedRect( GetWide() / 2, 0, iHalfWide + GetWide() - ( GetWide() / 2 ) , 0 );
-	}
-	else if (flPerc > 7.0)
-	{
-		vgui::surface()->DrawSetColor( 255, 255, 255, flGlobalAlpha );
-		vgui::surface()->DrawSetTexture( m_nTimerLowerSliceTextureID );
-		v57 = GetTall() / 2;
-		
-		vgui::surface()->DrawTexturedRect( GetWide() / 2, 0, iHalfWide + GetWide() - ( GetWide() / 2 ) , 0 );
-	}
-
-	if (flPerc > 5.0 && flPerc < 6.0)
-	{
-		vgui::surface()->DrawSetColor( 255, 255, 255, flAlpha );
-		vgui::surface()->DrawSetTexture( m_nTimerLowerSliceTextureID );
-		flGlobalAlpha = 0.0;
-		flAlpha = 1.0;
-
-		v57 = iHalfTall;
-
-		vgui::surface()->DrawTexturedSubRect( 0, GetWide() / 2, 0, 0, 0, 0, 0, 0 );
-	}
-	else if (flPerc > 6.0)
-	{
-		vgui::surface()->DrawSetColor( 255, 255, 255, flGlobalAlpha );
-		vgui::surface()->DrawSetTexture( m_nTimerLowerSliceTextureID );
-		flGlobalAlpha = 0.0;
-		flAlpha = 1.0;
-
-		v57 = iHalfTall;
-
-		vgui::surface()->DrawTexturedSubRect( 0, GetWide() / 2, 0, 0, 0, 0, 0, 0 );
-	}
-
-	if (flPerc > 4.0 && flPerc < 5.0)
-	{
-		vgui::surface()->DrawSetColor( 255, 255, 255, flAlpha );
-		vgui::surface()->DrawSetTexture( m_nTimerUpperSliceTextureID );
-		flGlobalAlpha = 0.0;
-		flAlpha = 1.0;
-
-		v57 = iHalfTall;
-
-		vgui::surface()->DrawTexturedSubRect( 0, GetWide() / 2, 0, 0, 0, 0, 0, 0 );
-	}
-	else if (flPerc > 5.0)
-	{
-		vgui::surface()->DrawSetColor( 255, 255, 255, flGlobalAlpha );
-
-		vgui::surface()->DrawSetTexture( m_nTimerUpperSliceTextureID );
-		flGlobalAlpha = 0.0;
-		flAlpha = 1.0;
-
-		v57 = iHalfTall;
-		
-		vgui::surface()->DrawTexturedSubRect( 0, GetWide() / 2, 0, 0, 0, 0, 0, 0 );
-	}
-
-	if (flPerc > 3.0 && flPerc < 4.0)
-	{
-		vgui::surface()->DrawSetColor( 255, 255, 255, flAlpha );
-		vgui::surface()->DrawSetTexture( m_nTimerUpperSliceTextureID );
-		v57 = iHalfTall + GetTall() / 2;
-
-		vgui::surface()->DrawTexturedSubRect( 0, iHalfTall, GetWide() / 2, 0, 0, 0, 0, 0 );
-	}
-	else if (flPerc > 4.0)
-	{
-		vgui::surface()->DrawSetColor( 255, 255, 255, flGlobalAlpha );
-		vgui::surface()->DrawSetTexture( m_nTimerUpperSliceTextureID );
-		v57 = iHalfTall + GetTall() / 2;
-		
-		vgui::surface()->DrawTexturedSubRect( 0, iHalfTall, GetWide() / 2, 0, 0, 0, 0, 0 );
-	}
-
-	if (flPerc > 2.0 && flPerc < 3.0)
-	{
-		vgui::surface()->DrawSetColor( 255, 255, 255, flAlpha );
-		vgui::surface()->DrawSetTexture( m_nTimerLowerSliceTextureID );
-		v57 = iHalfTall + GetTall() / 2;
-
-		vgui::surface()->DrawTexturedSubRect( 0, iHalfTall, GetWide() / 2, 0, 0, 0, 0, 0 );
-	}
-	else if (flPerc > 3.0)
-	{
-		vgui::surface()->DrawSetColor( 255, 255, 255, flGlobalAlpha );
-		vgui::surface()->DrawSetTexture( m_nTimerLowerSliceTextureID );
-		
-		v57 = iHalfTall + GetTall() / 2;
-		
-		vgui::surface()->DrawTexturedSubRect( 0, iHalfTall, GetWide() / 2, 0, 0, 0, 0, 0 );
-	}
-
-	if (flPerc > 1.0 && flPerc < 2.0)
-	{
-		vgui::surface()->DrawSetColor( 255, 255, 255, flAlpha );
-		vgui::surface()->DrawSetTexture( m_nTimerLowerSliceTextureID );
-		v57 = 1.0;
-
-		vgui::surface()->DrawTexturedSubRect( 0, 0, GetWide() / 2, GetTall() - ( GetTall() / 2 ), 0, 0, 0, 0 );
-	}
-	else if (flPerc > 2.0)
-	{
-		vgui::surface()->DrawSetColor( 255, 255, 255, flGlobalAlpha );
-		vgui::surface()->DrawSetTexture( m_nTimerLowerSliceTextureID );
-		v57 = 1.0;
-		
-		vgui::surface()->DrawTexturedSubRect( 0, 0, GetWide() / 2, GetTall() - ( GetTall() / 2 ), 0, 0, 0, 0 );
-	}
-
-	int v52;
-
-	if (flPerc <= 0.0 || flPerc >= 1.0)
-	{
-		if (flPerc <= 1.0)
-			return;
-
-		vgui::surface()->DrawSetColor( 255, 255, 255, flGlobalAlpha );
-		vgui::surface()->DrawSetTexture( m_nTimerUpperSliceTextureID );
-		
-		v52 = GetTall() - (GetTall() >> 31);
 	}
 	else
 	{
-		vgui::surface()->DrawSetColor( 255, 255, 255, flAlpha );
-		vgui::surface()->DrawSetTexture( m_nTimerUpperSliceTextureID );
-		
-		v52 = GetTall() - (GetTall() >> 31);
+		m_bWasCounting = true;
 	}
 
-	vgui::surface()->DrawTexturedSubRect( 0, 0, GetWide() / 2, v52 >> 1, 0, 0, 0, 0 );
+	//
+	// Upper-right quad top
+	if ( flPerc > 7.0f )
+	{
+		surface()->DrawSetColor( Color( 255, 255, 255, (bTimedOut) ? flGlobalAlpha : flAlpha ) );
+		surface()->DrawSetTexture( m_nTimerUpperSliceTextureID );
+		surface()->DrawTexturedRect( cx, 0, cx + GetWide()/2, GetTall()/2 );
+	}
+
+	// Upper-right quad bottom
+	if ( flPerc > 6.0f && flPerc < 7.0f )
+	{
+		surface()->DrawSetColor( Color( 255, 255, 255, flAlpha ) );
+		surface()->DrawSetTexture( m_nTimerLowerSliceTextureID );
+		surface()->DrawTexturedRect( cx, 0, cx + GetWide()/2, GetTall()/2 );
+	}
+	else if ( flPerc > 7.0f )
+	{
+		surface()->DrawSetColor( Color( 255, 255, 255, flGlobalAlpha ) );
+		surface()->DrawSetTexture( m_nTimerLowerSliceTextureID );
+		surface()->DrawTexturedRect( cx, 0, cx + GetWide()/2, GetTall()/2 );
+	}
+
+	//
+	// Lower-right quad top
+	if ( flPerc > 5.0f  && flPerc < 6.0f )
+	{
+		surface()->DrawSetColor( Color( 255, 255, 255, flAlpha ) );
+		surface()->DrawSetTexture( m_nTimerLowerSliceTextureID );
+		surface()->DrawTexturedSubRect( cx, cy, cx + GetWide()/2, cy + GetTall()/2, 0, 1, 1, 0 );
+	}
+	else if ( flPerc > 6.0f )
+	{
+		surface()->DrawSetColor( Color( 255, 255, 255, flGlobalAlpha ) );
+		surface()->DrawSetTexture( m_nTimerLowerSliceTextureID );
+		surface()->DrawTexturedSubRect( cx, cy, cx + GetWide()/2, cy + GetTall()/2, 0, 1, 1, 0 );
+	}
+
+	// Lower-right quad bottom
+	if ( flPerc > 4.0f && flPerc < 5.0f )
+	{
+		surface()->DrawSetColor( Color( 255, 255, 255, flAlpha ) );
+		surface()->DrawSetTexture( m_nTimerUpperSliceTextureID );
+		surface()->DrawTexturedSubRect( cx, cy, cx + GetWide()/2, cy + GetTall()/2, 0, 1, 1, 0 );
+	}
+	else if ( flPerc > 5.0f )
+	{
+		surface()->DrawSetColor( Color( 255, 255, 255, flGlobalAlpha ) );
+		surface()->DrawSetTexture( m_nTimerUpperSliceTextureID );
+		surface()->DrawTexturedSubRect( cx, cy, cx + GetWide()/2, cy + GetTall()/2, 0, 1, 1, 0 );
+	}
+
+	//
+	// Lower-left quad bottom
+	if ( flPerc > 3.0f && flPerc < 4.0f )
+	{
+		surface()->DrawSetColor( Color( 255, 255, 255, flAlpha ) );
+		surface()->DrawSetTexture( m_nTimerUpperSliceTextureID );
+		surface()->DrawTexturedSubRect( 0, cy, cx, cy + GetTall()/2, 1, 1, 0, 0 );
+	}
+	else if ( flPerc > 4.0f )
+	{
+		surface()->DrawSetColor( Color( 255, 255, 255, flGlobalAlpha ) );
+		surface()->DrawSetTexture( m_nTimerUpperSliceTextureID );
+		surface()->DrawTexturedSubRect( 0, cy, cx, cy + GetTall()/2, 1, 1, 0, 0 );
+	}
+
+	// Lower-left quad top
+	if ( flPerc > 2.0f && flPerc < 3.0f )
+	{
+		surface()->DrawSetColor( Color( 255, 255, 255, flAlpha ) );
+		surface()->DrawSetTexture( m_nTimerLowerSliceTextureID );
+		surface()->DrawTexturedSubRect( 0, cy, cx, cy + GetTall()/2, 1, 1, 0, 0 );
+	}
+	else if ( flPerc > 3.0f )
+	{
+		surface()->DrawSetColor( Color( 255, 255, 255, flGlobalAlpha ) );
+		surface()->DrawSetTexture( m_nTimerLowerSliceTextureID );
+		surface()->DrawTexturedSubRect( 0, cy, cx, cy + GetTall()/2, 1, 1, 0, 0 );
+	}
+
+	//
+	// Upper-left quad bottom
+	if ( flPerc > 1.0f && flPerc < 2.0f )
+	{
+		surface()->DrawSetColor( Color( 255, 255, 255, flAlpha ) );
+		surface()->DrawSetTexture( m_nTimerLowerSliceTextureID );
+		surface()->DrawTexturedSubRect( 0, 0, cx, GetTall()/2, 1, 0, 0, 1 );
+	}
+	else if ( flPerc > 2.0f )
+	{
+		surface()->DrawSetColor( Color( 255, 255, 255, flGlobalAlpha ) );
+		surface()->DrawSetTexture( m_nTimerLowerSliceTextureID );
+		surface()->DrawTexturedSubRect( 0, 0, cx, GetTall()/2, 1, 0, 0, 1 );
+	}
+
+	// Upper-left quad top
+	if ( flPerc > 0.0f && flPerc < 1.0f )
+	{
+		surface()->DrawSetColor( Color( 255, 255, 255, flAlpha ) );
+		surface()->DrawSetTexture( m_nTimerUpperSliceTextureID );
+		surface()->DrawTexturedSubRect( 0, 0, cx, GetTall()/2, 1, 0, 0, 1 );
+	}
+	else if ( flPerc > 1.0f )
+	{
+		surface()->DrawSetColor( Color( 255, 255, 255, flGlobalAlpha ) );
+		surface()->DrawSetTexture( m_nTimerUpperSliceTextureID );
+		surface()->DrawTexturedSubRect( 0, 0, cx, GetTall()/2, 1, 0, 0, 1 );
+	}
+
+#endif // PROGRAMMATIC_PIE
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Update and draw the frame
+//-----------------------------------------------------------------------------
+void CIndicatorScreen::PaintIndicator( void )
+{
+	int nTextureID;
+	
+	switch( m_hScreenEntity->GetPlayerPinged() )
+	{
+	case 0:
+		surface()->DrawSetColor( Color( 40, 40, 40, 255 ) );
+		surface()->DrawFilledRect( 0, 0, GetWide(), GetTall() );
+		return;
+	case 1:
+		nTextureID = m_nXTextureID;
+		break;
+	case 2:
+		nTextureID = m_nOTextureID;
+		break;
+	default:
+		nTextureID = ( m_hScreenEntity->IsChecked() ) ? m_nCheckTextureID : m_nUncheckedTextureID;
+		break;
+	}
+
+	// Draw the background first
+	surface()->DrawSetColor( Color( 255, 255, 255, 255 ) );
+	surface()->DrawSetTexture( nTextureID );
+	surface()->DrawTexturedRect( 0, 0, GetWide(), GetTall() );	
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Update and draw the frame
+//-----------------------------------------------------------------------------
+void CIndicatorScreen::Paint( void )
+{
+	// Parent's turn
+	BaseClass::Paint();
+
+	if ( m_hScreenEntity == NULL )
+		return;
+
+	// Pick the type to update
+	if ( m_hScreenEntity->IsCountdownTimer() )
+	{
+		PaintCountdownTimer();
+	}
+	else
+	{
+		PaintIndicator();
+	}
 }

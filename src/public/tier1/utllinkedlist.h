@@ -114,6 +114,9 @@ public:
 	I		Alloc( bool multilist = false );
 	void	Free( I elem );
 
+	// Identify the owner of this linked list's memory:
+	void	SetAllocOwner( const char *pszAllocOwner );
+
 	// list modification
 	void	LinkBefore( I before, I elem );
 	void	LinkAfter( I after, I elem );
@@ -150,7 +153,7 @@ protected:
 	typedef UtlLinkedListElem_t<T, S>  ListElem_t;
 
 	// constructs the class
-	I		AllocInternal( bool multilist = false );
+	I		AllocInternal( bool multilist = false ) RESTRICT;
 	void ConstructList();
 	
 	// Gets at the list element....
@@ -198,7 +201,7 @@ public:
 			return false;
 
 #ifdef _DEBUG // it's safe to skip this here, since the only way to get indices after m_LastAlloc is to use MaxElementIndex
-		if ( Memory().IsIdxAfter( i, this->m_LastAlloc ) )
+		if ( this->Memory().IsIdxAfter( i, this->m_LastAlloc ) )
 		{
 			Assert( 0 );
 			return false; // don't read values that have been allocated, but not constructed
@@ -408,6 +411,12 @@ void CUtlLinkedList<T,S,ML,I,M>::SetGrowSize( int growSize )
 	RemoveAll();
 	m_Memory.Init( growSize );
 	ResetDbgInfo();
+}
+
+template< class T, class S, bool ML, class I, class M >
+void CUtlLinkedList<T,S,ML,I,M>::SetAllocOwner( const char *pszAllocOwner )
+{
+	m_Memory.SetAllocOwner( pszAllocOwner );
 }
 
 

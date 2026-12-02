@@ -4,19 +4,20 @@
 //
 //=====================================================================================//
 
-#include "VControllerOptionsButtons.h"
-#include "VFooterPanel.h"
-#include "VSliderControl.h"
-#include "VDropDownMenu.h"
-#include "VFlyoutMenu.h"
-#include "EngineInterface.h"
+#include "vcontrolleroptionsbuttons.h"
+#include "vfooterpanel.h"
+#include "vslidercontrol.h"
+#include "vdropdownmenu.h"
+#include "vflyoutmenu.h"
+#include "engineinterface.h"
 #include "gameui_util.h"
-#include "vgui/ILocalize.h"
+#include "vgui/ilocalize.h"
 #include "vhybridbutton.h"
-#include "VControlsListPanel.h"
+#include "vcontrolslistpanel.h"
 #include "inputsystem/iinputsystem.h"
-#include "vgui/IInput.h"
-#include "VGenericConfirmation.h"
+#include "vgui/iinput.h"
+#include "vgenericconfirmation.h"
+#include "input.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -33,18 +34,32 @@ struct ControllerBindingMap
 //this array represents the "configurable" buttons on the controller
 static const ControllerBindingMap sControllerBindings[] =	
 {
-	{ KEY_XBUTTON_A,				"LblAButton" },
-	{ KEY_XBUTTON_B,				"LblBButton" },
-	{ KEY_XBUTTON_X,				"LblXButton" },
-	{ KEY_XBUTTON_Y,				"LblYButton" },
-	{ KEY_XBUTTON_LEFT_SHOULDER,	"LblLShoulder" },
-	{ KEY_XBUTTON_RIGHT_SHOULDER,	"LblRShoulder" },
-	{ KEY_XBUTTON_STICK1,			"LblLStick" },
-	{ KEY_XBUTTON_STICK2,			"LblRStick" },
-	{ KEY_XBUTTON_LTRIGGER,			"LblLTrigger" },
-	{ KEY_XBUTTON_RTRIGGER,			"LblRTrigger" },
+	{ KEY_XBUTTON_A,					"LblAButton" },
+	{ KEY_XBUTTON_B,					"LblBButton" },
+	{ KEY_XBUTTON_X,					"LblXButton" },
+	{ KEY_XBUTTON_Y,					"LblYButton" },
+	{ KEY_XBUTTON_LEFT_SHOULDER,		"LblLShoulder" },
+	{ KEY_XBUTTON_RIGHT_SHOULDER,		"LblRShoulder" },
+	{ KEY_XBUTTON_STICK1,				"LblLStick" },
+	{ KEY_XBUTTON_STICK2,				"LblRStick" },
+	{ KEY_XBUTTON_LTRIGGER,				"LblLTrigger" },
+	{ KEY_XBUTTON_RTRIGGER,				"LblRTrigger" },
 	{ IsPS3() ? KEY_XBUTTON_RIGHT : KEY_XBUTTON_LEFT,		"LblDPadPing" },
 	{ IsPS3() ? KEY_XBUTTON_DOWN : KEY_XBUTTON_UP,		"LblDPadGest" },
+	{ STEAMCONTROLLER_A,				"LblAButton"},
+	{ STEAMCONTROLLER_B,				"LblBButton"},
+	{ STEAMCONTROLLER_X,				"LblXButton"},
+	{ STEAMCONTROLLER_Y,				"LblYButton"},
+	{ STEAMCONTROLLER_LEFT_BUMPER,		"LblLShoulder"},
+	{ STEAMCONTROLLER_RIGHT_BUMPER,		"LblRShoulder"},
+	{ STEAMCONTROLLER_LEFT_PAD_CLICK,	"LblLStick"},
+	{ STEAMCONTROLLER_RIGHT_PAD_CLICK,	"LblRStick"},
+	{ STEAMCONTROLLER_LEFT_TRIGGER,		"LblLTrigger"},
+	{ STEAMCONTROLLER_RIGHT_TRIGGER,	"LblRTrigger"},
+	{ STEAMCONTROLLER_DPAD_LEFT,		"LblDPadPing"},
+	{ STEAMCONTROLLER_DPAD_UP,			"LblDPadGest"},
+	{ STEAMCONTROLLER_LEFT_GRIP,		"LblLGrip"},
+	{ STEAMCONTROLLER_RIGHT_GRIP,		"LblRGrip"},
 };
 
 // Map the important bindings to the string that should be displayed on the diagram
@@ -110,6 +125,47 @@ static DefaultCustomBinding_t s_DefaultCustomBinding[] =
 	{ KEY_XBUTTON_STICK2,				"" }
 };
 
+
+static ButtonCode_t s_CustomBindingButtonsSC[] =
+{
+	STEAMCONTROLLER_A,
+	STEAMCONTROLLER_B,
+	STEAMCONTROLLER_X,
+	STEAMCONTROLLER_Y,
+	STEAMCONTROLLER_LEFT_BUMPER,
+	STEAMCONTROLLER_RIGHT_BUMPER,
+	STEAMCONTROLLER_LEFT_TRIGGER,
+	STEAMCONTROLLER_RIGHT_TRIGGER,	
+	STEAMCONTROLLER_DPAD_UP,
+	STEAMCONTROLLER_DPAD_RIGHT,
+	STEAMCONTROLLER_DPAD_DOWN,
+	STEAMCONTROLLER_DPAD_LEFT,
+	STEAMCONTROLLER_LEFT_PAD_CLICK,
+	STEAMCONTROLLER_RIGHT_PAD_CLICK,
+	STEAMCONTROLLER_LEFT_GRIP,
+	STEAMCONTROLLER_RIGHT_GRIP,
+};
+
+static DefaultCustomBinding_t s_DefaultCustomBindingSC[] =
+{
+	{ STEAMCONTROLLER_A,				"+jump" },
+	{ STEAMCONTROLLER_B,				"+duck" },
+	{ STEAMCONTROLLER_X,				"+use" },
+	{ STEAMCONTROLLER_Y,				"+remote_view" },
+	{ STEAMCONTROLLER_LEFT_BUMPER,		"+quick_ping" },
+	{ STEAMCONTROLLER_RIGHT_BUMPER,		"+zoom" },
+	{ STEAMCONTROLLER_LEFT_TRIGGER,		"+attack2" },
+	{ STEAMCONTROLLER_RIGHT_TRIGGER,	"+attack" },
+	{ STEAMCONTROLLER_DPAD_UP,			"+mouse_menu_taunt" },
+	{ STEAMCONTROLLER_DPAD_RIGHT,		"", },
+	{ STEAMCONTROLLER_DPAD_DOWN,		"", },
+	{ STEAMCONTROLLER_DPAD_LEFT,		"+mouse_menu" },
+	{ STEAMCONTROLLER_LEFT_PAD_CLICK,	"" },
+	{ STEAMCONTROLLER_RIGHT_PAD_CLICK,	"" },
+	{ STEAMCONTROLLER_LEFT_GRIP,		"" },
+	{ STEAMCONTROLLER_RIGHT_GRIP,		"" }
+};
+
 static const BindingDisplayMap s_CustomBindingToDisplay[] = 
 {
 	{ "",						"#P2Controller_NoAction" },
@@ -144,11 +200,52 @@ const char *pszButtonSettingsButtonName[NUM_CONTROLLER_BUTTONS_SETTINGS] =
 
 const char *pszButtonSettingConfigs[NUM_CONTROLLER_BUTTONS_SETTINGS] = 
 {
-	"exec joy_preset_1" PLATFORM_EXT ".cfg",
-	"exec joy_preset_2" PLATFORM_EXT ".cfg",
-	"exec joy_preset_3" PLATFORM_EXT ".cfg",
-	"exec joy_preset_4" PLATFORM_EXT ".cfg"
+	"exec joy_preset_1",
+	"exec joy_preset_2",
+	"exec joy_preset_3",
+	"exec joy_preset_4"
 };
+
+void SetControllerButtonSetting( int nIndex )
+{
+	char	szCommand [MAX_PATH];
+	Q_strncpy( szCommand, pszButtonSettingConfigs[nIndex] ,sizeof(szCommand));
+
+	if ( IsPC() && g_pInputSystem->GetControllerTypeForSlot( CBaseModPanel::GetSingleton().GetLastActiveUserId() ) == INPUT_TYPE_STEAMCONTROLLER )
+	{
+		engine->ExecuteClientCmd( V_strncat( szCommand, "_sc.cfg", sizeof( szCommand ) ) );
+		Q_strncpy( szCommand, pszButtonSettingConfigs[nIndex] ,sizeof(szCommand));
+		engine->ExecuteClientCmd( V_strncat( szCommand, ".cfg", sizeof( szCommand ) ) );
+	}
+	else
+	{
+		engine->ExecuteClientCmd( V_strncat( szCommand, PLATFORM_EXT ".cfg", sizeof( szCommand ) ) );
+	}
+}
+
+DefaultCustomBinding_t *GetDefaultCustomBinding( void )
+{
+	bool bSteamController = g_pInputSystem->GetControllerTypeForSlot( CBaseModPanel::GetSingleton().GetLastActiveUserId() ) == INPUT_TYPE_STEAMCONTROLLER;
+	return bSteamController?s_DefaultCustomBindingSC:s_DefaultCustomBinding;
+}
+
+int GetDefaultCustomBindingSize( void )
+{
+	bool bSteamController = g_pInputSystem->GetControllerTypeForSlot( CBaseModPanel::GetSingleton().GetLastActiveUserId() ) == INPUT_TYPE_STEAMCONTROLLER;
+	return bSteamController?ARRAYSIZE( s_DefaultCustomBindingSC ):ARRAYSIZE( s_DefaultCustomBinding );
+}
+
+ButtonCode_t *GetCustomButtonCode( void )
+{
+	bool bSteamController = g_pInputSystem->GetControllerTypeForSlot( CBaseModPanel::GetSingleton().GetLastActiveUserId() ) == INPUT_TYPE_STEAMCONTROLLER;
+	return bSteamController?s_CustomBindingButtonsSC:s_CustomBindingButtons;
+}
+
+int GetCustomButtonCodeSize( void )
+{
+	bool bSteamController = g_pInputSystem->GetControllerTypeForSlot( CBaseModPanel::GetSingleton().GetLastActiveUserId() ) == INPUT_TYPE_STEAMCONTROLLER;
+	return bSteamController?ARRAYSIZE( s_CustomBindingButtonsSC ): ARRAYSIZE( s_CustomBindingButtons );
+}
 
 static void AcceptDefaultsOkCallback()
 {
@@ -178,13 +275,13 @@ void BaseModUI::ResetControllerConfig()
 		{
 			// setup the binds according to the 1-of-n presets
 			int iPreset = clamp( joy_cfg_preset.GetInt() - 1, 0, NUM_CONTROLLER_BUTTONS_SETTINGS-1 );
-			engine->ExecuteClientCmd( pszButtonSettingConfigs[iPreset] );
+			SetControllerButtonSetting(iPreset);
 		}
 		return;
 	}	
 
 	// fallback and choose the first, which is the "default"
-	engine->ExecuteClientCmd( pszButtonSettingConfigs[0] );
+	SetControllerButtonSetting(0);
 }
 
 ControllerOptionsButtons::ControllerOptionsButtons( Panel *parent, const char *panelName ):
@@ -210,6 +307,22 @@ BaseClass(parent, panelName)
 	SetDialogTitle( "#L4D360UI_Controller_Buttons_Title", NULL, true );
 
 	m_pCustomBindList = new VControlsListPanel( this, "listpanel_custombindlist" );
+
+	if ( ::input->GetLastUsedInput() != LASTINPUT_KBMOUSE )
+	{
+		m_nLastUsedControllerType = ::input->GetLastUsedInput();
+	}
+	else
+	{
+		if ( g_pInputSystem->GetControllerTypeForSlot( m_iActiveUserSlot ) == INPUT_TYPE_STEAMCONTROLLER )
+		{
+			m_nLastUsedControllerType = LASTINPUT_STEAMCONTROLLER;
+		}
+		else
+		{
+			m_nLastUsedControllerType = LASTINPUT_CONTROLLER;
+		}
+	}
 
 	SetFooterEnabled( true );
 }
@@ -287,6 +400,11 @@ void ControllerOptionsButtons::ApplySchemeSettings(vgui::IScheme *pScheme)
 		}
 	}
 
+	if ( ::input->GetLastUsedInput() != LASTINPUT_KBMOUSE )
+	{
+		m_nLastUsedControllerType = ::input->GetLastUsedInput();
+	}
+
 	UpdateFooter();
 }
 
@@ -317,7 +435,7 @@ void ControllerOptionsButtons::UpdateFooter()
 	if ( pFooter )
 	{
 		int visibleButtons = FB_BBUTTON;
-		if ( IsGameConsole() && m_pCustomBindList->IsVisible() && !m_bCustomizingButtons )
+		if ( ( IsGameConsole() || g_pInputSystem->IsSteamControllerActive() || g_pInputSystem->GetJoystickCount() > 0 ) && m_pCustomBindList->IsVisible() && !m_bCustomizingButtons )
 		{
 			visibleButtons |= FB_ABUTTON;
 		}
@@ -357,11 +475,17 @@ void ControllerOptionsButtons::OnKeyCodePressed(KeyCode code)
 
 	vgui::KeyCode basecode = GetBaseButtonCode( code );
 
+	if ( ::input->GetLastUsedInput() != LASTINPUT_KBMOUSE )
+	{
+		m_nLastUsedControllerType = ::input->GetLastUsedInput();
+	}
+
 	int nItemId = m_pCustomBindList->GetSelectedItem();
 
 	switch( basecode )
 	{
 	case KEY_XBUTTON_A:
+	case STEAMCONTROLLER_A:
 		if ( m_pCustomBindList->IsVisible() )
 		{
 			if ( !m_bCustomizingButtons )
@@ -386,14 +510,15 @@ void ControllerOptionsButtons::OnKeyCodePressed(KeyCode code)
 		else
 		{
 			// Nav back when the select one of the options
-			BaseClass::OnKeyCodePressed( ButtonCodeToJoystickButtonCode( KEY_XBUTTON_B, CBaseModPanel::GetSingleton().GetLastActiveUserId() ) );
+			BaseClass::OnKeyCodePressed( ButtonCodeToJoystickButtonCode( IsSteamControllerCode( code )?STEAMCONTROLLER_B:KEY_XBUTTON_B, CBaseModPanel::GetSingleton().GetLastActiveUserId() ) );
 		}
 		return;
 
 	case KEY_XBUTTON_B:
+	case STEAMCONTROLLER_B:
 		if ( FinishCustomizingButtons() )
 		{
-			if ( IsGameConsole() )
+			if ( IsGameConsole() || g_pInputSystem->IsSteamControllerActive() || g_pInputSystem->GetJoystickCount() > 0 ) 
 			{
 				Panel *pPanel = FindChildByName( "BtnSpecCustom" );
 				if ( pPanel )
@@ -410,6 +535,9 @@ void ControllerOptionsButtons::OnKeyCodePressed(KeyCode code)
 	case KEY_XSTICK1_LEFT:
 	case KEY_XSTICK2_LEFT:
 	case KEY_XBUTTON_LEFT:
+	case STEAMCONTROLLER_DPAD_LEFT:
+	case STEAMCONTROLLER_LEFT_PAD_LEFT:
+	case STEAMCONTROLLER_RIGHT_PAD_LEFT:
 	case KEY_LEFT:
 		if ( m_pCustomBindList->IsVisible() && m_bCustomizingButtons )
 		{
@@ -421,6 +549,9 @@ void ControllerOptionsButtons::OnKeyCodePressed(KeyCode code)
 	case KEY_XSTICK1_RIGHT:
 	case KEY_XSTICK2_RIGHT:
 	case KEY_XBUTTON_RIGHT:
+	case STEAMCONTROLLER_DPAD_RIGHT:
+	case STEAMCONTROLLER_LEFT_PAD_RIGHT:
+	case STEAMCONTROLLER_RIGHT_PAD_RIGHT:
 	case KEY_RIGHT:
 		if ( m_pCustomBindList->IsVisible() && m_bCustomizingButtons )
 		{
@@ -459,6 +590,12 @@ void ControllerOptionsButtons::OnKeyCodePressed(KeyCode code)
 	case KEY_XSTICK1_UP:
 	case KEY_XSTICK2_DOWN:
 	case KEY_XSTICK2_UP:
+	case STEAMCONTROLLER_DPAD_DOWN:
+	case STEAMCONTROLLER_DPAD_UP:
+	case STEAMCONTROLLER_LEFT_PAD_DOWN:
+	case STEAMCONTROLLER_LEFT_PAD_UP:
+	case STEAMCONTROLLER_RIGHT_PAD_DOWN:
+	case STEAMCONTROLLER_RIGHT_PAD_UP:
 		// the PC wants the mouse to click to set the active item, but...that prevents the PC gamepad from being useable
 		// this allows gamepad to be used to navigate this menu and make the focus item the active item.
 		if ( !m_bCustomizingButtons && m_ActiveControl )
@@ -540,17 +677,23 @@ void ControllerOptionsButtons::RecalculateBindingLabels( void )
 	{
 		// what is it bound to?
 		vgui::KeyCode code = sControllerBindings[i].m_keyCode;
-		Label *pLabel = dynamic_cast< Label * >( pContainer->FindChildByName( sControllerBindings[i].m_pszLabelName ) );
-		if ( !pLabel )
-			continue;
-		pLabel->SetText( L"" );
 
-		//int nJoystick = m_iActiveUserSlot;
 		code = ButtonCodeToJoystickButtonCode( code, m_iActiveUserSlot );
 
 		const char *pBinding = engine->Key_BindingForKey( code );
 		if ( !pBinding )
 			continue;
+
+		if ( IsSteamControllerCode( code ) && g_pInputSystem->GetControllerTypeForSlot( m_iActiveUserSlot ) != INPUT_TYPE_STEAMCONTROLLER )
+			continue;
+		if ( !IsSteamControllerCode( code ) && m_nLastUsedControllerType != LASTINPUT_CONTROLLER )
+			continue;
+
+
+		Label *pLabel = dynamic_cast< Label * >( pContainer->FindChildByName( sControllerBindings[i].m_pszLabelName ) );
+		if ( !pLabel )
+			continue;
+		pLabel->SetText( L"" );
 
 		// find the localized string for this binding and set the label text
 		for( int j = 0; j < ARRAYSIZE( sBindingToDisplay ); j++ )
@@ -567,6 +710,8 @@ void ControllerOptionsButtons::RecalculateBindingLabels( void )
 					{
 					case KEY_XBUTTON_STICK1:
 					case KEY_XBUTTON_STICK2:
+					case STEAMCONTROLLER_RIGHT_PAD_CLICK:
+					case STEAMCONTROLLER_LEFT_PAD_CLICK:
 						bSticksBound = true;
 					}
 				}
@@ -575,7 +720,21 @@ void ControllerOptionsButtons::RecalculateBindingLabels( void )
 	}
 
 	// set callouts for when sticks are bound
-	pContainer->SetControlVisible( "ControllerImageCallouts", bSticksBound );
+	if ( IsPC() && g_pInputSystem->GetControllerTypeForSlot( m_iActiveUserSlot ) == INPUT_TYPE_STEAMCONTROLLER )
+	{
+		pContainer->SetControlVisible( "ControllerImageCalloutsSteamController", bSticksBound );
+		pContainer->SetControlVisible( "ControllerImageCallouts", false );
+		pContainer->SetControlVisible( "ControllerImageSteamController", true );
+		pContainer->SetControlVisible( "ControllerImage", false );
+	}
+	else
+	{
+		pContainer->SetControlVisible( "ControllerImageCallouts", bSticksBound );
+		pContainer->SetControlVisible( "ControllerImageCalloutsSteamController", false );
+		pContainer->SetControlVisible( "ControllerImageSteamController", false );
+		pContainer->SetControlVisible( "ControllerImage", true );
+	}
+
 }
 
 void ControllerOptionsButtons::OnThink()
@@ -660,8 +819,8 @@ void ControllerOptionsButtons::OnCommand( const char *pCommand )
 				int iOldSlot = engine->GetActiveSplitScreenPlayerSlot();
 				engine->SetActiveSplitScreenPlayerSlot( m_iActiveUserSlot );
 
-				engine->ExecuteClientCmd( pszButtonSettingConfigs[i] );
-
+				SetControllerButtonSetting(i);
+				
 				engine->SetActiveSplitScreenPlayerSlot( iOldSlot );
 
 				m_nRecalculateLabelsTicks = 1; // used to delay polling the values until we've flushed the command buffer
@@ -696,7 +855,8 @@ void ControllerOptionsButtons::PopulateCustomBindings( void )
 
 	uint64 tempPackedConfig = packedConfig;
 	bool bValid = ( tempPackedConfig != 0 );
-	for ( int i = 0; bValid && i < ARRAYSIZE( s_CustomBindingButtons ); i++ )
+	ButtonCode_t *pCustomButtonCode = GetCustomButtonCode();
+	for ( int i = 0; bValid && i < GetCustomButtonCodeSize(); i++ )
 	{
 		int nBindingIndex = tempPackedConfig & 0x0FL;
 		nBindingIndex--;
@@ -717,7 +877,7 @@ void ControllerOptionsButtons::PopulateCustomBindings( void )
 
 	KeyValues *pItem = new KeyValues( "Item" );
 
-	for ( int i = 0; i < ARRAYSIZE( s_CustomBindingButtons ); i++ )
+	for ( int i = 0; i < GetCustomButtonCodeSize(); i++ )
 	{
 		int nBindingIndex = packedConfig & 0x0FL;
 		nBindingIndex--;
@@ -730,18 +890,19 @@ void ControllerOptionsButtons::PopulateCustomBindings( void )
 		}
 
 		// fill in data
-		pItem->SetWString( "DrawAsButton", ButtonCodeToString( s_CustomBindingButtons[i] ) );
+		pItem->SetWString( "DrawAsButton", ButtonCodeToString( pCustomButtonCode[i] ) );
 		if ( !bValid )
 		{
+			DefaultCustomBinding_t *pBinding = GetDefaultCustomBinding();
 			// fill using default custom
 			nBindingIndex = 0;
-			for ( int j = 0; j < ARRAYSIZE( s_DefaultCustomBinding ); j++ )
+			for ( int j = 0; j < GetDefaultCustomBindingSize(); j++ )
 			{
-				if ( s_CustomBindingButtons[i] == s_DefaultCustomBinding[j].nButtonCode )
+				if ( pCustomButtonCode[i] == pBinding[j].nButtonCode )
 				{
 					for ( int k = 0; k < ARRAYSIZE( s_CustomBindingToDisplay ); k++ )
 					{
-						if ( !V_stricmp( s_DefaultCustomBinding[j].pszBinding, s_CustomBindingToDisplay[k].pszBinding ) )
+						if ( !V_stricmp( pBinding[j].pszBinding, s_CustomBindingToDisplay[k].pszBinding ) )
 						{
 							nBindingIndex = k;
 							break;
@@ -913,8 +1074,8 @@ void ControllerOptionsButtons::SaveCustomBindings()
 {
 	// pack custom bindings into single 64 bit word
 	uint64	packedConfig = 0;
-	Assert( m_pCustomBindList->GetItemCount() == ARRAYSIZE( s_CustomBindingButtons ) );
-	for ( int i = ARRAYSIZE( s_CustomBindingButtons ) - 1; i >= 0 ; i-- )
+	Assert( m_pCustomBindList->GetItemCount() == GetCustomButtonCodeSize() );
+	for ( int i = GetCustomButtonCodeSize() - 1; i >= 0 ; i-- )
 	{
 		KeyValues *pItemData = m_pCustomBindList->GetItemData( m_pCustomBindList->GetItemIDFromRow( i ) );
 
@@ -946,46 +1107,66 @@ const wchar_t *ControllerOptionsButtons::ButtonCodeToString( ButtonCode_t button
 	switch ( buttonCode )
 	{
 	case KEY_XBUTTON_UP:
+	case STEAMCONTROLLER_DPAD_UP:
 		pKeyString = "#GameUI_Icons_UP";
 		break;
 	case KEY_XBUTTON_RIGHT:
+	case STEAMCONTROLLER_DPAD_RIGHT:
 		pKeyString = "#GameUI_Icons_RIGHT";
 		break;
 	case KEY_XBUTTON_DOWN:
+	case STEAMCONTROLLER_DPAD_DOWN:
 		pKeyString = "#GameUI_Icons_DOWN";
 		break;
 	case KEY_XBUTTON_LEFT:
+	case STEAMCONTROLLER_DPAD_LEFT:
 		pKeyString = "#GameUI_Icons_LEFT";
 		break;
 	case KEY_XBUTTON_A:
+	case STEAMCONTROLLER_A:
 		pKeyString = "#GameUI_Icons_A_BUTTON";
 		break;
 	case KEY_XBUTTON_B:
+	case STEAMCONTROLLER_B:
 		pKeyString = "#GameUI_Icons_B_BUTTON";
 		break;
 	case KEY_XBUTTON_X:
+	case STEAMCONTROLLER_X:
 		pKeyString = "#GameUI_Icons_X_BUTTON";
 		break;
 	case KEY_XBUTTON_Y:
+	case STEAMCONTROLLER_Y:
 		pKeyString = "#GameUI_Icons_Y_BUTTON";
 		break;
 	case KEY_XBUTTON_LEFT_SHOULDER:
+	case STEAMCONTROLLER_LEFT_BUMPER:
 		pKeyString = "#GameUI_Icons_L_SHOULDER";
 		break;
 	case KEY_XBUTTON_RIGHT_SHOULDER:
+	case STEAMCONTROLLER_RIGHT_BUMPER:
 		pKeyString = "#GameUI_Icons_R_SHOULDER";
 		break;
 	case KEY_XBUTTON_LTRIGGER:
+	case STEAMCONTROLLER_LEFT_TRIGGER:
 		pKeyString = "#GameUI_Icons_L_TRIGGER";
 		break;
 	case KEY_XBUTTON_RTRIGGER:
+	case STEAMCONTROLLER_RIGHT_TRIGGER:
 		pKeyString = "#GameUI_Icons_R_TRIGGER";
 		break;
 	case KEY_XBUTTON_STICK1:
+	case STEAMCONTROLLER_LEFT_PAD_CLICK:
 		pKeyString = "#GameUI_Icons_LSTICK";
 		break;
 	case KEY_XBUTTON_STICK2:
+	case STEAMCONTROLLER_RIGHT_PAD_CLICK:
 		pKeyString = "#GameUI_Icons_RSTICK";
+		break;
+	case STEAMCONTROLLER_LEFT_GRIP:
+		pKeyString = "#GameUI_Icons_SC_LEFT_GRIP";
+		break;
+	case STEAMCONTROLLER_RIGHT_GRIP:
+		pKeyString = "#GameUI_Icons_SC_RIGHT_GRIP";
 		break;
 	}
 
@@ -1010,11 +1191,13 @@ void ControllerOptionsButtons::ResetCustomToDefault()
 		KeyValues *pItemData = m_pCustomBindList->GetItemData( m_pCustomBindList->GetItemIDFromRow( i ) );
 		if ( pItemData )
 		{
-			for ( int k = 0; k < ARRAYSIZE( s_DefaultCustomBinding ); k++ )
+			DefaultCustomBinding_t *pBinding = GetDefaultCustomBinding();
+			ButtonCode_t *pCustomButtonCode = GetCustomButtonCode();
+			for ( int k = 0; k < GetDefaultCustomBindingSize(); k++ )
 			{
-				if ( s_CustomBindingButtons[i] == s_DefaultCustomBinding[k].nButtonCode )
+				if ( pCustomButtonCode[i] == pBinding[k].nButtonCode )
 				{
-					pItemData->SetString( "Binding", s_DefaultCustomBinding[k].pszBinding );
+					pItemData->SetString( "Binding", pBinding[k].pszBinding );
 					break;
 				}
 			}
@@ -1043,7 +1226,7 @@ CON_COMMAND( joy_cfg_custom, "" )
 
 	CUtlString configString;
 	bool bValid = false;
-
+	ButtonCode_t *pCustomButtonCode = GetCustomButtonCode();
 	if ( joy_cfg_preset.IsValid() && joy_cfg_custom_bindingsA.IsValid() && joy_cfg_custom_bindingsB.IsValid() )
 	{
 		uint64 packedConfig;
@@ -1052,7 +1235,8 @@ CON_COMMAND( joy_cfg_custom, "" )
 		packedConfig |= ( ( uint64 )atoi( joy_cfg_custom_bindingsA.GetString() ) ) & 0xFFFFFFFFL;
 
 		bValid = ( packedConfig != 0 );
-		for ( int i = 0; bValid && i < ARRAYSIZE( s_CustomBindingButtons ); i++ )
+
+		for ( int i = 0; bValid && i < GetCustomButtonCodeSize(); i++ )
 		{
 			int nBindingIndex = packedConfig & 0x0FL;
 			nBindingIndex--;
@@ -1067,11 +1251,11 @@ CON_COMMAND( joy_cfg_custom, "" )
 
 			if ( !nBindingIndex )
 			{
-				configString += CFmtStr( "unbind \"%s\"\n", g_pInputSystem->ButtonCodeToString( s_CustomBindingButtons[i] ) );
+				configString += CFmtStr( "unbind \"%s\"\n", g_pInputSystem->ButtonCodeToString( pCustomButtonCode[i] ) );
 			}
 			else
 			{
-				configString += CFmtStr( "bind \"%s\" \"%s\"\n", g_pInputSystem->ButtonCodeToString( s_CustomBindingButtons[i] ), s_CustomBindingToDisplay[nBindingIndex].pszBinding );
+				configString += CFmtStr( "bind \"%s\" \"%s\"\n", g_pInputSystem->ButtonCodeToString( pCustomButtonCode[i] ), s_CustomBindingToDisplay[nBindingIndex].pszBinding );
 			}
 		}
 	}
@@ -1086,15 +1270,17 @@ CON_COMMAND( joy_cfg_custom, "" )
 		}
 
 		configString.Clear();
-		for ( int i = 0; i < ARRAYSIZE( s_DefaultCustomBinding ); i++ )
+
+		DefaultCustomBinding_t *pBinding = GetDefaultCustomBinding();
+		for ( int i = 0; i < GetDefaultCustomBindingSize(); i++ )
 		{
-			if ( !s_DefaultCustomBinding[i].pszBinding[0] )
+			if ( !pBinding[i].pszBinding[0] )
 			{
-				configString += CFmtStr( "unbind \"%s\"\n", g_pInputSystem->ButtonCodeToString( s_DefaultCustomBinding[i].nButtonCode ) );
+				configString += CFmtStr( "unbind \"%s\"\n", g_pInputSystem->ButtonCodeToString( pBinding[i].nButtonCode ) );
 			}
 			else
 			{
-				configString += CFmtStr( "bind \"%s\" \"%s\"\n", g_pInputSystem->ButtonCodeToString( s_DefaultCustomBinding[i].nButtonCode ), s_DefaultCustomBinding[i].pszBinding );
+				configString += CFmtStr( "bind \"%s\" \"%s\"\n", g_pInputSystem->ButtonCodeToString( pBinding[i].nButtonCode ), pBinding[i].pszBinding );
 			}
 		}
 	}

@@ -1,4 +1,4 @@
-//========= Copyright ï¿½ 1996-2008, Valve Corporation, All rights reserved. ============//
+//========= Copyright © 1996-2008, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: 
 //
@@ -8,9 +8,7 @@
 #define __VDIALOGLISTBUTTON_H__
 
 #include "basemodui.h"
-#ifdef P2ASW_LEADERBOARDS
 #include "portal2_leaderboard_manager.h"
-#endif
 
 
 class CDialogListButton : public vgui::Button

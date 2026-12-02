@@ -1,446 +1,370 @@
-#include "cbase.h"
-#include "projectedwallentity.h"
-#include "paint/paint_database.h"
-#include "vcollide_parse.h"
+//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
+//
+// Purpose: 
+//
+//=====================================================================================//
+
+#include "cbase.h"					
+#include "projectedwallentity.h"	
+#include "vphysics_interface.h"		// for creating physics hulls
+#include "mathlib/polyhedron.h"		// CPolyhedron class
+#include "physics_shared.h"			// for physics environment
+#include "vcollide_parse.h"			// for solid_t struct
+#include "portal_player.h"			
+#include "collisionutils.h"			// OBB intersection test
+#include "prop_portal.h"
+#include "info_placement_helper.h"
+
+#include "paint_color_manager.h"
+#include "paint_database.h"
+
 #include "portal_player.h"
+#include "portal_player_shared.h"
 #include "physicsshadowclone.h"
-#include "mathlib/polyhedron.h"
 
-#ifndef NO_PROJECTED_WALL
+// memdbgon must be the last include file in a .cpp file!!! 
+#include "tier0/memdbgon.h"
 
-int CProjectedWallEntity::s_HardLightBridgeSurfaceProps = -1;
 
+#define PAINTABLE_PROJECTED_WALL_SEGMENT_SIZE 64
+
+#define WALL_PARTICLE_DELAY		0.5f
+
+
+extern CGlobalVars* gpGlobals;
 extern ConVar sv_thinnerprojectedwalls;
 
-IMPLEMENT_AUTO_LIST( IProjectedWallEntityAutoList )
+char const *const HARD_LIGHT_BRIDGE_SURFACE_PROP_NAME = "hard_light_bridge";
+short CProjectedWallEntity::s_HardLightBridgeSurfaceProps = -1;
+
+
+IMPLEMENT_AUTO_LIST( IProjectedWallEntityAutoList );
+
+
+LINK_ENTITY_TO_CLASS( projected_wall_entity, CProjectedWallEntity );
+
 
 BEGIN_DATADESC( CProjectedWallEntity )
 
 	DEFINE_FIELD( m_vWorldSpace_WallMins, FIELD_VECTOR ),
 	DEFINE_FIELD( m_vWorldSpace_WallMaxs, FIELD_VECTOR ),
 
-	DEFINE_FIELD( m_hColorPortal, FIELD_EHANDLE ),
-	
 	DEFINE_FIELD( m_flLength, FIELD_FLOAT ),
-	DEFINE_FIELD( m_flHeight, FIELD_FLOAT ),
 	DEFINE_FIELD( m_flWidth, FIELD_FLOAT ),
-	DEFINE_FIELD( m_flSegmentLength, FIELD_FLOAT ),
-	DEFINE_FIELD( m_flParticleUpdateTime, FIELD_FLOAT ),
-	
+	DEFINE_FIELD( m_flHeight, FIELD_FLOAT ),
+
 	DEFINE_FIELD( m_bIsHorizontal, FIELD_BOOLEAN ),
+
+	DEFINE_FIELD( m_flSegmentLength, FIELD_FLOAT ),
 	DEFINE_FIELD( m_nNumSegments, FIELD_INTEGER ),
+
+	//DEFINE_FIELD( m_pWallCollideable, FIELD_NOTSAVED ),
 
 END_DATADESC()
 
 IMPLEMENT_SERVERCLASS_ST( CProjectedWallEntity, DT_ProjectedWallEntity )
-	SendPropFloat( SENDINFO( m_flLength ) ),
-	SendPropFloat( SENDINFO( m_flHeight ) ),
-	SendPropFloat( SENDINFO( m_flWidth ) ),
-	SendPropFloat( SENDINFO( m_flSegmentLength ) ),
-	SendPropFloat( SENDINFO( m_flParticleUpdateTime ) ),
-	
-	SendPropBool( SENDINFO( m_bIsHorizontal ) ),
+	SendPropVector( SENDINFO( m_vWorldSpace_WallMins ), -1, SPROP_NOSCALE, 0.0f, HIGH_DEFAULT ),
+	SendPropVector( SENDINFO( m_vWorldSpace_WallMaxs ), -1, SPROP_NOSCALE, 0.0f, HIGH_DEFAULT ),
+
+	SendPropEHandle( SENDINFO( m_hColorPortal ) ),
+
+	SendPropFloat( SENDINFO( m_flLength ), -1, SPROP_NOSCALE, 0.0f, HIGH_DEFAULT ),
+	SendPropFloat( SENDINFO( m_flWidth ), -1, SPROP_NOSCALE, 0.0f, HIGH_DEFAULT ),
+	SendPropFloat( SENDINFO( m_flHeight ), -1, SPROP_NOSCALE, 0.0f, HIGH_DEFAULT ),
+	SendPropFloat( SENDINFO( m_flSegmentLength ), -1, SPROP_NOSCALE, 0.0f, HIGH_DEFAULT ),
+	SendPropFloat( SENDINFO( m_flParticleUpdateTime ), -1, SPROP_NOSCALE, 0.0f, HIGH_DEFAULT ),
+
 	SendPropInt( SENDINFO( m_nNumSegments ) ),
+
+	SendPropBool( SENDINFO( m_bIsHorizontal ) ),
 END_SEND_TABLE()
 
-LINK_ENTITY_TO_CLASS( projected_wall_entity, CProjectedWallEntity )
 
-CProjectedWallEntity::CProjectedWallEntity()
+CProjectedWallEntity::CProjectedWallEntity( void ):
+	m_flLength ( 0.0f ),
+	m_flWidth ( WALL_PROJECTOR_THICKNESS ),
+	m_flHeight ( WALL_PROJECTOR_HEIGHT ),
+	m_bIsHorizontal( false ),
+	m_nNumSegments( 0 ),
+	m_flSegmentLength( PAINTABLE_PROJECTED_WALL_SEGMENT_SIZE ),
+	m_flParticleUpdateTime( 0.0f )
 {
-
 }
 
-CProjectedWallEntity::~CProjectedWallEntity()
+CProjectedWallEntity::~CProjectedWallEntity( void )
 {
 	CleanupWall();
+
+	// cleanup paint
 	PaintDatabase.RemovePaintedWall( this );
-}
-
-void CProjectedWallEntity::Spawn( void )
-{
-	BaseClass::Spawn();
-	Precache();
-	CollisionProp()->SetSolid( SOLID_CUSTOM );
-	CollisionProp()->SetSolidFlags( 67 );
-	CollisionProp()->SetSurroundingBoundsType( USE_GAME_CODE );
-	SetMoveType(MOVETYPE_NONE, MOVECOLLIDE_DEFAULT );
-	CreateVPhysics();
-	SetTransmitState( 8 );
-	if (CProjectedWallEntity::s_HardLightBridgeSurfaceProps == -1)
-		CProjectedWallEntity::s_HardLightBridgeSurfaceProps = physprops->GetSurfaceIndex("hard_light_bridge");
-}
-
-void CProjectedWallEntity::Precache( void )
-{
-	PrecacheParticleSystem("projected_wall_impact");
-}
-
-void CProjectedWallEntity::OnRestore( void )
-{
-	BaseClass::OnRestore();
-	SetTransmitState( 8 );
 }
 
 void CProjectedWallEntity::UpdateOnRemove( void )
 {
 	CheckForPlayersOnBridge();
+
 	CheckForSettledReflectorCubes();
 	CleanupWall();
 	BaseClass::UpdateOnRemove();
 }
 
-void CProjectedWallEntity::NotifyPortalEvent( PortalEvent_t nEventType, CPortal_Base2D *pNotifier )
+void CProjectedWallEntity::Precache( void )
 {
-	if (nEventType == PORTALEVENT_LINKED)
-	{
-		pNotifier->RemovePortalEventListener( this );
-	}
+	PrecacheParticleSystem( "projected_wall_impact" );
 }
 
-void CProjectedWallEntity::SetHitPortal( CPortal_Base2D *pPortal )
+void CProjectedWallEntity::Spawn( void )
 {
-	if ( pPortal )
-	{
-		if( !DidRedirectionPortalMove( pPortal ) )
-			goto LABEL_11;
-	}
-	else if ( !GetHitPortal() )
-	{
-		goto LABEL_11;
-	}
-	m_flParticleUpdateTime = gpGlobals->curtime + 0.5;
+	BaseClass::Spawn();
 
-LABEL_11:
-	BaseClass::SetHitPortal( pPortal );
-}
-void CProjectedWallEntity::SetSourcePortal( CPortal_Base2D *pPortal)
-{
-	m_flParticleUpdateTime = gpGlobals->curtime + 0.5;
-	m_hColorPortal = pPortal;
+	Precache();
 
-	BaseClass::SetSourcePortal( pPortal );
-}
-
-void CProjectedWallEntity::GetProjectionExtents( Vector &outMins, Vector &outMaxs )
-{
-	GetExtents( outMins, outMaxs, 0.5 );
-}
-
-bool CProjectedWallEntity::ShouldSavePhysics( void )
-{
-	return false;
-}
-
-bool CProjectedWallEntity::CreateVPhysics( void )
-{
-	ProjectWall();
-	return true;
-}
-
-
-void CProjectedWallEntity::ProjectWall( void )
-{
-	float x; // xmm0_4
-	float y; // xmm2_4
-	float z; // xmm4_4
-	float v10; // xmm1_4
-	bool v11; // zf
-	float v12; // xmm3_4
-	float v13; // xmm5_4
-	float v18; // xmm5_4
-	float v19; // xmm4_4
-	float v20; // xmm3_4
-	float v22; // xmm4_4
-	float v24; // xmm3_4
-	solid_t solid;
-	Vector vSetMaxs;
-	float v37;
-	Vector v38;
-	float v39;
-	Vector v40;
-	float v41;
-	float v45;
-	Vector vSetMins;
-	Vector vecForward;
-	Vector vecRight;
-	Vector vecUp;
-	Vector vMins;
-	Vector vMaxs;
-	Vector vUp;
-	Vector vRight;
-	CPhysConvex *pTempConvex;
-
-	CleanupWall();
-	AddEffects( 8 );
-	CheckForPlayersOnBridge();
-
-	const Vector vStartPoint = GetStartPoint();
-	const float flStartPointX = vStartPoint.x;
-	const float flStartPointY = vStartPoint.y;
-	const float flStartPointZ = vStartPoint.z;
-	const Vector vEndPoint = GetEndPoint();
-	const float flEndPointX = vEndPoint.x;
-	const float flEndPointY = vEndPoint.y;
-	const float flEndPointZ = vEndPoint.z;
-	GetVectors( &vecForward, &vecRight, &vecUp );
-
-	Vector *vVerts[4];
-
-	if (sv_thinnerprojectedwalls.GetInt())
-	{
-		vVerts[3] = &v40;
-		vVerts[2] = &v38;
-		vVerts[1] = &vSetMins;
-		vVerts[0] = &vSetMaxs;
-		vSetMaxs.x = flStartPointX + (vecRight.x * 32.0);
-		vSetMaxs.y = flStartPointY + (vecRight.y * 32.0);
-		vSetMaxs.z = flStartPointZ + (vecRight.z * 32.0);
-		v37 = flStartPointX - (vecRight.x * 32.0);
-		v38.x = flStartPointY - (vecRight.y * 32.0);
-		v38.z = flEndPointX - (vecRight.x * 32.0);
-		v38.y = flStartPointZ - (32.0 * vecRight.z);
-		v40.y = (vecRight.x * 32.0) + flEndPointX;
-		v39 = flEndPointY - (vecRight.y * 32.0);
-		v40.z = (vecRight.y * 32.0) + flEndPointY;
-		v40.x = flEndPointZ - (32.0 * vecRight.z);
-		v41 = (32.0 * vecRight.z) + flEndPointZ;
+	SetSolid( SOLID_CUSTOM );
+	SetSolidFlags( FSOLID_CUSTOMRAYTEST | FSOLID_CUSTOMBOXTEST | FSOLID_FORCE_WORLD_ALIGNED );
+	CollisionProp()->SetSurroundingBoundsType( USE_GAME_CODE );
 		
-		pTempConvex = physcollision->ConvexFromVerts( vVerts, 4 );
-	LABEL_3:
-		m_pWallCollideable = physcollision->ConvertConvexToCollide( &pTempConvex, 1 );
-		if (m_pWallCollideable)
-		{
-			V_strncpy(solid.surfaceprop, "hard_light_bridge", 512);
-			solid.params.massCenterOverride = g_PhysDefaultObjectParams.massCenterOverride;
-			solid.params.pGameData = this;
-			solid.params.mass = g_PhysDefaultObjectParams.mass;
-			solid.params.inertia = g_PhysDefaultObjectParams.inertia;
-			solid.params.damping = g_PhysDefaultObjectParams.damping;
-			solid.params.rotdamping = g_PhysDefaultObjectParams.rotdamping;
-			solid.params.rotInertiaLimit = g_PhysDefaultObjectParams.rotInertiaLimit;
-			solid.params.pName = g_PhysDefaultObjectParams.pName;
-			solid.params.volume = g_PhysDefaultObjectParams.volume;
-			solid.params.dragCoefficient = g_PhysDefaultObjectParams.dragCoefficient;
-			// FIXME
-			IPhysicsObject *v5 = PhysModelCreateCustom( this, m_pWallCollideable, vec3_origin, vec3_angle, "hard_light_bridge", true, &solid );
-			if (v5)
-			{
-				if ( VPhysicsGetObject() )
-					VPhysicsDestroyObject();
-				VPhysicsSetObject( v5 );
-				v5->RecheckContactPoints();
-				if ( v5->GetCollide() )
-				{
-					vMaxs = vec3_origin;
-					vMins = vec3_origin;
-					physcollision->CollideGetAABB(&vMins, &vMaxs, v5->GetCollide(), vec3_origin, vec3_angle);
-					x = vMins.x;
+	SetMoveType( MOVETYPE_NONE );
 
-					if (vMins.x == m_vWorldSpace_WallMins.m_Value.x
-						&& (y = vMins.y, vMins.y == m_vWorldSpace_WallMins.m_Value.y)
-						&& (z = vMins.z, vMins.z == m_vWorldSpace_WallMins.m_Value.z))
-					{
-						v10 = vMaxs.x;
-						v11 = vMaxs.x == m_vWorldSpace_WallMaxs.m_Value.x;
-					}
-					else
-					{
-						NetworkStateChanged( &m_vWorldSpace_WallMins );
-						v10 = vMaxs.x;
-						x = vMins.x;
-						v11 = vMaxs.x == m_vWorldSpace_WallMaxs.m_Value.x;
-						y = vMins.y;
-						m_vWorldSpace_WallMins.m_Value.x = vMins.x;
-						z = vMins.z;
-						m_vWorldSpace_WallMins.m_Value.y = y;
-						m_vWorldSpace_WallMins.m_Value.z = z;
-					}
+	// Make sure base class spawn is called before this
+	CreateVPhysics();
 
-					if (!v11
-						|| (v12 = vMaxs.y, vMaxs.y != m_vWorldSpace_WallMaxs.m_Value.y)
-						|| (v13 = vMaxs.z, vMaxs.z != m_vWorldSpace_WallMaxs.m_Value.z))
-					{
-						CBaseEntity::NetworkStateChanged( &m_vWorldSpace_WallMaxs);
-						v10 = vMaxs.x;
-						v12 = vMaxs.y;
-						v13 = vMaxs.z;
-						m_vWorldSpace_WallMaxs.m_Value.x = vMaxs.x;
-						m_vWorldSpace_WallMaxs.m_Value.y = v12;
-						m_vWorldSpace_WallMaxs.m_Value.z = v13;
-						x = vMins.x;
-						y = vMins.y;
-						z = vMins.z;
-					}
-					vSetMins.x = x - flStartPointX;
-					vSetMins.y = y - flStartPointY;
-					vSetMaxs.x = v10 - flStartPointX;
-					vSetMins.z = z - flStartPointZ;
-					vSetMaxs.y = v12 - flStartPointY;
-					vSetMaxs.z = v13 - flStartPointZ;
-					SetSize( vSetMins, vSetMaxs );
-					float v14 = sqrt(
-						(((flStartPointX - flEndPointX) * (flStartPointX - flEndPointX))
-						+ ((flStartPointY - flEndPointY) * (flStartPointY - flEndPointY)))
-						+ ((flStartPointZ - flEndPointZ) * (flStartPointZ - flEndPointZ)));
-					m_flLength = v14;
-					m_flWidth = 64.0;
-					m_flHeight = 0.015625;
+	SetTransmitState( FL_EDICT_ALWAYS );
 
-					CollisionProp()->MarkSurroundingBoundsDirty();
-					CollisionProp()->MarkPartitionHandleDirty();
-					CollisionProp()->UpdatePartition();
-					AngleVectors( GetAbsAngles(), NULL, &vRight, &vUp);
-					m_bIsHorizontal = (vUp.z > STEEP_SLOPE || vUp.z < -STEEP_SLOPE) && vRight.z > -STEEP_SLOPE && vRight.z < STEEP_SLOPE;
-					DisplaceObstructingEntities();
-					m_nNumSegments = ceil( ( m_flLength / m_flSegmentLength ) );
-					//m_PaintPowers.SetCount( ceil( ( m_flLength / m_flSegmentLength ) ) );
-					CleansePaint();
-				}
-			}
-		}
-		return;
-	}
-	v38 = vecForward;
-
-	// This is dumb, stupid, and dumb!!!
-	//vSetMaxs.x = ((int)vecForward.x ^ 0x80000000);
-	//vSetMaxs.y = ((int)vecForward.y ^ 0x80000000);
-	//vSetMaxs.z = ((int)vecForward.z ^ 0x80000000);
-	v40 = vecRight;
-	v39 = ((vecForward.x * flEndPointX) + (vecForward.y * flEndPointY)) + (vecForward.z * flEndPointZ);
-
-	v37 = (vecForward.x * flStartPointX)
-		+ (vecForward.y * flStartPointY)
-		+ (vecForward.z * flStartPointZ);
-	v18 = (vecRight.x * 64.0) * 0.5;
-	v19 = (vecRight.y * 64.0) * 0.5;
-	v20 = (64.0 * vecRight.z) * 0.5;
-
-	v41 = (((flStartPointX + v18) * vecRight.x) + ((flStartPointY + v19) * vecRight.y))
-		+ ((flStartPointZ + v20) * vecRight.z);
-
-	float v21 = ((flStartPointX - v18) * (vecRight.x))
-		+ ((flStartPointY - v19) * (vecRight.y));
-
-	v45 = v21 + ((flStartPointZ - v20) * (vecRight.z));
-	float v23 = (vecUp.x * 0.015625) * 0.5;
-	v22 = (vecUp.y * 0.015625) * 0.5;
-	v24 = (0.015625 * vecUp.z) * 0.5;
-
-	float v47 = (((flStartPointX + v23) * vecUp.x) + ((flStartPointY + v22) * vecUp.y))
-		+ ((flStartPointZ + v24) * vecUp.z);
-
-	float v51 = (((flStartPointX - v23) * -vecUp.x)
-		+ ((flStartPointY - v22) * -vecUp.y))
-		+ ((flStartPointZ - v24) * -vecUp.z);
-
-	// The decompiled planes below put the back plane at the end point plus the
-	// length and leave the left plane un-negated, so the box's extent depends on
-	// where the bridge is in the world and is often empty (no collision). Build
-	// the box directly: start..start+length along forward, width x height
-	// centred on the beam.
-	const Vector vNativeStart( flStartPointX, flStartPointY, flStartPointZ );
-	const float flNativeForward = DotProduct( vecForward, vNativeStart );
-	const float flNativeRight = DotProduct( vecRight, vNativeStart );
-	const float flNativeUp = DotProduct( vecUp, vNativeStart );
-	// CleanupWall() at the top of ProjectWall zeroed m_flLength/m_flWidth/
-	// m_flHeight, and the decompiled code only assigns them after the collide
-	// is built: use the values it is about to assign (length, 64 wide).
-	const float flNativeLength = ( GetEndPoint() - vNativeStart ).Length();
-	const float flNativeHalfWidth = 32.0f;
-	// The wall is 1/64 unit thick; vphysics needs some thickness to trace against.
-	const float flNativeHalfHeight = 0.5f;
-	float fPlanes[6 * 4] =
-	{
-		 vecForward.x,  vecForward.y,  vecForward.z,  flNativeForward + flNativeLength,
-		-vecForward.x, -vecForward.y, -vecForward.z, -flNativeForward,
-		 vecUp.x,       vecUp.y,       vecUp.z,       flNativeUp + flNativeHalfHeight,
-		-vecUp.x,      -vecUp.y,      -vecUp.z,      -flNativeUp + flNativeHalfHeight,
-		 vecRight.x,    vecRight.y,    vecRight.z,    flNativeRight + flNativeHalfWidth,
-		-vecRight.x,   -vecRight.y,   -vecRight.z,   -flNativeRight + flNativeHalfWidth,
-	};
-	CPolyhedron *pPolyhedron = GeneratePolyhedronFromPlanes( fPlanes, 6, 0.0 );
-	if (!pPolyhedron)
-	{
-		Warning( "CProjectedWallEntity: GeneratePolyhedronFromPlanes failed! Get a save game for me!.\n" );
-		return;
-	}
-	pTempConvex = physcollision->ConvexFromConvexPolyhedron( *pPolyhedron );
-	pPolyhedron->Release();
-	if (pTempConvex)
-		goto LABEL_3;
+	if( s_HardLightBridgeSurfaceProps == -1 )
+		s_HardLightBridgeSurfaceProps = physprops->GetSurfaceIndex( HARD_LIGHT_BRIDGE_SURFACE_PROP_NAME );
 }
 
-void CProjectedWallEntity::CheckForPlayersOnBridge( void )
+// Make walls eat +use traces so the radial use doesn't grab usable objects behind it (67009)
+int CProjectedWallEntity::ObjectCaps( void )
 {
-	for (int i = 1; i <= gpGlobals->maxClients; ++i)
+	return BaseClass::ObjectCaps() & FCAP_IMPULSE_USE;
+}
+
+void CProjectedWallEntity::OnRestore( void )
+{
+	BaseClass::OnRestore();
+
+	SetTransmitState( FL_EDICT_ALWAYS );
+}
+
+void CProjectedWallEntity::CheckForPlayersOnBridge()
+{
+	for( int i = 1; i <= gpGlobals->maxClients; ++i )
 	{
-		CPortal_Player *pPlayer = (CPortal_Player *)UTIL_PlayerByIndex(i);
-		if (pPlayer && pPlayer->GetGroundEntity() == this)
+		CPortal_Player *pPlayer = static_cast< CPortal_Player* >( UTIL_PlayerByIndex(i) );
+		if( pPlayer && (pPlayer->GetGroundEntity() == this) )
 		{
-			if ( pPlayer->m_Shared.InCond( 0 ) )
+			// setup flag that this player was dropped by the other player while taunting
+			if ( pPlayer->m_Shared.InCond( PORTAL_COND_TAUNTING ) )
+			{
 				pPlayer->WasDroppedByOtherPlayerWhileTaunting();
-			SetGroundEntity( NULL );
+			}
+
+			pPlayer->SetGroundEntity( NULL );
 			pPlayer->BridgeRemovedFromUnder();
 		}
 	}
 }
 
+//#define DEBUG_WALLPROJECTION
 
-bool CProjectedWallEntity::TestCollision( const Ray_t &ray, unsigned int fContentsMask, trace_t& tr )
+//--------------------------------------------------------------------------------------------------
+// Creates the physics collideable for this wall.
+// NOTE: Does *not* go through portals. The recursive reorientation through portals is handled by 'CPropWallProjector'.
+//--------------------------------------------------------------------------------------------------
+void CProjectedWallEntity::ProjectWall( void )
 {
-	if ( !m_pWallCollideable )
-		return false;
+	CleanupWall();
+	AddEffects( EF_NOINTERP );
 
-	physcollision->TraceBox( ray, fContentsMask, 0, m_pWallCollideable, vec3_origin, vec3_angle, &tr );
-	
-	tr.surface.name = "hard_light_bridge";
-	tr.surface.flags = 0;
-	tr.surface.surfaceProps = CProjectedWallEntity::s_HardLightBridgeSurfaceProps;
-	if ( !(tr.fraction >= 1.0) || tr.allsolid || tr.startsolid )
-		return true;
+#if defined( DEBUG_WALLPROJECTION )
+	EASY_DIFFPRINT( this, "CProjectedWallEntity::ProjectWall %f %f %f", XYZ( GetStartPoint() ) );
 
-	return false;
-}
+	Warning( "SERVER projecting wall at %f   %f\n", gpGlobals->curtime, gpGlobals->tickcount * TICK_INTERVAL ); //gpGlobals->GetNetworkBase( gpGlobals->tickcount, entindex() ) * gpGlobals->interval_per_tick );
+#endif
 
-int CProjectedWallEntity::ObjectCaps( void )
-{	
-	return BaseClass::ObjectCaps() & 1;
-}
+	CheckForPlayersOnBridge();
 
-void CProjectedWallEntity::ComputeWorldSpaceSurroundingBox( Vector *pWorldMins, Vector *pWorldMaxs )
-{
-	// Was assigning the parameter pointers, leaving the outputs uninitialised.
-	// The decompiled copy of the collide AABB into m_vWorldSpace_Wall* also
-	// collapses x/y to the start point, so derive the bounds from the wall box.
-	Vector vForward, vRight, vUp;
-	GetVectors( &vForward, &vRight, &vUp );
-	const Vector vStart = GetStartPoint();
-	const float flLength = ( GetEndPoint() - vStart ).Length();
-	// Same box as the collide (m_flWidth can still be zeroed mid-ProjectWall).
-	const float flHalfWidth = 32.0f;
-	const float flHalfHeight = 0.5f;
-	ClearBounds( *pWorldMins, *pWorldMaxs );
-	for ( int i = 0; i < 8; ++i )
+	// Require that our base class has traced for the end point by this call
+	Assert( m_vecEndPoint.Get() != vec3_origin );
+
+	Vector vWallStartPoint = GetStartPoint();
+	Vector vWallEndPoint = GetEndPoint();
+
+	// Get current orientation
+	Vector vecForward, vecRight, vecUp;
+	GetVectors( &vecForward, &vecRight, &vecUp );
+
+	if( sv_thinnerprojectedwalls.GetBool() )
 	{
-		Vector vCorner = vStart + vForward * ( ( i & 1 ) ? flLength : 0.0f )
-			+ vRight * ( ( i & 2 ) ? flHalfWidth : -flHalfWidth )
-			+ vUp * ( ( i & 4 ) ? flHalfHeight : -flHalfHeight );
-		AddPointToBounds( vCorner, *pWorldMins, *pWorldMaxs );
+		Vector vScaledRight = vecRight * (WALL_PROJECTOR_THICKNESS * 0.5f);
+		Vector vStart = vWallStartPoint;// + (vecForward * 0.1f);
+		Vector vEnd = vWallEndPoint;// - (vecForward * 0.1f);
+
+		Vector vVerts[4];
+		vVerts[0] = vStart + vScaledRight;
+		vVerts[1] = vStart - vScaledRight;
+		vVerts[2] = vEnd - vScaledRight;
+		vVerts[3] = vEnd + vScaledRight;
+
+		//NDebugOverlay::Triangle(vVerts[0], vVerts[1], vVerts[2], 255, 0, 0, 128, false, 20.0f );
+		//NDebugOverlay::Triangle(vVerts[2], vVerts[3], vVerts[0], 255, 0, 0, 128, false, 20.0f );
+
+		//CPhysPolysoup *pDispCollideSoup = physcollision->PolysoupCreate();
+		//physcollision->PolysoupAddTriangle( pDispCollideSoup, vVerts[0], vVerts[1], vVerts[2], 0 );
+		//physcollision->PolysoupAddTriangle( pDispCollideSoup, vVerts[2], vVerts[3], vVerts[0], 0 );		
+		//m_pWallCollideable = physcollision->ConvertPolysoupToCollide( pDispCollideSoup, false );
+		//physcollision->PolysoupDestroy( pDispCollideSoup );
+
+		Vector *pVerts[4] = { &vVerts[0], &vVerts[1], &vVerts[2], &vVerts[3]  }; //hmm, an odd conversion
+		CPhysConvex *pTempConvex = physcollision->ConvexFromVerts( pVerts, 4 );
+		m_pWallCollideable = physcollision->ConvertConvexToCollide( &pTempConvex, 1 );
+
+		/*Vector *outVerts;
+		int vertCount = physcollision->CreateDebugMesh( m_pWallCollideable, &outVerts );
+		int triCount = vertCount / 3;
+		int vert = 0;
+		for ( int i = 0; i < triCount; i++ )
+		{
+			NDebugOverlay::Triangle( outVerts[vert], outVerts[vert+1], outVerts[vert+2], 42, 82, 190, 128, false, 20.0f );
+			vert+=3;
+		}
+		physcollision->DestroyDebugMesh( vertCount, outVerts );*/
 	}
-}
+	else
+	{
+		// six planes of the collideable for this wall
+		float flWallPlanes[6 * 4];
+		(-vecForward).CopyToArray( &flWallPlanes[0 * 4] );
+		flWallPlanes[0 * 4 + 3]				= vWallStartPoint.Dot( -vecForward );
 
-void CProjectedWallEntity::OnPreProjected( void )
-{
-	 CheckForSettledReflectorCubes();
-}
+		vecForward.CopyToArray( &flWallPlanes[1 * 4] );
+		flWallPlanes[1 * 4 + 3]				= vWallEndPoint.Dot( vecForward );
+		
+		Vector vWallPointRight				= vWallStartPoint + vecRight*WALL_PROJECTOR_THICKNESS/2;
+		vecRight.CopyToArray( &flWallPlanes[2 * 4] );
+		flWallPlanes[2 * 4 + 3]				= vWallPointRight.Dot( vecRight );
 
-void CProjectedWallEntity::OnProjected( void )
-{
-	BaseClass::OnProjected();
-	ProjectWall();
+		Vector vWallPointLeft				= vWallStartPoint - vecRight*WALL_PROJECTOR_THICKNESS/2;
+		(-vecRight).CopyToArray( &flWallPlanes[3 * 4] );
+		flWallPlanes[3 * 4 + 3]				= vWallPointLeft.Dot( -vecRight );
 
-	m_flParticleUpdateTime = gpGlobals->curtime + 0.5;
+		Vector vWallPointUp					= vWallStartPoint + vecUp*WALL_PROJECTOR_HEIGHT/2;
+		vecUp.CopyToArray( &flWallPlanes[4 * 4] );
+		flWallPlanes[4 * 4 + 3]				= vWallPointUp.Dot( vecUp );
+
+		Vector vWallPointDown				= vWallStartPoint - vecUp*WALL_PROJECTOR_HEIGHT/2;
+		(-vecUp).CopyToArray( &flWallPlanes[5 * 4] );
+		flWallPlanes[5 * 4 + 3]				= vWallPointDown.Dot( -vecUp );
+
+		// create a convex physcollide from the planes
+		CPolyhedron *pTempPolyhedron = GeneratePolyhedronFromPlanes( flWallPlanes, 6, 0.0f );
+		if ( !pTempPolyhedron )
+		{
+			Warning( "CProjectedWallEntity: GeneratePolyhedronFromPlanes failed! Get a save game for me!.\n" );
+			Assert( 0 );
+			return;
+		}
+		CPhysConvex *pTempConvex = physcollision->ConvexFromConvexPolyhedron( *pTempPolyhedron );
+		pTempPolyhedron->Release();
+		if ( !pTempConvex )
+		{
+			Assert( 0 );
+			return;
+		}
+
+		m_pWallCollideable = physcollision->ConvertConvexToCollide( &pTempConvex, 1 );
+
+		/*Vector *outVerts;
+		int vertCount = physcollision->CreateDebugMesh( m_pWallCollideable, &outVerts );
+		int triCount = vertCount / 3;
+		int vert = 0;
+		for ( int i = 0; i < triCount; i++ )
+		{
+			NDebugOverlay::Triangle( outVerts[vert], outVerts[vert+1], outVerts[vert+2], 42, 82, 190, 128, false, 20.0f );
+			vert+=3;
+		}
+		physcollision->DestroyDebugMesh( vertCount, outVerts );*/
+	}
+
+	if ( !m_pWallCollideable )
+	{
+		Assert( 0 );
+		return;
+	}
+	
+	solid_t solid;
+	Q_strncpy( solid.surfaceprop, HARD_LIGHT_BRIDGE_SURFACE_PROP_NAME, sizeof(solid.surfaceprop) );
+	solid.params = g_PhysDefaultObjectParams;
+	solid.params.pGameData = this;
+	IPhysicsObject* pWallObj = PhysModelCreateCustom( this, m_pWallCollideable, vec3_origin, vec3_angle, HARD_LIGHT_BRIDGE_SURFACE_PROP_NAME, true, &solid );
+	Assert ( pWallObj );
+	if ( !pWallObj )
+		return;
+
+	if ( VPhysicsGetObject() )
+	{
+		Assert( 0 ); 
+		VPhysicsDestroyObject();
+	}
+	
+	VPhysicsSetObject( pWallObj );
+	pWallObj->RecheckContactPoints( true );
+
+	if ( !pWallObj->GetCollide() )
+	{
+		Assert ( 0 );
+		return;
+	}
+
+	// find the bounding aabb of this collide, 
+	Vector vMins, vMaxs;
+	vMins = vMaxs = vec3_origin;
+	physcollision->CollideGetAABB( &vMins, &vMaxs, 
+				pWallObj->GetCollide(), vec3_origin, vec3_angle );
+	
+	Assert( vMins != vMaxs );
+
+	m_vWorldSpace_WallMins = vMins;
+	m_vWorldSpace_WallMaxs = vMaxs;
+
+	// use that bounding area as localspace size
+	{
+		Vector vSetMins = vMins - vWallStartPoint;
+		Vector vSetMaxs = vMaxs - vWallStartPoint;
+
+		// use that bounding area as localspace size
+		SetSize( vSetMins, vSetMaxs );
+
+#if defined( DEBUG_WALLPROJECTION )
+		Warning( "SERVER projectAABB1 %.2f %.2f %.2f  %.2f %.2f %.2f\n", XYZ( vMins ), XYZ( vMaxs ) );
+		Warning( "SERVER projectAABB2 %.2f %.2f %.2f  %.2f %.2f %.2f\n", XYZ( vSetMins ), XYZ( vSetMaxs ) );
+#endif
+	}
+
+	m_flLength = (vWallStartPoint - vWallEndPoint).Length();
+
+	// Not worried about net traffic in a single player game... and we might want to make these dynamic as well soon.
+	m_flWidth  = WALL_PROJECTOR_THICKNESS;
+	m_flHeight = WALL_PROJECTOR_HEIGHT;
+
+	// this is required for SOLID_CUSTOM, and will cause collision code to call into us for bounding area info
+	CollisionProp()->MarkSurroundingBoundsDirty();
+	CollisionProp()->MarkPartitionHandleDirty();
+	CollisionProp()->UpdatePartition();
+
+	Vector vUp, vRight;
+	AngleVectors( GetAbsAngles(), NULL, &vRight, &vUp );
+	m_bIsHorizontal = ( vUp.z > 0.7f || vUp.z < -0.7f ) && ( vRight.z > -0.7f && vRight.z < 0.7f );
+
+	DisplaceObstructingEntities();
+
+	m_nNumSegments = ceil( m_flLength/m_flSegmentLength );
+
+	m_PaintPowers.SetCount( m_nNumSegments );
+	CleansePaint();
+
+	//Warning( "Server projecting wall (%f)   %f %f %f \n", gpGlobals->curtime, XYZ( GetStartPoint() ) );
 }
 
 void CProjectedWallEntity::CleanupWall( void )
@@ -450,89 +374,220 @@ void CProjectedWallEntity::CleanupWall( void )
 		CPhysicsShadowClone::NotifyDestroy( VPhysicsGetObject(), this );
 		VPhysicsDestroyObject();
 	}
-	if (m_pWallCollideable)
+
+	if ( m_pWallCollideable )
 	{
 		CPhysicsShadowClone::NotifyDestroy( m_pWallCollideable, this );
-#if 0 // Not available
 		physenv->DestroyCollideOnDeadObjectFlush( m_pWallCollideable );
-#else
-		physcollision->DestroyCollide( m_pWallCollideable );
-#endif
 		m_pWallCollideable = NULL;
 	}
 
-	m_vWorldSpace_WallMins = m_vWorldSpace_WallMaxs = vec3_origin;
-	m_flHeight = m_flWidth = m_flLength = 0.0;
+	m_vWorldSpace_WallMaxs = m_vWorldSpace_WallMins = vec3_origin;
+	m_flLength = m_flWidth = m_flHeight = 0.0f;
 	m_hHitPortal = NULL;
 }
 
-float CProjectedWallEntity::GetSegmentLength( void )
+
+void CProjectedWallEntity::GetProjectionExtents( Vector &outMins, Vector &outMaxs )
 {
-	return m_flSegmentLength;
+	// currently only use 50% width of the box to trace if we are able to project the wall
+	GetExtents( outMins, outMaxs, 0.5f );
 }
 
-int CProjectedWallEntity::GetNumSegments( void )
+
+
+
+
+
+bool CProjectedWallEntity::CreateVPhysics( void )
+{
+	ProjectWall();
+	return true;
+}
+
+// Custom collision handler
+bool CProjectedWallEntity::TestCollision( const Ray_t& ray, unsigned int mask, trace_t& trace )
+{
+	if ( !m_pWallCollideable )
+	{
+		// this is a valid situation when the initial wall creation trace fires... 
+		// not a bug because we don't want that trace to hit ourselves anyway.
+		return false;
+	}
+
+	physcollision->TraceBox( ray, mask, NULL, m_pWallCollideable, vec3_origin, vec3_angle, &trace );
+
+	// Fill in the surface properties. The engine trace doesn't do this for custom traces.
+	trace.surface.name = HARD_LIGHT_BRIDGE_SURFACE_PROP_NAME;
+	trace.surface.flags = 0;
+	trace.surface.surfaceProps = s_HardLightBridgeSurfaceProps;
+
+	return trace.DidHit();
+}
+
+// Custom bounding area
+void CProjectedWallEntity::ComputeWorldSpaceSurroundingBox( Vector *pWorldMins, Vector *pWorldMaxs )
+{
+	Vector vMins = m_vWorldSpace_WallMins;
+	Vector vMaxs = m_vWorldSpace_WallMaxs;
+	ASSERT_COORD( vMins );
+	ASSERT_COORD( vMaxs );
+	Assert ( vMins != vMaxs );
+
+	*pWorldMins = vMins;
+	*pWorldMaxs = vMaxs;
+}
+
+
+void CProjectedWallEntity::DrawWallBoundsHighlight( void )
+{
+	Assert( m_pWallCollideable );
+	if ( !m_pWallCollideable )
+		return;
+
+	Vector *outVerts;
+	int vertCount = physcollision->CreateDebugMesh( m_pWallCollideable, &outVerts );
+	int triCount = vertCount / 3;
+	int vert = 0;
+	for ( int i = 0; i < triCount; i++ )
+	{
+		NDebugOverlay::Triangle( outVerts[vert], outVerts[vert+1], outVerts[vert+2], 42, 82, 190, 128, false, 0.5f );
+		vert+=3;
+	}
+	physcollision->DestroyDebugMesh( vertCount, outVerts );
+}
+
+void CProjectedWallEntity::NotifyPortalEvent( PortalEvent_t nEventType, CPortal_Base2D *pNotifier )
+{
+	// Stop listening if the portal is linked to the bridge
+	if ( nEventType == PORTALEVENT_LINKED )
+	{
+		pNotifier->RemovePortalEventListener( this );
+		//m_hHitPortal = NULL;
+	}
+}
+
+
+// Get a handle to the source portal and network it to the client for wall coloring
+void CProjectedWallEntity::SetSourcePortal( CPortal_Base2D *pPortal )
+{
+	if ( ( pPortal && DidRedirectionPortalMove( pPortal ) ) || ( pPortal == NULL && GetSourcePortal() != NULL ) )
+	{
+		m_flParticleUpdateTime = gpGlobals->curtime + WALL_PARTICLE_DELAY;
+	}
+
+	m_hColorPortal = pPortal;
+	BaseClass::SetSourcePortal( pPortal );
+}
+
+void CProjectedWallEntity::SetHitPortal( CPortal_Base2D *pPortal )
+{
+	if ( ( pPortal && DidRedirectionPortalMove( pPortal ) ) || ( pPortal == NULL && GetHitPortal() != NULL ) )
+	{
+		m_flParticleUpdateTime = gpGlobals->curtime + WALL_PARTICLE_DELAY;
+	}
+
+	BaseClass::SetHitPortal( pPortal );
+}
+
+
+//-----------------------------------------------------------------------------
+// Purpose: Sending wall paint event to client
+//-----------------------------------------------------------------------------
+class CTEWallPaintedEvent : public CBaseTempEntity
+{
+public:
+	DECLARE_CLASS( CTEWallPaintedEvent, CBaseTempEntity );
+	DECLARE_SERVERCLASS();
+
+	CTEWallPaintedEvent( const char* name ) : CBaseTempEntity( name ) {}
+
+public:
+	CNetworkHandle( CBaseEntity, m_hEntity );
+	CNetworkVar( int, m_colorIndex );
+	CNetworkVar( int, m_nSegment );
+};
+
+IMPLEMENT_SERVERCLASS_ST_NOBASE( CTEWallPaintedEvent, DT_TEWallPaintedEvent )
+SendPropEHandle( SENDINFO( m_hEntity ) ),
+SendPropInt( SENDINFO( m_colorIndex ) ),
+SendPropInt( SENDINFO( m_nSegment ) ),
+END_SEND_TABLE()
+
+static CTEWallPaintedEvent g_TEWallPaintedEvent( "WallPaintedEvent" );
+
+void WallPainted( int colorIndex, int nSegment, CBaseEntity *pWall )
+{
+	CRecipientFilter filter;
+	filter.AddAllPlayers();
+
+	g_TEWallPaintedEvent.m_hEntity = pWall;
+	g_TEWallPaintedEvent.m_colorIndex = colorIndex;
+	g_TEWallPaintedEvent.m_nSegment = nSegment;
+	g_TEWallPaintedEvent.Create( filter, 0 );
+}
+
+bool CProjectedWallEntity::IsWallPainted( const Vector &vecPosition ) const
+{
+	// Explicitly call CProjectedWallEntity's override to avoid vf lookup.
+	return CProjectedWallEntity::GetPaintPowerAtPoint( vecPosition ) != NO_POWER;
+}
+
+
+int CProjectedWallEntity::GetNumSegments( void ) const
 {
 	return m_nNumSegments;
 }
 
-bool CProjectedWallEntity::IsWallPainted( const Vector &vecPosition )
+float CProjectedWallEntity::GetSegmentLength( void ) const
 {
-	return CProjectedWallEntity::GetPaintPowerAtPoint( vecPosition ) != NO_POWER;
+	return m_flSegmentLength;
 }
 
-PaintPowerType CProjectedWallEntity::GetPaintPowerAtSegment( int i )
+PaintPowerType CProjectedWallEntity::GetPaintPowerAtSegment( int i ) const
 {
-	return m_PaintPowers[i];
+	return m_PaintPowers[ i ];
 }
 
-CBaseProjectedEntity *CProjectedWallEntity::CreateNewProjectedEntity( void )
+CProjectedWallEntity * CProjectedWallEntity::CreateNewInstance( void )
 {
-	return CProjectedWallEntity::CreateNewInstance();
+	return (CProjectedWallEntity*)CreateEntityByName( "projected_wall_entity" );
 }
 
-CProjectedWallEntity *CProjectedWallEntity::CreateNewInstance(void)
+CBaseProjectedEntity * CProjectedWallEntity::CreateNewProjectedEntity( void )
 {
-	return (CProjectedWallEntity *)CreateEntityByName( "projected_wall_entity" );
+	return CreateNewInstance();
 }
 
-void WallPainted( int colorIndex, int nSegment, CBaseEntity *pWall )
+
+//-----------------------------------------------------------------------------
+// Purpose: Create a single placement helper at the endpoint of a projected ent.
+// overwritten from base to handle a special case with horizontal walls
+//-----------------------------------------------------------------------------
+void CProjectedWallEntity::PlacePlacementHelper( CInfoPlacementHelper *pHelper )
 {
-	CBaseEntity *pEntity = g_TEWallPaintedEvent.m_hEntity;
-
-	CRecipientFilter filter;
-	filter.AddAllPlayers();
-
-	if ( pEntity != pWall )
+	float flZOffset = ( IsHorizontal() ) ? 32.0f : 0.0f;
+	Vector vecPosition = GetEndPoint() + Vector( 0, 0, flZOffset );
+	if ( pHelper != NULL )
 	{
-		if ( pWall )
-			g_TEWallPaintedEvent.m_hEntity = pWall;
-		else
-			g_TEWallPaintedEvent.m_hEntity = NULL;
+		pHelper->SetAbsOrigin( vecPosition );
+		pHelper->KeyValue( "radius", "52" );
+		pHelper->KeyValue( "force_placement", "1" );
+		pHelper->SetOwnerEntity( this );
 	}
-
-	g_TEWallPaintedEvent.m_colorIndex = colorIndex;
-	g_TEWallPaintedEvent.m_nSegment = nSegment;
-
-	g_TEWallPaintedEvent.Create( filter, 0.0 );
 }
 
-#ifndef PROJECTED_WALL_EVENT_SERVERONLY
-IMPLEMENT_SERVERCLASS_ST( CTEWallPaintedEvent, DT_TEWallPaintedEvent )
 
-	SendPropEHandle( SENDINFO( m_hEntity ) ),
-	SendPropInt( SENDINFO( m_colorIndex ) ),
-	SendPropInt( SENDINFO( m_nSegment ) ),
-
-END_SEND_TABLE();
-#endif
-
-CTEWallPaintedEvent::~CTEWallPaintedEvent()
+void CProjectedWallEntity::OnPreProjected( void )
 {
-	m_hEntity = NULL;
+	CheckForSettledReflectorCubes();
 }
 
 
-CTEWallPaintedEvent g_TEWallPaintedEvent("WallPaintedEvent");
+void CProjectedWallEntity::OnProjected( void )
+{
+	BaseClass::OnProjected();
+	ProjectWall();
 
-#endif // NO_PROJECTED_WALL
+	m_flParticleUpdateTime = gpGlobals->curtime + WALL_PARTICLE_DELAY;
+}

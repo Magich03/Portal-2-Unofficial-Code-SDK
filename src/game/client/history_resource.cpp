@@ -7,11 +7,11 @@
 #include "cbase.h"
 #include "history_resource.h"
 #include "hud_macros.h"
-#include <vgui_controls/Controls.h>
-#include <vgui/ILocalize.h>
-#include <vgui/ISurface.h>
+#include <vgui_controls/controls.h>
+#include <vgui/ilocalize.h>
+#include <vgui/isurface.h>
 #include "iclientmode.h"
-#include "vgui_controls/AnimationController.h"
+#include "vgui_controls/animationcontroller.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -268,9 +268,11 @@ void CHudHistoryResource::CheckClearHistory( void )
 //-----------------------------------------------------------------------------
 bool CHudHistoryResource::ShouldDraw( void )
 {
-
+#ifdef TF_CLIENT_DLL
+	return false;
+#else
 	return ( ( m_iCurrentHistorySlot > 0 || m_bNeedsDraw ) && CHudElement::ShouldDraw() );
-
+#endif
 }
 
 //-----------------------------------------------------------------------------
@@ -410,7 +412,7 @@ void CHudHistoryResource::Paint( void )
 			if ( iAmount )
 			{
 				wchar_t text[16];
-				_snwprintf( text, sizeof( text ) / sizeof(wchar_t), L"%i", m_PickupHistory[i].iCount );
+				Q_snwprintf( text, sizeof( text ) / sizeof(wchar_t), L"%i", m_PickupHistory[i].iCount );
 
 				// offset the number to sit properly next to the icon
 				ypos -= ( surface()->GetFontTall( m_hNumberFont ) - itemIcon->Height() ) / 2;

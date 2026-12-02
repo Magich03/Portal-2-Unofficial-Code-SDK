@@ -1,19 +1,18 @@
-//========= Copyright ï¿½ 1996-2008, Valve Corporation, All rights reserved. ============//
+//========= Copyright © 1996-2008, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: 
 //
 //=====================================================================================//
 
 #include "vcoopmode.h"
-#include "VFooterPanel.h"
-#include "VHybridButton.h"
-#include "vgui_controls/Button.h"
-#include "KeyValues.h"
+#include "vfooterpanel.h"
+#include "vhybridbutton.h"
+#include "vgui_controls/button.h"
+#include "keyvalues.h"
 #include "vgenericconfirmation.h"
 #include "filesystem.h"
 #include "vportalleaderboard.h"
 #include "uigamedata.h"
-#include "inputsystem/iinputsystem.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -64,13 +63,9 @@ void CCoopMode::OnCommand( char const *pCommand )
 	}
 	else if ( !V_stricmp( pCommand, "OpenChallengeModeDialog" ) )
 	{
-#ifdef P2ASW_LEADERBOARDS
 		KeyValues *pSettings = new KeyValues( "Setting" );
 		pSettings->SetInt( "state", STATE_MAIN_MENU );
 		CBaseModPanel::GetSingleton().OpenWindow( WT_PORTALCOOPLEADERBOARD, this, true, KeyValues::AutoDeleteInline( pSettings ) );
-#else
-		Assert(!"Leaderboards are not currently implemented");
-#endif
 		return;
 	}
 	else if ( !V_stricmp( pCommand, "Back" ) )
@@ -117,8 +112,8 @@ void CCoopMode::OnKeyCodePressed( vgui::KeyCode code )
 		switch ( GetBaseButtonCode( code ) )
 		{
 		case KEY_XBUTTON_X:
-			// Later updates removed the controller 2 requirement
-			//if ( GetJoystickForCode( code ) == 1 )
+		case STEAMCONTROLLER_X:
+			if ( GetJoystickForCode( code ) == 1 )
 			{
 				engine->ClientCmd( "ss_map mp_coop_lobby_3" );
 				return;
@@ -140,13 +135,9 @@ void CCoopMode::UpdateFooter()
 			visibleButtons |= FB_ABUTTON;
 		}
 
-		if (g_pInputSystem->GetJoystickCount() > 0)
-			visibleButtons |= FB_XBUTTON;
-
 		pFooter->SetButtons( visibleButtons );
 		pFooter->SetButtonText( FB_ABUTTON, "#L4D360UI_Select" );
 		pFooter->SetButtonText( FB_BBUTTON, "#L4D360UI_Back" );
-		pFooter->SetButtonText( FB_XBUTTON, "#PORTAL2_Local_Coop" );
 	}
 }
 

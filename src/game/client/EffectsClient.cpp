@@ -5,7 +5,7 @@
 // $NoKeywords: $
 //=============================================================================//
 #include "cbase.h"
-#include "IEffects.h"
+#include "ieffects.h"
 #include "fx.h"
 #include "c_te_legacytempents.h"
 

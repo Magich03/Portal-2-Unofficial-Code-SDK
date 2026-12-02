@@ -5,14 +5,14 @@
 //=====================================================================================//
 
 #include "vendingsplitscreen.h"
-#include "VAttractScreen.h"
-#include "tier1/KeyValues.h"
+#include "vattractscreen.h"
+#include "tier1/keyvalues.h"
 
-#include "vgui_controls/Label.h"
-#include "vgui_controls/Button.h"
+#include "vgui_controls/label.h"
+#include "vgui_controls/button.h"
 
-#include "vgui/ILocalize.h"
-#include "vgui/ISurface.h"
+#include "vgui/ilocalize.h"
+#include "vgui/isurface.h"
 
 
 // memdbgon must be the last include file in a .cpp file!!!

@@ -7,15 +7,13 @@
 #include "cbase.h"
 #include "entityinput.h"
 #include "entityoutput.h"
-#include "TemplateEntities.h"
+#include "templateentities.h"
 #include "point_template.h"
 #include "saverestore_utlvector.h"
 #include "mapentities.h"
 #include "tier0/icommandline.h"
 #include "mapentities_shared.h"
-#ifdef IS_WINDOWS_PC
 #include "spawn_helper_nut.h"
-#endif
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -131,7 +129,6 @@ void CPointTemplate::Spawn( void )
 {
 	Precache();
 	ScriptInstallPreSpawnHook();
-	ValidateScriptScope();
 }
 
 void CPointTemplate::Precache()
@@ -381,6 +378,11 @@ bool CPointTemplate::CreateInstance( const Vector &vecOrigin, const QAngle &vecA
 		pEntity->SetAbsOrigin( vecNewOrigin );
 		pEntity->SetAbsAngles( vecNewAngles );
 
+		if( AllowNameFixup() )
+		{
+			pEntity->MarkNeedsNamePurge();
+		}
+
 		if ( ScriptPreInstanceSpawn( &m_ScriptScope, pEntity, Templates_FindByIndex( iTemplateIndex ) ) )
 		{
 			pSpawnList[i].m_pEntity = pEntity;
@@ -399,6 +401,7 @@ bool CPointTemplate::CreateInstance( const Vector &vecOrigin, const QAngle &vecA
 	// Set the time of creation for these entities.
 	if ( bCreateTime )
 	{
+#if defined(ENABLE_CREATE_TIME)
 		float flCreateTime = gpGlobals->curtime;
 		for ( i = 0; i < iTemplates; ++i )
 		{
@@ -407,6 +410,7 @@ bool CPointTemplate::CreateInstance( const Vector &vecOrigin, const QAngle &vecA
 				pSpawnList[i].m_pEntity->SetCreateTime( flCreateTime );
 			}
 		}
+#endif
 	}
 
 	for ( i = 0; i < iTemplates; ++i )
@@ -453,12 +457,10 @@ void CPointTemplate::InputForceSpawn( inputdata_t &inputdata )
 //-----------------------------------------------------------------------------
 void ScriptInstallPreSpawnHook()
 {
-#ifdef IS_WINDOWS_PC
-	if ( !g_pScriptVM->ValueExists( "__ExecutePreSpawn " ) )
+	if ( g_pScriptVM && !g_pScriptVM->ValueExists( "__ExecutePreSpawn" ) )
 	{
 		g_pScriptVM->Run( g_Script_spawn_helper );
 	}
-#endif
 }
 
 //-----------------------------------------------------------------------------
@@ -471,7 +473,14 @@ void ScriptInstallPreSpawnHook()
 bool ScriptPreInstanceSpawn( CScriptScope *pScriptScope, CBaseEntity *pChild, string_t iszKeyValueData )
 {
 	if ( !pScriptScope->IsInitialized() )
+	{
 		return true;
+	}
+
+	if ( !pScriptScope->ValueExists( "PreSpawnInstance" ) )
+	{
+		return true;
+	}
 
 	ScriptVariant_t result;
 	if ( pScriptScope->Call( "__ExecutePreSpawn", &result, ToHScript( pChild ) ) != SCRIPT_DONE )
@@ -495,24 +504,24 @@ void ScriptPostSpawn( CScriptScope *pScriptScope, CBaseEntity **ppEntities, int 
 		return;
 
 	ScriptVariant_t varEntityMakerResultTable;
-	if ( !g_pScriptVM->GetValue( *pScriptScope, "__EntityMakerResult", &varEntityMakerResultTable ) )
-		return;
-
-	if ( varEntityMakerResultTable.m_type != FIELD_HSCRIPT )
-		return;
-
-	HSCRIPT hEntityMakerResultTable = varEntityMakerResultTable.m_hScript;
-	char szEntName[256];
-	for ( int i = 0; i < nEntities; i++ )
+	if ( g_pScriptVM->GetValue( *pScriptScope, "__EntityMakerResult", &varEntityMakerResultTable ) )
 	{
-		V_strncpy( szEntName, ppEntities[i]->GetEntityNameAsCStr(), ARRAYSIZE(szEntName) );
-		char *pAmpersand = V_strrchr( szEntName, '&' );
-		if ( pAmpersand )
-			*pAmpersand = 0;
-		g_pScriptVM->SetValue( hEntityMakerResultTable, szEntName, ToHScript( ppEntities[i] ) );
+		if ( varEntityMakerResultTable.m_type == FIELD_HSCRIPT )
+		{
+			HSCRIPT hEntityMakerResultTable = varEntityMakerResultTable.m_hScript;
+			char szEntName[256];
+			for ( int i = 0; i < nEntities; i++ )
+			{
+				V_strncpy( szEntName, ppEntities[i]->GetEntityNameAsCStr(), ARRAYSIZE(szEntName) );
+				char *pAmpersand = V_strrchr( szEntName, '&' );
+				if ( pAmpersand )
+					*pAmpersand = 0;
+				g_pScriptVM->SetValue( hEntityMakerResultTable, szEntName, ToHScript( ppEntities[i] ) );
+			}
+			pScriptScope->Call( hPostSpawnFunc, NULL, hEntityMakerResultTable );
+			pScriptScope->Call( "__FinishSpawn" );
+		}
+		g_pScriptVM->ReleaseValue( varEntityMakerResultTable );
 	}
-	pScriptScope->Call( hPostSpawnFunc, NULL, hEntityMakerResultTable );
-	pScriptScope->Call( "__FinishSpawn" );
-	g_pScriptVM->ReleaseValue( varEntityMakerResultTable );
 	g_pScriptVM->ReleaseFunction( hPostSpawnFunc );
 }

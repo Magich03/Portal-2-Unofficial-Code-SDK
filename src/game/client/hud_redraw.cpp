@@ -14,7 +14,7 @@
 #include "itextmessage.h"
 #include "vgui_basepanel.h"
 #include "hud_crosshair.h"
-#include <vgui/ISurface.h>
+#include <vgui/isurface.h>
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -85,7 +85,7 @@ void CHud::Think(void)
 
 	if ( ( m_flScreenShotTime > 0 ) && ( m_flScreenShotTime < gpGlobals->curtime ) )
 	{
-		if ( !IsX360() )
+		if ( !IsGameConsole() )
 		{
 			engine->ClientCmd( "screenshot" );
 		}

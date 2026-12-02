@@ -16,25 +16,20 @@ class CPortal_Player;
 #include "portal_playerlocaldata.h"
 #include "simtimer.h"
 #include "soundenvelope.h"
+#include "npc_security_camera.h"
 #include "portal_player_shared.h"
 #include "weapon_portalbase.h"
 #include "in_buttons.h"
 #include "ai_speech.h"			// For expresser host
 #include "basemultiplayerplayer.h"
-#include "paint/paint_power_user.h"
-#include "paint/paintable_entity.h"
+#include "paint_power_user.h"
+#include "paintable_entity.h"
 #include "ai_basenpc.h"
 #include "npc_security_camera.h"
-#include "prop_portal.h"
-#include "portal_grabcontroller_shared.h"
-#include "player_pickup.h"
+#include "portal_base2d.h"
 
-#if !defined( NO_STEAM ) && !defined( NO_STEAM_GAMECOORDINATOR ) && 0
+#if !defined( NO_STEAM ) && !defined( NO_STEAM_GAMECOORDINATOR )
 	#include "portal2_item_inventory.h"
-#endif
-
-#ifndef NO_TRACTOR_BEAM 
-
 #endif
 
 extern bool UTIL_TimeScaleIsNonStandard( void );
@@ -74,13 +69,12 @@ public:
 };
 
 class CMoveData;
-class CTrigger_TractorBeam;
 
 //=============================================================================
 // >> Portal_Player
 //=============================================================================
 class CPortal_Player : public PaintPowerUser< CPaintableEntity< CBaseMultiplayerPlayer > >
-#if !defined( NO_STEAM ) && !defined( NO_STEAM_GAMECOORDINATOR ) && 0
+#if !defined( NO_STEAM ) && !defined( NO_STEAM_GAMECOORDINATOR )
 	, public IInventoryUpdateListener
 #endif
 {
@@ -358,12 +352,10 @@ public:
 	int FlashlightIsOn( void );
 	bool FlashlightTurnOn( bool playSound /*= false*/ );
 	void FlashlightTurnOff( bool playSound /*= false*/ );
-	
-#ifndef NO_TRACTOR_BEAM
+
 	void SetInTractorBeam( CTrigger_TractorBeam *pTractorBeam );
 	void SetLeaveTractorBeam( CTrigger_TractorBeam *pTractorBeam, bool bKeepFloating );
 	CTrigger_TractorBeam* GetTractorBeam( void ) const { return m_PortalLocal.m_hTractorBeam.Get(); }
-#endif
 
 	friend class CPortalGameMovement;
 
@@ -411,7 +403,7 @@ private:
 
 	int m_nWheatleyMonitorDestructionCount;
 
-	CNetworkQAngle( m_angEyeAngles ); // FIXME: Use CNetworkQAngleXYZ instead!
+	CNetworkQAngleXYZ( m_angEyeAngles );
 
 	CPortalPlayerAnimState*   m_PlayerAnimState;
 
@@ -562,7 +554,7 @@ public: // PAINT SPECIFIC
 	void SetHullHeight( float flHeight );
 
 	virtual void ChooseActivePaintPowers( PaintPowerInfoVector& activePowers );
-	
+
 	bool IsFullyConnected() { return m_bIsFullyConnected; }
 	void OnFullyConnected();
 
@@ -572,8 +564,6 @@ private: // PAINT SPECIFIC
 	void DecayEyeOffset();
 
 	void GivePortalPlayerItems( void );
-
-	void DetermineTraceInfo( Vector &vStart, Vector &vEnd, Vector &vMins, Vector vMaxs, int iTraceType );
 
 	// Find all the contacts
 	void DeterminePaintContacts();
@@ -596,6 +586,13 @@ private: // PAINT SPECIFIC
 	virtual PaintPowerState ActivateBouncePower( PaintPowerInfo_t& powerInfo );
 	virtual PaintPowerState UseBouncePower( PaintPowerInfo_t& powerInfo );
 	virtual PaintPowerState DeactivateBouncePower( PaintPowerInfo_t& powerInfo );
+	virtual PaintPowerState ActivateStickPower( PaintPowerInfo_t& powerInfo );
+	virtual PaintPowerState UseStickPower( PaintPowerInfo_t& powerInfo );
+	virtual PaintPowerState DeactivateStickPower( PaintPowerInfo_t& powerInfo );
+	void StickToSurface( const Vector& vSurfaceNormal );
+	void ChooseStickSurface( PaintPowerChoiceResultArray& bestTouchedPowers, const PaintPowerConstRange& touchedPowerRange );
+	float m_flStickTransitionTime;
+	float m_flLastStickContactTime;
 
 	void PlayPaintSounds( const PaintPowerChoiceResultArray& touchedPowers );
 	void UpdatePaintedPower();
@@ -635,7 +632,7 @@ private: // PAINT SPECIFIC
 	int m_nBounceCount;	// Number of bounces in a row without touching the ground
 	float m_LastGroundBouncePlaneDistance;
 	float m_flLastSuppressedBounceTime;
-	float m_flTimeSinceLastTouchedPower[3];
+	float m_flTimeSinceLastTouchedPower[PAINT_POWER_TYPE_COUNT];
 	int m_nPortalsEnteredInAirFlags;
 	int m_nAirTauntCount;
 
@@ -699,7 +696,7 @@ private: // PAINT SPECIFIC
 	friend class CPortalPlayerShared;
 	friend class CGrabController;
 
-#if !defined( NO_STEAM ) && !defined( NO_STEAM_GAMECOORDINATOR ) && 0
+#if !defined( NO_STEAM ) && !defined( NO_STEAM_GAMECOORDINATOR )
 
 	//----------------------------
 	// ECONOMY INVENTORY MANAGEMENT

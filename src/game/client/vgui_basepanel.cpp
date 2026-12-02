@@ -6,10 +6,10 @@
 // $NoKeywords: $
 //=============================================================================//
 #include "cbase.h"
-#include "vgui_BasePanel.h"
-#include <KeyValues.h>
-#include <vgui/IScheme.h>
-#include <vgui/IVGui.h>
+#include "vgui_basepanel.h"
+#include <keyvalues.h>
+#include <vgui/ischeme.h>
+#include <vgui/ivgui.h>
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -53,6 +53,11 @@ CBasePanel::CBasePanel( vgui::Panel *pParent, const char *panelName, int x, int 
 //-----------------------------------------------------------------------------
 CBasePanel::~CBasePanel( void )
 {
+	if ( vgui::surface() && m_nBackgroundMaterial != -1 )
+	{
+		vgui::surface()->DestroyTextureID( m_nBackgroundMaterial );
+		m_nBackgroundMaterial = -1;
+	}
 }
 
 
@@ -120,7 +125,10 @@ void CBasePanel::SetTexture( const char *texname, bool tiled /*=false*/ )
 	m_bTiled = tiled;
 	Q_strncpy( m_szBgTexture, texname, sizeof( m_szBgTexture ) );
 
-	m_nBackgroundMaterial = vgui::surface()->CreateNewTextureID();
+	if ( m_nBackgroundMaterial == -1 )
+	{
+		m_nBackgroundMaterial = vgui::surface()->CreateNewTextureID();
+	}
 	vgui::surface()->DrawSetTextureFile( m_nBackgroundMaterial, m_szBgTexture , true, true);
 }
 

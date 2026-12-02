@@ -4,19 +4,19 @@
 //
 //=====================================================================================//
 
-#include "VDownloadCampaign.h"
+#include "vdownloadcampaign.h"
 
-#include "EngineInterface.h"
+#include "engineinterface.h"
 
-#include "ConfigManager.h"
+#include "configmanager.h"
 
-#include "vgui_controls/Label.h"
-#include "vgui_controls/Controls.h"
-#include "vgui/ISystem.h"
-#include "vgui/ISurface.h"
-#include "vgui/ILocalize.h"
+#include "vgui_controls/label.h"
+#include "vgui_controls/controls.h"
+#include "vgui/isystem.h"
+#include "vgui/isurface.h"
+#include "vgui/ilocalize.h"
 
-#include "VHybridButton.h"
+#include "vhybridbutton.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"

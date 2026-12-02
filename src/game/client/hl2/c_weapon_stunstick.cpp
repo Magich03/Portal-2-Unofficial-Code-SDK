@@ -8,7 +8,7 @@
 #include "iviewrender_beams.h"
 #include "beam_shared.h"
 #include "c_weapon__stubs.h"
-#include "materialsystem/IMaterial.h"
+#include "materialsystem/imaterial.h"
 #include "precache_register.h"
 #include "beamdraw.h"
 
@@ -143,9 +143,9 @@ public:
 	// Purpose: 
 	// Output : RenderGroup_t
 	//-----------------------------------------------------------------------------
-	RenderGroup_t GetRenderGroup( void )
+	virtual RenderableTranslucencyType_t ComputeTranslucencyType()
 	{
-		return RENDER_GROUP_TRANSLUCENT;
+		return RENDERABLE_IS_TRANSLUCENT;
 	}
 
 private:
@@ -179,9 +179,8 @@ void RecvProxy_StunActive( const CRecvProxyData *pData, void *pStruct, void *pOu
 	*(bool *)pOut = state;
 }
 
-STUB_WEAPON_CLASS_IMPLEMENT( weapon_stunstick, C_WeaponStunStick );
-
 IMPLEMENT_CLIENTCLASS_DT( C_WeaponStunStick, DT_WeaponStunStick, CWeaponStunStick )
 	RecvPropInt( RECVINFO(m_bActive), 0, RecvProxy_StunActive ),
 END_RECV_TABLE()
 
+STUB_WEAPON_CLASS_IMPLEMENT( weapon_stunstick, C_WeaponStunStick );

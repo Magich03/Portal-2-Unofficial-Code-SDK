@@ -11,7 +11,7 @@
 
 #include "cbase.h"
 #include "hltvdirector.h"
-#include "KeyValues.h"
+#include "keyvalues.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -70,7 +70,7 @@ static float WeightedAngle( Vector vec1, Vector vec2)
 	return a*a;	// vectors are facing opposite direction
 }
 
-
+#if !defined( CSTRIKE_DLL ) && !defined( TF_DLL )// add your mod here if you use your own director
 
 static CHLTVDirector s_HLTVDirector;	// singleton
 
@@ -86,7 +86,7 @@ IGameSystem* HLTVDirectorSystem()
 	return &s_HLTVDirector;
 }
 
-
+#endif // MODs
 
 
 

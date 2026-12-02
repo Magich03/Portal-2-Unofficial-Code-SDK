@@ -56,6 +56,10 @@ public:
 	virtual bool	IsFirstTimePredicted( void ) const;
 	virtual int		GetLastAcknowledgedCommandNumber( void ) const;
 
+#if defined( KEEP_COMMAND_REPREDICTION_COUNT )
+	virtual unsigned int GetRepredictionCount( void ) const;
+#endif
+
 #if !defined( NO_ENTITY_PREDICTION )
 	virtual int		GetIncomingPacketNumber( void ) const;
 #endif
@@ -163,8 +167,7 @@ private:
 			m_bPreviousAckHadErrors = false;
 			m_flIdealPitch = 0.0f;
 			m_nLastCommandAcknowledged = 0;
-			m_bPerformedTickShift = false;
-
+			m_bPreviousAckErrorTriggersFullLatchReset = false;
 		}
 
 		bool			m_bFirstTimePredicted;
@@ -173,7 +176,13 @@ private:
 		int				m_bPreviousAckHadErrors;
 		float			m_flIdealPitch;
 		int				m_nLastCommandAcknowledged;
+		bool			m_bPreviousAckErrorTriggersFullLatchReset;
+		CUtlVector< CHandle< CBaseEntity > > m_EntsWithPredictionErrorsInLastAck;
 		bool			m_bPerformedTickShift;
+
+#if defined( KEEP_COMMAND_REPREDICTION_COUNT )
+		unsigned int	m_Debug_RepredictionCount;
+#endif
 	};
 
 	Split_t				m_Split[ MAX_SPLITSCREEN_PLAYERS ];

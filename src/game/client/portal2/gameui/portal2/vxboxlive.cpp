@@ -1,15 +1,15 @@
-//========= Copyright ï¿½ 1996-2008, Valve Corporation, All rights reserved. ============//
+//========= Copyright © 1996-2008, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: 
 //
 //=====================================================================================//
 
-#include "VXboxLIVE.h"
-#include "VFooterPanel.h"
-#include "VHybridButton.h"
-#include "VGenericConfirmation.h"
-#include "vgui_controls/Button.h"
-#include "vgui/ILocalize.h"
+#include "vxboxlive.h"
+#include "vfooterpanel.h"
+#include "vhybridbutton.h"
+#include "vgenericconfirmation.h"
+#include "vgui_controls/button.h"
+#include "vgui/ilocalize.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -83,7 +83,7 @@ static void QuickMatchImpl()
 	if ( !pMatchSession )
 		return;
 	V_strncpy( s_szGameMode, pMatchSession->GetSessionSettings()->GetString( "game/mode", "coop" ), sizeof( s_szGameMode ) );
-	V_strncpy( s_szMapName, pMatchSession->GetSessionSettings()->GetString( "game/mission", "default" ), sizeof( s_szMapName ) );
+	V_strncpy( s_szMapName, pMatchSession->GetSessionSettings()->GetString( "game/map", "default" ), sizeof( s_szMapName ) );
 	CUIGameData::Get()->InitiateOnlineCoopPlay( NULL, "quickmatch", s_szGameMode, s_szMapName );
 }
 

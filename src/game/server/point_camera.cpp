@@ -52,7 +52,6 @@ CPointCamera::CPointCamera()
 	m_bIsOn = false;
 	
 	m_bFogEnable = false;
-	m_fBrightness = -1.0f;
 
 	g_PointCameraList.Insert( this );
 }
@@ -257,8 +256,6 @@ BEGIN_DATADESC( CPointCamera )
 	DEFINE_KEYFIELD( m_bUseScreenAspectRatio, FIELD_BOOLEAN, "UseScreenAspectRatio" ),
 	DEFINE_FIELD( m_bActive,		FIELD_BOOLEAN ),
 	DEFINE_FIELD( m_bIsOn,			FIELD_BOOLEAN ),
-	DEFINE_FIELD( m_bNoSky,			FIELD_BOOLEAN ),
-	DEFINE_FIELD( m_fBrightness,	FIELD_FLOAT ),
 
 	DEFINE_FIELD( m_TargetFOV,		FIELD_FLOAT ),
 	DEFINE_FIELD( m_DegreesPerSecond, FIELD_FLOAT ),
@@ -281,12 +278,10 @@ IMPLEMENT_SERVERCLASS_ST( CPointCamera, DT_PointCamera )
 	SendPropFloat( SENDINFO( m_FOV ), 0, SPROP_NOSCALE ),
 	SendPropFloat( SENDINFO( m_Resolution ), 0, SPROP_NOSCALE ),
 	SendPropInt( SENDINFO( m_bFogEnable ), 1, SPROP_UNSIGNED ),	
-	SendPropInt( SENDINFO_STRUCTELEM( m_FogColor ), 32, SPROP_UNSIGNED, SendProxy_Color32ToInt32 ),
+	SendPropInt( SENDINFO( m_FogColor ), 32, SPROP_UNSIGNED, SendProxy_Color32ToInt32 ),
 	SendPropFloat( SENDINFO( m_flFogStart ), 0, SPROP_NOSCALE ),	
 	SendPropFloat( SENDINFO( m_flFogEnd ), 0, SPROP_NOSCALE ),	
 	SendPropFloat( SENDINFO( m_flFogMaxDensity ), 0, SPROP_NOSCALE ),	
-	SendPropBool( SENDINFO( m_bActive ) ),
-	SendPropBool( SENDINFO( m_bUseScreenAspectRatio ) ),
-	SendPropBool( SENDINFO( m_bNoSky ) ),
-	SendPropFloat( SENDINFO( m_fBrightness ), 0, SPROP_NOSCALE ),	
+	SendPropInt( SENDINFO( m_bActive ), 1, SPROP_UNSIGNED ),
+	SendPropInt( SENDINFO( m_bUseScreenAspectRatio ), 1, SPROP_UNSIGNED ),
 END_SEND_TABLE()

@@ -32,8 +32,18 @@
 extern void *g_pUtlSortVectorQSortContext;
 #endif
 
-template <class T, class LessFunc>
-class CUtlSortVector : public CUtlVector<T>
+template <class T>
+class CUtlSortVectorDefaultLess
+{
+public:
+	bool Less( const T& lhs, const T& rhs, void * )
+	{
+		return lhs < rhs;
+	}
+};
+
+template <class T, class LessFunc = CUtlSortVectorDefaultLess<T>, class BaseVector = CUtlVector<T> >
+class CUtlSortVector : public BaseVector
 {
 public:
 
@@ -48,7 +58,9 @@ public:
 	int		Find( const T& search ) const;
 	int		FindLessOrEqual( const T& search ) const;
 	int		FindLess( const T& search ) const;
-	
+	template <typename K>
+	int     FindAs( const K& key ) const;
+
 	// Removes a particular element
 	void	Remove( const T& search );
 	void	Remove( int i );
@@ -118,23 +130,23 @@ private:
 //-----------------------------------------------------------------------------
 // constructor
 //-----------------------------------------------------------------------------
-template <class T, class LessFunc> 
-CUtlSortVector<T, LessFunc>::CUtlSortVector( int nGrowSize, int initSize ) : 
-	m_pLessContext(NULL), CUtlVector<T>( nGrowSize, initSize ), m_bNeedsSort( false )
+template <class T, class LessFunc, class BaseVector> 
+CUtlSortVector<T, LessFunc, BaseVector>::CUtlSortVector( int nGrowSize, int initSize ) : 
+	m_pLessContext(NULL), BaseVector( nGrowSize, initSize ), m_bNeedsSort( false )
 {
 }
 
-template <class T, class LessFunc> 
-CUtlSortVector<T, LessFunc>::CUtlSortVector( T* pMemory, int numElements ) :
-	m_pLessContext(NULL), CUtlVector<T>( pMemory, numElements ), m_bNeedsSort( false )
+template <class T, class LessFunc, class BaseVector> 
+CUtlSortVector<T, LessFunc, BaseVector>::CUtlSortVector( T* pMemory, int numElements ) :
+	m_pLessContext(NULL), BaseVector( pMemory, numElements ), m_bNeedsSort( false )
 {
 }
 
 //-----------------------------------------------------------------------------
 // Allows methods to set a context to be used with the less function..
 //-----------------------------------------------------------------------------
-template <class T, class LessFunc> 
-void CUtlSortVector<T, LessFunc>::SetLessContext( void *pCtx )
+template <class T, class LessFunc, class BaseVector> 
+void CUtlSortVector<T, LessFunc, BaseVector>::SetLessContext( void *pCtx )
 {
 	m_pLessContext = pCtx;
 }
@@ -142,8 +154,8 @@ void CUtlSortVector<T, LessFunc>::SetLessContext( void *pCtx )
 //-----------------------------------------------------------------------------
 // grows the vector
 //-----------------------------------------------------------------------------
-template <class T, class LessFunc> 
-int CUtlSortVector<T, LessFunc>::Insert( const T& src )
+template <class T, class LessFunc, class BaseVector> 
+int CUtlSortVector<T, LessFunc, BaseVector>::Insert( const T& src )
 {
 	AssertFatal( !m_bNeedsSort );
 
@@ -154,11 +166,11 @@ int CUtlSortVector<T, LessFunc>::Insert( const T& src )
 	return pos;
 }
 
-template <class T, class LessFunc> 
-int CUtlSortVector<T, LessFunc>::InsertNoSort( const T& src )
+template <class T, class LessFunc, class BaseVector> 
+int CUtlSortVector<T, LessFunc, BaseVector>::InsertNoSort( const T& src )
 {
 	m_bNeedsSort = true;
-	int lastElement = CUtlVector<T>::m_Size;
+	int lastElement = BaseVector::m_Size;
 	// Just stick the new element at the end of the vector, but don't do a sort
 	this->GrowVector();
 	this->ShiftElementsRight(lastElement);
@@ -166,8 +178,8 @@ int CUtlSortVector<T, LessFunc>::InsertNoSort( const T& src )
 	return lastElement;
 }
 
-template <class T, class LessFunc> 
-void CUtlSortVector<T, LessFunc>::QuickSort( LessFunc& less, int nLower, int nUpper )
+template <class T, class LessFunc, class BaseVector> 
+void CUtlSortVector<T, LessFunc, BaseVector>::QuickSort( LessFunc& less, int nLower, int nUpper )
 {
 #ifdef _WIN32
 	typedef int (__cdecl *QSortCompareFunc_t)(void *context, const void *, const void *);
@@ -193,8 +205,8 @@ void CUtlSortVector<T, LessFunc>::QuickSort( LessFunc& less, int nLower, int nUp
 #endif
 }
 
-template <class T, class LessFunc> 
-void CUtlSortVector<T, LessFunc>::RedoSort( bool bForceSort /*= false */ )
+template <class T, class LessFunc, class BaseVector> 
+void CUtlSortVector<T, LessFunc, BaseVector>::RedoSort( bool bForceSort /*= false */ )
 {
 	if ( !m_bNeedsSort && !bForceSort )
 		return;
@@ -207,8 +219,8 @@ void CUtlSortVector<T, LessFunc>::RedoSort( bool bForceSort /*= false */ )
 //-----------------------------------------------------------------------------
 // finds a particular element
 //-----------------------------------------------------------------------------
-template <class T, class LessFunc> 
-int CUtlSortVector<T, LessFunc>::Find( const T& src ) const
+template <class T, class LessFunc, class BaseVector> 
+int CUtlSortVector<T, LessFunc, BaseVector>::Find( const T& src ) const
 {
 	AssertFatal( !m_bNeedsSort );
 
@@ -234,12 +246,43 @@ int CUtlSortVector<T, LessFunc>::Find( const T& src ) const
 	return -1;
 }
 
+//-----------------------------------------------------------------------------
+// finds a particular element
+//-----------------------------------------------------------------------------
+template <class T, class LessFunc, class BaseVector>
+template <typename K>
+int CUtlSortVector<T, LessFunc, BaseVector>::FindAs( const K& key ) const
+{
+	AssertFatal( !m_bNeedsSort );
+
+	LessFunc less;
+
+	int start = 0, end = this->Count() - 1;
+	while (start <= end)
+	{
+		int mid = (start + end) >> 1;
+		int nResult = less.Compare( this->Element(mid), key, m_pLessContext );
+		if ( nResult < 0 )
+		{
+			start = mid + 1;
+		}
+		else if ( nResult > 0 )
+		{
+			end = mid - 1;
+		}
+		else
+		{
+			return mid;
+		}
+	}
+	return -1;
+}
 
 //-----------------------------------------------------------------------------
 // finds a particular element
 //-----------------------------------------------------------------------------
-template <class T, class LessFunc> 
-int CUtlSortVector<T, LessFunc>::FindLessOrEqual( const T& src ) const
+template <class T, class LessFunc, class BaseVector> 
+int CUtlSortVector<T, LessFunc, BaseVector>::FindLessOrEqual( const T& src ) const
 {
 	AssertFatal( !m_bNeedsSort );
 
@@ -264,8 +307,8 @@ int CUtlSortVector<T, LessFunc>::FindLessOrEqual( const T& src ) const
 	return end;
 }
 
-template <class T, class LessFunc> 
-int CUtlSortVector<T, LessFunc>::FindLess( const T& src ) const
+template <class T, class LessFunc, class BaseVector> 
+int CUtlSortVector<T, LessFunc, BaseVector>::FindLess( const T& src ) const
 {
 	AssertFatal( !m_bNeedsSort );
 
@@ -290,22 +333,22 @@ int CUtlSortVector<T, LessFunc>::FindLess( const T& src ) const
 //-----------------------------------------------------------------------------
 // Removes a particular element
 //-----------------------------------------------------------------------------
-template <class T, class LessFunc> 
-void CUtlSortVector<T, LessFunc>::Remove( const T& search )
+template <class T, class LessFunc, class BaseVector> 
+void CUtlSortVector<T, LessFunc, BaseVector>::Remove( const T& search )
 {
 	AssertFatal( !m_bNeedsSort );
 
 	int pos = Find(search);
 	if (pos != -1)
 	{
-		CUtlVector<T>::Remove(pos);
+		BaseVector::Remove(pos);
 	}
 }
 
-template <class T, class LessFunc> 
-void CUtlSortVector<T, LessFunc>::Remove( int i )
+template <class T, class LessFunc, class BaseVector> 
+void CUtlSortVector<T, LessFunc, BaseVector>::Remove( int i )
 {
-	CUtlVector<T>::Remove( i );
+	BaseVector::Remove( i );
 }
 
 #endif // UTLSORTVECTOR_H

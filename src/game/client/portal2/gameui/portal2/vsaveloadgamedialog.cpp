@@ -1,18 +1,18 @@
-//========= Copyright ï¿½ 1996-2010, Valve Corporation, All rights reserved. ============//
+//========= Copyright © 1996-2010, Valve Corporation, All rights reserved. ============//
 //
 //
 //=============================================================================//
 
 #include <time.h>
 #include "vsaveloadgamedialog.h"
-#include "VFooterPanel.h"
-#include "VGenericPanelList.h"
-#include "vgui_controls/ImagePanel.h"
-#include "vgui/ISurface.h"
-#include "vgui/IVGui.h"
+#include "vfooterpanel.h"
+#include "vgenericpanellist.h"
+#include "vgui_controls/imagepanel.h"
+#include "vgui/isurface.h"
+#include "vgui/ivgui.h"
 #include "vgui/ilocalize.h"
-#include "FileSystem.h"
-#include "VGenericConfirmation.h"
+#include "filesystem.h"
+#include "vgenericconfirmation.h"
 #include "bitmap/tgaloader.h"
 #include "steamcloudsync.h"
 #ifdef _PS3
@@ -20,7 +20,7 @@
 #endif
 #include "vgui_controls/scrollbar.h"
 
-#include "cegclientwrapper.h"
+#include "CegClientWrapper.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -628,6 +628,7 @@ CEG_NOINLINE void SaveGameItem::OnKeyCodePressed( vgui::KeyCode code )
 	switch( GetBaseButtonCode( code ) )
 	{
 	case KEY_XBUTTON_A:
+	case STEAMCONTROLLER_A:
 	case KEY_ENTER:
 		{
 			SaveGameItem* pListItem = static_cast< SaveGameItem* >( m_pListCtrlr->GetSelectedPanelItem() );
@@ -676,6 +677,7 @@ CEG_NOINLINE void SaveGameItem::OnKeyCodePressed( vgui::KeyCode code )
 
 	case KEY_XBUTTON_X:
 	case KEY_DELETE:
+	case STEAMCONTROLLER_X:
 		{
 			if ( pFooter && ( pFooter->GetButtons() & FB_XBUTTON ) )
 			{
@@ -689,6 +691,7 @@ CEG_NOINLINE void SaveGameItem::OnKeyCodePressed( vgui::KeyCode code )
 		return;
 
 	case KEY_XBUTTON_Y:
+	case STEAMCONTROLLER_Y:
 		m_pDialog->HandleYbutton();
 		return;
 	}
@@ -967,7 +970,8 @@ void SaveLoadGameDialog::OnKeyCodePressed( vgui::KeyCode code )
 		SaveGameItem* pListItem = static_cast< SaveGameItem* >( m_pSaveGameList->GetSelectedPanelItem() );
 		if ( pListItem )
 		{
-			if ( code == KEY_XBUTTON_A || code == KEY_XBUTTON_X || code == KEY_DELETE || code == KEY_ENTER )
+			if ( code == KEY_XBUTTON_A || code == KEY_XBUTTON_X || code == KEY_DELETE || code == KEY_ENTER ||
+				 code == STEAMCONTROLLER_A || code == STEAMCONTROLLER_X	)
 			{
 				pListItem->OnKeyCodePressed( code );
 				return;
@@ -981,6 +985,7 @@ void SaveLoadGameDialog::OnKeyCodePressed( vgui::KeyCode code )
 	switch( GetBaseButtonCode( code ) )
 	{
 	case KEY_XBUTTON_Y:
+	case STEAMCONTROLLER_Y:
 		HandleYbutton();
 		return;
 	}
@@ -1144,7 +1149,7 @@ void SaveLoadGameDialog::SetSaveGameImage( int nSaveGameIndex )
 	m_flNextLoadScreenshotTime = Plat_FloatTime() + 0.3f;
 }
 
-void SaveLoadGameDialog::ScreenshotLoaded( const FileAsyncRequest_t &asyncRequest, int nNumReadBytes, FSAsyncStatus_t err )
+void SaveLoadGameDialog::ScreenshotLoaded( CUtlBuffer& tgaBuffer, const char* pszFilename, FSAsyncStatus_t err )
 {
 	SaveGameItem* pListItem = static_cast< SaveGameItem* >( m_pSaveGameList->GetSelectedPanelItem() );
 	if ( !pListItem )
@@ -1161,7 +1166,7 @@ void SaveLoadGameDialog::ScreenshotLoaded( const FileAsyncRequest_t &asyncReques
 
 	// compare only the filename portion
 	// the path portion could be different because we play games with containers and this makes the logic simpler
-	if ( V_stricmp( V_UnqualifiedFileName( asyncRequest.pszFilename ), V_UnqualifiedFileName( pSaveGameInfo->m_ScreenshotFilename.Get() ) ) )
+	if ( V_stricmp( V_GetFileName( pszFilename ), V_GetFileName( pSaveGameInfo->m_ScreenshotFilename.Get() ) ) )
 	{
 		// this isn't the screenshot we are expecting, there could have been more than 1 in flight
 		// ignore it
@@ -1184,7 +1189,6 @@ void SaveLoadGameDialog::ScreenshotLoaded( const FileAsyncRequest_t &asyncReques
 	{
 		int nWidth;
 		int nHeight;
-		CUtlBuffer tgaBuffer( asyncRequest.pData, nNumReadBytes, CUtlBuffer::READ_ONLY );
 		CUtlMemory< unsigned char > rawBuffer;
 
 		if ( TGALoader::LoadRGBA8888( tgaBuffer, rawBuffer, nWidth, nHeight ) )
@@ -1206,14 +1210,37 @@ void SaveLoadGameDialog::ScreenshotLoaded( const FileAsyncRequest_t &asyncReques
 	m_nSaveGameImageId = nSaveGameImageId;
 }
 
+struct SScreenshotLoadedInfo
+{
+	explicit SScreenshotLoadedInfo( FSAsyncStatus_t error=FSASYNC_OK )
+	  : pszData( NULL ), nDataLen( 0 ), err( error ), wt( WT_SAVEGAME )
+	{}
+	char *pszData;
+	int nDataLen;
+	FSAsyncStatus_t err;
+	CUtlString sFilename;
+	WINDOW_TYPE wt;
+};
+
+static CUtlQueue<SScreenshotLoadedInfo> g_screenshotLoadedInfoQueue;
+static CThreadMutex g_screenshotLoadedInfoQueueMutex;
+
 void ScreenshotLoaded( const FileAsyncRequest_t &asyncRequest, int numReadBytes, FSAsyncStatus_t err )
 {
-	WINDOW_TYPE wt = (int)asyncRequest.pContext ? WT_SAVEGAME : WT_LOADGAME;
-	SaveLoadGameDialog *pDialog = static_cast< SaveLoadGameDialog* >( CBaseModPanel::GetSingleton().GetWindow( wt ) );
-	if ( pDialog )
+	SScreenshotLoadedInfo info( err );
+	info.sFilename = asyncRequest.pszFilename;
+	info.wt = (int)asyncRequest.pContext ? WT_SAVEGAME : WT_LOADGAME;
+
+	if ( err == FSASYNC_OK )
 	{
-		pDialog->ScreenshotLoaded( asyncRequest, numReadBytes, err );
+		info.pszData = reinterpret_cast< char* >( malloc( numReadBytes ) );
+		memcpy( info.pszData, asyncRequest.pData, numReadBytes );
+		info.nDataLen = numReadBytes;
 	}
+
+	g_screenshotLoadedInfoQueueMutex.Lock();
+	g_screenshotLoadedInfoQueue.Insert( info );
+	g_screenshotLoadedInfoQueueMutex.Unlock();
 }	
 
 bool SaveLoadGameDialog::StartAsyncScreenshotLoad( const char *pScreenshotFilename )
@@ -1421,6 +1448,35 @@ void SaveLoadGameDialog::OnEvent( KeyValues *pEvent )
 void SaveLoadGameDialog::RunFrame()
 {
 	BaseClass::RunFrame();
+
+
+	g_screenshotLoadedInfoQueueMutex.Lock();
+	while ( g_screenshotLoadedInfoQueue.Count() )
+	{
+		SScreenshotLoadedInfo info = g_screenshotLoadedInfoQueue.RemoveAtHead();
+
+		g_screenshotLoadedInfoQueueMutex.Unlock();
+
+		CUtlBuffer dataBuf;
+		dataBuf.SetBufferType( true, true );
+
+		if ( info.pszData )
+		{
+			dataBuf.Put( info.pszData, info.nDataLen );
+		}
+
+		SaveLoadGameDialog *pDialog = static_cast< SaveLoadGameDialog* >( CBaseModPanel::GetSingleton().GetWindow( info.wt ) );
+		if ( pDialog )
+		{
+			pDialog->ScreenshotLoaded( dataBuf, info.sFilename.Get(), info.err );
+		}
+
+		free( info.pszData );
+
+		g_screenshotLoadedInfoQueueMutex.Lock();
+	}
+
+	g_screenshotLoadedInfoQueueMutex.Unlock();
 
 	// clock spinner
 	if ( m_pWorkingAnim )
@@ -1705,10 +1761,10 @@ void SaveLoadGameDialog::ConfirmOverwriteSaveGame()
 		char fullSaveFilename[MAX_PATH];
 		char comment[MAX_PATH];
 
-		m_bSaveInProgress = engine->SaveGame(
-			savename.Get(),
-			IsX360(),
-			fullSaveFilename,
+		m_bSaveInProgress = engine->SaveGame( 
+			savename.Get(), 
+			IsX360(), 
+			fullSaveFilename, 
 			sizeof( fullSaveFilename ),
 			comment,
 			sizeof( comment ) );

@@ -8,19 +8,20 @@
 
 #include "basemodpanel.h"
 
-#include "./GameUI/IGameUI.h"
+#include "./gameui/igameui.h"
 #include "ienginevgui.h"
 #include "engine/ienginesound.h"
-#include "EngineInterface.h"
+#include "engineinterface.h"
 #include "tier0/dbg.h"
 #include "ixboxsystem.h"
-#include "GameUI_Interface.h"
+#include "gameui_interface.h"
 #include "cdll_client_int.h"
-#include "game/client/IGameClientExports.h"
+#include "game/client/igameclientexports.h"
 #include "gameui/igameconsole.h"
 #include "inputsystem/iinputsystem.h"
-#include "FileSystem.h"
-#include "filesystem/IXboxInstaller.h"
+#include "filesystem.h"
+#include "filesystem/ixboxinstaller.h"
+#include "input.h"
 
 #ifdef _X360
 	#include "xbox/xbox_launch.h"
@@ -30,48 +31,48 @@
 #include "steamoverlay/isteamoverlaymgr.h"
 
 // BaseModUI High-level windows
-#include "VTransitionScreen.h"
-#include "VAchievements.h"
+#include "vtransitionscreen.h"
+#include "vachievements.h"
 #include "vaddonassociation.h"
-#include "VAddons.h"
-#include "VAttractScreen.h"
-#include "VAudio.h"
-#include "VAudioVideo.h"
-#include "VCloud.h"
-#include "VControllerOptions.h"
-#include "VControllerOptionsButtons.h"
-#include "VControllerOptionsSticks.h"
-#include "VDownloads.h"
+#include "vaddons.h"
+#include "vattractscreen.h"
+#include "vaudio.h"
+#include "vaudiovideo.h"
+#include "vcloud.h"
+#include "vcontrolleroptions.h"
+#include "vcontrolleroptionsbuttons.h"
+#include "vcontrolleroptionssticks.h"
+#include "vdownloads.h"
 #include "vendingsplitscreen.h"
-#include "VFoundGames.h"
-#include "VFoundGroupGames.h"
+#include "vfoundgames.h"
+#include "vfoundgroupgames.h"
 #include "vfoundpublicgames.h"
-#include "VGameLobby.h"
-#include "VGameOptions.h"
-#include "VGameSettings.h"
-#include "VGenericConfirmation.h"
-#include "VGenericWaitScreen.h"
+#include "vgamelobby.h"
+#include "vgameoptions.h"
+#include "vgamesettings.h"
+#include "vgenericconfirmation.h"
+#include "vgenericwaitscreen.h"
 #include "vgetlegacydata.h"
-#include "VInGameDifficultySelect.h"
-#include "VInGameMainMenu.h"
-#include "VInGameChapterSelect.h"
-#include "VInGameKickPlayerList.h"
-#include "VKeyboardMouse.h"
+#include "vingamedifficultyselect.h"
+#include "vingamemainmenu.h"
+#include "vingamechapterselect.h"
+#include "vingamekickplayerlist.h"
+#include "vkeyboardmouse.h"
 #include "vpvplobby.h"
-#include "VVoteOptions.h"
-#include "VLoadingProgress.h"
-#include "VMainMenu.h"
-#include "VMultiplayer.h"
-#include "VOptions.h"
-#include "VXboxLIVE.h"
-#include "VOptionsCloud.h"
-#include "VSignInDialog.h"
+#include "vvoteoptions.h"
+#include "vloadingprogress.h"
+#include "vmainmenu.h"
+#include "vmultiplayer.h"
+#include "voptions.h"
+#include "vxboxlive.h"
+#include "voptionscloud.h"
+#include "vsignindialog.h"
 #include "vsteamlinkdialog.h"
-#include "VStartCoopGame.h"
-#include "VFooterPanel.h"
-#include "VPasswordEntry.h"
-#include "VVideo.h"
-#include "VSteamCloudConfirmation.h"
+#include "vstartcoopgame.h"
+#include "vfooterpanel.h"
+#include "vpasswordentry.h"
+#include "vvideo.h"
+#include "vsteamcloudconfirmation.h"
 #include "vcustomcampaigns.h"
 #include "vdownloadcampaign.h"
 #include "vleaderboard.h"
@@ -79,10 +80,10 @@
 #include "vportalleaderboardhud.h"
 #include "vcoopexitchoice.h"
 #include "gameconsole.h"
-#include "vgui/ISystem.h"
-#include "vgui/ISurface.h"
-#include "vgui/ILocalize.h"
-#include "vgui_controls/AnimationController.h"
+#include "vgui/isystem.h"
+#include "vgui/isurface.h"
+#include "vgui/ilocalize.h"
+#include "vgui_controls/animationcontroller.h"
 #include "gameui_util.h"
 #include "vguimatsurface/imatsystemsurface.h"
 #include "materialsystem/imaterialsystem.h"
@@ -108,6 +109,9 @@
 #include "materialsystem/materialsystem_config.h"
 #include "utlmap.h"
 
+#include "../gcsdk/steamextra/rtime.h"
+#include "c_community_coop.h"
+
 #if defined( PORTAL2_PUZZLEMAKER )
 #include "gc_clientsystem.h"
 #include "econ_gcmessages.h"
@@ -115,7 +119,7 @@
 #include "vratemapdialog.h"
 #include "vplaytestdemosdialog.h"
 #include "vplaytestuploadwait.h"
-#include "../gcsdk/steamextra/rtime.h"
+
 #include "vpuzzlemakermenu.h"
 #include "vpuzzlemakermychambers.h"
 #include "vpuzzlemakerexitconfirmation.h"
@@ -124,11 +128,10 @@
 #include "vpuzzlemakerpublishprogress.h"
 #include "puzzlemaker/puzzlemaker.h"
 #include "vquickplay.h"
-#include "c_community_coop.h"
+
 #endif // PORTAL2_PUZZLEMAKER
 
 // memdbgon must be the last include file in a .cpp file!!!
-#include "vgui/IInput.h"
 #include "tier0/memdbgon.h"
 
 static LoggingFileHandle_t s_WorkshopLogHandle;
@@ -138,8 +141,7 @@ using namespace vgui;
 
 //setup in GameUI_Interface.cpp
 extern class IMatchSystem *matchsystem;
-// this was causing a compile error...?
-//extern IGameConsole *IGameConsole();
+extern IGameConsole *IGameConsole();
 
 extern CBaseModFrame *OpenPortal2EconUI( vgui::Panel *pParent );
 
@@ -225,9 +227,7 @@ ConVar ui_fadecloud_time( "ui_fadecloud_time", "1.5", FCVAR_DEVELOPMENTONLY );
 
 ConVar ui_lastact_played( "ui_lastact_played", "0", FCVAR_HIDDEN | FCVAR_ARCHIVE, "", true, 0, true, 99 );
 
-ConVar ui_force_controller_mode("ui_force_controller_mode", "-1", FCVAR_ARCHIVE, "Force UI controller mode (mainly affects footer buttons). 0 = mouse, 1 = controller.");
-
-#if !defined( NO_STEAM ) && defined( PORTAL2_PUZZLEMAKER )
+#if !defined( NO_STEAM )
 class CPortal2WorkshopManagerCallbackInterface : public CBaseWorkshopManagerCallbackInterface
 {
 public:
@@ -332,8 +332,7 @@ CBaseModPanel::CBaseModPanel(): BaseClass(0, "CBaseModPanel"),
 	m_FooterPanel = new CBaseModFooterPanel( this, "FooterPanel" );
 
 	m_pTransitionPanel = new CBaseModTransitionPanel( "TransitionPanel" );
-	// Parented to this panel instead of PANEL_TRANSITIONEFFECT; see transitionpanel.cpp
-	m_pTransitionPanel->SetParent( this->GetVPanel() ); // enginevguifuncs->GetPanel( PANEL_TRANSITIONEFFECT )
+	m_pTransitionPanel->SetParent( enginevguifuncs->GetPanel( PANEL_TRANSITIONEFFECT ) );
 
 	m_hOptionsDialog = NULL;
 
@@ -391,9 +390,6 @@ CBaseModPanel::CBaseModPanel(): BaseClass(0, "CBaseModPanel"),
 
 	m_bForceUseAlternateTileSet = false;
 
-	// accounting for consoles here as well
-	m_bControllerActive = IsGameConsole();
-
 	// Subscribe to event notifications
 	g_pMatchFramework->GetEventsSubscription()->Subscribe( this );
 
@@ -426,7 +422,7 @@ CBaseModPanel::CBaseModPanel(): BaseClass(0, "CBaseModPanel"),
 		m_flAttractDemoTimeout = 0;
 	}
 
-#if !defined( NO_STEAM ) && defined( PORTAL2_PUZZLEMAKER )
+#if !defined( NO_STEAM )	
 	
 	m_bUGCRequestsPaused = false;
 	
@@ -458,6 +454,9 @@ CBaseModPanel::CBaseModPanel(): BaseClass(0, "CBaseModPanel"),
 	// Start out in an invalid state to ensure that this is being set properly in all cases
 	SetCommunityMapQueueMode( QUEUEMODE_INVALID );
 
+#endif // !NO_STEAM
+
+#if !defined(_GAMECONSOLE )
 	m_eCurrentQuickPlayEnumerationType = k_EWorkshopEnumerationTypeRankedByVote;
 #endif 
 }
@@ -879,27 +878,15 @@ CBaseModFrame* CBaseModPanel::OpenWindow( const WINDOW_TYPE & wt, CBaseModFrame 
 			break;
 
 		case WT_PORTALLEADERBOARD:
-#ifdef P2ASW_LEADERBOARDS
 			m_Frames[wt] = new CPortalLeaderboardPanel( this, "PortalLeaderboard", true );
-#else
-			Assert(!"Leaderboards are not currently implemented");
-#endif
 			break;
 
 		case WT_PORTALCOOPLEADERBOARD:
-#ifdef P2ASW_LEADERBOARDS
 			m_Frames[wt] = new CPortalLeaderboardPanel( this, "PortalLeaderboard", false );
-#else
-			Assert(!"Leaderboards are not currently implemented");
-#endif
 			break;
 
 		case  WT_PORTALLEADERBOARDHUD:
-#ifdef P2ASW_LEADERBOARDS
 			m_Frames[wt] = new CPortalHUDLeaderboard( this, "PortalHUDLeaderboard" );
-#else
-			Assert(!"Leaderboards are not currently implemented");
-#endif
 			break;
 
 		case WT_COOPEXITCHOICE:
@@ -1495,14 +1482,6 @@ void CBaseModPanel::OnGameUIActivated()
 		}
 	}
 
-	// snap cursor when opening gameui with a controller so it's not briefly visible
-	if (m_bControllerActive)
-	{
-		int screenWide, screenTall;
-		surface()->GetScreenSize( screenWide, screenTall );
-		g_pInputSystem->SetCursorPosition(screenWide, screenTall);
-	}
-
 	SetupBackgroundPresentation();
 }
 
@@ -1703,7 +1682,7 @@ void CBaseModPanel::SetupBackgroundPresentation()
 		m_iFadeOutOverlayImageID = -1;
 	}
 
-#if !defined( NO_STEAM ) && defined( PORTAL2_PUZZLEMAKER )
+#if !defined( NO_STEAM )	
 	// Reset this
 	ClearCurrentCommunityMapID();
 #endif // !NO_STEAM
@@ -1712,9 +1691,6 @@ void CBaseModPanel::SetupBackgroundPresentation()
 //=============================================================================
 void CBaseModPanel::RunFrame()
 {
-	static int s_nFrameTrace = 0;
-	const bool bFrameTrace = UI_IsDebug() && ++s_nFrameTrace <= 8;
-	if ( bFrameTrace ) Msg( "[UI-PANEL] %d enter\n", s_nFrameTrace );
 	if ( s_NavLock > 0 )
 	{
 		--s_NavLock;
@@ -1722,32 +1698,9 @@ void CBaseModPanel::RunFrame()
 
 	GetAnimationController()->UpdateAnimations( Plat_FloatTime() );
 
-	// Periodic UI state dump for bring-up on the Portal 2 engine.
-	static float s_flNextNativeDump = 0.0f;
-	if ( UI_IsDebug() && Plat_FloatTime() >= s_flNextNativeDump )
-	{
-		s_flNextNativeDump = Plat_FloatTime() + 2.0f;
-		int x, y, w, t;
-		GetBounds( x, y, w, t );
-		Msg( "[GAMEUI-STATE] base visible=%d bounds=%d,%d %dx%d active=%d modal=%u level=%d bglevel=%d connected=%d\n",
-			IsVisible(), x, y, w, t, GetActiveWindowType(), ( unsigned int )vgui::input()->GetAppModalSurface(),
-			GameUI().IsInLevel(), GameUI().IsInBackgroundLevel(), engine->IsConnected() );
-		for ( int i = 0; i < WT_WINDOW_COUNT; ++i )
-		{
-			CBaseModFrame *pFrame = m_Frames[ i ].Get();
-			if ( !pFrame )
-				continue;
-			pFrame->GetBounds( x, y, w, t );
-			Msg( "[GAMEUI-STATE]   frame %d '%s' visible=%d alpha=%d bounds=%d,%d %dx%d popup=%d\n",
-				i, pFrame->GetName(), pFrame->IsVisible(), pFrame->GetAlpha(), x, y, w, t, pFrame->IsPopup() );
-		}
-	}
-
 	CBaseModFrame::RunFrameOnListeners();
-	if ( bFrameTrace ) Msg( "[UI-PANEL] %d listeners returned\n", s_nFrameTrace );
 
 	CUIGameData::Get()->RunFrame();
-	if ( bFrameTrace ) Msg( "[UI-PANEL] %d data returned\n", s_nFrameTrace );
 
 	if ( m_DelayActivation )
 	{
@@ -1763,7 +1716,6 @@ void CBaseModPanel::RunFrame()
 	}
 
 	bool bDoBlur = true;
-	if ( bFrameTrace ) Msg( "[UI-PANEL] %d activation returned\n", s_nFrameTrace );
 	WINDOW_TYPE wt = GetActiveWindowType();
 	switch ( wt )
 	{
@@ -1942,8 +1894,7 @@ CEG_NOINLINE void CBaseModPanel::OnLevelLoadingStarted( char const *levelName, b
 	if ( g_pGameSteamCloudSync )
 		g_pGameSteamCloudSync->AbortAll();
 
-	// Xbox only
-	//SpewInstallStatus();
+	SpewInstallStatus();
 
 #if defined( _X360 )
 	// If the installer has finished while we are in the menus, then this is the ONLY place we
@@ -2062,7 +2013,7 @@ CEG_NOINLINE void CBaseModPanel::OnLevelLoadingStarted( char const *levelName, b
 		if ( KeyValues *pSettings = pSession->GetSessionSettings() )
 		{
 			pChapterInfo = g_pMatchExt->GetMapInfo( pSettings, &pMissionInfo );
-			szMapNameFromSession = pSettings->GetString( "game/mission" );
+			szMapNameFromSession = pSettings->GetString( "game/map" );
 			Q_strncpy( chGameMode, pSettings->GetString( "game/mode", "" ), ARRAYSIZE( chGameMode ) );
 		}
 	}
@@ -2590,7 +2541,7 @@ void CBaseModPanel::OnEvent( KeyValues *pEvent )
 			}
 		}
 	}
-#if !defined( NO_STEAM ) && defined( PORTAL2_PUZZLEMAKER )
+#if !defined( NO_STEAM )
 	else if ( !V_stricmp( "CommunityMap_Added", szEvent ) )
 	{
 #if !defined( _PS3 )		
@@ -2626,23 +2577,6 @@ void CBaseModPanel::OnKeyCodePressed( KeyCode code )
 {
 	// any key activity anywhere resets the attract timeout
 	ResetAttractDemoTimeout();
-
-	// Swap controller active state (used for footer buttons) depending on what was detected
-	// This misses a lot of cases, like scrolling up and down lists and mouse clicks, but no
-	// other way I could find worked reliably or at all. At this point I'm getting tired of trying
-	// to figure it out so I'm just settling for this. Feel free to change this if you know how to make it work.
-	bool bIsController = IsJoystickCode( (ButtonCode_t)code );
-	m_bControllerActive = bIsController;
-
-	// snap cursor to corner of screen when using a controller so it doesn't interfere with menu navigation
-	// Portal 2 does this only on the main menu but I'm intentionally changing it because it's annoying
-	if (bIsController)
-	{
-		int screenWide, screenTall;
-		surface()->GetScreenSize( screenWide, screenTall );
-		g_pInputSystem->SetCursorPosition(screenWide, screenTall);
-	}
-
 	BaseClass::OnKeyCodePressed( code );
 }
 
@@ -2827,7 +2761,6 @@ void CBaseModPanel::ApplySchemeSettings(IScheme *pScheme)
 	// need the startup image instantly to take over from the non-interactive refresh on first paint
 	char filename[MAX_PATH];
 	engine->GetStartupImage( filename, sizeof( filename ) );
-
 	m_iStartupImageID = surface()->CreateNewTextureID();
 	surface()->DrawSetTextureFile( m_iStartupImageID, filename, true, false );
 
@@ -2941,6 +2874,12 @@ void CBaseModPanel::PrecacheCommonImages()
 
 	m_CommonImages.AddToTail( GetImageId( IsPS3() ? "vgui/controller_stick_callouts_ps3" : "vgui/controller_stick_callouts_360" ) );
 	m_CommonImages.AddToTail( GetImageId( IsPS3() ? "vgui/controller_layout_sticks_ps3" : "vgui/controller_layout_sticks" ) );
+	if ( IsPC() )
+	{
+		m_CommonImages.AddToTail( GetImageId( "vgui/controller_stick_callouts_steamcontroller" ) );
+		m_CommonImages.AddToTail( GetImageId( "vgui/controller_layout_sticks_steamcontroller" ) );
+		m_CommonImages.AddToTail( GetImageId( "vgui/controller_layout_buttons_steamcontroller" ) );		
+	}
 	m_CommonImages.AddToTail( GetImageId( "vgui/controller_layout_sticks_look" ) );
 	m_CommonImages.AddToTail( GetImageId( "vgui/controller_layout_sticks_move" ) );
 
@@ -3040,6 +2979,17 @@ void CBaseModPanel::DrawCopyStats()
 }
 
 //-----------------------------------------------------------------------------
+// Sets controller mode 
+//-----------------------------------------------------------------------------
+void CBaseModPanel::SetControllerModeActive( bool bActive )
+{
+	::input->SetControllerModeActive( bActive );
+	if ( !bActive )
+		::input->SetLastUsedInput( LASTINPUT_KBMOUSE );
+}
+
+
+//-----------------------------------------------------------------------------
 // Returns true if menu background movie is valid
 //-----------------------------------------------------------------------------
 bool CBaseModPanel::IsMenuBackgroundMovieValid( void )
@@ -3076,14 +3026,8 @@ void CBaseModPanel::CalculateMovieParameters( BIKMaterial_t hBIKMaterial, bool b
 		return;
 	}
 
-
-	// TODO: use materials->GetAspectRatioInfo() once IMaterialSystem has the Portal 2 declaration
-	// This seems to just be here to account for anamorphic widescreen on PS3
-	// On PC the scalar is always 1.0
-	//const AspectRatioInfo_t &aspectRatioInfo = materials->GetAspectRatioInfo();
-	//float flPhysicalFrameRatio = aspectRatioInfo.m_flFrameBuffertoPhysicalScalar * ( ( float ) GetWide() / ( float ) GetTall() );
-
-	float flPhysicalFrameRatio = ( ( float ) GetWide() / ( float ) GetTall() );
+	const AspectRatioInfo_t &aspectRatioInfo = materials->GetAspectRatioInfo();
+	float flPhysicalFrameRatio = aspectRatioInfo.m_flFrameBuffertoPhysicalScalar * ( ( float ) GetWide() / ( float ) GetTall() );
 
 	// Assume that the video is authored for square pixels.
 	float flVideoRatio = ( ( float ) nWidth / ( float ) nHeight );
@@ -3097,12 +3041,12 @@ void CBaseModPanel::CalculateMovieParameters( BIKMaterial_t hBIKMaterial, bool b
 		{
 			m_nMoviePlaybackWidth = GetWide();
 			// Have to account for the difference between physical and pixel aspect ratios.
-			m_nMoviePlaybackHeight = ( ( float )GetWide() /*/ aspectRatioInfo.m_flPhysicalToFrameBufferScalar*/ ) / flVideoRatio;
+			m_nMoviePlaybackHeight = ( ( float )GetWide() / aspectRatioInfo.m_flPhysicalToFrameBufferScalar ) / flVideoRatio;
 		}
 		else if ( flVideoRatio < flPhysicalFrameRatio )
 		{
 			// Have to account for the difference between physical and pixel aspect ratios.
-			m_nMoviePlaybackWidth = ( float )GetTall() * flVideoRatio /** aspectRatioInfo.m_flPhysicalToFrameBufferScalar*/;
+			m_nMoviePlaybackWidth = ( float )GetTall() * flVideoRatio * aspectRatioInfo.m_flPhysicalToFrameBufferScalar;
 			m_nMoviePlaybackHeight = GetTall();
 		}
 		else
@@ -3119,7 +3063,7 @@ void CBaseModPanel::CalculateMovieParameters( BIKMaterial_t hBIKMaterial, bool b
 		// Width must be adjusted.  Lop of the left and right.
 		float flImageWidth = ( float )GetTall() * flVideoRatio;
 		// convert from physical to pixels
-		//flImageWidth *= aspectRatioInfo.m_flPhysicalToFrameBufferScalar;
+		flImageWidth *= aspectRatioInfo.m_flPhysicalToFrameBufferScalar;
 		const float flSpanScaled = ( m_flU1 - m_flU0 ) * GetWide() / flImageWidth;
 		m_flU0 = ( m_flU1 - flSpanScaled ) / 2.0f;
 		m_flU1 = m_flU0 + flSpanScaled;
@@ -3130,7 +3074,7 @@ void CBaseModPanel::CalculateMovieParameters( BIKMaterial_t hBIKMaterial, bool b
 		float flImageHeight = ( float )GetWide() * ( ( float )nHeight / ( float )nWidth );
 		// convert from physical to pixels
 		// ( would divide by m_flPhysicalToFrameBufferScalar, but m_flFrameBuffertoPhysicalScalar = 1.0f / m_flPhysicalToFrameBufferScalar
-		//flImageHeight *= aspectRatioInfo.m_flFrameBuffertoPhysicalScalar;
+		flImageHeight *= aspectRatioInfo.m_flFrameBuffertoPhysicalScalar;
 		const float flSpanScaled = ( m_flV1 - m_flV0 ) * GetTall() / flImageHeight;
 		m_flV0 = ( m_flV1 - flSpanScaled ) / 2.0f;
 		m_flV1 = m_flV0 + flSpanScaled;
@@ -3229,18 +3173,19 @@ void CBaseModPanel::ShutdownBackgroundMovie( void )
 //=============================================================================
 bool CBaseModPanel::RenderBackgroundMovie()
 {
-#ifdef _GAMECONSOLE
-	if ( !m_bAllowMovie )
+	if ( IsGameConsole() )
 	{
-		return false;
+		if ( !m_bAllowMovie )
+		{
+			return false;
+		}
+		else if ( !engine->GameHasShutdownAndFlushedMemory() )
+		{
+			// Do not actually start the movie until the engine has fully finished unloading the previous map's assets from memory
+			// (this will take several frames, and the total duration is unpredictable - it completes in HostState_GameShutdown).
+			return false;
+		}
 	}
-	else if ( !engine->GameHasShutdownAndFlushedMemory() )
-	{
-		// Do not actually start the movie until the engine has fully finished unloading the previous map's assets from memory
-		// (this will take several frames, and the total duration is unpredictable - it completes in HostState_GameShutdown).
-		return false;
-	}
-#endif
 
 	// Bring up the video if we haven't before or Alt+Tab has made it invalid
 	if ( !ActivateBackgroundEffects() )
@@ -3640,21 +3585,11 @@ void CBaseModPanel::PostChildPaint()
 		// only the background images (first frame movie snap) that overlay the movies need to adjust their texcoords to match the movie
 		if ( m_iBackgroundImageID != -1 && m_iFadeOutOverlayImageID == m_iBackgroundImageID )
 		{
-			//const AspectRatioInfo_t &aspectRatioInfo = materials->GetAspectRatioInfo();
-
-			// Alternate method for checking for widescreen
-			// TODO: use materials->GetAspectRatioInfo() once IMaterialSystem has the Portal 2 declaration
-			int screenWide, screenTall;
-			surface()->GetScreenSize( screenWide, screenTall );
-
-			bool bIsWidescreen;
-			float aspectRatio = (float)screenWide/(float)screenTall;
-			bIsWidescreen = aspectRatio >= 1.5999f;
-
+			const AspectRatioInfo_t &aspectRatioInfo = materials->GetAspectRatioInfo();
 			float sMin, tMin, sMax, tMax;
 
 			// needs to match image aspect ratio (known to be either 16:9 or 4:3), resolved in SelectBackgroundPresentation()
-			ComputeCroppedTexcoords( bIsWidescreen ? 16.0f/9.0f : 4.0f/3.0f, ( float )GetWide() / ( float )GetTall(), sMin, tMin, sMax, tMax );
+			ComputeCroppedTexcoords( aspectRatioInfo.m_bIsWidescreen ? 16.0f/9.0f : 4.0f/3.0f, ( float )GetWide() / ( float )GetTall(), sMin, tMin, sMax, tMax );
 			surface()->DrawTexturedSubRect( 0, 0, GetWide(), GetTall(), sMin, tMin, sMax, tMax );
 		}
 		else
@@ -3698,7 +3633,16 @@ void CBaseModPanel::OnCommand(const char *command)
 					engine->GetAppID(), pUpdatedAudioLanguage );
 
 				// Set Steam URL for re-launch in registry. Launcher will check this registry key and exec it in order to re-load the game in the proper language
+#ifdef POSIX
+				FILE *fp = fopen( "/tmp/hl2_relaunch", "w+" );
+				if ( fp )
+				{
+					fprintf( fp, "%s\n", szSteamURL );
+				}
+				fclose( fp );
+#else
 				vgui::system()->SetRegistryString("HKEY_CURRENT_USER\\Software\\Valve\\Source\\Relaunch URL", szSteamURL );
+#endif
 			}
 		}
 	}
@@ -3828,8 +3772,7 @@ bool CBaseModPanel::StartBackgroundMusic( float fVol )
 	if ( m_ExitingFrameCount )
 		return false;
 	
-	enginesound->EmitAmbientSound( m_BackgroundMusicString, BACKGROUND_MUSIC_DUCK * fVol );
-	m_nBackgroundMusicGUID = enginesound->GetGuidForLastSoundEmitted();
+	m_nBackgroundMusicGUID = enginesound->EmitAmbientSound( m_BackgroundMusicString, BACKGROUND_MUSIC_DUCK * fVol );
 	return ( m_nBackgroundMusicGUID != 0 );
 }
 
@@ -3852,7 +3795,7 @@ void CBaseModPanel::ReleaseBackgroundMusic()
 
 	// need to stop the sound now, do not queue the stop
 	// we must release the 2-5 MB held by this resource
-	enginesound->StopSoundByGuid( m_nBackgroundMusicGUID/*, true*/ );
+	enginesound->StopSoundByGuid( m_nBackgroundMusicGUID, true );
 #if defined( _GAMECONSOLE )
 	enginesound->UnloadSound( m_BackgroundMusicString );
 #endif
@@ -4155,25 +4098,13 @@ int CBaseModPanel::GetChapterProgress()
 			return nNumChapters; // player has unlocked all chapters
 
 		// Read players progress
-		// 
-		// This is normally done through "title data", which on PC gets mapped to Steam stats.
-		// A mod has no such stats of its own, so unlocked chapters come from sv_unlockedchapters.
-		
-		static ConVarRef sv_unlockedchapters("sv_unlockedchapters");
-		if ( sv_unlockedchapters.IsValid() && nNumChapters )
+		TitleData1 const *pTitleData = ( TitleData1 const * )pPlayer->GetPlayerTitleData( 0 );
+		if ( pTitleData && nNumChapters )
 		{			
-			nNumChapters = MIN( nNumChapters, sv_unlockedchapters.GetInt() );
+			nNumChapters = MIN( (unsigned int)nNumChapters, pTitleData->uiSinglePlayerProgressChapter );
 			nNumChapters = MAX( nNumChapters, 0 );
 			return nNumChapters;
 		}
-
-		//TitleData1 const *pTitleData = ( TitleData1 const * )pPlayer->GetPlayerTitleData( 0 );
-		//if ( pTitleData && nNumChapters )
-		//{			
-		//	nNumChapters = MIN( (unsigned int)nNumChapters, pTitleData->uiSinglePlayerProgressChapter );
-		//	nNumChapters = MAX( nNumChapters, 0 );
-		//	return nNumChapters;
-		//}
 	}
 
 	// no progress
@@ -4248,17 +4179,8 @@ void CBaseModPanel::SelectBackgroundPresentation()
 	nAct = clamp( nAct, 1, nMaxActs );
 	m_nCurrentActPresentation = nAct;
 
-	//const AspectRatioInfo_t &aspectRatioInfo = materials->GetAspectRatioInfo();
-	//bool bIsWidescreen = aspectRatioInfo.m_bIsWidescreen;
-
-	// Alternate method for checking for widescreen
-	// TODO: use materials->GetAspectRatioInfo() once IMaterialSystem has the Portal 2 declaration
-	int screenWide, screenTall;
-	surface()->GetScreenSize( screenWide, screenTall );
-
-	bool bIsWidescreen;
-	float aspectRatio = (float)screenWide/(float)screenTall;
-	bIsWidescreen = aspectRatio >= 1.5999f;
+	const AspectRatioInfo_t &aspectRatioInfo = materials->GetAspectRatioInfo();
+	bool bIsWidescreen = aspectRatioInfo.m_bIsWidescreen;
 
 	// get the substitute movie image, matched to the movie chosen
 	// used to hide long i/o on loading entire menu movie, blends away to reveal movie
@@ -4415,7 +4337,7 @@ bool CBaseModPanel::GetSaveGameInfos( CUtlVector< SaveGameInfo_t > &saveGameInfo
 #else
 	{
 		const char *pSaveDir = engine->GetSaveDirName();
-		V_snprintf( path, sizeof( path ), pSaveDir );
+		V_snprintf( path, sizeof( path ),"%s", pSaveDir );
 		V_snprintf( directory, sizeof( directory ), "%s*.sav", pSaveDir );
 	}
 #endif
@@ -4439,10 +4361,17 @@ bool CBaseModPanel::GetSaveGameInfos( CUtlVector< SaveGameInfo_t > &saveGameInfo
 		{
 			if ( SaveReadNameAndComment( hFile, szMapName, szComment ) )
 			{
+#ifdef POSIX
+				const char *pszPuzzleMakerStr = "puzzlemaker/";
+				const char *pszWorkshopStr = "workshop/";
+#else
+				const char *pszPuzzleMakerStr = "puzzlemaker\\";
+				const char *pszWorkshopStr = "workshop\\";
+#endif
 				char szTempMapName[MAX_PATH];
 				V_strncpy( szTempMapName, szMapName, sizeof( szMapName ) );
 				V_FixSlashes( szTempMapName );
-				bool bInvalidMapName = V_stristr( szTempMapName, "puzzlemaker\\" ) != NULL || V_stristr( szTempMapName, "workshop\\" ) != NULL;
+				bool bInvalidMapName = V_stristr( szTempMapName, pszPuzzleMakerStr ) != NULL || V_stristr( szTempMapName, pszWorkshopStr ) != NULL;
 
 				if ( !bInvalidMapName )
 				{
@@ -4678,17 +4607,7 @@ char const * CBaseModPanel::GetPartnerDescKey()
 	return szResult;
 }
 
-bool CBaseModPanel::IsControllerActive() const
-{
-	if (ui_force_controller_mode.GetInt() >= 0)
-	{
-		return ui_force_controller_mode.GetBool();
-	}
-
-	return m_bControllerActive;
-}
-
-#if !defined( NO_STEAM ) && defined( PORTAL2_PUZZLEMAKER )
+#if !defined( NO_STEAM )
 
 //-----------------------------------------------------------------------------
 // Purpose: Callback for completion of enumerating the subscribed puzzles for the user
@@ -5213,7 +5132,7 @@ PublishedFileId_t CBaseModPanel::DetermineNextQuickPlayMapID( PublishedFileId_t 
 			// If not a valid index, use the head
 			if( !m_vecQuickPlayMaps.IsValidIndex( nIndex ) && m_vecQuickPlayMaps.Count() )
 			{
-				if( cm_community_debug_spew.GetBool() ) ConColorMsg( rgbaCommunityDebug,  "Invalid index.  Returning head %d\n", m_vecQuickPlayMaps.Head() ); 
+				if( cm_community_debug_spew.GetBool() ) ConColorMsg( rgbaCommunityDebug,  "Invalid index.  Returning head %llu\n", m_vecQuickPlayMaps.Head() ); 
 				return m_vecQuickPlayMaps.Head();
 			}
 
@@ -5239,7 +5158,7 @@ PublishedFileId_t CBaseModPanel::DetermineNextQuickPlayMapID( PublishedFileId_t 
 
 			if( m_vecQuickPlayMaps.Count() )
 			{
-				if( cm_community_debug_spew.GetBool() ) ConColorMsg( rgbaCommunityDebug, " -- Returning head %d\n", m_vecQuickPlayMaps.Head() );
+				if( cm_community_debug_spew.GetBool() ) ConColorMsg( rgbaCommunityDebug, " -- Returning head %llu\n", m_vecQuickPlayMaps.Head() );
 				return m_vecQuickPlayMaps.Head();
 			}
 
@@ -5556,18 +5475,20 @@ void CBaseModPanel::Steam_OnEnumerateWorkshopFiles( RemoteStorageEnumerateWorksh
 		ConColorMsg( rgbaCommunityDebug, "MY HISTORY-----------\n" );
 		for( int i=0; i<m_vecQueueHistoryEntries.Count(); ++i )
 		{
-			ConColorMsg( rgbaCommunityDebug, "%d\n", m_vecQueueHistoryEntries[i] );
+			ConColorMsg( rgbaCommunityDebug, "%llu\n", m_vecQueueHistoryEntries[i] );
 		}
 		ConColorMsg( rgbaCommunityDebug, "-------END MY HISTORY\n" );
 
+#ifdef PORTAL2_PUZZLEMAKER
 		g_CommunityCoopManager.Dev_SpewParterHistory();
+#endif
 	}
 		
 	// Work through all the returned entries we received
 	for ( int32 i = 0; i < nNumMaps; i++ )
 	{
 		PublishedFileId_t fileID = pResult->m_rgPublishedFileId[i];
-		if( cm_community_debug_spew.GetBool() ) ConColorMsg( rgbaCommunityDebug, "Enumerated: %d\t", fileID );
+		if( cm_community_debug_spew.GetBool() ) ConColorMsg( rgbaCommunityDebug, "Enumerated: %llu\t", fileID );
 
 		if ( cm_filter_quickplay_with_history.GetBool() )
 		{
@@ -5578,12 +5499,14 @@ void CBaseModPanel::Steam_OnEnumerateWorkshopFiles( RemoteStorageEnumerateWorksh
 				continue;
 			}
 
+#ifdef PORTAL2_PUZZLEMAKER
 			// Filter out maps that the partner has already visited
 			if ( g_CommunityCoopManager.IsInPartnerHistoryQueue( fileID ) )
 			{
 				if( cm_community_debug_spew.GetBool() ) ConColorMsg( rgbaCommunityDebug, "DISCARDED - Already in THEIR history\n");
 				continue;
 			}
+#endif
 		}
 
 		if( cm_community_debug_spew.GetBool() ) ConColorMsg( rgbaCommunityDebug, "ACCEPTED\n");
@@ -5605,7 +5528,7 @@ void CBaseModPanel::Steam_OnEnumerateWorkshopFiles( RemoteStorageEnumerateWorksh
 		if ( m_vecQuickPlayMaps.Count() )
 		{
 			PublishedFileId_t fileID = m_vecQuickPlayMaps.Head();
-			if( cm_community_debug_spew.GetBool() ) ConColorMsg( rgbaCommunityDebug,"Queuing %d to play!\n", fileID );
+			if( cm_community_debug_spew.GetBool() ) ConColorMsg( rgbaCommunityDebug,"Queuing %llu to play!\n", fileID );
 			AddQuickPlayMap( fileID );
 			SetCurrentCommunityMapID( fileID );
 		}

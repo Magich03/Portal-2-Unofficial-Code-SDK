@@ -186,7 +186,7 @@ void CUtlStreamBuffer::Open( const char *pFileName, const char *pPath, int nFlag
 		if ( m_Memory.NumAllocated() != 0 )
 		{
 			m_nMaxPut = -1;
-			AddNullTermination();
+			AddNullTermination( m_Put );
 		}
 		else
 		{
@@ -270,8 +270,6 @@ bool CUtlStreamBuffer::StreamPutOverflow( int nSize )
 
 	return true;
 }
-
-
 
 
 //-----------------------------------------------------------------------------

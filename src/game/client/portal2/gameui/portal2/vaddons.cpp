@@ -10,24 +10,24 @@
 #include "windows.h"
 #endif
 
-#include "VAddons.h"
-#include "VGenericPanelList.h"
-#include "KeyValues.h"
-#include "VFooterPanel.h"
-#include "EngineInterface.h"
-#include "FileSystem.h"
+#include "vaddons.h"
+#include "vgenericpanellist.h"
+#include "keyvalues.h"
+#include "vfooterpanel.h"
+#include "engineinterface.h"
+#include "filesystem.h"
 #include "fmtstr.h"
-#include "vgui/ISurface.h"
-#include "vgui/IBorder.h"
-#include "vgui_controls/Label.h"
-#include "vgui_controls/Button.h"
-#include "vgui_controls/Divider.h"
-#include "vgui_controls/CheckButton.h"
-#include "vgui_controls/ImagePanel.h"
-#include "vgui_controls/ProgressBar.h"
-#include "vgui_controls/Label.h"
-#include "vgui_controls/TextImage.h"
-#include "UtlBuffer.h"
+#include "vgui/isurface.h"
+#include "vgui/iborder.h"
+#include "vgui_controls/label.h"
+#include "vgui_controls/button.h"
+#include "vgui_controls/divider.h"
+#include "vgui_controls/checkbutton.h"
+#include "vgui_controls/imagepanel.h"
+#include "vgui_controls/progressbar.h"
+#include "vgui_controls/label.h"
+#include "vgui_controls/textimage.h"
+#include "utlbuffer.h"
 #include "vpklib/packedstore.h"
 #include "tier2/fileutils.h"
 
@@ -311,17 +311,17 @@ void Addons::Activate()
 
 				// Make the addon types string based on the flags
 				addonInfo.szTypes[0] = NULL;
-				bCampaign ? wcsncat( addonInfo.szTypes, g_pVGuiLocalize->Find( "#L4D360UI_Addon_Type_Campaign" ), sizeof( addonInfo.szTypes ) ) : NULL;
-				bMaps ? wcsncat( addonInfo.szTypes, g_pVGuiLocalize->Find( "#L4D360UI_Addon_Type_Map" ), sizeof( addonInfo.szTypes ) ) : NULL;
-				bSkin ? wcsncat( addonInfo.szTypes, g_pVGuiLocalize->Find( "#L4D360UI_Addon_Type_Skin" ), sizeof( addonInfo.szTypes ) ) : NULL;
-				bWeapon ? wcsncat( addonInfo.szTypes, g_pVGuiLocalize->Find( "#L4D360UI_Addon_Type_Weapon" ), sizeof( addonInfo.szTypes ) ) : NULL;
-				bBoss ? wcsncat( addonInfo.szTypes, g_pVGuiLocalize->Find( "#L4D360UI_Addon_Type_Boss" ), sizeof( addonInfo.szTypes ) ) : NULL;
-				bCommon ? wcsncat( addonInfo.szTypes, g_pVGuiLocalize->Find( "#L4D360UI_Addon_Type_Common" ), sizeof( addonInfo.szTypes ) ) : NULL;
-				bSurvivor ? wcsncat( addonInfo.szTypes, g_pVGuiLocalize->Find( "#L4D360UI_Addon_Type_Survivor" ), sizeof( addonInfo.szTypes ) ) : NULL;
-				bSound ? wcsncat( addonInfo.szTypes, g_pVGuiLocalize->Find( "#L4D360UI_Addon_Type_Sound" ), sizeof( addonInfo.szTypes ) ) : NULL;
-				bScript ? wcsncat( addonInfo.szTypes, g_pVGuiLocalize->Find( "#L4D360UI_Addon_Type_Script" ), sizeof( addonInfo.szTypes ) ) : NULL;
-				bMusic ? wcsncat( addonInfo.szTypes, g_pVGuiLocalize->Find( "#L4D360UI_Addon_Type_Music" ), sizeof( addonInfo.szTypes ) ) : NULL;
-				bProp ? wcsncat( addonInfo.szTypes, g_pVGuiLocalize->Find( "#L4D360UI_Addon_Type_Props" ), sizeof( addonInfo.szTypes ) ) : NULL;
+				bCampaign ? Q_wcsncat( addonInfo.szTypes, g_pVGuiLocalize->Find( "#L4D360UI_Addon_Type_Campaign" ), sizeof( addonInfo.szTypes ) ) : NULL;
+				bMaps ? Q_wcsncat( addonInfo.szTypes, g_pVGuiLocalize->Find( "#L4D360UI_Addon_Type_Map" ), sizeof( addonInfo.szTypes ) ) : NULL;
+				bSkin ? Q_wcsncat( addonInfo.szTypes, g_pVGuiLocalize->Find( "#L4D360UI_Addon_Type_Skin" ), sizeof( addonInfo.szTypes ) ) : NULL;
+				bWeapon ? Q_wcsncat( addonInfo.szTypes, g_pVGuiLocalize->Find( "#L4D360UI_Addon_Type_Weapon" ), sizeof( addonInfo.szTypes ) ) : NULL;
+				bBoss ? Q_wcsncat( addonInfo.szTypes, g_pVGuiLocalize->Find( "#L4D360UI_Addon_Type_Boss" ), sizeof( addonInfo.szTypes ) ) : NULL;
+				bCommon ? Q_wcsncat( addonInfo.szTypes, g_pVGuiLocalize->Find( "#L4D360UI_Addon_Type_Common" ), sizeof( addonInfo.szTypes ) ) : NULL;
+				bSurvivor ? Q_wcsncat( addonInfo.szTypes, g_pVGuiLocalize->Find( "#L4D360UI_Addon_Type_Survivor" ), sizeof( addonInfo.szTypes ) ) : NULL;
+				bSound ? Q_wcsncat( addonInfo.szTypes, g_pVGuiLocalize->Find( "#L4D360UI_Addon_Type_Sound" ), sizeof( addonInfo.szTypes ) ) : NULL;
+				bScript ? Q_wcsncat( addonInfo.szTypes, g_pVGuiLocalize->Find( "#L4D360UI_Addon_Type_Script" ), sizeof( addonInfo.szTypes ) ) : NULL;
+				bMusic ? Q_wcsncat( addonInfo.szTypes, g_pVGuiLocalize->Find( "#L4D360UI_Addon_Type_Music" ), sizeof( addonInfo.szTypes ) ) : NULL;
+				bProp ? Q_wcsncat( addonInfo.szTypes, g_pVGuiLocalize->Find( "#L4D360UI_Addon_Type_Props" ), sizeof( addonInfo.szTypes ) ) : NULL;
 
 				// Remove trailing ','
 				if ( wcslen( addonInfo.szTypes ) )
@@ -599,7 +599,7 @@ void Addons::SetDetailsUIForAddon( int nIndex )
 	wchar_t wsAuthorLabel[130];
 
 	V_wcsncpy( wsAuthorLabel, g_pVGuiLocalize->Find( "#L4D360UI_Addon_By" ), sizeof( wsAuthorLabel ) );
-	wcsncat( wsAuthorLabel, m_addonInfoList[nIndex].szAuthor, sizeof( wsAuthorLabel ) );
+	Q_wcsncat( wsAuthorLabel, m_addonInfoList[nIndex].szAuthor, sizeof( wsAuthorLabel ) );
 
 	m_LblName->SetText( m_addonInfoList[nIndex].szName );
 	m_LblType->SetText( m_addonInfoList[nIndex].szTypes );
@@ -625,17 +625,6 @@ struct ValveJpegErrorHandler_t
 //-----------------------------------------------------------------------------
 // Purpose: We'll override the default error handler so we can deal with errors without having to exit the engine
 //-----------------------------------------------------------------------------
-//-----------------------------------------------------------------------------
-// Purpose: Route libjpeg warnings to the console instead of the C runtime's
-//          stderr (the prebuilt jpeglib.lib uses the pre-2015 CRT FILE table).
-//-----------------------------------------------------------------------------
-static void ValveJpegOutputMessage( j_common_ptr cinfo )
-{
-	char buffer[ JMSG_LENGTH_MAX ];
-	( *cinfo->err->format_message )( cinfo, buffer );
-	Warning( "%s\n", buffer );
-}
-
 static void ValveJpegErrorHandler( j_common_ptr cinfo )
 {
 	ValveJpegErrorHandler_t *pError = reinterpret_cast< ValveJpegErrorHandler_t * >( cinfo->err );
@@ -676,7 +665,6 @@ Addons::ConversionErrorType Addons::SConvertJPEGToTGA(const char *jpegpath, cons
 	jpegInfo.err = jpeg_std_error(&jerr.m_Base);
 
 	jpegInfo.err->error_exit = &ValveJpegErrorHandler;
-	jpegInfo.err->output_message = &ValveJpegOutputMessage;
 
 	// create the decompress struct.
 	jpeg_create_decompress(&jpegInfo);

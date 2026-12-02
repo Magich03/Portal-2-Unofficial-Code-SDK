@@ -1,33 +1,33 @@
-//========= Copyright ï¿½ 1996-2008, Valve Corporation, All rights reserved. ============//
+//========= Copyright © 1996-2008, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: 
 //
 //=====================================================================================//
 
 #include "vpvplobby.h"
-#include "KeyValues.h"
-#include "VGenericConfirmation.h"
-#include "VGenericPanelList.h"
-#include "VFooterPanel.h"
+#include "keyvalues.h"
+#include "vgenericconfirmation.h"
+#include "vgenericpanellist.h"
+#include "vfooterpanel.h"
 #include "gameui_util.h"
-#include "GameUI/IGameUI.h"
-#include "EngineInterface.h"
-#include "VHybridButton.h"
-#include "VGameSettings.h"
+#include "gameui/igameui.h"
+#include "engineinterface.h"
+#include "vhybridbutton.h"
+#include "vgamesettings.h"
 
-#include "vgui_controls/Button.h"
-#include "vgui_controls/ImagePanel.h"
-#include "vgui_controls/ListPanel.h"
-#include "vgui_controls/RichText.h"
-#include "vgui/ILocalize.h"
-#include "vgui/ISurface.h"
-#include "vgui/IVGui.h"
-#include "FileSystem.h"
+#include "vgui_controls/button.h"
+#include "vgui_controls/imagepanel.h"
+#include "vgui_controls/listpanel.h"
+#include "vgui_controls/richtext.h"
+#include "vgui/ilocalize.h"
+#include "vgui/isurface.h"
+#include "vgui/ivgui.h"
+#include "filesystem.h"
 
 #include "fmtstr.h"
 #include "smartptr.h"
 
-#include "cegclientwrapper.h"
+#include "CegClientWrapper.h"
 
 #include "globalvars_base.h"
 extern CGlobalVarsBase *gpGlobals;
@@ -873,7 +873,7 @@ static void QuickMatchImpl()
 	if ( !pMatchSession )
 		return;
 	V_strncpy( s_szGameMode, pMatchSession->GetSessionSettings()->GetString( "game/mode", "coop" ), sizeof( s_szGameMode ) );
-	V_strncpy( s_szMapName, pMatchSession->GetSessionSettings()->GetString( "game/mission", "default" ), sizeof( s_szMapName ) );
+	V_strncpy( s_szMapName, pMatchSession->GetSessionSettings()->GetString( "game/map", "default" ), sizeof( s_szMapName ) );
 	CUIGameData::Get()->InitiateOnlineCoopPlay( NULL, "quickmatch", s_szGameMode, s_szMapName );
 }
 
@@ -1125,6 +1125,7 @@ void PvpLobby::OnKeyCodePressed( vgui::KeyCode code )
 	switch( GetBaseButtonCode( code ) )
 	{
 	case KEY_XBUTTON_B: // the player is leaving the lobby, so cleanup
+	case STEAMCONTROLLER_B:
 		LeaveLobby();
 		return;
 
@@ -1138,6 +1139,7 @@ void PvpLobby::OnKeyCodePressed( vgui::KeyCode code )
 
 #if !defined( _GAMECONSOLE )
 	case KEY_XBUTTON_LEFT_SHOULDER:
+	case STEAMCONTROLLER_LEFT_BUMPER:
 		engine->ExecuteClientCmd( "open_econui" );
 		return;
 #endif
@@ -1199,26 +1201,27 @@ void PvpLobby::MsgNoValidMissionChapter( KeyValues *pSettings )
 {
 	LeaveLobbyImpl();	// Lobby is no valid at this point
 
-#ifdef _X360
-	// The required DLC is missing on the client, fire a notification that would
-	// allow us to download the DLC from the marketplace
-	uint64 uiDlcMask = pSettings->GetUint64( "game/dlcrequired" );
-	uint64 uiDlcInstalled = g_pMatchFramework->GetMatchSystem()->GetDlcManager()->GetDataInfo()->GetUint64( "@info/installed" );
+	if ( IsX360() )
+	{
+		// The required DLC is missing on the client, fire a notification that would
+		// allow us to download the DLC from the marketplace
+		uint64 uiDlcMask = pSettings->GetUint64( "game/dlcrequired" );
+		uint64 uiDlcInstalled = g_pMatchFramework->GetMatchSystem()->GetDlcManager()->GetDataInfo()->GetUint64( "@info/installed" );
 
-	uint64 uiDlcNotify = ( uiDlcMask &~uiDlcInstalled );
+		uint64 uiDlcNotify = ( uiDlcMask &~uiDlcInstalled );
 
-	KeyValues *kvDlcNotify = new KeyValues( "OnMatchSessionUpdate" );
-	KeyValues::AutoDelete autodelete_kvDlcNotify( kvDlcNotify );
+		KeyValues *kvDlcNotify = new KeyValues( "OnMatchSessionUpdate" );
+		KeyValues::AutoDelete autodelete_kvDlcNotify( kvDlcNotify );
 
-	kvDlcNotify->SetString( "state", "error" );
-	kvDlcNotify->SetString( "error", "dlcrequired" );
-	kvDlcNotify->SetUint64( "dlcrequired", uiDlcNotify );
-	kvDlcNotify->SetUint64( "dlcmask", uiDlcMask );
-	kvDlcNotify->SetString( "action", "kicked" );
+		kvDlcNotify->SetString( "state", "error" );
+		kvDlcNotify->SetString( "error", "dlcrequired" );
+		kvDlcNotify->SetUint64( "dlcrequired", uiDlcNotify );
+		kvDlcNotify->SetUint64( "dlcmask", uiDlcMask );
+		kvDlcNotify->SetString( "action", "kicked" );
 
-	CUIGameData::Get()->OnEvent( kvDlcNotify );
-	return;
-#endif
+		CUIGameData::Get()->OnEvent( kvDlcNotify );
+		return;
+	}
 
 	const char *szCampaignWebsite = pSettings->GetString( "game/missioninfo/website", NULL );
 
@@ -1380,12 +1383,10 @@ void PvpLobby::UpdateFooterButtons()
 	}
 
 	int iExtraButtons = FB_NONE;
-#if !defined(NO_STEAM) && !defined(NO_STEAM_GAMECOORDINATOR)
 	if ( !IsGameConsole() )
 	{
 		iExtraButtons = FB_LSHOULDER;
 	}
-#endif
 
 	footer->SetButtons( iAButton | iXButton | FB_BBUTTON | iYButton | iExtraButtons );
 
@@ -1409,12 +1410,10 @@ void PvpLobby::UpdateFooterButtons()
 		footer->SetButtonText( PVP_VIEWGAMERCARD_FB, "#L4D360UI_Select" );
 	}
 
-#if !defined(NO_STEAM) && !defined(NO_STEAM_GAMECOORDINATOR)
 	if ( !IsGameConsole() )
 	{
 		footer->SetButtonText( FB_LSHOULDER, "#PORTAL2_ItemManagement" );
 	}
-#endif
 
 	footer->SetButtonText( FB_BBUTTON, "#L4D360UI_Back" );
 }
@@ -1613,7 +1612,6 @@ void PvpLobby::ApplyUpdatedSettings( KeyValues *kvUpdate )
 		*/
 	}
 
-#if 0
 	// Check the DLC required setting if it changed
 	if ( uint64 uiDlcRequiredMask = kvUpdate->GetUint64( "game/dlcrequired" ) )
 	{
@@ -1627,7 +1625,6 @@ void PvpLobby::ApplyUpdatedSettings( KeyValues *kvUpdate )
 			return;
 		}
 	}
-#endif
 }
 
 void PvpLobby::SetLobbyLeaderText()
@@ -2030,6 +2027,12 @@ bool PvpLobby::AddFriendFromDetails( const void *pfi )
 			return false;
 		break;
 	}
+#endif
+
+#if defined (PORTAL2_PUZZLEMAKER)
+	// Community maps dont exist on PS3!  Don't allow PSN friends to be invited
+	if( CSteamID( fi.mFriendXUID ).BConsoleUserAccount() && BASEMODPANEL_SINGLETON.IsCommunityCoop() )
+		return false;
 #endif
 
 	// See if already in list

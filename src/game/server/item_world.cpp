@@ -9,7 +9,7 @@
 #include "player.h"
 #include "items.h"
 #include "gamerules.h"
-#include "engine/IEngineSound.h"
+#include "engine/ienginesound.h"
 #include "iservervehicle.h"
 #include "physics_saverestore.h"
 
@@ -161,7 +161,7 @@ void CItem::Spawn( void )
 	SetBlocksLOS( false );
 	AddEFlags( EFL_NO_ROTORWASH_PUSH );
 	
-	if( IsX360() )
+	if( IsGameConsole() )
 	{
 		AddEffects( EF_ITEM_BLINK );
 	}
@@ -411,9 +411,9 @@ CBaseEntity* CItem::Respawn( void )
 	UTIL_SetOrigin( this, g_pGameRules->VecItemRespawnSpot( this ) );// blip to whereever you should respawn.
 	SetAbsAngles( g_pGameRules->VecItemRespawnAngles( this ) );// set the angles.
 
-
+#if !defined( TF_DLL )
 	UTIL_DropToFloor( this, MASK_SOLID );
-
+#endif
 
 	RemoveAllDecals(); //remove any decals
 

@@ -4,25 +4,25 @@
 //
 //=====================================================================================//
 
-#include "VFoundGames.h"
-#include "VGenericPanelList.h"
-#include "EngineInterface.h"
-#include "VFooterPanel.h"
-#include "VHybridButton.h"
-#include "VDropDownMenu.h"
-#include "VFlyoutMenu.h"
-#include "UIGameData.h"
+#include "vfoundgames.h"
+#include "vgenericpanellist.h"
+#include "engineinterface.h"
+#include "vfooterpanel.h"
+#include "vhybridbutton.h"
+#include "vdropdownmenu.h"
+#include "vflyoutmenu.h"
+#include "uigamedata.h"
 #include "vdownloadcampaign.h"
 #include "gameui_util.h"
 
-#include "vgui/ISurface.h"
-#include "vgui/IBorder.h"
-#include "vgui_controls/Label.h"
-#include "vgui_controls/Button.h"
-#include "vgui_controls/ImagePanel.h"
-#include "vgui/ILocalize.h"
-#include "VGenericConfirmation.h"
-#include "VGameSettings.h"
+#include "vgui/isurface.h"
+#include "vgui/iborder.h"
+#include "vgui_controls/label.h"
+#include "vgui_controls/button.h"
+#include "vgui_controls/imagepanel.h"
+#include "vgui/ilocalize.h"
+#include "vgenericconfirmation.h"
+#include "vgamesettings.h"
 #include "vgetlegacydata.h"
 
 #include "fmtstr.h"
@@ -702,16 +702,21 @@ void FoundGameListItem::OnKeyCodePressed( KeyCode code )
 	switch( GetBaseButtonCode( code ) )
 	{
 	case KEY_XBUTTON_A:
+	case STEAMCONTROLLER_A:
 	case KEY_ENTER:
 		CmdJoinGame();
 		break;
 	case KEY_XBUTTON_Y:
+	case STEAMCONTROLLER_Y:
 		CmdViewGamercard();
 		break;
 
 	case KEY_XSTICK1_RIGHT:
 	case KEY_XSTICK2_RIGHT:
 	case KEY_XBUTTON_RIGHT:
+	case STEAMCONTROLLER_DPAD_RIGHT:
+	case STEAMCONTROLLER_LEFT_PAD_RIGHT:
+	case STEAMCONTROLLER_RIGHT_PAD_RIGHT:
 	case KEY_RIGHT:
 		if( m_pListCtrlr->NavigateRight() )
 		{
@@ -723,6 +728,9 @@ void FoundGameListItem::OnKeyCodePressed( KeyCode code )
 	case KEY_XSTICK1_LEFT:
 	case KEY_XSTICK2_LEFT:
 	case KEY_XBUTTON_LEFT:
+	case STEAMCONTROLLER_DPAD_LEFT:
+	case STEAMCONTROLLER_LEFT_PAD_LEFT:
+	case STEAMCONTROLLER_RIGHT_PAD_LEFT:
 	case KEY_LEFT:
 		if( m_pListCtrlr->NavigateLeft() )
 		{
@@ -1162,6 +1170,7 @@ void FoundGames::OnKeyCodePressed( KeyCode code )
 	switch( GetBaseButtonCode( code ) )
 	{
 	case KEY_XBUTTON_X:
+	case STEAMCONTROLLER_X:
 		OnCommand( "CreateGame" );
 		break;
 

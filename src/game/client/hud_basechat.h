@@ -12,11 +12,11 @@
 #endif
 
 #include "hudelement.h"
-#include <vgui_controls/Panel.h>
+#include <vgui_controls/panel.h>
 #include "vgui_basepanel.h"
 #include "vgui_controls/frame.h"
-#include <vgui_controls/TextEntry.h>
-#include <vgui_controls/RichText.h>
+#include <vgui_controls/textentry.h>
+#include <vgui_controls/richtext.h>
 #include <vgui_controls/button.h>
 #include <vgui_controls/checkbutton.h>
 
@@ -170,7 +170,7 @@ public:
 	CHudChatHistory( vgui::Panel *pParent, const char *panelName );
 
 	virtual void	ApplySchemeSettings(vgui::IScheme *pScheme);
-	virtual void	ApplySettings(KeyValues *inResourceData);
+	virtual void	ApplySettings( KeyValues *inResourceData );
 	virtual void Paint();
 };
 
@@ -236,7 +236,6 @@ public:
 	
 	virtual void	StartMessageMode( int iMessageModeType );
 	virtual void	StopMessageMode( bool bFade = true );
-	int				GetMessageMode() { return m_nMessageMode; }
 	void			Send( void );
 
 	virtual void	ApplySchemeSettings(vgui::IScheme *pScheme);
@@ -255,7 +254,7 @@ public:
 
 	CHudChatHistory			*GetChatHistory();
 
-	virtual void			FadeChatHistory();
+	void					FadeChatHistory();
 	float					m_flHistoryFadeTime;
 	float					m_flHistoryIdleTime;
 

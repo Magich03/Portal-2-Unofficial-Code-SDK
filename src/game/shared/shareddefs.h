@@ -13,6 +13,7 @@
 
 #include "bittools.h"
 
+
 #define TICK_INTERVAL			(gpGlobals->interval_per_tick)
 
 
@@ -21,15 +22,12 @@
 #define ROUND_TO_TICKS( t )		( TICK_INTERVAL * TIME_TO_TICKS( t ) )
 #define TICK_NEVER_THINK		(-1)
 
-
+#if defined( TF_DLL )
+#define ANIMATION_CYCLE_BITS		10
+#else
 #define ANIMATION_CYCLE_BITS		15
-
+#endif
 #define ANIMATION_CYCLE_MINFRAC		(1.0f / (1<<ANIMATION_CYCLE_BITS))
-
-// Matching the high level concept is significantly better than other criteria
-// FIXME:  Could do this in the script file by making it required and bumping up weighting there instead...
-#define CONCEPT_WEIGHT 5.0f
-
 
 
 // Each mod defines these for itself.
@@ -95,9 +93,11 @@ public:
 
 #define MAX_CLIMB_SPEED		200
 
-
+#if defined(TF_DLL) || defined(TF_CLIENT_DLL)
+	#define TIME_TO_DUCK_MSECS		200
+#else
 	#define TIME_TO_DUCK_MSECS		400
- 
+#endif 
 #define TIME_TO_UNDUCK_MSECS		200
 
 inline float FractionDucked( int msecs )
@@ -118,7 +118,6 @@ inline float FractionUnDucked( int msecs )
 #define MAX_ITEMS				5	// hard coded item types
 
 #define WEAPON_NOCLIP			-1	// clip sizes set to this tell the weapon it doesn't use a clip
-#define WEAPON_IS_ONTARGET		0x40
 
 #define	MAX_AMMO_TYPES	32		// ???
 #define MAX_AMMO_SLOTS  32		// not really slots
@@ -173,9 +172,11 @@ inline float FractionUnDucked( int msecs )
 //You might be wondering why these aren't multiple of 2. Well the reason is that if servers decide to have HLTV or Replay enabled we need the extra slot.
 //This is ok since MAX_PLAYERS is used for code specific things like arrays and loops, but it doesn't really means that this is the max number of players allowed
 //Since this is decided by the gamerules (and it can be whatever number as long as its less than MAX_PLAYERS).
-
+#if defined( CSTRIKE_DLL )
+	#define MAX_PLAYERS				65  // Absolute max players supported
+#else
 	#define MAX_PLAYERS				33  // Absolute max players supported
-
+#endif
 
 #define MAX_PLACE_NAME_LENGTH		18
 
@@ -449,6 +450,7 @@ typedef enum
 #define COLOR_YELLOW	Color(255, 178, 0, 255)
 #define COLOR_GREEN		Color(153, 255, 153, 255)
 #define COLOR_GREY		Color(204, 204, 204, 255)
+#define COLOR_WHITE		Color(255, 255, 255, 255)
 
 // All NPCs need this data
 enum
@@ -710,10 +712,9 @@ struct ModelScale
 };
 
 #include "soundflags.h"
+#include "soundemittersystem/isoundemittersystembase.h"
 
 struct CSoundParameters;
-typedef unsigned int HSOUNDSCRIPTHASH;
-#define SOUNDEMITTER_INVALID_HASH	(HSOUNDSCRIPTHASH)-1
 //-----------------------------------------------------------------------------
 // Purpose: Aggregates and sets default parameters for EmitSound function calls
 //-----------------------------------------------------------------------------
@@ -755,7 +756,7 @@ struct EmitSound_t
 	bool						m_bWarnOnDirectWaveReference;
 	int							m_nSpeakerEntity;
 	mutable CUtlVector< Vector >	m_UtlVecSoundOrigin;  ///< Actual sound origin(s) (can be multiple if sound routed through speaker entity(ies) )
-	mutable HSOUNDSCRIPTHASH		m_hSoundScriptHash;
+	mutable HSOUNDSCRIPTHASH	m_hSoundScriptHash;
 	int							m_nSoundEntryVersion;
 };
 
@@ -819,7 +820,19 @@ enum
 //-----------------------------------------------------------------------------
 // Commentary Mode
 //-----------------------------------------------------------------------------
+#if defined(TF_DLL) || defined(TF_CLIENT_DLL)
+#define GAME_HAS_NO_USE_KEY
 
+//-----------------------------------------------------------------------------
+// Multiplayer overrides
+//-----------------------------------------------------------------------------
+#if defined( SPROP_COORD )
+#undef SPROP_COORD
+#endif
+
+#define SPROP_COORD SPROP_COORD_MP
+
+#endif
 
 //-----------------------------------------------------------------------------
 // Cell origin values
@@ -831,7 +844,7 @@ enum
 
 // The player's method of starting / stopping commentary
 #ifdef GAME_HAS_NO_USE_KEY
-#define COMMENTARY_BUTTONS		(IN_ATTACK | IN_ATTACK2 | IN_USE)
+	#define COMMENTARY_BUTTONS		(IN_ATTACK | IN_ATTACK2 | IN_USE)
 #else
 	#ifdef PORTAL2
 		#define COMMENTARY_BUTTONS	(IN_USE | IN_REMOTE_VIEW)
@@ -845,9 +858,13 @@ bool IsHeadTrackingEnabled();
 // If this is defined, all of the scopeguard objects are NULL'd out to reduce overhead
 // #define SPLIT_SCREEN_STUBS
 
-// We may need splitscreen support in coop for personal testing - Wonderland_War
-#if defined ( PORTAL2 )
-	// FIXME: Change to 2 once we're ready, getting too many asserts with this set to 2.
+#if defined(TF_DLL) || defined(TF_CLIENT_DLL)
+	#if defined( SPLIT_SCREEN_STUBS )
+		#define MAX_SPLITSCREEN_PLAYERS 1
+	#else
+		#define MAX_SPLITSCREEN_PLAYERS 2
+	#endif
+#elif defined( PORTAL2 )
 	#define MAX_SPLITSCREEN_PLAYERS 2
 #else
 	#define MAX_SPLITSCREEN_PLAYERS 1
@@ -906,6 +923,10 @@ enum Class_T
 	LAST_SHARED_ENTITY_CLASS,
 };
 
+// Factions
+#define FACTION_NONE				0					// Not assigned a faction.  Entities not assigned a faction will not do faction tests.
+#define LAST_SHARED_FACTION			(FACTION_NONE)
+#define NUM_SHARED_FACTIONS			(FACTION_NONE + 1)
 
 enum ModelScaleType_t
 {
@@ -913,9 +934,30 @@ enum ModelScaleType_t
 	NONHIERARCHICAL_MODEL_SCALE
 };
 
-// Factions
-#define FACTION_NONE				0					// Not assigned a faction.  Entities not assigned a faction will not do faction tests.
-#define LAST_SHARED_FACTION			(FACTION_NONE)
-#define NUM_SHARED_FACTIONS			(FACTION_NONE + 1)
+//-----------------------------------------------------------------------------
+// Econ Item testing
+//-----------------------------------------------------------------------------
+enum testitem_itemtypes_t
+{
+	TI_TYPE_UNKNOWN = -1,
+
+	TI_TYPE_WEAPON = 0,
+	TI_TYPE_HEADGEAR,
+	TI_TYPE_MISC1,
+	TI_TYPE_MISC2,
+
+	TI_TYPE_COUNT,
+};
+#define TESTITEM_DEFINITIONS_BEGIN_AT		30000
+
+
+//-----------------------------------------------------------------------------
+// Generic activity lookup support
+//-----------------------------------------------------------------------------
+enum
+{
+	kActivityLookup_Unknown = -2,			// hasn't been searched for
+	kActivityLookup_Missing = -1,			// has been searched for but wasn't found
+};
 
 #endif // SHAREDDEFS_H

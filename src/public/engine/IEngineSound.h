@@ -18,8 +18,9 @@
 #include "soundflags.h"
 #include "irecipientfilter.h"
 #include "utlvector.h"
-#include "engine/SndInfo.h"
-#include "SoundEmitterSystem/isoundemittersystembase.h"
+#include "engine/sndinfo.h"
+#include "soundemittersystem/isoundemittersystembase.h"
+
 
 //-----------------------------------------------------------------------------
 // forward declaration
@@ -124,6 +125,9 @@ public:
 	
 	virtual float	GetElapsedTimeByGuid( int guid ) = 0;
 
+#if defined( _GAMECONSOLE )
+	virtual void	UnloadSound( const char *pSample ) = 0;
+#endif
 };
 
 

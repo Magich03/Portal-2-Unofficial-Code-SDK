@@ -16,6 +16,7 @@
 #include "interface.h"
 #include "materialsystem/imaterialsystem.h"
 #include "const.h"
+#include "mathlib/vertexcolor.h"
 #include "tier1/refcount.h"
 
 
@@ -26,9 +27,9 @@ class CViewSetup;
 class CEngineSprite;
 class IClientEntity;
 class IMaterial;
-class IMatRenderContext;
 struct model_t;
 class IClientRenderable;
+class IMatRenderContext;
 
 
 //-----------------------------------------------------------------------------
@@ -61,6 +62,13 @@ enum
 	MAX_MAT_SORT_GROUPS
 };
 
+static const char* s_pMatSortGroupsString[] =
+{
+	"Sort: Abovewater",
+	"Sort: Underwater",
+	"Sort: IntersectsWater",
+	"Sort: WaterSurface",
+};
 
 typedef VPlane Frustum[FRUSTUM_NUMPLANES];
 
@@ -146,15 +154,16 @@ struct VisOverrideData_t
 {
 	Vector		m_vecVisOrigin;					// The point to to use as the viewpoint for area portal backface cull checks.
 	float		m_fDistToAreaPortalTolerance;	// The distance from an area portal before using the full screen as the viewable portion.
-	// Retail Portal 2 engine reads these too (struct is 96 bytes there). Without them
-	// the engine trims portal views with garbage and leaves large areas unrendered.
-	Vector		m_vPortalCorners[4] = {};		// corners of the portal being looked through (shrink the frustum)
-	bool		m_bTrimFrustumToPortalCorners = false;
-	Vector		m_vPortalOrigin = Vector( 0, 0, 0 );
-	Vector		m_vPortalForward = Vector( 0, 0, 0 );
-	float		m_flPortalRadius = 0.0f;
+
+	// PORTAL2-specific
+	Vector		m_vPortalCorners[4];			// When rendering a portal view, these are the 4 corners of the portal you are looking through (used to shrink the frustum)
+	bool		m_bTrimFrustumToPortalCorners;
+
+	Vector		m_vPortalOrigin;
+	Vector		m_vPortalForward;
+	float		m_flPortalRadius;
+	
 };
-COMPILE_TIME_ASSERT( sizeof( VisOverrideData_t ) == 96 );
 
 
 //-----------------------------------------------------------------------------
@@ -202,16 +211,18 @@ enum DrawBrushModelMode_t
 	DBM_DRAW_TRANSLUCENT_ONLY,
 };
 
+
 //-----------------------------------------------------------------------------
-// Brush model instance rendering state (IVRenderView::DrawBrushModelArray)
+// Brush model instance rendering state
 //-----------------------------------------------------------------------------
 struct BrushArrayInstanceData_t
 {
-	matrix3x4a_t *m_pBrushToWorld;
-	const model_t *m_pBrushModel;
+	matrix3x4a_t *m_pBrushToWorld;			// NOTE: Not inlined because it has alignment restrictions; this way the instance struct size can change without memory penalty
+	const model_t *m_pBrushModel;			// NOTE: Only the first two fields are used when rendering shadows
 	Vector4D m_DiffuseModulation;
 	ShaderStencilState_t *m_pStencilState;
 };
+
 
 class IVRenderView
 {
@@ -225,7 +236,7 @@ public:
 		model_t *model, 
 		const Vector& origin, 
 		const QAngle& angles, 
-		bool sort ) = 0;
+		bool bUnused ) = 0;
 	
 	// Draw brush model that has no origin/angles change ( uses identity transform )
 	// FIXME, Material proxy IClientEntity *baseentity is unused right now, use DrawBrushModel for brushes with
@@ -259,7 +270,7 @@ public:
 
 	virtual void			BuildWorldLists( IWorldRenderList *pList, WorldListInfo_t* pInfo, int iForceFViewLeaf, const VisOverrideData_t* pVisData = NULL, bool bShadowDepth = false, float *pReflectionWaterHeight = NULL ) = 0;
 	virtual void			DrawWorldLists( IMatRenderContext *pRenderContext, IWorldRenderList *pList, unsigned long flags, float waterZAdjust ) = 0;
-	virtual void			GetWorldListIndicesInfo( WorldListIndicesInfo_t *pIndicesInfoOut, IWorldRenderList *pList, unsigned long nFlags ) = 0;
+	virtual void			GetWorldListIndicesInfo( WorldListIndicesInfo_t * pIndicesInfoOut, IWorldRenderList *pList, unsigned long nFlags ) = 0;
 
 	// Optimization for top view
 	virtual void			DrawTopView( bool enable ) = 0;
@@ -338,21 +349,20 @@ public:
 	//replaces the current view frustum with a rhyming replacement of your choice
 	virtual void			OverrideViewFrustum( Frustum custom ) = 0;
 
-	virtual void			DrawBrushModelShadowDepth( IClientEntity *baseentity, model_t *model, const Vector& origin, const QAngle& angles, bool bSort ) = 0;
+	virtual void			DrawBrushModelShadowDepth( IClientEntity *baseentity, model_t *model, const Vector& origin, const QAngle& angles, bool bUnused ) = 0;
 	virtual void			UpdateBrushModelLightmap( model_t *model, IClientRenderable *pRenderable ) = 0;
 	virtual void			BeginUpdateLightmaps( void ) = 0;
-	virtual void			EndUpdateLightmaps( void ) = 0;
+	virtual void			EndUpdateLightmaps() = 0;
 	virtual void			OLD_SetOffCenterProjectionMatrix( float fov, float zNear, float zFar, float flAspectRatio, float flBottom, float flTop, float flLeft, float flRight ) = 0;
 	virtual void			OLD_SetProjectionMatrixOrtho( float left, float top, float right, float bottom, float zNear, float zFar ) = 0;
 	virtual void			Push3DView( IMatRenderContext *pRenderContext, const CViewSetup &view, int nFlags, ITexture* pRenderTarget, Frustum frustumPlanes, ITexture* pDepthTexture ) = 0;
 	virtual void			GetMatricesForView( const CViewSetup &view, VMatrix *pWorldToView, VMatrix *pViewToProjection, VMatrix *pWorldToProjection, VMatrix *pWorldToPixels ) = 0;
-	// Draws all, or only the opaque / translucent surfaces, of a brush model.
 	virtual void			DrawBrushModelEx( IClientEntity *baseentity, model_t *model, const Vector& origin, const QAngle& angles, DrawBrushModelMode_t mode ) = 0;
 
 	virtual bool			DoesBrushModelNeedPowerOf2Framebuffer( const model_t *model ) = 0;
 
-	// Draws an array of brush models (model type flags, i.e. STUDIO_SHADOWDEPTHTEXTURE)
-	virtual void			DrawBrushModelArray( IMatRenderContext *pContext, int nCount, const BrushArrayInstanceData_t *pInstanceData, int nModelTypeFlags ) = 0;
+	// draw an array of brush models (see model_types.h for the model type flags, i.e. STUDIO_SHADOWDEPTHTEXTURE)
+	virtual void			DrawBrushModelArray( IMatRenderContext* pContext, int nCount, const BrushArrayInstanceData_t *pInstanceData, int nModelTypeFlags ) = 0;
 };
 
 // change this when the new version is incompatable with the old

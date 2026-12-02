@@ -12,7 +12,7 @@
 #endif
 
 
-#include "BaseAnimatingOverlay.h"
+#include "baseanimatingoverlay.h"
 #include "utlvector.h"
 #include "utlrbtree.h"
 #include "sceneentity_shared.h"
@@ -253,8 +253,7 @@ private:
 public:
 	void DoBodyLean( void );
 
-	virtual void Teleport( const Vector *newPosition, const QAngle *newAngles, const Vector *newVelocity, bool bUseSlowHighAccuracyContacts = false );
-
+	virtual void Teleport( const Vector *newPosition, const QAngle *newAngles, const Vector *newVelocity, bool bUseSlowHighAccuracyContacts = true );
 
 #ifdef HL2_DLL
 	Vector m_vecPrevOrigin;

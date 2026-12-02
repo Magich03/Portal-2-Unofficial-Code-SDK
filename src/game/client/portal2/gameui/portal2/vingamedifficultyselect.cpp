@@ -4,12 +4,12 @@
 //
 //=====================================================================================//
 
-#include "VInGameDifficultySelect.h"
-#include "VFooterPanel.h"
-#include "EngineInterface.h"
+#include "vingamedifficultyselect.h"
+#include "vfooterpanel.h"
+#include "engineinterface.h"
 #include "gameui_util.h"
-#include "VHybridButton.h"
-#include "vgui/ILocalize.h"
+#include "vhybridbutton.h"
+#include "vgui/ilocalize.h"
 #include "gameui_util.h"
 
 // memdbgon must be the last include file in a .cpp file!!!

@@ -5,13 +5,13 @@
 //=======================================================================================//
 
 #include "vsoundtest.h"
-#include "VFooterPanel.h"
-#include "VHybridButton.h"
-#include "EngineInterface.h"
-#include "IGameUIFuncs.h"
+#include "vfooterpanel.h"
+#include "vhybridbutton.h"
+#include "engineinterface.h"
+#include "igameuifuncs.h"
 #include "gameui_util.h"
-#include "vgui/ISurface.h"
-#include "VGenericConfirmation.h"
+#include "vgui/isurface.h"
+#include "vgenericconfirmation.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -61,6 +61,7 @@ void CSoundTest::OnKeyCodePressed( KeyCode code )
 	switch ( GetBaseButtonCode( code ) )
 	{
 	case KEY_XBUTTON_B:
+	case STEAMCONTROLLER_B:
 		BaseClass::OnKeyCodePressed( code );
 		break;
 

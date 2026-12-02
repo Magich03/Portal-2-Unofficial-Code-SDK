@@ -9,17 +9,17 @@
 #include <cdll_client_int.h>
 #include <globalvars_base.h>
 #include <cdll_util.h>
-#include <KeyValues.h>
+#include <keyvalues.h>
 
 #include "spectatorgui.h"
 
-#include <vgui/IScheme.h>
-#include <vgui/ILocalize.h>
-#include <vgui/ISurface.h>
-#include <vgui/IPanel.h>
-#include <vgui_controls/ImageList.h>
-#include <vgui_controls/MenuItem.h>
-#include <vgui_controls/TextImage.h>
+#include <vgui/ischeme.h>
+#include <vgui/ilocalize.h>
+#include <vgui/isurface.h>
+#include <vgui/ipanel.h>
+#include <vgui_controls/imagelist.h>
+#include <vgui_controls/menuitem.h>
+#include <vgui_controls/textimage.h>
 
 #include <stdio.h> // _snprintf define
 
@@ -30,11 +30,11 @@
 #include "replaycamera.h"
 #endif
 
-#include <vgui_controls/TextEntry.h>
-#include <vgui_controls/Panel.h>
-#include <vgui_controls/ImagePanel.h>
-#include <vgui_controls/Menu.h>
-#include "IGameUIFuncs.h" // for key bindings
+#include <vgui_controls/textentry.h>
+#include <vgui_controls/panel.h>
+#include <vgui_controls/imagepanel.h>
+#include <vgui_controls/menu.h>
+#include "igameuifuncs.h" // for key bindings
 #include <imapoverview.h>
 #include <shareddefs.h>
 #include <igameresources.h>
@@ -42,9 +42,7 @@
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
-#ifndef _XBOX
 extern IGameUIFuncs *gameuifuncs; // for key binding details
-#endif
 
 // void DuckMessage(const char *str); // from vgui_teamfortressviewport.cpp
 
@@ -280,7 +278,7 @@ void CSpectatorMenu::ShowPanel(bool bShow)
 	
 #if defined( REPLAY_ENABLED )
 	 if ( (g_bEngineIsHLTV && HLTVCamera()->IsPVSLocked()) ||
-		  (false && ReplayCamera()->IsPVSLocked()) )
+		  (engine->IsReplay() && ReplayCamera()->IsPVSLocked()) )
 #else
 	if ( g_bEngineIsHLTV && HLTVCamera()->IsPVSLocked() )
 #endif
@@ -611,7 +609,7 @@ void CSpectatorGUI::Update()
 		int iHealth = gr->GetHealth( playernum );
 		if ( iHealth > 0  && gr->IsAlive(playernum) )
 		{
-			_snwprintf( health, sizeof( health ), L"%i", iHealth );
+			Q_snwprintf( health, sizeof( health ), L"%i", iHealth );
 			g_pVGuiLocalize->ConstructString( playerText, sizeof( playerText ), g_pVGuiLocalize->Find( "#Spec_PlayerItem_Team" ), 2, playerName,  health );
 		}
 		else
@@ -641,7 +639,7 @@ void CSpectatorGUI::Update()
 		g_pVGuiLocalize->ConvertANSIToUnicode(tempstr,szTitleLabel,sizeof(szTitleLabel));
 	}
 #if defined( REPLAY_ENABLED )
-	else if ( false )
+	else if ( engine->IsReplay() )
 	{
 		// set spectator number and Replay title
 		Q_snprintf(tempstr,sizeof(tempstr),"Spectators : %d", ReplayCamera()->GetNumSpectators() );
@@ -672,11 +670,11 @@ void CSpectatorGUI::Update()
 //-----------------------------------------------------------------------------
 void CSpectatorGUI::UpdateTimer()
 {
-	wchar_t szText[ 63 ];
+	wchar_t szText[ 64 ];
 
 	int timer = 0;
 
-	_snwprintf ( szText, sizeof( szText ), L"%d:%02d\n", (timer / 60), (timer % 60) );
+	Q_snwprintf ( szText, sizeof( szText ), L"%d:%02d\n", (timer / 60), (timer % 60) );
 
 	szText[63] = 0;
 
@@ -719,7 +717,7 @@ CON_COMMAND_F( spec_next, "Spectate next player", FCVAR_CLIENTCMD_CAN_EXECUTE )
 		}
 	}
 #if defined( REPLAY_ENABLED )
-	else if ( false )
+	else if ( engine->IsReplay() )
 	{
 		// handle the command clientside
 		if ( !ReplayCamera()->IsPVSLocked() )
@@ -750,7 +748,7 @@ CON_COMMAND_F( spec_prev, "Spectate previous player", FCVAR_CLIENTCMD_CAN_EXECUT
 		}
 	}
 #if defined( REPLAY_ENABLED )
-	else if ( false )
+	else if ( engine->IsReplay() )
 	{
 		// handle the command clientside
 		if ( !ReplayCamera()->IsPVSLocked() )
@@ -806,7 +804,7 @@ CON_COMMAND_F( spec_mode, "Set spectator mode", FCVAR_CLIENTCMD_CAN_EXECUTE )
 		HLTVCamera()->SetAutoDirector( false );
 	}
 #if defined( REPLAY_ENABLED )
-	else if ( false )
+	else if ( engine->IsReplay() )
 	{
 		if ( ReplayCamera()->IsPVSLocked() )
 		{
@@ -866,7 +864,7 @@ CON_COMMAND_F( spec_player, "Spectate player by name", FCVAR_CLIENTCMD_CAN_EXECU
 		}
 	}
 #if defined( REPLAY_ENABLED )
-	else if ( false )
+	else if ( engine->IsReplay() )
 	{
 		// we can only switch primary spectator targets is PVS isnt locked by auto-director
 		if ( !ReplayCamera()->IsPVSLocked() )

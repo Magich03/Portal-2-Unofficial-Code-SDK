@@ -1,4 +1,4 @@
-//===== Copyright © 1996-2005, Valve Corporation, All rights reserved. ======//
+//===== Copyright (c) 1996-2005, Valve Corporation, All rights reserved. ======//
 //
 // Purpose: 
 //
@@ -12,11 +12,12 @@
 
 #include "tier0/platform.h"
 #include "tier0/platwindow.h"
-#include "appframework/IAppSystem.h"
-#include "inputsystem/InputEnums.h"
-#include "inputsystem/ButtonCode.h"
-#include "inputsystem/AnalogCode.h"
-
+#include "appframework/iappsystem.h"
+#include "inputsystem/inputenums.h"
+#include "inputsystem/buttoncode.h"
+#include "inputsystem/analogcode.h"
+#include "steam/isteamcontroller.h"
+#include "mathlib/mathlib.h"
 
 ///-----------------------------------------------------------------------------
 /// A handle to a cursor icon
@@ -48,6 +49,11 @@ enum InputStandardCursor_t
 	INPUT_CURSOR_COUNT
 };
 
+#ifdef _PS3
+#include "cell/pad.h"
+typedef bool (*BCellPadDataHook_t)( CellPadData &data );
+typedef bool (*BCellPadNoDataHook_t)();
+#endif
 
 ///-----------------------------------------------------------------------------
 /// Main interface for input. This is a low-level interface, creating an
@@ -160,30 +166,46 @@ public:
 
 	/// Sets the cursor icon
 	virtual void SetCursorIcon( InputCursorHandle_t hCursor ) = 0;
-
+	
 	/// Gets the cursor position
 	virtual void GetCursorPosition( int *pX, int *pY ) = 0;
 
 	/// Mouse capture
 	virtual void EnableMouseCapture( PlatWindow_t hWnd ) = 0;
 	virtual void DisableMouseCapture() = 0;
-
-	// Mouse/Joystick cursor visibility, tell inputsystem when we hide stuff rather than querying the OS which is expensive on OSX
+	
+	// Mouse visibility, tell inputsystem when we hide stuff rather than querying the OS which is expensive on OSX
 	virtual void SetMouseCursorVisible( bool bVisible ) = 0;
 
-	// Reset the current cursor icon.  Used to reset the icon in the case of alt+tabs where the cursor has been forced to a different
-	// icon because it was outside of the client rect during the reload.
+#ifdef _PS3
+	virtual void SetPS3CellPadDataHook( BCellPadDataHook_t hookFunc ) = 0;
+	virtual void SetPS3CellPadNoDataHook( BCellPadNoDataHook_t hookFunc ) = 0;
+
+	virtual void SetPS3StartButtonIdentificationMode() = 0;
+#endif
+
+#ifdef LINUX
+	virtual void DisableHardwareCursor( void ) = 0;
+	virtual void EnableHardwareCursor( void ) = 0;
+#endif
+	
+	/// Reset the current cursor icon.  Used to reset the icon in the case of alt+tabs where the cursor has been forced to a different
+	/// icon because it was outside of the client rect during the reload.
 	virtual void ResetCursorIcon() = 0;
 
 	// read and clear accumulated raw input values
 	virtual void GetRawMouseAccumulators( int& accumX, int& accumY ) = 0;
 
-	// Steam controllers
 	virtual uint32 GetNumSteamControllersConnected() = 0;
-
-	// The retail engine's Steam controller update replaced the remaining
-	// methods (from slot 52) with a newer set that this SDK does not declare
-	// yet; nothing here may be called beyond this point.
+	virtual bool IsSteamControllerActive() = 0;
+	virtual bool IsSteamControllerConnected() = 0;
+	virtual void PulseHapticOnSteamController( uint32 nControllerIndex, ESteamControllerPad ePad, unsigned short durationMicroSec ) = 0;
+//	virtual bool GetControllerStateForSlot( int nSlot, SteamControllerState_t *pState ) = 0;
+	virtual int GetSteamControllerIndexForSlot( int nSlot ) = 0;
+	virtual int GetControllerTypeForSlot( int nSlot ) = 0;
+	virtual bool GetRadialMenuStickValues( int nSlot, float &fX, float &fY )=0;
+	virtual void ActivateSteamControllerActionSetForSlot( uint64 nSlot, GameActionSet_t eActionSet ) = 0;
+	virtual ControllerActionSetHandle_t GetActionSetHandle( GameActionSet_t eActionSet ) = 0;
 };
 
 DECLARE_TIER2_INTERFACE( IInputSystem, g_pInputSystem );

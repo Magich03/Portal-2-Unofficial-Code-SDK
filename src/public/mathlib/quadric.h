@@ -110,20 +110,7 @@ public:
 		float flArea = 0.5f * vNormal.NormalizeInPlace();
 		flArea = MAX(flMinArea, flArea);
 		float flDist = -DotProduct(vNormal, v0);
-		// Preserve the compiled SDK triangle path's multiplication order.
-		// Regrouping these products changes optimal simplification positions.
-		float scale2 = flArea * 2.0f;
-		float scaledY = vNormal.y * scale2, scaledZ = vNormal.z * scale2;
-		m_coefficients[0] = (vNormal.x * vNormal.x) * flArea;
-		m_coefficients[1] = scaledY * vNormal.x;
-		m_coefficients[2] = scaledZ * vNormal.x;
-		m_coefficients[3] = (scale2 * vNormal.x) * flDist;
-		m_coefficients[4] = (vNormal.y * vNormal.y) * flArea;
-		m_coefficients[5] = (vNormal.z * vNormal.y) * scale2;
-		m_coefficients[6] = scaledY * flDist;
-		m_coefficients[7] = (vNormal.z * vNormal.z) * flArea;
-		m_coefficients[8] = scaledZ * flDist;
-		m_coefficients[9] = (flDist * flDist) * flArea;
+		InitFromPlane( vNormal, flDist, flArea );
 	}
 
 	// this evaluates the error at a point in space

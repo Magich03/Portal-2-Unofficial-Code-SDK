@@ -125,7 +125,18 @@ public:
 	//needs to be called after xaudio is initialized
 	virtual bool HookXAudio( void ) = 0;
 #endif
+#elif defined( LINUX )
+	// Sets the SDL device that Bink will decode to
+	virtual bool SetSDLDevice( int frequency, uint16 format, int nchannels ) = 0;
+
+	// Called to mix in Bink audio. Returns true if audio was mixed in, false otherwise.
+	virtual bool SDLMixerAudioCallback( void *stream, int len ) = 0;
 #endif
+
+#if defined( _PS3 )
+	virtual bool SetPS3SoundDevice( int nChannelCount ) = 0;
+#endif // _PS3
+
 	// Pause and unpause the movie playback
 	virtual void Pause( BIKMaterial_t hMaterial ) = 0;
 	virtual void Unpause( BIKMaterial_t hMaterial ) = 0;

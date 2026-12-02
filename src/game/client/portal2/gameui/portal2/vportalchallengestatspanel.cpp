@@ -6,7 +6,7 @@
 #include "cbase.h"
 
 #include "vportalchallengestatspanel.h"
-#include <vgui_controls/Label.h>
+#include <vgui_controls/label.h>
 #include <vgui/isurface.h>
 
 

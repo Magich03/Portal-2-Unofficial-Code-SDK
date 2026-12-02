@@ -6,7 +6,7 @@
 
 #include <vgui_controls/tgaimagepanel.h>
 #include "bitmap/tgaloader.h"
-#include "vgui/ISurface.h"
+#include "vgui/isurface.h"
 #include <keyvalues.h>
 #include "tier1/fmtstr.h"
 
@@ -29,6 +29,11 @@ CTGAImagePanel::CTGAImagePanel( vgui::Panel *parent, const char *name ) : BaseCl
 CTGAImagePanel::~CTGAImagePanel()
 {
 	// release the texture memory
+	if ( vgui::surface() && m_iTextureID != -1 )
+	{
+		vgui::surface()->DestroyTextureID( m_iTextureID );
+		m_iTextureID = -1;
+	}
 }
 
 void CTGAImagePanel::SetTGAFilename( const char *filename )
@@ -78,7 +83,7 @@ void CTGAImagePanel::Paint()
 	{
 		m_bLoadedTexture = true;
 		// get a texture id, if we haven't already
-		if ( m_iTextureID < 0 )
+		if ( m_iTextureID == -1 )
 		{
 			m_iTextureID = vgui::surface()->CreateNewTextureID( true );
 

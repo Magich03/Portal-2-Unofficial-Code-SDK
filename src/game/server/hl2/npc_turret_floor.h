@@ -197,7 +197,8 @@ protected:
 	bool	UpdateFacing( void );
 	void	DryFire( void );
 	void	UpdateMuzzleMatrix();
-	float	GetFireConeZTolerance() { return 28.0f; }
+
+	virtual float	GetFireConeZTolerance();
 
 protected:
 	matrix3x4_t m_muzzleToWorld;
@@ -233,7 +234,7 @@ protected:
 	CHandle<CSprite>		m_hEyeGlow;
 	CHandle<CBeam>			m_hLaser;
 	CHandle<CTurretTipController>	m_pMotionController;
-	CHandle<CParticleSystem>	m_hFizzleEffect;
+
 	Vector	m_vecEnemyLKP;
 
 	// physics influence
@@ -245,6 +246,7 @@ protected:
 	COutputEvent m_OnDeploy;
 	COutputEvent m_OnRetire;
 	COutputEvent m_OnTipped;
+	COutputEvent m_OnExplode;
 	COutputEvent m_OnPhysGunPickup;
 	COutputEvent m_OnPhysGunDrop;
 

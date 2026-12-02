@@ -1,34 +1,44 @@
-#ifndef PROP_WALL_PROJECTOR_H
-#define PROP_WALL_PROJECTOR_H
+//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
+//
+// Purpose: 
+//
+// $NoKeywords: $
+//=============================================================================//
+#ifndef PROPWALLPROJECTOR_H
+#define PROPWALLPROJECTOR_H
+#if defined ( COMPILER_MSVC )
+#pragma once
+#endif
 
 #include "baseprojector.h"
-#include "prop_tractorbeam.h"
-#include "projectedwallentity.h"
+#include "projectedwallentity.h"	// a list of these make up the projected walls
+#include "projected_entity_ambient_sound_proxy.h"
 
-#ifndef NO_PROJECTED_WALL
-
+// Fires out CProjectedWallEntitys from its initial position and angles. If these hit a portal,
+// it creates a new CProjectedWallEntity and fires it out the other side of a the linked portal.
 class CPropWallProjector : public CBaseProjector
 {
 public:
 	DECLARE_CLASS( CPropWallProjector, CBaseProjector );
 	DECLARE_DATADESC();
-    CPropWallProjector();
-    ~CPropWallProjector();
-    void Spawn();
-    void Precache();
-    void Project();
-    void Shutdown();
+
+	CPropWallProjector();
+	~CPropWallProjector();
+	
+	virtual void Spawn( void );
+	virtual void Precache( void );
+
+	virtual void Project();
+	virtual void Shutdown();
 
 protected:
-    CBaseProjectedEntity *CreateNewProjectedEntity();
+	virtual CBaseProjectedEntity *CreateNewProjectedEntity( void );
 
 private:
-    CSoundPatch *m_pAmbientSound;
-    CSoundPatch *m_pAmbientMusic;
-    CHandle<ProjectedEntityAmbientSoundProxy> m_hAmbientSoundProxy;
-    char s_AmbientBridgeMusic[64];
+	CSoundPatch* m_pAmbientSound;
+	CSoundPatch* m_pAmbientMusic;
+	CHandle< ProjectedEntityAmbientSoundProxy > m_hAmbientSoundProxy;
+	static char s_AmbientBridgeMusic[64];
 };
 
-#endif // NO_PROJECTED_WALL
-
-#endif // PROP_WALL_PROJECTOR_H
+#endif // PROPWALLPROJECTOR_H

@@ -358,7 +358,7 @@ float Studio_GetPoseParameter( const CStudioHdr *pStudioHdr, int iParameter, flo
 float Studio_SetPoseParameter( const CStudioHdr *pStudioHdr, int iParameter, float flValue, float &ctlValue );
 
 // converts a global 0..1 pose parameter into the local sequences blending value
-void Studio_LocalPoseParameter( const CStudioHdr *pStudioHdr, const float poseParameter[], mstudioseqdesc_t &seqdesc, int iSequence, int iLocalIndex, float &flSetting, int &index );
+int Studio_LocalPoseParameter( const CStudioHdr *pStudioHdr, const float poseParameter[], mstudioseqdesc_t &seqdesc, int iSequence, int iLocalIndex, float &flSetting );
 
 void Studio_SeqAnims( const CStudioHdr *pStudioHdr, mstudioseqdesc_t &seqdesc, int iSequence, const float poseParameter[], mstudioanimdesc_t *panim[4], float *weight );
 int Studio_MaxFrame( const CStudioHdr *pStudioHdr, int iSequence, const float poseParameter[] );
@@ -414,9 +414,9 @@ public:
 	// was constructor, but placement new is messy wrt memdebug - so cast & init instead
 	void			Init( const bonecacheparams_t &params, unsigned int size, short *pStudioToCached, short *pCachedToStudio, int cachedBoneCount );
 	
-	void			UpdateBones( const matrix3x4_t *pBoneToWorld, int numbones, float curtime );
+	void			UpdateBones( const matrix3x4a_t *pBoneToWorld, int numbones, float curtime );
 	matrix3x4a_t	*GetCachedBone( int studioIndex );
-	void			ReadCachedBones( matrix3x4_t *pBoneToWorld );
+	void			ReadCachedBones( matrix3x4a_t *pBoneToWorld );
 	void			ReadCachedBonePointers( matrix3x4_t **bones, int numbones );
 
 	bool			IsValid( float curtime, float dt = 0.1f );
@@ -444,7 +444,7 @@ CBoneCache *Studio_GetBoneCache( memhandle_t cacheHandle, bool bLock = false );
 void Studio_ReleaseBoneCache( memhandle_t cacheHandle );
 memhandle_t Studio_CreateBoneCache( bonecacheparams_t &params );
 void Studio_DestroyBoneCache( memhandle_t cacheHandle );
-void Studio_InvalidateBoneCache( memhandle_t cacheHandle );
+void Studio_InvalidateBoneCacheIfNotMatching( memhandle_t cacheHandle, float flTimeValid );
 
 // Given a ray, trace for an intersection with this studiomodel.  Get the array of bones from StudioSetupHitboxBones
 bool TraceToStudio( class IPhysicsSurfaceProps *pProps, const Ray_t& ray, CStudioHdr *pStudioHdr, mstudiohitboxset_t *set, matrix3x4_t **hitboxbones, int fContentsMask, const Vector &vecOrigin, float flScale, trace_t &trace );
@@ -473,53 +473,5 @@ void ComputeTwistBones(
 	const Quaternion &qBaseInv,
 	const float *pflWeights,
 	const Quaternion *pqTwistBinds );
-
-
-
-//-----------------------------------------------------------------------------
-// Find the non-linear transforms that fit a model with attachments to another model with attachments
-//-----------------------------------------------------------------------------
-
-class CAttachmentFit
-{
-public:
-	CAttachmentFit() {
-		m_bHasConverged = false;
-		m_localCenter.Init();
-		m_posError.Init();
-		m_bHasPosition = false;
-		m_scaleError.Init();
-		m_rotError = quat_identity;
-	};
-
-	void LocalTransform( const matrix3x4_t &matFollowBoneToWorld, matrix3x4_t &matLocalBoneToWorld );
-
-	int			m_nFollowBone;		// bone to follow, as taken from attachment matches
-	CUtlVector< int > m_nLocalAtt;	// index of local attachments
-	CUtlVector< int > m_nFollowAtt; // index of attachments that are being followed
-
-	bool		m_bHasConverged;	// solution for this bone converged
-	Vector		m_localCenter;		// idealized rotation center of attachments
-	Vector		m_posError;			// accumulated position error to add to transform
-	bool		m_bHasPosition;		// flag to not calc rotation/scale until position error has been estimated
-	Vector		m_scaleError;		// accumulated axis independant scale error (relative to 1)
-	Quaternion	m_rotError;			// accumulated rotation error
-};
-
-class CAttachmentFitter
-{
-public:
-	CAttachmentFitter( CStudioHdr *pStudioHdr, CStudioHdr *pFollowParent );
-	bool Converg( const matrix3x4_t *pFollowBoneToWorld, matrix3x4_t *pLocalBoneToWorld );
-	bool LocalTransform( int iBone, const matrix3x4_t *pFollowBoneToWorld, matrix3x4_t *pLocalBoneToWorld );
-	bool IsValid( void ) { return (m_pFits.Count() > 0); }
-
-private:
-	bool		m_bHasConverged;
-	CStudioHdr *m_pLocalHdr;
-	CStudioHdr *m_pFollowHdr;
-
-	CUtlVector< CAttachmentFit *> m_pFits; // indexed by bones
-};
 
 #endif // BONE_SETUP_H

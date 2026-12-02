@@ -4,18 +4,18 @@
 //
 //=======================================================================================//
 
-#include "VVideo.h"
-#include "VFooterPanel.h"
-#include "VDropDownMenu.h"
-#include "VSliderControl.h"
-#include "VHybridButton.h"
-#include "EngineInterface.h"
-#include "IGameUIFuncs.h"
+#include "vvideo.h"
+#include "vfooterpanel.h"
+#include "vdropdownmenu.h"
+#include "vslidercontrol.h"
+#include "vhybridbutton.h"
+#include "engineinterface.h"
+#include "igameuifuncs.h"
 #include "gameui_util.h"
-#include "vgui/ISurface.h"
+#include "vgui/isurface.h"
 #include "modes.h"
 #include "videocfg/videocfg.h"
-#include "VGenericConfirmation.h"
+#include "vgenericconfirmation.h"
 
 #include "materialsystem/materialsystem_config.h"
 
@@ -113,17 +113,8 @@ void Video::ApplySchemeSettings( vgui::IScheme *pScheme )
 
 	if ( m_drpSplitScreenDirection )
 	{
-		//const AspectRatioInfo_t &aspectRatioInfo = materials->GetAspectRatioInfo();
-		//bool bWidescreen = aspectRatioInfo.m_bIsWidescreen;
-
-		// Alternate method for checking for widescreen
-		// TODO: use materials->GetAspectRatioInfo() once IMaterialSystem has the Portal 2 declaration
-		int screenWide, screenTall;
-		surface()->GetScreenSize( screenWide, screenTall );
-
-		bool bWidescreen;
-		float aspectRatio = (float)screenWide/(float)screenTall;
-		bWidescreen = aspectRatio >= 1.5999f;
+		const AspectRatioInfo_t &aspectRatioInfo = materials->GetAspectRatioInfo();
+		bool bWidescreen = aspectRatioInfo.m_bIsWidescreen;
 
 		if ( !bWidescreen )
 		{
@@ -243,11 +234,7 @@ void Video::SetupState( bool bUseRecommendedSettings )
 		m_iResolutionHeight = config.m_VideoMode.m_Height;
 		m_iAspectRatio = GetScreenAspectMode( m_iResolutionWidth, m_iResolutionHeight );
 		m_bWindowed = config.Windowed();
-#if !defined( POSIX )
 		m_bNoBorder = config.NoWindowBorder();
-#else
-		m_bNoBorder = false;
-#endif
 		CGameUIConVarRef mat_powersavingsmode( "mat_powersavingsmode" );
 		m_nPowerSavingsMode = clamp( mat_powersavingsmode.GetInt(), 0, 1 );
 	}
@@ -257,11 +244,7 @@ void Video::SetupState( bool bUseRecommendedSettings )
 		m_iResolutionHeight = m_iRecommendedResolutionHeight;
 		m_iAspectRatio = m_iRecommendedAspectRatio;
 		m_bWindowed = m_bRecommendedWindowed;
-#if !defined( POSIX )
 		m_bNoBorder = m_bRecommendedNoBorder;
-#else
-		m_bNoBorder = false;
-#endif
 		m_nPowerSavingsMode = m_nRecommendedPowerSavingsMode;
 
 		m_bDirtyValues = true;
@@ -293,13 +276,11 @@ void Video::SetupState( bool bUseRecommendedSettings )
 	{
 		if ( m_bWindowed )
 		{
-#if !defined( POSIX )
 			if ( m_bNoBorder )
 			{
 				m_drpDisplayMode->SetCurrentSelection( "#L4D360UI_VideoOptions_Windowed_NoBorder" );
 			}
 			else
-#endif
 			{
 				m_drpDisplayMode->SetCurrentSelection( "#GameUI_Windowed" );
 			}
@@ -324,13 +305,18 @@ void Video::OnKeyCodePressed(KeyCode code)
 
 	switch ( GetBaseButtonCode( code ) )
 	{
+	case KEY_XBUTTON_Y:
 	case KEY_XBUTTON_A:
-		// apply changes and close
-		ApplyChanges();
-		BaseClass::OnKeyCodePressed( ButtonCodeToJoystickButtonCode( KEY_XBUTTON_B, CBaseModPanel::GetSingleton().GetLastActiveUserId() ) );
+	case STEAMCONTROLLER_A:
+		if ( m_bDirtyValues || ( m_sldBrightness && m_sldBrightness->IsDirty() ) )
+		{
+			// apply changes and close
+			ApplyChanges();
+			BaseClass::OnKeyCodePressed( ButtonCodeToJoystickButtonCode( KEY_XBUTTON_B, CBaseModPanel::GetSingleton().GetLastActiveUserId() ) );
+		}
 		break;
-
 	case KEY_XBUTTON_B:
+	case STEAMCONTROLLER_B:
 		if ( m_bDirtyValues || ( m_sldBrightness && m_sldBrightness->IsDirty() ) )
 		{
 			CBaseModPanel::GetSingleton().PlayUISound( UISOUND_ACCEPT );
@@ -355,6 +341,7 @@ void Video::OnKeyCodePressed(KeyCode code)
 		break;
 
 	case KEY_XBUTTON_X:
+	case STEAMCONTROLLER_X:
 		// use defaults
 		{
 			CBaseModPanel::GetSingleton().PlayUISound( UISOUND_ACCEPT );
@@ -416,7 +403,6 @@ void Video::OnCommand( const char *command )
 		m_bDirtyValues = true;
 		PrepareResolutionList();
 	}
-#if !defined( POSIX )
 	else if ( !V_stricmp( command, "#L4D360UI_VideoOptions_Windowed_NoBorder" ) )
 	{
 		m_bWindowed = true;
@@ -424,7 +410,6 @@ void Video::OnCommand( const char *command )
 		m_bDirtyValues = true;
 		PrepareResolutionList();
 	}
-#endif
 	else if ( !V_stricmp( command, "#GameUI_Fullscreen" ) )
 	{
 		m_bWindowed = false;
@@ -791,9 +776,7 @@ void Video::ApplyChanges()
 		const MaterialSystem_Config_t &config = materials->GetCurrentConfigForVideoCard();
 		if ( config.m_VideoMode.m_Width != m_iResolutionWidth || 
 			 config.m_VideoMode.m_Height != m_iResolutionHeight || 
-#if !defined( POSIX )
 			 config.NoWindowBorder() != m_bNoBorder ||
-#endif
 			 config.Windowed() != m_bWindowed )
 		{
 			// set mode

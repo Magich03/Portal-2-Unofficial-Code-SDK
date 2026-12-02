@@ -4,19 +4,19 @@
 //
 //=====================================================================================//
 
-#include "VAudio.h"
-#include "VFooterPanel.h"
-#include "VDropDownMenu.h"
-#include "VSliderControl.h"
-#include "VHybridButton.h"
-#include "EngineInterface.h"
+#include "vaudio.h"
+#include "vfooterpanel.h"
+#include "vdropdownmenu.h"
+#include "vslidercontrol.h"
+#include "vhybridbutton.h"
+#include "engineinterface.h"
 #include "gameui_util.h"
-#include "vgui/ISurface.h"
-#include "VGenericConfirmation.h"
+#include "vgui/isurface.h"
+#include "vgenericconfirmation.h"
 #include "ivoicetweak.h"
 #include "materialsystem/materialsystem_config.h"
 
-#include "vgui_controls/ImagePanel.h"
+#include "vgui_controls/imagepanel.h"
 
 #include "igameuifuncs.h"
 #include "inputsystem/iinputsystem.h"
@@ -278,7 +278,6 @@ void Audio::OnCommand(const char *command)
 
 		m_nSelectedAudioLanguage = m_nAudioLanguages[ iSelectedLanguage ].languageCode;
 	}
-#ifdef PORTAL2_PUZZLEMAKER // So we don't get ConVarRef console spam
 	else if ( !Q_strcmp( command, "PuzzlemakerSoundsEnabled" ) )
 	{
 		CGameUIConVarRef puzzlemaker_play_sounds( "puzzlemaker_play_sounds" );
@@ -289,7 +288,6 @@ void Audio::OnCommand(const char *command)
 		CGameUIConVarRef puzzlemaker_play_sounds( "puzzlemaker_play_sounds" );
 		puzzlemaker_play_sounds.SetValue( false );
 	}
-#endif
 	else if ( !V_stricmp( "BtnSetupMicrophone", command ) )
 	{
 		CUIGameData::Get()->ExecuteOverlayCommand( "VoiceSettings", "#HL2_SetupMicrophoneSteam" );
@@ -430,14 +428,11 @@ void Audio::DiscoverAudioLanguages()
 	if ( steamapicontext->SteamApps() )
 	{
 		V_strncpy( szCurrentGameLanguage, steamapicontext->SteamApps()->GetCurrentGameLanguage(), sizeof( szCurrentGameLanguage ) );
-        if ( IsPlatformOSX() )
-        {
+#ifdef POSIX
             V_strncpy(szAvailableGameLanguages, "english,german,french,spanish,russian", sizeof(szAvailableGameLanguages) );
-        }
-        else
-        {
+#else
             V_strncpy( szAvailableGameLanguages, steamapicontext->SteamApps()->GetAvailableGameLanguages(), sizeof( szAvailableGameLanguages ) );
-        }
+#endif
 	}
 #endif
 
@@ -551,6 +546,9 @@ void Audio::ApplySchemeSettings( vgui::IScheme *pScheme )
 	m_sldGameVolume = dynamic_cast< SliderControl* >( FindChildByName( "SldGameVolume" ) );
 	m_sldMusicVolume = dynamic_cast< SliderControl* >( FindChildByName( "SldMusicVolume" ) );
 	m_drpSpeakerConfiguration = dynamic_cast< BaseModHybridButton* >( FindChildByName( "DrpSpeakerConfiguration" ) );
+#ifdef LINUX
+	m_drpSpeakerConfiguration->SetEnabled( false );
+#endif
 	m_drpSoundQuality = dynamic_cast< BaseModHybridButton* >( FindChildByName( "DrpSoundQuality" ) );
 	m_drpLanguage = dynamic_cast< BaseModHybridButton* >( FindChildByName( "DrpLanguage" ) );
 	m_drpCaptioning = dynamic_cast< BaseModHybridButton* >( FindChildByName( "DrpCaptioning" ) );
@@ -643,7 +641,6 @@ void Audio::ApplySchemeSettings( vgui::IScheme *pScheme )
 		}
 	}
 
-#ifdef PORTAL2_PUZZLEMAKER // So we don't get ConVarRef console spam
 	if ( m_drpPuzzlemakerSounds )
 	{
 		CGameUIConVarRef puzzlemaker_play_sounds( "puzzlemaker_play_sounds" );
@@ -657,7 +654,6 @@ void Audio::ApplySchemeSettings( vgui::IScheme *pScheme )
 			m_drpPuzzlemakerSounds->SetCurrentSelection( "#L4D360UI_Disabled" );
 		}
 	}
-#endif
 
 	if ( m_drpVoiceCommunication )
 	{

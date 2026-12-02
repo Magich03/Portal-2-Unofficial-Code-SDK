@@ -1,4 +1,4 @@
-//========= Copyright Â© 1996-2005, Valve Corporation, All rights reserved. ============//
+//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: 
 //
@@ -11,9 +11,10 @@
 #pragma once
 #endif
 
-#include "tier1/utlntree.h"
+#include "utlntree.h"
 
 
+#define DEFAULT_TEXTURE_PAGE_WIDTH	1024
 #define DEFAULT_TEXTURE_PAGE_WIDTH	1024
 
 //-----------------------------------------------------------------------------

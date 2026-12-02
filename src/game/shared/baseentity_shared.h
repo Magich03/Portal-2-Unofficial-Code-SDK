@@ -200,10 +200,6 @@ inline void CBaseEntity::RemoveEffects( int nEffects )
 #endif // !CLIENT_DLL
 
 	m_fEffects &= ~nEffects;
-#ifdef CLIENT_DLL
-	if ( nEffects & EF_MARKED_FOR_FAST_REFLECTION )
-		OnFastReflectionRenderingChanged();
-#endif
 	if ( nEffects & EF_NODRAW )
 	{
 #ifndef CLIENT_DLL
@@ -213,6 +209,15 @@ inline void CBaseEntity::RemoveEffects( int nEffects )
 		UpdateVisibility();
 #endif
 	}
+
+#ifdef CLIENT_DLL
+	if ( nEffects & EF_MARKED_FOR_FAST_REFLECTION )
+	{
+		OnFastReflectionRenderingChanged();
+	}
+	OnDisableShadowDepthRenderingChanged();
+	OnShadowDepthRenderingCacheableStateChanged();
+#endif
 }
 
 inline void CBaseEntity::ClearEffects( void ) 
@@ -230,14 +235,22 @@ inline void CBaseEntity::ClearEffects( void )
 #endif // HL2_EPISODIC
 #endif // !CLIENT_DLL
 
-	m_fEffects = 0;
 #ifdef CLIENT_DLL
-	OnFastReflectionRenderingChanged();
+	bool bRendersInFastReflection = ( m_fEffects & EF_MARKED_FOR_FAST_REFLECTION ) != 0;
 #endif
+
+	m_fEffects = 0;
+
 #ifndef CLIENT_DLL
-		DispatchUpdateTransmitState();
+	DispatchUpdateTransmitState();
 #else
-		UpdateVisibility();
+	UpdateVisibility();
+	if ( bRendersInFastReflection )
+	{
+		OnFastReflectionRenderingChanged();
+	}
+	OnDisableShadowDepthRenderingChanged();
+	OnShadowDepthRenderingCacheableStateChanged();
 #endif
 }
 
@@ -282,5 +295,13 @@ inline Vector	CBaseEntity::Up() const  RESTRICT      ///< get my up      (+z) ve
 
 // Shared EntityMessage between game and client .dlls
 #define BASEENTITY_MSG_REMOVE_DECALS	1
+
+inline bool IsPushableMoveType( int nMoveType )
+{
+	if ( nMoveType == MOVETYPE_PUSH || nMoveType == MOVETYPE_NONE || 
+		nMoveType == MOVETYPE_VPHYSICS || nMoveType == MOVETYPE_NOCLIP )
+		return false;
+	return true;
+}
 
 #endif // BASEENTITY_SHARED_H

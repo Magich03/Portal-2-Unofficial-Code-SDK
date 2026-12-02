@@ -1,4 +1,4 @@
-//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
+//========= Copyright (c) 1996-2005, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: 
 //
@@ -10,7 +10,7 @@
 #include "func_dust_shared.h"
 #include "c_te_particlesystem.h"
 #include "env_wind_shared.h"
-#include "engine/IEngineTrace.h"
+#include "engine/ienginetrace.h"
 #include "tier0/vprof.h"
 #include "particles_ez.h"
 
@@ -227,12 +227,12 @@ void C_Func_Dust::AttemptSpawnNewParticle()
 				pParticle->m_vVelocity.z -= m_FallSpeed;
 
 				pParticle->m_flLifetime = 0;
-				pParticle->m_flDieTime = RemapVal( rand(), 0, RAND_MAX, m_LifetimeMin, m_LifetimeMax );
+				pParticle->m_flDieTime = RandomFloat( m_LifetimeMin, m_LifetimeMax );
 
 				if( m_DustFlags & DUSTFLAGS_SCALEMOTES )
-					pParticle->m_flSize = RemapVal( rand(), 0, RAND_MAX, m_flSizeMin/10000.0f, m_flSizeMax/10000.0f );
+					pParticle->m_flSize = RandomFloat( m_flSizeMin/10000.0f, m_flSizeMax/10000.0f );
 				else
-					pParticle->m_flSize = RemapVal( rand(), 0, RAND_MAX, m_flSizeMin, m_flSizeMax );
+					pParticle->m_flSize = RandomFloat( m_flSizeMin, m_flSizeMax );
 			
 				pParticle->m_Color = m_Color;
 			}

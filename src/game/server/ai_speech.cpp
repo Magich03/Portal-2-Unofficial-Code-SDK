@@ -1,4 +1,4 @@
-//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
+//========= Copyright ï¿½ 1996-2005, Valve Corporation, All rights reserved. ============//
 //
 // Purpose:
 //
@@ -28,6 +28,10 @@ ConVar ai_debug_speech( "ai_debug_speech", "0" );
 #else
 inline void SpeechMsg( ... ) {}
 #define DebuggingSpeech() (false)
+#endif
+
+#ifdef _PS3
+#define strtok_s strtok_r
 #endif
 
 extern ConVar rr_debugresponses;
@@ -303,12 +307,12 @@ CAI_Expresser::CAI_Expresser( CBaseFlex *pOuter )
 	if (m_pOuter)
 	{
 		// register me with the global expresser queue.
-
+#ifndef TERROR
 		// L4D: something a little ass backwards is happening here. We only want 
 		// survivors to be in the queue. However, the team number isn't 
 		// specified yet. So, we actually need to do this in the player's ChangeTeam.
 		g_ResponseQueueManager.GetQueue()->AddExpresserHost(m_pOuter);
-
+#endif
 	}
 }
 
@@ -944,7 +948,7 @@ bool CAI_Expresser::SpeakRawScene( const char *pszScene, float delay, AI_Respons
 	{
 		SpeechMsg( GetOuter(), "SpeakRawScene( %s, %f) %f\n", pszScene, delay, sceneLength );
 
-#if defined( HL2_EPISODIC )
+#if defined( HL2_EPISODIC ) || defined( TF_DLL ) || defined( TERROR )
 		char szInstanceFilename[256];
 		GetOuter()->GenderExpandString( pszScene, szInstanceFilename, sizeof( szInstanceFilename ) );
 		// Only mark ourselves as speaking if the scene has speech
@@ -1222,7 +1226,7 @@ bool CAI_Expresser::IsValidResponse( ResponseType_t type, const char *pszValue )
 CAI_TimedSemaphore *CAI_Expresser::GetMySpeechSemaphore( CBaseEntity *pNpc ) 
 {
 	if ( !pNpc->MyNPCPointer() )
-		return false;
+		return NULL;
 
 	return (pNpc->MyNPCPointer()->IsPlayerAlly() ? &g_AIFriendliesTalkSemaphore : &g_AIFoesTalkSemaphore );
 }
@@ -1235,22 +1239,16 @@ void CAI_Expresser::SpeechMsg( CBaseEntity *pFlex, const char *pszFormat, ... )
 	if ( !DebuggingSpeech() )
 		return;
 
-	va_list args;
-	va_start( args, pszFormat );
-	CFmtStr message;
-	message.VSprintf( pszFormat, args );
-	va_end( args );
-
 	if ( pFlex->MyNPCPointer() )
 	{
 
-		DevMsg( pFlex->MyNPCPointer(), "%s", message.Access() );
+		DevMsg( pFlex->MyNPCPointer(), CFmtStr( &pszFormat ) );
 	}
 	else 
 	{
-		DevMsg( "%s", message.Access() );
+		DevMsg( CFmtStr( &pszFormat ) );
 	}
-	UTIL_LogPrintf( "%s", message.Access() );
+	UTIL_LogPrintf( (char *) ( (const char *) CFmtStr( &pszFormat ) ) );
 }
 
 //-----------------------------------------------------------------------------

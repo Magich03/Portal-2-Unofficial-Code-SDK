@@ -13,6 +13,15 @@
 
 #include <assert.h>
 #include "tier0/platform.h"
+#ifdef _PS3
+#include "sys/sys_time.h"
+#else
+inline uint64 sys_time_get_timebase_frequency()
+{
+	DebuggerBreak(); // Error("sys_time_get_timebase_frequency called on non-PS3 platform.");
+	return 1; // this function should never ever be called.
+}
+#endif
 
 PLATFORM_INTERFACE uint64 g_ClockSpeed;
 PLATFORM_INTERFACE unsigned long g_dwClockSpeed;
@@ -86,14 +95,18 @@ public:
 	{
 		const CPUInformation& pi = GetCPUInformation();
 
-		if ( !IsX360() )
-		{
-			g_ClockSpeed = pi.m_Speed;
-		}
-		else
+		if ( IsX360() )
 		{
 			// cycle counter runs as doc'd at 1/64 Xbox 3.2GHz clock speed, thus 50 Mhz
 			g_ClockSpeed = pi.m_Speed / 64L;
+		}
+		else if ( IsPS3() )
+		{
+			g_ClockSpeed = sys_time_get_timebase_frequency(); // CPU clock rate is totally unrelated to time base register frequency on PS3
+		}
+		else
+		{
+			g_ClockSpeed = pi.m_Speed;
 		}
 		g_dwClockSpeed = (unsigned long)g_ClockSpeed;
 
@@ -293,8 +306,10 @@ inline void CCycleCount::Init( uint64 cycles )
 	m_Int64 = cycles;
 }
 
+#if !COMPILER_GCC
 #pragma warning(push)
 #pragma warning(disable : 4189) // warning C4189: local variable is initialized but not referenced
+#endif
 
 inline void CCycleCount::Sample()
 {
@@ -302,18 +317,27 @@ inline void CCycleCount::Sample()
 	unsigned __int64* pSample = (unsigned __int64*)&m_Int64;
 	*pSample = __rdtsc(); 
 	//		Msg( "Sample = %I64x", pSample ); 
-#elif defined( _X360 )
+#elif defined( _X360 ) 
 	// only need lower 32 bits, avoids doc'd read bug and 32 bit rollover is in 85 seconds
 	m_Int64 = (uint64)__mftb32();
 	// scale back up, needs to be viewed as 1 cycle/clock
+#elif defined( _PS3 )
+	// only need lower 32 bits, avoids doc'd read bug and 32 bit rollover is in 85 seconds
+	m_Int64 = (uint64)__mftb();
+	// scale back up, needs to be viewed as 1 cycle/clock
 #elif defined( __GNUC__ )
-	unsigned long* pSample = (unsigned long *)&m_Int64;
+	union 
+	{
+		unsigned long* pSample;
+		uint64 * pInt64;
+	} tmp;
+	tmp.pInt64 = &m_Int64;
 	__asm__ __volatile__ (  
 		"rdtsc\n\t"
 		"movl %%eax,  (%0)\n\t"
 		"movl %%edx, 4(%0)\n\t"
 		: /* no output regs */
-	: "D" (pSample)
+	: "D" (tmp.pSample)
 		: "%eax", "%edx" );
 #elif defined( _WIN32 )
 	unsigned long* pSample = (unsigned long *)&m_Int64;
@@ -341,8 +365,9 @@ inline void CCycleCount::Sample()
 #endif
 }
 
+#if !COMPILER_GCC
 #pragma warning(pop)
-
+#endif
 
 inline CCycleCount& CCycleCount::operator+=( CCycleCount const &other )
 {

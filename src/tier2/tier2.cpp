@@ -24,20 +24,11 @@
 FadeData_t g_aFadeData[FADE_MODE_COUNT] = 
 {
 	//	PixelMin	PixelMax	Width		DistScale		FadeMode_t
-#if defined( CSTRIKE15 ) && !defined( PORTAL2 )
-	// Ensure fade settings are consistent across CPU levels in CS:GO.
-	{	  0.0f,		  0.0f,		1280.0f,	1.0f	}, //	FADE_MODE_NONE 
-	{	  0.0f,		  0.0f,		1280.0f,	1.0f	}, //	FADE_MODE_LOW
-	{	  0.0f,		  0.0f,		1280.0f,	1.0f	}, //	FADE_MODE_MED
-	{	  0.0f,		  0.0f,		1280.0f,	1.0f	}, //	FADE_MODE_HIGH
-#else
 	{	  0.0f,		  0.0f,		1280.0f,	1.0f	}, //	FADE_MODE_NONE 
 	{	 10.0f,		 15.0f,		 800.0f,	1.0f	}, //	FADE_MODE_LOW
 	{	  5.0f,		 10.0f,		1024.0f,	1.0f	}, //	FADE_MODE_MED
-	{	  0.0f,		  0.0f,		1280.0f,	1.0f	}, //	FADE_MODE_HIGH
-#endif
-
-	{	 0.0f,		0.0f,		1280.0f,	1.0f	}, //	FADE_MODE_360
+	{	  0.0f,		  0.0f,		1280.0f,	0.1f	}, //	FADE_MODE_HIGH
+	{	 36.0f,		144.0f,		 720.0f,	1.0f	}, //	FADE_MODE_360
 	{	  0.0f,		  0.0f,		1280.0f,	1.0f	}, //	FADE_MODE_LEVEL
 };
 

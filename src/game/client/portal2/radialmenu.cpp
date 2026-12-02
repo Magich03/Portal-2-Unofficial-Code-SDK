@@ -7,7 +7,7 @@
 #include "cbase.h"
 #include <string.h>
 #include <stdio.h>
-#include <vgui_controls/ImagePanel.h>
+#include <vgui_controls/imagepanel.h>
 #include "voice_status.h"
 #include "c_playerresource.h"
 #include "cliententitylist.h"
@@ -37,14 +37,21 @@
 #include "vgui/cursor.h"
 #include "fmtstr.h"
 #include "vgui_int.h"
-#include "vgui/IVgui.h"
+#include "vgui/ivgui.h"
 #include <game/client/iviewport.h>
+
+
+#include "kbutton.h"
+#include "usercmd.h"
+#include "inputsystem/iinputsystem.h"
+#include "iinput.h"
+#include "input.h"
 
 #include "radialmenu.h"
 #include "radialmenu_taunt.h"
 #include "radialbutton.h"
 
-#include "cegclientwrapper.h"
+#include "CegClientWrapper.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -57,11 +64,6 @@ ConVar cl_rosette_line_inner_radius( "cl_rosette_line_inner_radius", "25" );
 ConVar cl_rosette_line_outer_radius( "cl_rosette_line_outer_radius", "45" );
 ConVar cl_rosette_gamepad_lockin_time( "cl_rosette_gamepad_lockin_time", "0.2" );
 ConVar cl_rosette_gamepad_expand_time( "cl_rosette_gamepad_expand_time", "0.5" );
-
-#if defined( PORTAL2_PUZZLEMAKER )
-extern ConVar sv_record_playtest;
-#endif // PORTAL2_PUZZLEMAKER
-
 
 #define PING_DELAY_BASE 0.05f
 #define PING_DELAY_INCREMENT 0.05f
@@ -80,6 +82,7 @@ void CloseRadialMenuCommand( RadialMenuTypes_t menuType, bool bForceClose = fals
 static ClientMenuManager TheClientMenuManager;
 static ClientMenuManagerPlaytest TheClientMenuManagerPlaytest;
 
+static bool bIsQuckPingOpening=false;
 
 //--------------------------------------------------------------------------------------------------------
 static char s_radialMenuName[ MAX_SPLITSCREEN_PLAYERS ][ 64 ];
@@ -251,6 +254,31 @@ void ClientMenuManagerPlaytest::Flush( void )
 }
 
 
+void ShiftSteamControllerInput( bool bRadialMode )
+{
+	if( bIsQuckPingOpening )
+		return;
+
+	CRadialMenu *pRadialMenu = GET_HUDELEMENT( CRadialMenu );
+	if ( pRadialMenu && g_pInputSystem->IsSteamControllerActive() && steamapicontext)
+	{
+		ASSERT_LOCAL_PLAYER_RESOLVABLE();
+		int nSlot = GET_ACTIVE_SPLITSCREEN_SLOT();
+		if ( pRadialMenu->GetSteamControllerModeShiftState(nSlot) != bRadialMode )
+		{
+			if( bRadialMode )
+			{
+				g_pInputSystem->ActivateSteamControllerActionSetForSlot( nSlot, GAME_ACTION_SET_RADIALMENU );
+			}
+			else
+			{
+				g_pInputSystem->ActivateSteamControllerActionSetForSlot( nSlot, GAME_ACTION_SET_FPSCONTROLS );
+			}
+		}
+		pRadialMenu->SetSteamControllerModeShiftState( nSlot, bRadialMode );
+	}
+}
+
 void ShowRadialMenuPanel( bool bShow )
 {
 	if ( IsPC() )
@@ -258,7 +286,6 @@ void ShowRadialMenuPanel( bool bShow )
 		GetViewPortInterface()->ShowPanel( PANEL_RADIAL_MENU, bShow );
 	}
 }
-
 
 CRadialMenuPanel::CRadialMenuPanel(IViewPort *pViewPort) : BaseClass(NULL, PANEL_RADIAL_MENU)
 {
@@ -280,6 +307,14 @@ CRadialMenuPanel::CRadialMenuPanel(IViewPort *pViewPort) : BaseClass(NULL, PANEL
 
 void CRadialMenuPanel::ShowPanel( bool bShow )
 {
+	ASSERT_LOCAL_PLAYER_RESOLVABLE();
+	if ( g_pInputSystem->GetControllerTypeForSlot( GET_ACTIVE_SPLITSCREEN_SLOT() ) == INPUT_TYPE_STEAMCONTROLLER )
+	{
+		ShiftSteamControllerInput( bShow );
+		return;
+	}
+	if ( g_pInputSystem->GetControllerTypeForSlot( GET_ACTIVE_SPLITSCREEN_SLOT() ) == INPUT_TYPE_X360 )
+		return;
 	if ( BaseClass::IsVisible() == bShow )
 		return;
 
@@ -350,6 +385,9 @@ CRadialMenu::CRadialMenu( const char *pElementName )
 	m_bQuickPingForceClose = false;
 
 	vgui::ivgui()->AddTickSignal( GetVPanel() );
+
+	m_bSteamControllerModeShifted[0] = false;
+	m_bSteamControllerModeShifted[1] = false;
 }
 
 
@@ -656,8 +694,15 @@ void CRadialMenu::PaintBackground( void )
 			nCursorX = m_cursorX;
 			nCursorY = m_cursorY;
 		}
-		else
+		else 
 		{
+			float fX, fY;
+			if ( g_pInputSystem->IsSteamControllerActive() && g_pInputSystem->GetRadialMenuStickValues( nSlot, fX, fY ) )
+			{
+				Vector2D vecPosition = vec2_origin;
+				nCursorX = fX + fCenterX;
+				nCursorY = -fY + fCenterY;
+			}
 			float fJoyForward, fJoySide, fJoyPitch, fJoyYaw = 0.0f;
 			input->Joystick_Querry( fJoyForward, fJoySide, fJoyPitch, fJoyYaw );
 
@@ -959,7 +1004,7 @@ void CRadialMenu::SetArmedButtonDir( ButtonDir dir )
 	{
 		if ( m_buttons[m_armedButtonDir] )
 		{
-#ifdef OSX
+#ifdef POSIX
 			if ( !m_buttons[m_armedButtonDir]->IsFakeArmed() )
 			{
 				m_buttons[m_armedButtonDir]->SetArmed( true );	
@@ -1032,14 +1077,9 @@ bool IsCurrentMenuTypeDisabled( C_Portal_Player *pPlayer, RadialMenuTypes_t menu
 		break;
 	case MENU_PLAYTEST:
 		// don't allow playtest pings where normal pings aren't allowed
-		if ( pPlayer->IsPingDisabled() 
-#if defined( PORTAL2_PUZZLEMAKER )
-			|| ( !sv_record_playtest.GetBool() && !engine->IsPlayingDemo() )
-#endif // PORTAL2_PUZZLEMAKER
-			)
-		{
+		if ( pPlayer->IsPingDisabled() )
 			return true;
-		}
+
 		break;
 	}
 
@@ -1138,9 +1178,9 @@ void CRadialMenu::OnThink( void )
 	}
 
 	C_Portal_Player *pPlayer = ToPortalPlayer( C_BasePlayer::GetLocalPlayer( nSlot ) );
-	if ( IsCurrentMenuTypeDisabled( pPlayer, m_menuType ) )
+	if ( IsCurrentMenuTypeDisabled( pPlayer, m_menuType ) || m_bQuickPingForceClose )
 	{
-		CloseRadialMenuCommand( m_menuType );
+		CloseRadialMenuCommand( m_menuType, m_bQuickPingForceClose );
 	}
 
 	if ( !IsMouseInputEnabled() )
@@ -1172,7 +1212,7 @@ void CRadialMenu::OnThink( void )
 		ClearGlowEntity();
 	}
 
-#if defined(OSX)
+#if defined(POSIX)
 	int dx, dy;
 	engine->GetMouseDelta( dx, dy );
 	m_cursorX += dx;
@@ -1204,7 +1244,7 @@ void CRadialMenu::OnThink( void )
 
 	if ( m_bFirstCentering )
 	{
-#ifndef OSX
+#ifndef POSIX
 		LocalToScreen( centerx, centery );
 		vgui::surface()->SurfaceSetCursorPos( centerx, centery );
 #endif
@@ -1235,13 +1275,13 @@ void CRadialMenu::OnThink( void )
 				m_cursorY = centery + cursorDistY;
 			}
 
-#ifndef OSX
+#ifndef POSIX
 			LocalToScreen( m_cursorX, m_cursorY );
 			if ( RadialMenuDebug.GetBool() )
 			{
 				Msg( "%f: rosette warping cursor to %d %d\n", gpGlobals->curtime, m_cursorX, m_cursorY );
 			}
-			
+
 			vgui::surface()->SurfaceSetCursorPos( m_cursorX, m_cursorY );
 #endif
 		}
@@ -1250,8 +1290,18 @@ void CRadialMenu::OnThink( void )
 
 		if ( input->ControllerModeActive() )
 		{
-			input->Joystick_Querry( fJoyForward, fJoySide, fJoyPitch, fJoyYaw );
-
+			float fX, fY;
+			if ( g_pInputSystem->IsSteamControllerActive() && g_pInputSystem->GetRadialMenuStickValues( nSlot, fX, fY ) )
+			{
+				fJoyYaw = (float)fX / (float)MAX_BUTTONSAMPLE;
+				fJoyPitch = -(float)fY / (float)MAX_BUTTONSAMPLE;
+				fJoySide = 0.0f;
+				fJoyForward = 0.0f;
+			}
+			else
+			{
+				input->Joystick_Querry( fJoyForward, fJoySide, fJoyPitch, fJoyYaw );
+			}
 			// Replace if the other stick was pushed further
 			// We need to use both sticks because they might have southpaw or legacy set
 			if ( fabsf( fJoyForward ) > fabsf( fJoyPitch ) )
@@ -1274,7 +1324,6 @@ void CRadialMenu::OnThink( void )
 			{
 				fJoyYaw = fJoySide;
 			}
-
 		}
 		else
 		{
@@ -1346,7 +1395,7 @@ void CRadialMenu::OnThink( void )
 			CRadialButton *pSelectedButton = m_buttons[ m_armedButtonDir ];
 			pSelectedButton->SetMaxScale( 0.75f + 0.25f * fInterp );
 
-			if ( input->ControllerModeActive() && fInterp >= 1.0f )
+			if ( input->ControllerModeActive() && g_pInputSystem->GetControllerTypeForSlot( nSlot ) != INPUT_TYPE_STEAMCONTROLLER && fInterp >= 1.0f )
 			{
 				// take action as soon as the player select something on the menu
 				CloseRadialMenuCommand( m_menuType );
@@ -1396,8 +1445,10 @@ int	CRadialMenu::KeyInput( int down, ButtonCode_t keynum, const char *pszCurrent
 
 	if ( !down )
 		return 1;
+
 	ASSERT_LOCAL_PLAYER_RESOLVABLE();
 	int nSlot = GET_ACTIVE_SPLITSCREEN_SLOT();
+
 	int numIgnore = ARRAYSIZE( s_pszRadialMenuIgnoreActions );
 	for ( int i=0; i<numIgnore; ++i )
 	{
@@ -1405,7 +1456,7 @@ int	CRadialMenu::KeyInput( int down, ButtonCode_t keynum, const char *pszCurrent
 		ButtonCode_t key;
 		do 
 		{
-			key = (ButtonCode_t)engine->Key_CodeForBinding( s_pszRadialMenuIgnoreActions[i], nSlot, count, -1 );
+			key = (ButtonCode_t)engine->Key_CodeForBinding( s_pszRadialMenuIgnoreActions[i], nSlot, count, BINDINGLOOKUP_ALL );
 			if ( IsJoystickCode( key ) )
 			{
 				key = GetBaseButtonCode( key );
@@ -2097,7 +2148,7 @@ bool IsRadialMenuOpen( void )
 }
 
 //--------------------------------------------------------------------------------------------------------
-bool OpenRadialMenuCommand( RadialMenuTypes_t menuType )
+bool OpenRadialMenuCommand( RadialMenuTypes_t menuType)
 {
 	if ( !g_pGameRules )
 		return false;
@@ -2142,7 +2193,7 @@ static ConCommand mouse_menu_playtest_open( "+mouse_menu_playtest", openradialme
 //--------------------------------------------------------------------------------------------------------
 void CloseRadialMenuCommand( RadialMenuTypes_t menuType, bool bForceClose /*= false*/ )
 {
-	if ( menuType != MENU_PLAYTEST && ( !g_pGameRules || !g_pGameRules->IsMultiplayer() ) )
+	if ( !g_pGameRules || !g_pGameRules->IsMultiplayer() )
 		return;
 
 	ASSERT_LOCAL_PLAYER_RESOLVABLE();
@@ -2158,7 +2209,7 @@ void CloseRadialMenuCommand( RadialMenuTypes_t menuType, bool bForceClose /*= fa
 		pPlayer->DestroyPingPointer();
 
 	s_mouseMenuKeyHeld[ nSlot ] = false;
-
+		
 	if ( !cl_fastradial.GetBool() )
 	{
 		return;
@@ -2170,12 +2221,15 @@ void CloseRadialMenuCommand( RadialMenuTypes_t menuType, bool bForceClose /*= fa
 	{
 		pRadialMenu->ChooseArmedButton();
 
-		int wide, tall;
-		pRadialMenu->GetSize( wide, tall );
-		wide /= 2;
-		tall /= 2;
-		pRadialMenu->LocalToScreen( wide, tall );
-		vgui::surface()->SurfaceSetCursorPos( wide, tall );
+		if ( pRadialMenu->IsMouseInputEnabled() )
+		{
+			int wide, tall;
+			pRadialMenu->GetSize( wide, tall );
+			wide /= 2;
+			tall /= 2;
+			pRadialMenu->LocalToScreen( wide, tall );
+			vgui::surface()->SurfaceSetCursorPos( wide, tall );
+		}
 
 		if ( bForceClose )
 		{
@@ -2223,11 +2277,13 @@ void cc_quickping( const CCommand &args )
 	if ( !g_pGameRules || !g_pGameRules->IsMultiplayer() )
 		return;
 
+	bIsQuckPingOpening = true;
 	if ( !OpenRadialMenuCommand( MENU_PING ) )
 	{
+		bIsQuckPingOpening = false;
+
 		return;
 	}
-
 	CRadialMenu *pRadialMenu = GET_HUDELEMENT( CRadialMenu );
 	if ( pRadialMenu )
 	{
@@ -2238,6 +2294,9 @@ void cc_quickping( const CCommand &args )
 	{
 		CloseRadialMenuCommand( MENU_PING, true );
 	}
+
+	bIsQuckPingOpening = false;
+
 }
 static ConCommand quick_ping("+quick_ping", cc_quickping, "Ping the center option from the ping menu.");
 

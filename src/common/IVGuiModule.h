@@ -12,7 +12,7 @@
 #endif
 
 #include "interface.h"
-#include <vgui/VGUI.h>
+#include <vgui/vgui.h>
 
 //-----------------------------------------------------------------------------
 // Purpose: Standard interface to loading vgui modules

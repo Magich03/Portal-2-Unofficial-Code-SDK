@@ -40,7 +40,7 @@ bool SwapClosecaptionFile( void *pData )
 
 	CompiledCaptionHeader_t *pHdr = (CompiledCaptionHeader_t*)pData;
 
-	if ( IsX360() )
+	if ( !IsPC() )
 	{
 		// pre-swap file header
 		swap.SwapFieldsToTargetEndian( pHdr );

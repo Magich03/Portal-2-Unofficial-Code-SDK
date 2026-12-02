@@ -4,18 +4,20 @@
 //
 //=====================================================================================//
 
-#include "VControllerOptions.h"
-#include "VFooterPanel.h"
-#include "VSliderControl.h"
-#include "VDropDownMenu.h"
-#include "VFlyoutMenu.h"
-#include "VHybridButton.h"
-#include "VGenericConfirmation.h"
-#include "EngineInterface.h"
+#include "vcontrolleroptions.h"
+#include "vfooterpanel.h"
+#include "vslidercontrol.h"
+#include "vdropdownmenu.h"
+#include "vflyoutmenu.h"
+#include "vhybridbutton.h"
+#include "vgenericconfirmation.h"
+#include "engineinterface.h"
 #include "gameui_util.h"
-#include "vgui/ILocalize.h"
-#include "VControllerOptionsButtons.h"
-#include "tier0/platform.h" // For PLATFORM_EXT
+#include "vgui/ilocalize.h"
+#include "vcontrolleroptionsbuttons.h"
+#include "inputsystem/iinputsystem.h"
+#include "vgui/iinput.h"
+#include "iinput.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -49,12 +51,14 @@ const char *pszButtonSettingsDisplayName[4] =
 	"#L4D360UI_Controller_Buttons_Config4"
 };
 
-const char *pszStickSettingsDisplayName[4] = 
+const char *pszStickSettingsDisplayName[6] = 
 {
 	"#L4D360UI_Controller_Sticks_Default",
 	"#L4D360UI_Controller_Sticks_Southpaw",
 	"#L4D360UI_Controller_Sticks_Legacy",
-	"#L4D360UI_Controller_Sticks_Legacy_Southpaw"
+	"#L4D360UI_Controller_Sticks_Legacy_Southpaw",
+	"#L4D360UI_Controller_Sticks_Relative",
+	"#L4D360UI_Controller_Sticks_Southpaw_Relative"
 };
 
 const char *pszEnableTypes[2] =
@@ -75,6 +79,7 @@ BaseClass( parent, panelName )
 
 	m_pVerticalSensitivity = NULL;
 	m_pHorizontalSensitivity = NULL;
+	m_pAcceleration = NULL;
 	m_pHorizontalLookType = NULL;
 	m_pVerticalLookType = NULL;
 	m_pDuckMode = NULL;
@@ -108,11 +113,12 @@ void ControllerOptions::UpdateFooter()
 	if ( pFooter )
 	{
 		int visibleButtons = FB_BBUTTON;
-		if ( IsGameConsole() )
+		if ( IsGameConsole() || g_pInputSystem->IsSteamControllerActive() || g_pInputSystem->GetJoystickCount() > 0 )
 		{
 			visibleButtons |= FB_ABUTTON;
 		}
-		else
+		
+		if ( !IsGameConsole() )
 		{
 			visibleButtons |= FB_XBUTTON;
 		}
@@ -143,10 +149,15 @@ void ControllerOptions::ResetControlValues( void )
 		int iEnable = (int)joystick.GetBool();
 		m_pController->SetCurrentSelection( pszEnableTypes[iEnable] );
 	}
-
+	bool bSteamController = g_pInputSystem->GetControllerTypeForSlot( m_iActiveUserSlot ) == INPUT_TYPE_STEAMCONTROLLER;
 	// labels for button config and stick config
 	if ( m_pEditButtons )
 	{
+		if ( bSteamController )
+			m_pEditButtons->SetVisible( false );
+		else
+			m_pEditButtons->SetVisible( true );
+
 		CGameUIConVarRef joy_cfg_preset( "joy_cfg_preset" );
 		const char *pDisplayName;
 		if ( joy_cfg_preset.GetInt() == CONTROLLER_BUTTONS_SPECCUSTOM )
@@ -169,20 +180,37 @@ void ControllerOptions::ResetControlValues( void )
 		static CGameUIConVarRef s_joy_legacy( "joy_legacy" );
 		if ( s_joy_legacy.IsValid() && s_joy_legacy.GetBool() )
 		{
-			iStickSetting += 2; // Go to the legacy version of the default/southpaw string.
+			iStickSetting +=  s_joy_legacy.GetInt() * 2; // Go to the legacy version of the default/southpaw string.
 		}
-
 		m_pEditSticks->SetCurrentSelection( pszStickSettingsDisplayName[iStickSetting] );
+		if ( bSteamController )
+			m_pEditSticks->SetVisible( false );
+		else
+			m_pEditSticks->SetVisible( true );
 	}
 
 	if ( m_pVerticalSensitivity )
 	{
 		m_pVerticalSensitivity->Reset();
+		if ( bSteamController )
+			m_pVerticalSensitivity->SetVisible( false );
+		else
+			m_pVerticalSensitivity->SetVisible( true );
 	}
 
 	if ( m_pHorizontalSensitivity )
 	{
 		m_pHorizontalSensitivity->Reset();
+		if ( bSteamController )
+			m_pHorizontalSensitivity->SetVisible( false );
+		else
+			m_pHorizontalSensitivity->SetVisible( true );
+	}
+
+	if ( m_pAcceleration )
+	{
+		m_pAcceleration->Reset();
+		m_pAcceleration->SetVisible( false );
 	}
 
 	if ( m_pHorizontalLookType )
@@ -190,6 +218,10 @@ void ControllerOptions::ResetControlValues( void )
 		CGameUIConVarRef joy_invertx( "joy_invertx" );
 		int iInvert = ( joy_invertx.GetInt() > 0 ) ? CONTROLLER_LOOK_TYPE_INVERTED : CONTROLLER_LOOK_TYPE_NORMAL;
 		m_pHorizontalLookType->SetCurrentSelection( pszLookTypes[iInvert] );
+		if ( bSteamController )
+			m_pHorizontalLookType->SetVisible( false );
+		else
+			m_pHorizontalLookType->SetVisible( true );
 	}
 
 	if ( m_pVerticalLookType )
@@ -197,6 +229,10 @@ void ControllerOptions::ResetControlValues( void )
 		CGameUIConVarRef joy_inverty( "joy_inverty" );
 		int iInvert = ( joy_inverty.GetInt() > 0 ) ? CONTROLLER_LOOK_TYPE_INVERTED : CONTROLLER_LOOK_TYPE_NORMAL;
 		m_pVerticalLookType->SetCurrentSelection( pszLookTypes[iInvert] );
+		if ( bSteamController )
+			m_pVerticalLookType->SetVisible( false );
+		else
+			m_pVerticalLookType->SetVisible( true );
 	}
 
 	if ( m_pDuckMode )
@@ -206,14 +242,16 @@ void ControllerOptions::ResetControlValues( void )
 		m_pDuckMode->SetCurrentSelection( pszDuckModes[iDuckMode] );
 	}
 
-#if 0 // joy_vibration is not implemented by this client yet
 	if ( m_pVibration )
 	{
 		CGameUIConVarRef joy_vibration( "joy_vibration" );
 		int iEnable = (int)joy_vibration.GetBool();
 		m_pVibration->SetCurrentSelection( pszEnableTypes[iEnable] );
+		if ( bSteamController )
+			m_pVibration->SetVisible( false );
+		else
+			m_pVibration->SetVisible( true );
 	}
-#endif
 }
 
 void ControllerOptions::OnThink()
@@ -254,7 +292,16 @@ void ControllerOptions::ResetToDefaults( void )
 	}
 
 	engine->ExecuteClientCmd( "joy_cfg_preset 1" );
-	engine->ExecuteClientCmd( "exec joy_preset_1" PLATFORM_EXT ".cfg" );
+	if ( IsPC() && ::input->GetLastUsedInput() == LASTINPUT_STEAMCONTROLLER )
+	{
+		engine->ClientCmd( "exec joy_configuration_sc.cfg" );
+		engine->ClientCmd( "exec joy_preset_1_sc.cfg" );
+		engine->ExecuteClientCmd( "exec joy_preset_1" PLATFORM_EXT ".cfg" );
+	}
+	else
+	{
+		engine->ExecuteClientCmd( "exec joy_preset_1" PLATFORM_EXT ".cfg" );
+	}
 
 #ifdef _GAMECONSOLE
 	int iCtrlr = XBX_GetUserId( m_iActiveUserSlot );
@@ -312,6 +359,22 @@ void ControllerOptions::OnKeyCodePressed(KeyCode code)
 	if ( m_iActiveUserSlot != lastUser )
 		return;
 
+	if ( IsJoystickCode( code ) )
+	{
+		if ( IsSteamControllerCode( code ) )
+		{
+			::input->SetLastUsedInput( LASTINPUT_STEAMCONTROLLER );
+		}
+		else
+		{
+			::input->SetLastUsedInput( LASTINPUT_CONTROLLER );
+		}
+	}
+	else
+	{
+		::input->SetLastUsedInput( LASTINPUT_KBMOUSE );
+	}
+
 	switch ( GetBaseButtonCode( code ) )
 	{
 	case KEY_XSTICK1_LEFT:
@@ -322,6 +385,12 @@ void ControllerOptions::OnKeyCodePressed(KeyCode code)
 	case KEY_XSTICK2_RIGHT:
 	case KEY_XBUTTON_RIGHT:
 	case KEY_XBUTTON_RIGHT_SHOULDER:
+	case STEAMCONTROLLER_LEFT_PAD_LEFT:
+	case STEAMCONTROLLER_LEFT_PAD_RIGHT:
+	case STEAMCONTROLLER_RIGHT_PAD_LEFT:
+	case STEAMCONTROLLER_RIGHT_PAD_RIGHT:
+	case STEAMCONTROLLER_DPAD_LEFT:
+	case STEAMCONTROLLER_DPAD_RIGHT:
 	{
 		// If they want to modify buttons or sticks with a direction, take them to the edit menu
 		vgui::Panel *panel = FindChildByName( "BtnEditButtons" );
@@ -349,15 +418,28 @@ void ControllerOptions::OnKeyCodePressed(KeyCode code)
 	}
 
 	case KEY_XBUTTON_B:
+	case STEAMCONTROLLER_B:
 		if ( m_bDirty || 
 			 ( m_pVerticalSensitivity && m_pVerticalSensitivity->IsDirty() ) || 
 			 ( m_pHorizontalSensitivity && m_pHorizontalSensitivity->IsDirty() ) )
 		{
+			// Ick
+			CGameUIConVarRef sc_look_pad( "sc_look_pad" );
+			if ( IsPC() && ::input->GetLastUsedInput() == LASTINPUT_STEAMCONTROLLER && sc_look_pad.GetInt() != 0 )
+			{
+				CGameUIConVarRef sc_yaw_sensitivity( "sc_yaw_sensitivity" );
+				CGameUIConVarRef sc_pitch_sensitivity( "sc_pitch_sensitivity" );
+				CGameUIConVarRef joy_yawsensitivity( "joy_yawsensitivity" );
+				CGameUIConVarRef joy_pitchsensitivity( "joy_pitchsensitivity" );
+				sc_yaw_sensitivity.SetValue( Sign( sc_yaw_sensitivity.GetFloat() ) * RemapValClamped( joy_yawsensitivity.GetFloat(), -0.3, -3.0, 0.1, 4.0 ) );
+				sc_pitch_sensitivity.SetValue( Sign( sc_pitch_sensitivity.GetFloat() ) * RemapValClamped( joy_pitchsensitivity.GetFloat(), 0.3, 3.05, 0.1, 4.0 ) );
+			}
 		}
 		break;
 
 #if !defined( _GAMECONSOLE )
 	case KEY_XBUTTON_X:
+	case STEAMCONTROLLER_X:
 		CBaseModPanel::GetSingleton().PlayUISound( UISOUND_ACCEPT );
 		ConfirmUseDefaults();
 		break;
@@ -402,6 +484,14 @@ void ControllerOptions::OnCommand(const char *command)
 	}	
 	else if ( !V_stricmp( command, "HorizontalNormal" ) )
 	{
+		// We do both here, so regardless of which input method is used
+		// The correct inversion is applied
+		CGameUIConVarRef sc_yaw_sensitivity( "sc_yaw_sensitivity" );
+		if ( sc_yaw_sensitivity.IsValid() )
+		{
+			sc_yaw_sensitivity.SetValue( (float)fabs( sc_yaw_sensitivity.GetFloat() ) );
+			m_bDirty = true;
+		}
 		CGameUIConVarRef joy_invertx( "joy_invertx" );
 		if ( joy_invertx.IsValid() )
 		{
@@ -411,6 +501,14 @@ void ControllerOptions::OnCommand(const char *command)
 	}
 	else if ( !V_stricmp( command, "HorizontalInverted" ) )
 	{
+		// We do both here, so regardless of which input method is used
+		// The correct inversion is applied
+		CGameUIConVarRef sc_yaw_sensitivity( "sc_yaw_sensitivity" );
+		if ( sc_yaw_sensitivity.IsValid() )
+		{
+			sc_yaw_sensitivity.SetValue( (float)fabs( sc_yaw_sensitivity.GetFloat() ) * -1.0f );
+			m_bDirty = true;
+		}
 		CGameUIConVarRef joy_invertx( "joy_invertx" );
 		if ( joy_invertx.IsValid() )
 		{
@@ -420,6 +518,14 @@ void ControllerOptions::OnCommand(const char *command)
 	}
 	else if ( !Q_strcmp( command, "VerticalNormal" ) )
 	{
+		// We do both here, so regardless of which input method is used
+		// The correct inversion is applied
+		CGameUIConVarRef sc_pitch_sensitivity( "sc_pitch_sensitivity" );
+		if ( sc_pitch_sensitivity.IsValid() )
+		{
+			sc_pitch_sensitivity.SetValue( (float)fabs( sc_pitch_sensitivity.GetFloat() ) );
+			m_bDirty = true;
+		}
 		CGameUIConVarRef joy_inverty( "joy_inverty" );
 		if ( joy_inverty.IsValid() )
 		{
@@ -429,6 +535,14 @@ void ControllerOptions::OnCommand(const char *command)
 	}
 	else if ( !Q_strcmp( command, "VerticalInverted" ) )
 	{
+		// We do both here, so regardless of which input method is used
+		// The correct inversion is applied
+		CGameUIConVarRef sc_pitch_sensitivity( "sc_pitch_sensitivity" );
+		if ( sc_pitch_sensitivity.IsValid() )
+		{
+			sc_pitch_sensitivity.SetValue( (float)fabs( sc_pitch_sensitivity.GetFloat() ) * -1.0f );
+			m_bDirty = true;
+		}
 		CGameUIConVarRef joy_inverty( "joy_inverty" );
 		if ( joy_inverty.IsValid() )
 		{
@@ -436,9 +550,14 @@ void ControllerOptions::OnCommand(const char *command)
 			m_bDirty = true;
 		}
 	}
-#if 0 // joy_vibration is not implemented by this client yet
 	else if ( !V_stricmp( command, "VibrationDisabled" ) )
 	{
+		CGameUIConVarRef sc_haptics( "sc_haptics" );
+		if ( sc_haptics.IsValid() )
+		{
+			sc_haptics.SetValue( false );
+			m_bDirty = true;
+		}
 		CGameUIConVarRef joy_vibration( "joy_vibration" );
 		if ( joy_vibration.IsValid() )
 		{
@@ -448,6 +567,12 @@ void ControllerOptions::OnCommand(const char *command)
 	}
 	else if ( !V_stricmp( command, "VibrationEnabled" ) )
 	{
+		CGameUIConVarRef sc_haptics( "sc_haptics" );
+		if ( sc_haptics.IsValid() )
+		{
+			sc_haptics.SetValue( true );
+			m_bDirty = true;
+		}
 		CGameUIConVarRef joy_vibration( "joy_vibration" );
 		if ( joy_vibration.IsValid() )
 		{
@@ -455,9 +580,14 @@ void ControllerOptions::OnCommand(const char *command)
 			m_bDirty = true;
 		}
 	}
-#endif
 	else if ( !V_stricmp( command, "ControllerDisabled" ) )
 	{
+		CGameUIConVarRef sc_enable( "sc_enable" );
+		if ( sc_enable.IsValid() )
+		{
+			sc_enable.SetValue( false );
+			m_bDirty = true;
+		}
 		CGameUIConVarRef joystick( "joystick" );
 		if ( joystick.IsValid() )
 		{
@@ -467,6 +597,12 @@ void ControllerOptions::OnCommand(const char *command)
 	}
 	else if ( !V_stricmp( command, "ControllerEnabled" ) )
 	{
+		CGameUIConVarRef sc_enable( "sc_enable" );
+		if ( sc_enable.IsValid() )
+		{
+			sc_enable.SetValue( true );
+			m_bDirty = true;
+		}
 		CGameUIConVarRef joystick( "joystick" );
 		if ( joystick.IsValid() )
 		{
@@ -500,7 +636,8 @@ Panel *ControllerOptions::NavigateBack()
 {
 	if ( m_bDirty || 
 		 ( m_pVerticalSensitivity && m_pVerticalSensitivity->IsDirty() ) || 
-		 ( m_pHorizontalSensitivity && m_pHorizontalSensitivity->IsDirty() ) )
+		 ( m_pHorizontalSensitivity && m_pHorizontalSensitivity->IsDirty() ) ||
+		 ( m_pAcceleration && m_pAcceleration->IsDirty() ) )
 	{
 		engine->ClientCmd_Unrestricted( VarArgs( "host_writeconfig_ss %d", XBX_GetUserId( m_iActiveUserSlot ) ) );
 	}
@@ -516,6 +653,7 @@ void ControllerOptions::ApplySchemeSettings( vgui::IScheme *pScheme )
 
 	m_pVerticalSensitivity = dynamic_cast< SliderControl* >( FindChildByName( "SldVertSens" ) );
 	m_pHorizontalSensitivity = dynamic_cast< SliderControl* >( FindChildByName( "SldHorizSens" ) );
+	m_pAcceleration = dynamic_cast< SliderControl* >( FindChildByName( "SldAcceleration" ) );
 	m_pHorizontalLookType = dynamic_cast< BaseModHybridButton* >( FindChildByName( "DrpHorizontalLookType" ) );
 	m_pVerticalLookType = dynamic_cast< BaseModHybridButton* >( FindChildByName( "DrpVerticalLookType" ) );
 	m_pDuckMode = dynamic_cast< BaseModHybridButton* >( FindChildByName( "DrpDuckMode" ) );

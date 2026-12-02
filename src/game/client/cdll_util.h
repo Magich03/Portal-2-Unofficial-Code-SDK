@@ -22,7 +22,6 @@
 #include "bitmap/imageformat.h"
 #include "ispatialpartition.h"
 #include "materialsystem/materialsystemutil.h"
-#include "inputsystem/ButtonCode.h"
 
 class Vector;
 class QAngle;
@@ -44,7 +43,7 @@ namespace vgui
 	class EditablePanel;
 };
 
-#define UTIL_VarArgs VarArgs
+
 
 extern bool g_MakingDevShots;
 
@@ -94,7 +93,12 @@ void	NormalizeAngles( QAngle& angles );
 void	InterpolateAngles( const QAngle& start, const QAngle& end, QAngle& output, float frac );
 void	InterpolateVector( float frac, const Vector& src, const Vector& dest, Vector& output );
 
-const char *nexttoken(char *token, const char *str, char sep);
+const char *nexttoken(char *token, size_t nMaxTokenLen, const char *str, char sep);
+// The short form only accepts fixed-size arrays, so the buffer size always comes from the array.
+template <size_t maxLenInChars> inline const char *nexttoken( char (&pToken)[maxLenInChars], const char *str, char sep )
+{
+	return nexttoken( pToken, maxLenInChars, str, sep );
+}
 
 void UTIL_PrecacheOther( const char *szClassname );
 
@@ -145,7 +149,7 @@ T *_CreateEntity( T *newClass, const char *className )
 	T *newEnt = dynamic_cast<T*>( CreateEntityByName(className) );
 	if ( !newEnt )
 	{
-		Warning( "classname %s used to create wrong class type\n" );
+		Warning( "classname %s used to create wrong class type\n", className );
 		Assert(0);
 	}
 
@@ -168,19 +172,10 @@ void UTIL_ApproachTarget( float target, float increaseSpeed, float decreaseSpeed
 void UTIL_ApproachTarget( const Vector &target, float increaseSpeed, float decreaseSpeed, Vector *val );
 
 
-// Increments the passed key for the current map, eg "viewed" if TF holds the number of times the player has
-// viewed the intro movie for this map
-void UTIL_IncrementMapKey( const char *pszCustomKey );
-
-// Gets the value of the passed key for the current map, eg "viewed" for number of times the player has viewed
-// the intro movie for this map
-int UTIL_GetMapKeyCount( const char *pszCustomKey );
-
 wchar_t *UTIL_GetLocalizedKeyString( const char *command, const char *fmt, const wchar_t *arg1 = NULL, const wchar_t *arg2 = NULL, const wchar_t *arg3 = NULL );
 
 class CGameTrace;
 typedef CGameTrace trace_t;
 void		UTIL_ClearTrace			( trace_t &trace );
-
 
 #endif // !CDLL_UTIL_H

@@ -21,7 +21,7 @@
 
 #include "utlbuffer.h"
 #include "filesystem.h"
-#include "GameEventListener.h"
+#include "gameeventlistener.h"
 
 #include "nav.h"
 #include "nav_area.h"

@@ -1,4 +1,4 @@
-//===== Copyright © 1996-2005, Valve Corporation, All rights reserved. ======//
+//===== Copyright 1996-2005, Valve Corporation, All rights reserved. ======//
 //
 // Purpose: 
 //
@@ -68,7 +68,7 @@ public:
 	virtual IMaterial *GetMaterial( int textureId )
 	{ 
 		Assert(0);
-		return NULL; 
+		return NULL;
 	}
 
 	virtual void SetLanguage( const char *pLanguage ) = 0;

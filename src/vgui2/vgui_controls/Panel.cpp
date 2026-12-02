@@ -11,24 +11,24 @@
 #include <utlvector.h>
 #include <vstdlib/ikeyvaluessystem.h>
 
-#include <vgui/IBorder.h>
-#include <vgui/IInput.h>
-#include <vgui/IPanel.h>
-#include <vgui/IScheme.h>
-#include <vgui/ISurface.h>
-#include <vgui/ISystem.h>
-#include <vgui/ILocalize.h>
-#include <vgui/IVGui.h>
+#include <vgui/iborder.h>
+#include <vgui/iinput.h>
+#include <vgui/ipanel.h>
+#include <vgui/ischeme.h>
+#include <vgui/isurface.h>
+#include <vgui/isystem.h>
+#include <vgui/ilocalize.h>
+#include <vgui/ivgui.h>
 #include <keyvalues.h>
-#include <vgui/MouseCode.h>
+#include <vgui/mousecode.h>
 
-#include <vgui_controls/Panel.h>
-#include <vgui_controls/BuildGroup.h>
-#include <vgui_controls/Tooltip.h>
-#include <vgui_controls/PHandle.h>
-#include <vgui_controls/Controls.h>
-#include "vgui_controls/Menu.h"
-#include "vgui_controls/MenuItem.h"
+#include <vgui_controls/panel.h>
+#include <vgui_controls/buildgroup.h>
+#include <vgui_controls/tooltip.h>
+#include <vgui_controls/phandle.h>
+#include <vgui_controls/controls.h>
+#include "vgui_controls/menu.h"
+#include "vgui_controls/menuitem.h"
 
 #include "utldict.h"
 #include "utlbuffer.h"
@@ -1094,7 +1094,7 @@ void Panel::PaintTraverse( bool repaint, bool allowForce )
 	bool bBorderPaintFirst = _border ? _border->PaintFirst() : false;
 
 	// draw the border first if requested to
-	if ( bBorderPaintFirst && repaint && _flags.IsFlagSet( PAINT_BORDER_ENABLED ) && ( _border != 0 ) )
+	if ( bBorderPaintFirst && repaint && _flags.IsFlagSet( PAINT_BORDER_ENABLED ) && ( _border != null ) )
 	{
 		// Paint the border over the background with no inset
 		surface()->PushMakeCurrent( vpanel, false );
@@ -1149,7 +1149,7 @@ void Panel::PaintTraverse( bool repaint, bool allowForce )
 	// draw the border last
 	if ( repaint )
 	{
-		if ( !bBorderPaintFirst && _flags.IsFlagSet( PAINT_BORDER_ENABLED ) && ( _border != 0 ) )
+		if ( !bBorderPaintFirst && _flags.IsFlagSet( PAINT_BORDER_ENABLED ) && ( _border != null ) )
 		{
 			// Paint the border over the background with no inset
 			surface()->PushMakeCurrent( vpanel, false );
@@ -2943,6 +2943,8 @@ void Panel::OnKeyCodePressed(KeyCode code)
 		case KEY_XSTICK1_UP:
 		case KEY_XSTICK2_UP:
 		case KEY_UP:
+		case STEAMCONTROLLER_DPAD_UP:
+		case STEAMCONTROLLER_LEFT_PAD_UP:
 			if ( !s_NavLock && NavigateUp() )
 			{
 				s_NavLock = 1;
@@ -2954,6 +2956,8 @@ void Panel::OnKeyCodePressed(KeyCode code)
 		case KEY_XSTICK1_DOWN:
 		case KEY_XSTICK2_DOWN:
 		case KEY_DOWN:
+		case STEAMCONTROLLER_DPAD_DOWN:
+		case STEAMCONTROLLER_LEFT_PAD_DOWN:
 			if ( !s_NavLock && NavigateDown() )
 			{
 				s_NavLock = 1;
@@ -2965,6 +2969,8 @@ void Panel::OnKeyCodePressed(KeyCode code)
 		case KEY_XSTICK1_LEFT:
 		case KEY_XSTICK2_LEFT:
 		case KEY_LEFT:
+		case STEAMCONTROLLER_DPAD_LEFT:
+		case STEAMCONTROLLER_LEFT_PAD_LEFT:
 			if ( !s_NavLock && NavigateLeft() )
 			{
 				s_NavLock = 1;
@@ -2976,6 +2982,8 @@ void Panel::OnKeyCodePressed(KeyCode code)
 		case KEY_XSTICK1_RIGHT:
 		case KEY_XSTICK2_RIGHT:
 		case KEY_RIGHT:
+		case STEAMCONTROLLER_DPAD_RIGHT:
+		case STEAMCONTROLLER_LEFT_PAD_RIGHT:
 			if ( !s_NavLock && NavigateRight() )
 			{
 				s_NavLock = 1;
@@ -3137,7 +3145,7 @@ VPANEL Panel::IsWithinTraverse(int x, int y, bool traversePopups)
 			if (ipanel()->IsPopup(panel))
 			{
 				panel = ipanel()->IsWithinTraverse(panel, x, y, true);
-				if (panel != 0)
+				if (panel != null)
 				{
 					return panel;
 				}
@@ -3374,10 +3382,7 @@ void Panel::RequestFocus(int direction)
 //-----------------------------------------------------------------------------
 void Panel::OnRequestFocus(VPANEL subFocus, VPANEL defaultPanel)
 {
-	KeyValues* p = new KeyValues("OnRequestFocus");
-	p->SetPtr("subFocus", (void*)subFocus);
-	p->SetPtr("defaultPanel", (void*)defaultPanel);
-	CallParentFunction(p);
+	CallParentFunction(new KeyValues("OnRequestFocus", "subFocus", subFocus, "defaultPanel", defaultPanel));
 }
 
 //-----------------------------------------------------------------------------
@@ -3423,7 +3428,7 @@ void Panel::InternalFocusChanged(bool lost)
 {
 	/*
 	//if focus is gained tell the focusNavGroup about it so its current can be correct
-	if( (!lost) && (_focusNavGroup!=0) )
+	if( (!lost) && (_focusNavGroup!=null) )
 	{
 	_focusNavGroup->setCurrentPanel(this);
 	}
@@ -5519,11 +5524,6 @@ void Panel::OnMessage(const KeyValues *params, VPANEL ifromPanel)
 						{
 							typedef void (Panel::*MessageFunc_PtrInt_t)(void *, int);
 							(this->*((MessageFunc_PtrInt_t)pMap->func))( param1->GetPtr(), param2->GetInt() );
-						}
-						else if ( (DATATYPE_PTR == pMap->firstParamType) && (DATATYPE_PTR == pMap->secondParamType) )
-						{
-							typedef void (Panel::*MessageFunc_PtrPtr_t)(void *, void *);
-							(this->*((MessageFunc_PtrPtr_t)pMap->func))( param1->GetPtr(), param2->GetPtr() );
 						}
 						else if ( (DATATYPE_CONSTCHARPTR == pMap->firstParamType) && (DATATYPE_INT == pMap->secondParamType) )
 						{

@@ -259,42 +259,35 @@ void CGameEnd::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useT
 #define SF_ENVTEXT_ALLPLAYERS			0x0001
 
 
-//
-// CGameText / game_text	-- NON-Localized HUD Message (use env_message to display a titles.txt message)
-//	Flag: All players					SF_ENVTEXT_ALLPLAYERS
-//
-#define SF_ENVTEXT_ALLPLAYERS			0x0001
-
-
 class CGameText : public CRulePointEntity
 {
 public:
-	DECLARE_CLASS(CGameText, CRulePointEntity);
+	DECLARE_CLASS( CGameText, CRulePointEntity );
 
-	bool	KeyValue(const char *szKeyName, const char *szValue);
+	bool	KeyValue( const char *szKeyName, const char *szValue );
 
 	DECLARE_DATADESC();
 
-	inline	bool	MessageToAll(void) { return (m_spawnflags & SF_ENVTEXT_ALLPLAYERS); }
-	inline	void	MessageSet(const char *pMessage) { m_iszMessage = AllocPooledString(pMessage); }
-	inline	const char *MessageGet(void)	{ return STRING(m_iszMessage); }
+	inline	bool	MessageToAll( void ) { return (m_spawnflags & SF_ENVTEXT_ALLPLAYERS); }
+	inline	void	MessageSet( const char *pMessage ) { m_iszMessage = AllocPooledString(pMessage); }
+	inline	const char *MessageGet( void )	{ return STRING( m_iszMessage ); }
 
-	void InputDisplay(inputdata_t &inputdata);
-	void Display(CBaseEntity *pActivator);
-	void InputSetText(inputdata_t &inputdata);
-	void SetText(const char* pszStr);
-	void InputSetPosX(inputdata_t &inputdata);
-	void SetPosX(float flPosX);
-	void InputSetPosY(inputdata_t &inputdata);
-	void SetPosY(float flPosY);
-	void InputSetTextColor(inputdata_t &inputdata);
-	void SetTextColor(color32 color);
-	void InputSetTextColor2(inputdata_t &inputdata);
-	void SetTextColor2(color32 color);
+	void InputDisplay( inputdata_t &inputdata );
+	void Display( CBaseEntity *pActivator );
+	void InputSetText ( inputdata_t &inputdata );
+	void SetText( const char* pszStr );
+	void InputSetPosX( inputdata_t &inputdata );
+	void SetPosX( float flPosX );
+	void InputSetPosY( inputdata_t &inputdata );
+	void SetPosY( float flPosY );
+	void InputSetTextColor( inputdata_t &inputdata );
+	void SetTextColor( color32 color );
+	void InputSetTextColor2( inputdata_t &inputdata );
+	void SetTextColor2( color32 color );
 
-	void Use(CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value)
+	void Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
 	{
-		Display(pActivator);
+		Display( pActivator );
 	}
 
 private:
@@ -303,43 +296,43 @@ private:
 	hudtextparms_t	m_textParms;
 };
 
-LINK_ENTITY_TO_CLASS(game_text, CGameText);
+LINK_ENTITY_TO_CLASS( game_text, CGameText );
 
 // Save parms as a block.  Will break save/restore if the structure changes, but this entity didn't ship with Half-Life, so
 // it can't impact saved Half-Life games.
-BEGIN_DATADESC(CGameText)
+BEGIN_DATADESC( CGameText )
 
-DEFINE_KEYFIELD(m_iszMessage, FIELD_STRING, "message"),
+	DEFINE_KEYFIELD( m_iszMessage, FIELD_STRING, "message" ),
 
-DEFINE_KEYFIELD(m_textParms.channel, FIELD_INTEGER, "channel"),
-DEFINE_KEYFIELD(m_textParms.x, FIELD_FLOAT, "x"),
-DEFINE_KEYFIELD(m_textParms.y, FIELD_FLOAT, "y"),
-DEFINE_KEYFIELD(m_textParms.effect, FIELD_INTEGER, "effect"),
-DEFINE_KEYFIELD(m_textParms.fadeinTime, FIELD_FLOAT, "fadein"),
-DEFINE_KEYFIELD(m_textParms.fadeoutTime, FIELD_FLOAT, "fadeout"),
-DEFINE_KEYFIELD(m_textParms.holdTime, FIELD_FLOAT, "holdtime"),
-DEFINE_KEYFIELD(m_textParms.fxTime, FIELD_FLOAT, "fxtime"),
+	DEFINE_KEYFIELD( m_textParms.channel, FIELD_INTEGER, "channel" ),
+	DEFINE_KEYFIELD( m_textParms.x, FIELD_FLOAT, "x" ),
+	DEFINE_KEYFIELD( m_textParms.y, FIELD_FLOAT, "y" ),
+	DEFINE_KEYFIELD( m_textParms.effect, FIELD_INTEGER, "effect" ),
+	DEFINE_KEYFIELD( m_textParms.fadeinTime, FIELD_FLOAT, "fadein" ),
+	DEFINE_KEYFIELD( m_textParms.fadeoutTime, FIELD_FLOAT, "fadeout" ),
+	DEFINE_KEYFIELD( m_textParms.holdTime, FIELD_FLOAT, "holdtime" ),
+	DEFINE_KEYFIELD( m_textParms.fxTime, FIELD_FLOAT, "fxtime" ),
 
-DEFINE_ARRAY(m_textParms, FIELD_CHARACTER, sizeof(hudtextparms_t)),
+	DEFINE_ARRAY( m_textParms, FIELD_CHARACTER, sizeof(hudtextparms_t) ),
 
-// Inputs
-DEFINE_INPUTFUNC(FIELD_VOID, "Display", InputDisplay),
-DEFINE_INPUTFUNC(FIELD_STRING, "SetText", InputSetText),
-DEFINE_INPUTFUNC(FIELD_FLOAT, "SetPosX", InputSetPosX),
-DEFINE_INPUTFUNC(FIELD_FLOAT, "SetPosY", InputSetPosY),
-DEFINE_INPUTFUNC(FIELD_COLOR32, "SetTextColor", InputSetTextColor),
-DEFINE_INPUTFUNC(FIELD_COLOR32, "SetTextColor2", InputSetTextColor2),
+	// Inputs
+	DEFINE_INPUTFUNC( FIELD_VOID, "Display", InputDisplay ),
+	DEFINE_INPUTFUNC( FIELD_STRING, "SetText", InputSetText ),
+	DEFINE_INPUTFUNC( FIELD_FLOAT, "SetPosX", InputSetPosX ),
+	DEFINE_INPUTFUNC( FIELD_FLOAT, "SetPosY", InputSetPosY ),
+	DEFINE_INPUTFUNC( FIELD_COLOR32, "SetTextColor", InputSetTextColor ),
+	DEFINE_INPUTFUNC( FIELD_COLOR32, "SetTextColor2", InputSetTextColor2 ),
 
 END_DATADESC()
 
 
 
-bool CGameText::KeyValue(const char *szKeyName, const char *szValue)
+bool CGameText::KeyValue( const char *szKeyName, const char *szValue )
 {
 	if (FStrEq(szKeyName, "color"))
 	{
 		int color[4];
-		V_StringToIntArray(color, 4, szValue);
+		V_StringToIntArray( color, 4, szValue );
 		m_textParms.r1 = color[0];
 		m_textParms.g1 = color[1];
 		m_textParms.b1 = color[2];
@@ -348,85 +341,85 @@ bool CGameText::KeyValue(const char *szKeyName, const char *szValue)
 	else if (FStrEq(szKeyName, "color2"))
 	{
 		int color[4];
-		V_StringToIntArray(color, 4, szValue);
+		V_StringToIntArray( color, 4, szValue );
 		m_textParms.r2 = color[0];
 		m_textParms.g2 = color[1];
 		m_textParms.b2 = color[2];
 		m_textParms.a2 = color[3];
 	}
 	else
-		return BaseClass::KeyValue(szKeyName, szValue);
+		return BaseClass::KeyValue( szKeyName, szValue );
 
 	return true;
 }
 
 
-void CGameText::InputDisplay(inputdata_t &inputdata)
+void CGameText::InputDisplay( inputdata_t &inputdata )
 {
-	Display(inputdata.pActivator);
+	Display( inputdata.pActivator );
 }
 
-void CGameText::Display(CBaseEntity *pActivator)
+void CGameText::Display( CBaseEntity *pActivator )
 {
-	if (!CanFireForActivator(pActivator))
+	if ( !CanFireForActivator( pActivator ) )
 		return;
 
-	if (MessageToAll())
+	if ( MessageToAll() )
 	{
-		UTIL_HudMessageAll(m_textParms, MessageGet());
+		UTIL_HudMessageAll( m_textParms, MessageGet() );
 	}
 	else
 	{
 		// If we're in singleplayer, show the message to the player.
-		if (gpGlobals->maxClients == 1)
+		if ( gpGlobals->maxClients == 1 )
 		{
 			CBasePlayer *pPlayer = UTIL_GetLocalPlayer();
-			UTIL_HudMessage(pPlayer, m_textParms, MessageGet());
+			UTIL_HudMessage( pPlayer, m_textParms, MessageGet() );
 		}
 		// Otherwise show the message to the player that triggered us.
-		else if (pActivator && pActivator->IsNetClient())
+		else if ( pActivator && pActivator->IsNetClient() )
 		{
-			UTIL_HudMessage(ToBasePlayer(pActivator), m_textParms, MessageGet());
+			UTIL_HudMessage( ToBasePlayer( pActivator ), m_textParms, MessageGet() );
 		}
 	}
 }
 
-void CGameText::InputSetText(inputdata_t &inputdata)
+void CGameText::InputSetText( inputdata_t &inputdata )
 {
-	SetText(inputdata.value.String());
+	SetText( inputdata.value.String() );
 }
 
-void CGameText::SetText(const char* pszStr)
+void CGameText::SetText( const char* pszStr )
 {
-	m_iszMessage = AllocPooledString(pszStr);
+	m_iszMessage = AllocPooledString( pszStr );
 }
 
-void CGameText::InputSetPosX(inputdata_t &inputdata)
+void CGameText::InputSetPosX( inputdata_t &inputdata )
 {
-	SetPosX(inputdata.value.Float());
+	SetPosX( inputdata.value.Float() );
 }
 
-void CGameText::SetPosX(float flPosX)
+void CGameText::SetPosX( float flPosX )
 {
 	m_textParms.x = flPosX;
 }
 
-void CGameText::InputSetPosY(inputdata_t &inputdata)
+void CGameText::InputSetPosY( inputdata_t &inputdata )
 {
-	SetPosY(inputdata.value.Float());
+	SetPosY( inputdata.value.Float() );
 }
 
-void CGameText::SetPosY(float flPosY)
+void CGameText::SetPosY( float flPosY )
 {
 	m_textParms.y = flPosY;
 }
 
-void CGameText::InputSetTextColor(inputdata_t &inputdata)
+void CGameText::InputSetTextColor( inputdata_t &inputdata )
 {
-	SetTextColor(inputdata.value.Color32());
+	SetTextColor( inputdata.value.Color32() );
 }
 
-void CGameText::SetTextColor(color32 color)
+void CGameText::SetTextColor( color32 color )
 {
 	m_textParms.r1 = color.r;
 	m_textParms.g1 = color.g;
@@ -434,12 +427,12 @@ void CGameText::SetTextColor(color32 color)
 	m_textParms.a1 = color.a;
 }
 
-void CGameText::InputSetTextColor2(inputdata_t &inputdata)
+void CGameText::InputSetTextColor2( inputdata_t &inputdata )
 {
-	SetTextColor2(inputdata.value.Color32());
+	SetTextColor2( inputdata.value.Color32() );
 }
 
-void CGameText::SetTextColor2(color32 color)
+void CGameText::SetTextColor2( color32 color )
 {
 	m_textParms.r2 = color.r;
 	m_textParms.g2 = color.g;

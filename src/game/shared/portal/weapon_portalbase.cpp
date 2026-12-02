@@ -21,7 +21,7 @@ extern IVModelInfo* modelinfo;
 
 #if defined( CLIENT_DLL )
 
-	#include "vgui/ISurface.h"
+	#include "vgui/isurface.h"
 	#include "vgui_controls/controls.h"
 	#include "c_portal_player.h"
 	#include "hud_crosshair.h"

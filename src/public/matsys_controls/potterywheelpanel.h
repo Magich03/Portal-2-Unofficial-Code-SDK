@@ -12,7 +12,7 @@
 #endif
 
 
-#include "vgui_controls/EditablePanel.h"
+#include "vgui_controls/editablepanel.h"
 #include "materialsystem/materialsystemutil.h"
 #include "mathlib/camera.h"
 
@@ -79,7 +79,9 @@ public:
 	int	 GetCameraFOV( void );
 	void SetCameraFOV( float flFOV );
 	void SetCameraPositionAndAngles( const Vector &vecPos, const QAngle &angDir );
+	void GetCameraPositionAndAngles( Vector &vecPos, QAngle &angDir );
 	void SetCameraOffset( const Vector &vecOffset );
+	void GetCameraOffset( Vector &vecOffset );
 	void ResetCameraPivot( void );
 	void ComputeCameraTransform( matrix3x4_t *pWorldToCamera );
 	void UpdateCameraTransform();

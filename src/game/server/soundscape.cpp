@@ -214,6 +214,11 @@ bool CEnvSoundscape::InRangeOfPlayer( CBasePlayer *pTarget )
 
 void CEnvSoundscape::WriteAudioParamsTo( audioparams_t &audio )
 {
+	if ( !g_SoundscapeSystem.IsValidIndex( m_soundscapeIndex ) )
+	{
+		Warning("Setting invalid soundscape, %s, as the active soundscape. There is probably no script entry matching this name. BUG THIS!\n", STRING(m_soundscapeName) );
+	}
+
 	audio.entIndex = m_soundscapeEntityId;
 	audio.soundscapeIndex = m_soundscapeIndex;
 	audio.localBits = 0;
@@ -307,7 +312,7 @@ void CEnvSoundscape::UpdateForPlayer( ss_update_t &update )
  		if ( update.pPlayer )
 		{
 			audioparams_t &audio = update.pPlayer->GetAudioParams();
-			if ( audio.entIndex != entindex() )
+			if ( audio.entIndex != m_soundscapeEntityId )
 			{
 				if ( InRangeOfPlayer( update.pPlayer ) )
 				{
@@ -368,7 +373,7 @@ void CEnvSoundscape::Precache()
 	}
 
 	m_soundscapeIndex = g_SoundscapeSystem.GetSoundscapeIndex( STRING(m_soundscapeName) );
-	if ( IsX360())
+	if ( IsGameConsole())
 	{
 		g_SoundscapeSystem.PrecacheSounds( m_soundscapeIndex );
 	}
@@ -386,7 +391,7 @@ void CEnvSoundscape::DrawDebugGeometryOverlays( void )
 		if ( pPlayer )
 		{
 			audioparams_t &audio = pPlayer->GetAudioParams();
-			if ( audio.entIndex != entindex() )
+			if ( audio.entIndex != m_soundscapeEntityId )
 			{
 				CBaseEntity *pEnt = pPlayer->GetSoundscapeListener();
 				if ( pEnt )

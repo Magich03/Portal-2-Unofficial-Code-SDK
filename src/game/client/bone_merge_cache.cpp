@@ -121,7 +121,7 @@ void CBoneMergeCache::UpdateCache()
 	}
 }
 
-void CBoneMergeCache::MergeMatchingBones( int boneMask, CBoneBitList &boneComputed )
+void CBoneMergeCache::MergeMatchingBones( int boneMask )
 {
 	UpdateCache();
 
@@ -142,15 +142,7 @@ void CBoneMergeCache::MergeMatchingBones( int boneMask, CBoneBitList &boneComput
 		if ( !( m_pOwnerHdr->boneFlags( iOwnerBone ) & boneMask ) )
 			continue;
 
-#ifdef SWARM_DLL
-		matrix3x4_t matPitchUp;
-		AngleMatrix( QAngle( 15, 0, 0 ), matPitchUp );
-		ConcatTransforms( m_pFollow->GetBone( iParentBone ), matPitchUp, m_pOwner->GetBoneForWrite( iOwnerBone ) );
-#else
 		MatrixCopy( m_pFollow->GetBone( iParentBone ), m_pOwner->GetBoneForWrite( iOwnerBone ) );
-#endif
-
-		boneComputed.Set( i );
 	}
 }
 
@@ -190,3 +182,16 @@ bool CBoneMergeCache::GetAimEntOrigin( Vector *pAbsOrigin, QAngle *pAbsAngles )
 	return true;
 }
 
+bool CBoneMergeCache::GetRootBone( matrix3x4_t &rootBone )
+{
+	UpdateCache();
+
+	// If this is set, then all the other cache data is set.
+	if ( !m_pOwnerHdr || m_MergedBones.Count() == 0 )
+		return false;
+
+	// Get mFollowBone.
+	m_pFollow->SetupBones( NULL, -1, m_nFollowBoneSetupMask, gpGlobals->curtime );
+	rootBone = m_pFollow->GetBone( m_MergedBones[0].m_iParentBone );
+	return true;
+}

@@ -22,15 +22,16 @@
 #include <limits.h>
 #include "weapon_proficiency.h"
 
-#if defined( PORTAL2 )
+#if !defined( PORTAL2 )
 // HACK, Should come from game specific enum...
-#include "weapons_portal.h"
-#elif defined( CSTRIKE_DLL )
-#include "cs_weapon_parse.h"
-#else
 #define WEAPON_MAX 32   
+#else
+#include "weapons_portal.h"
 #endif
 
+#ifdef USES_ECON_ITEMS
+#include "econ/econ_wearable.h"
+#endif
 
 class CScriptedTarget;
 typedef CHandle<CBaseCombatWeapon> CBaseCombatWeaponHandle;
@@ -157,15 +158,15 @@ public:
 	static void			ResetVisibilityCache( CBaseCombatCharacter *pBCC = NULL );
 
 #ifdef PORTAL
-	virtual	bool		FVisibleThroughPortal(const CPortal_Base2D *pPortal, CBaseEntity *pEntity, int traceMask = MASK_BLOCKLOS, CBaseEntity **ppBlocker = NULL);
+	virtual	bool		FVisibleThroughPortal( const CPortal_Base2D *pPortal, CBaseEntity *pEntity, int traceMask = MASK_BLOCKLOS, CBaseEntity **ppBlocker = NULL );
 #endif
 
 	virtual bool		FInViewCone( CBaseEntity *pEntity );
 	virtual bool		FInViewCone( const Vector &vecSpot );
 
 #ifdef PORTAL
-	virtual CPortal_Base2D*	FInViewConeThroughPortal(CBaseEntity *pEntity);
-	virtual CPortal_Base2D*	FInViewConeThroughPortal(const Vector &vecSpot);
+	virtual CPortal_Base2D*	FInViewConeThroughPortal( CBaseEntity *pEntity );
+	virtual CPortal_Base2D*	FInViewConeThroughPortal( const Vector &vecSpot );
 #endif
 
 	virtual bool		FInAimCone( CBaseEntity *pEntity );
@@ -385,6 +386,19 @@ public:
 	virtual	float		GetSpreadBias(  CBaseCombatWeapon *pWeapon, CBaseEntity *pTarget );
 	virtual void		DoMuzzleFlash();
 
+#if defined USES_ECON_ITEMS
+	CEconWearable			*GetWearable( int i ) { return m_hMyWearables[i]; }
+	int						GetNumWearables( void ) { return m_hMyWearables.Count(); }
+#endif
+
+#if defined USES_ECON_ITEMS
+	// Wearables
+	virtual void			EquipWearable( CEconWearable *pItem );
+	virtual void			RemoveWearable( CEconWearable *pItem );
+	void					PlayWearableAnimsForPlaybackEvent( wearableanimplayback_t iPlayback );
+#endif
+
+
 	// Interactions
 	static void			InitInteractionSystem();
 
@@ -530,6 +544,11 @@ protected:
 	int m_registeredNavTeam;	// ugly, but needed to clean up player team counts in nav mesh
 	
 	friend class CCleanupDefaultRelationShips;
+
+#if defined USES_ECON_ITEMS
+		// Wearables
+		CUtlVector<CHandle<CEconWearable > >	m_hMyWearables;
+#endif
 };
 
 //-----------------------------------------------------------------------------

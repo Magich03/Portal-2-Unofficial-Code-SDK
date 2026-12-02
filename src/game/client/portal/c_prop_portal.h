@@ -97,6 +97,7 @@ public:
 	QAngle					m_qDelayedAngles;
 	int						m_iDelayedFailure;
 
+	static bool				ms_DefaultPortalSizeInitialized; // for CEG protection
 	static float			ms_DefaultPortalHalfWidth;
 	static float			ms_DefaultPortalHalfHeight;
 
@@ -129,6 +130,6 @@ public:
 	int m_nPlacementAttemptParity;
 };
 
-#define CProp_Portal C_Prop_Portal
+typedef C_Prop_Portal CProp_Portal;
 
 #endif //#ifndef C_PROP_PORTAL_H

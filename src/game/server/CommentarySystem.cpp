@@ -7,7 +7,6 @@
 
 #include "cbase.h"
 
-#ifndef _XBOX
 #include "tier0/icommandline.h"
 #include "igamesystem.h"
 #include "filesystem.h"
@@ -75,6 +74,7 @@ class CPointCommentaryNode : public CBaseAnimating
 public:
 	DECLARE_DATADESC();
 	DECLARE_SERVERCLASS();
+	CPointCommentaryNode();
 
 	void Spawn( void );
 	void Precache( void );
@@ -597,6 +597,7 @@ public:
 
 	void InitCommentary( void )
 	{
+		MEM_ALLOC_CREDIT();
 		// Install the global cvar callback
 		cvar->InstallGlobalChangeCallback( CV_GlobalChange_Commentary );
 
@@ -798,6 +799,8 @@ public:
 		{
 			Msg( "Commentary: Could not find commentary data file '%s'. \n", szFullName );
 		}
+
+		pkvFile->deleteThis();
 
 		engine->LockNetworkStringTables( oldLock );
 	}
@@ -1064,7 +1067,7 @@ void CC_CommentaryChanged( IConVar *pConVar, const char *pOldString, float flOld
 		g_CommentarySystem.SetCommentaryMode( var.GetBool() );
 	}
 }
-ConVar commentary("commentary", "0", FCVAR_ARCHIVE | FCVAR_ARCHIVE_XBOX, "Desired commentary mode state.", CC_CommentaryChanged );
+ConVar commentary("commentary", "0", 0, "Desired commentary mode state.", CC_CommentaryChanged );
 
 //-----------------------------------------------------------------------------
 // Purpose: We need to revert back any convar changes that are made by the
@@ -1100,6 +1103,11 @@ bool IsListeningToCommentary( void )
 // COMMENTARY NODES
 //===========================================================================================================
 
+CPointCommentaryNode::CPointCommentaryNode()
+	: m_iNodeNumber( 0 )
+{
+}
+
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
@@ -1125,7 +1133,6 @@ void CPointCommentaryNode::Spawn( void )
 	SetThink( &CPointCommentaryNode::SpinThink );
 	SetNextThink( gpGlobals->curtime + 0.1f ); 
 
-	m_iNodeNumber = 0;
 	m_iNodeNumberMax = 0;
 
 	SetDisabled( m_bDisabled );
@@ -1247,7 +1254,9 @@ void CPointCommentaryNode::SpinThink( void )
 //------------------------------------------------------------------------------
 void CPointCommentaryNode::PlayerActivated( void )
 {
+	#if !defined( _GAMECONSOLE ) && !defined( NO_STEAM )
 	gamestats->Event_Commentary();
+	#endif
 
 	if ( m_bActive )
 	{
@@ -1865,12 +1874,3 @@ void CCommentaryAuto::InputMultiplayerSpawned( inputdata_t &inputdata )
 {
 	m_OnCommentaryMultiplayerSpawn.FireOutput( NULL, this );
 }
-
-#else
-
-bool IsInCommentaryMode( void )
-{
-	return false;
-}
-
-#endif

@@ -1,54 +1,42 @@
+//============== Copyright © Valve Corporation, All rights reserved. =================//
+//
+//=====================================================================================//
 
 #include "cbase.h"
-#include <string.h>
-#include <stdio.h>
-#include "voice_status.h"
-#include "c_playerresource.h"
-#include "cliententitylist.h"
-#include "c_baseplayer.h"
-#include "materialsystem/imesh.h"
-#include "view.h"
-#include "materialsystem/imaterial.h"
-#include "tier0/dbg.h"
-#include "cdll_int.h"
-#include "menu.h" // for chudmenu defs
-#include "keyvalues.h"
-#include <filesystem.h>
-#include "c_team.h"
-#include "vgui/isurface.h"
-#include "iclientmode.h"
-#include "portal_gamerules.h"
-//#include "asw_vgui_ingame_panel.h"
-#include "input.h"
-#include "c_portal_player.h"
 
-#include "polygonbutton.h"
+#include <vgui_controls/imagepanel.h>
 
-#include "radialmenu.h"
 #include "radialbutton.h"
-#include "vgui/cursor.h"
-#include "fmtstr.h"
-#include "vgui_int.h"
+#include "radialmenu.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
+
 extern ConVar RadialMenuDebug;
 
-// todo??
+
+#define RADIAL_BUTTON_ICON_SIZE 80
+
 
 CRadialButton::CRadialButton( vgui::Panel *parent, const char *panelName )
 	: CPolygonButton( parent, panelName )
 {
-	SetCursor( vgui::dc_blank );
+	if ( RadialMenuDebug.GetBool() )
+	{
+		SetCursor( vgui::dc_crosshair );
+	}
+	else
+	{
+		SetCursor( NULL );
+	}
 
 	m_nMainMaterial = vgui::surface()->CreateNewTextureID();
 	vgui::surface()->DrawSetTextureFile( m_nMainMaterial, "vgui/white" , true, false );
 
 	m_chosen = false;
 	m_hasBorders = true;
-	m_armedFont = NULL;
-	m_defaultFont = NULL;
+	m_armedFont = m_defaultFont = NULL;
 
 	m_unscaledSubmenuPoints.RemoveAll();
 	m_submenuPoints = NULL;
@@ -56,25 +44,41 @@ CRadialButton::CRadialButton( vgui::Panel *parent, const char *panelName )
 	m_hasSubmenu = false;
 	m_fakeArmed = false;
 
+	m_fMaxScale = 1.0f;
+
+	m_bPulse = false;
+
+	m_nGLaDOSResponse = 0;
+
 	m_passthru = NULL;
 	m_parent = dynamic_cast< CRadialMenu * >(parent);
 
+	// Setup our icon image
 	m_pIcon = new vgui::ImagePanel( this, "RadialButtonImage" );
+	m_pIcon->SetVisible( false );
 	m_pIcon->SetPos( 0, 0 );
 	m_pIcon->SetZPos( 2 );
+	m_pIcon->SetEnabled( true );
 	m_pIcon->SetShouldScaleImage( true );
 	m_pIcon->SetSize( 128, 128 );
+	m_pIcon->SetMouseInputEnabled( false );
 }
 
 CRadialButton::~CRadialButton()
 {
-
+	if ( vgui::surface() && m_nMainMaterial != -1 )
+	{
+		vgui::surface()->DestroyTextureID( m_nMainMaterial );
+		m_nMainMaterial = -1;
+	}
 }
+
 
 void CRadialButton::ShowSubmenuIndicator( bool state )
 {
 	m_hasSubmenu = state;
 }
+
 
 void CRadialButton::SetPassthru( CRadialButton *button )
 {
@@ -89,10 +93,32 @@ void CRadialButton::SetPassthru( CRadialButton *button )
 	}
 }
 
+
+void CRadialButton::SetImage( const char *lpszImage )
+{
+	if ( m_pIcon )
+	{
+		m_pIcon->SetImage( lpszImage );
+		m_pIcon->SetVisible( true );
+	}
+}
+
+
+void CRadialButton::GetImagePos( int &x, int &y )
+{
+	if ( m_pIcon )
+	{
+		m_pIcon->GetPos( x, y );
+		LocalToScreen( x, y );
+	}
+}
+
+
 CRadialButton *CRadialButton::GetPassthru( void )
 {
 	return m_passthru;
 }
+
 
 void CRadialButton::UpdateHotspots( KeyValues *data )
 {
@@ -128,6 +154,8 @@ void CRadialButton::UpdateHotspots( KeyValues *data )
 		InvalidateLayout( false, true );
 	}
 }
+
+
 void CRadialButton::PerformLayout( void )
 {
 	int wide, tall;
@@ -162,47 +190,40 @@ void CRadialButton::PerformLayout( void )
 
 	BaseClass::PerformLayout();
 
-	float flScale = 0.5;
-	if ( isArmed || !m_bPulse )
+	float flScale;
+	if ( isArmed )
 	{
-		if ( isArmed )
-			flScale = 1.0;
-
-		if ( flScale > m_fMaxScale )
-			flScale = m_fMaxScale;
+		flScale = MIN( m_fMaxScale, 1.0f );
+	}
+	else if ( m_bPulse )
+	{
+		flScale = MIN( m_fMaxScale, 0.5f + 0.25f * fabsf( sinf( gpGlobals->curtime * 5.0f ) ) );
 	}
 	else
 	{
-		flScale = m_fMaxScale;
-
-		float flNewScale = sinf( gpGlobals->curtime * 5.0 );
-		flNewScale = fabs( flNewScale );
-		if ( ( flNewScale * 0.25 ) + 0.5 <= flScale )
-			flScale = flNewScale;
+		flScale = MIN( m_fMaxScale, 0.5f );
 	}
-	
-	float height = 128;
-	if ( YRES( 80 ) < height )
-		height = YRES( 80 );
-	
-	float center = ( m_hotspotMaxs.x + m_hotspotMins.x ) * 0.5;
-	float centerY = ( m_hotspotMaxs.y + m_hotspotMins.y ) * 0.5;
 
+	flScale *= MIN( YRES( RADIAL_BUTTON_ICON_SIZE ), 128.0f ) / 128.0f;
+
+	// Fix up the image position
+	Vector2D center( (m_hotspotMins + m_hotspotMaxs) * 0.5f );
 	m_pIcon->GetSize( wide, tall );
-	tall *= flScale;
-	wide *= flScale;
 
-	m_pIcon->SetPos( center - (wide / 2), centerY - (tall / 2) );
+	wide = (float) wide * flScale;
+	tall = (float) tall * flScale;
+	m_pIcon->SetPos( center.x-(wide/2), center.y-(tall/2) );
 	m_pIcon->SetScaleAmount( flScale );
+	SetText(""); // FIXME: Don't draw our text
 
-	int alpha = isArmed ? 255 : 160;
-	
-	// There is a call here needed, but IsFullyVisible() is probably incorrect
-	//if ( IsFullyVisible() )
-	//	alpha = 16;
-
-	m_pIcon->SetAlpha( alpha );
+	int flAlpha = ( isArmed ) ? 255 : 160;
+	if ( !IsEnabled() )
+	{
+		flAlpha = 16;
+	}
+	m_pIcon->SetAlpha( flAlpha );	
 }
+
 
 Color CRadialButton::GetRadialFgColor( void )
 {
@@ -222,6 +243,7 @@ Color CRadialButton::GetRadialFgColor( void )
 	c[3] = 64;
 	return c;
 }
+
 
 Color CRadialButton::GetRadialBgColor( void )
 {
@@ -252,8 +274,26 @@ Color CRadialButton::GetRadialBgColor( void )
 	{
 		c = m_armedBgColor;
 	}
+	
 	return c;
 }
+
+
+void CRadialButton::SetMaxScale( float fMaxScale )
+{
+	if ( m_fMaxScale == fMaxScale )
+		return;
+
+	if ( m_fMaxScale > fMaxScale )
+	{
+		int a = 10;
+		a = 1;
+	}
+
+	m_fMaxScale = fMaxScale;
+	InvalidateLayout();
+}
+
 
 void CRadialButton::GetHotspotBounds( int *minX, int *minY, int *maxX, int *maxY )
 {
@@ -278,6 +318,10 @@ void CRadialButton::GetHotspotBounds( int *minX, int *minY, int *maxX, int *maxY
 	}
 }
 
+
+//-----------------------------------------------------------------------------
+// Purpose: Paints the polygonal background
+//-----------------------------------------------------------------------------
 void CRadialButton::PaintBackground( void )
 {
 	if ( RadialMenuDebug.GetBool() && (IsArmed() || m_fakeArmed) )
@@ -305,6 +349,11 @@ void CRadialButton::PaintBackground( void )
 		vgui::surface()->DrawTexturedPolygon( m_numSubmenuPoints, m_submenuPoints );
 	}
 }
+
+
+//-----------------------------------------------------------------------------
+// Purpose: Paints the polygonal border
+//-----------------------------------------------------------------------------
 void CRadialButton::PaintBorder( void )
 {
 	if ( !m_hasBorders )
@@ -328,17 +377,16 @@ void CRadialButton::PaintBorder( void )
 		vgui::surface()->DrawTexturedPolyLine( m_submenuPoints, m_numSubmenuPoints );
 	}
 }
+
+
 void CRadialButton::Paint( void )
 {
 	BaseClass::Paint();
 
-	// Armed buttons pulse through their icon's frames
 	if ( ( IsArmed() || m_fakeArmed ) && m_pIcon->GetNumFrames() > 1 )
 	{
-		int nNumFrames = m_pIcon->GetNumFrames();
-		float flPulse = ( sinf( gpGlobals->curtime * 7.5f ) + 1.0f ) * 0.5f;
-		int nFrame = (int)( flPulse * nNumFrames );
-		m_pIcon->SetFrame( MIN( nFrame, nNumFrames - 1 ) );
+		int nFrame = MIN( ( sinf( gpGlobals->curtime * 7.5f ) + 1.0f ) * 0.5f * m_pIcon->GetNumFrames(), m_pIcon->GetNumFrames() - 1 );
+		m_pIcon->SetFrame( nFrame );
 	}
 	else
 	{
@@ -347,29 +395,33 @@ void CRadialButton::Paint( void )
 }
 
 
+//-----------------------------------------------------------------------------
+// Purpose: Hard-coding colors for now
+//-----------------------------------------------------------------------------
 void CRadialButton::ApplySchemeSettings( vgui::IScheme *scheme )
 {
 	BaseClass::ApplySchemeSettings( scheme );
 	MEM_ALLOC_CREDIT();
-	SetDefaultColor( scheme->GetColor( "Rosetta.DefaultFgColor", Color( 255, 176, 0, 255 ) ), scheme->GetColor( "Rosetta.DefaultBgColor", Color( 0, 0, 0, 128 ) ) );
-	m_armedFgColor = scheme->GetColor( "Rosetta.DefaultFgColor", Color( 255, 176, 0, 255 ) );
-	m_armedBgColor = scheme->GetColor( "Rosetta.ArmedBgColor", Color( 0, 28, 192, 128 ) );
+	SetDefaultColor( scheme->GetColor( "rosette.DefaultFgColor", Color( 255, 176, 0, 255 ) ), scheme->GetColor( "rosette.DefaultBgColor", Color( 0, 0, 0, 128 ) ) );
+	m_armedFgColor = scheme->GetColor( "rosette.DefaultFgColor", Color( 255, 176, 0, 255 ) );
+	m_armedBgColor = scheme->GetColor( "rosette.ArmedBgColor", Color( 0, 28, 192, 128 ) );
 	SetArmedColor( m_armedFgColor, m_armedBgColor );
-	m_disabledBgColor = scheme->GetColor( "Rosetta.DisabledBgColor", Color( 0, 0, 0, 128 ) );
-	m_disabledFgColor = scheme->GetColor( "Rosetta.DisabledFgColor", Color( 0, 0, 0, 128 ) );
-	m_chosenFgColor = scheme->GetColor( "Rosetta.DefaultFgColor", Color( 255, 176, 0, 255 ) );
-	m_chosenBgColor = scheme->GetColor( "Rosetta.ArmedBgColor", Color( 0, 28, 192, 128 ) );
+	m_disabledBgColor = scheme->GetColor( "rosette.DisabledBgColor", Color( 0, 0, 0, 128 ) );
+	m_disabledFgColor = scheme->GetColor( "rosette.DisabledFgColor", Color( 0, 0, 0, 128 ) );
+	m_chosenFgColor = scheme->GetColor( "rosette.DefaultFgColor", Color( 255, 176, 0, 255 ) );
+	m_chosenBgColor = scheme->GetColor( "rosette.ArmedBgColor", Color( 0, 28, 192, 128 ) );
 	SetMouseClickEnabled( MOUSE_RIGHT, true );
+	SetMouseClickEnabled( MOUSE_LEFT, true );
 	SetButtonActivationType( ACTIVATE_ONPRESSED );
 
 	m_hasBorders = false;
-	const char *borderStr = scheme->GetResourceString( "Rosetta.DrawBorder" );
+	const char *borderStr = scheme->GetResourceString( "rosette.DrawBorder" );
 	if ( borderStr && atoi( borderStr ) )
 	{
 		m_hasBorders = true;
 	}
 
-	const char *fontStr = scheme->GetResourceString( "Rosetta.DefaultFont" );
+	const char *fontStr = scheme->GetResourceString( "rosette.DefaultFont" );
 	if ( fontStr )
 	{
 		m_defaultFont = scheme->GetFont( fontStr, true );
@@ -379,7 +431,7 @@ void CRadialButton::ApplySchemeSettings( vgui::IScheme *scheme )
 		m_defaultFont = scheme->GetFont( "Default", true );
 	}
 
-	fontStr = scheme->GetResourceString( "Rosetta.ArmedFont" );
+	fontStr = scheme->GetResourceString( "rosette.ArmedFont" );
 	if ( fontStr )
 	{
 		m_armedFont = scheme->GetFont( fontStr, true );
@@ -396,28 +448,32 @@ void CRadialButton::ApplySchemeSettings( vgui::IScheme *scheme )
 	}
 	else
 	{
-		SetCursor( vgui::dc_blank );
+		SetCursor( NULL );
 	}
 }
 
+
+//-----------------------------------------------------------------------------
+// Purpose: Mark this button as "chosen".  Basically, it means we draw a different color as the radial menu fades out.
+//-----------------------------------------------------------------------------
 void CRadialButton::SetChosen( bool chosen )
 {
-	m_chosen = chosen;
+	m_chosen = chosen;		
 }
 
+
+//----------------------------------------------------------------------------------------------------
+// Mark this button as "armed" because of a cursor pos off the screen (low FPS).
+//----------------------------------------------------------------------------------------------------
 void CRadialButton::SetFakeArmed( bool armed )
 {
 	m_fakeArmed = armed;
-
-	bool isArmed = ( IsArmed() || m_fakeArmed );
-	vgui::HFont currentFont = (isArmed) ? m_armedFont : m_defaultFont;
-	if ( currentFont )
-	{
-		SetFont( currentFont );
-		InvalidateLayout( true );
-	}
 }
 
+
+//----------------------------------------------------------------------------------------------------
+// Plays a rollover sound if the cursor has left the center
+//----------------------------------------------------------------------------------------------------
 void CRadialButton::OnCursorEntered( void )
 {
 	int nSlot = vgui::ipanel()->GetMessageContextId( GetVPanel() );
@@ -435,15 +491,6 @@ void CRadialButton::OnCursorEntered( void )
 
 	if ( x != centerx || y != centery )
 	{
-		C_BasePlayer *localPlayer = C_BasePlayer::GetLocalPlayer();
-		if ( localPlayer )
-		{
-			if ( !m_fakeArmed )
-			{
-				localPlayer->EmitSound("MouseMenu.rollover");
-			}
-		}
-
 		if ( m_parent )
 		{
 			m_parent->OnCursorEnteredButton( x, y, this );
@@ -455,7 +502,9 @@ void CRadialButton::OnCursorEntered( void )
 	BaseClass::OnCursorEntered();
 }
 
-
+//----------------------------------------------------------------------------------------------------
+// Right-click cancels, otherwise, the normal button logic applies
+//----------------------------------------------------------------------------------------------------
 void CRadialButton::OnMousePressed( vgui::MouseCode code )
 {
 	if ( code == MOUSE_RIGHT )
@@ -466,25 +515,36 @@ void CRadialButton::OnMousePressed( vgui::MouseCode code )
 	{
 		SetChosen( true );
 	}
-
+	
+	// FIXME: Is there a better way to pass this up?
 	if ( m_parent )
+	{
 		m_parent->OnMousePressed( code );
-
+	}
+	
 	BaseClass::OnMousePressed( code );
 }
 
-void CRadialButton::SetImage( const char *lpszImage )
+
+bool CRadialButton::IsChosen( void )
 {
-	m_pIcon->SetImage( lpszImage );
-	m_pIcon->SetFrame( 1 ); // TODO: Is this correct?
+	return m_chosen;
 }
+
+
+void CRadialButton::SetPulse( bool bPulse )
+{
+	m_bPulse = bPulse;
+}
+
+
+int CRadialButton::GetGLaDOSResponse( void ) const
+{
+	return m_nGLaDOSResponse;
+}
+
 
 void CRadialButton::SetGLaDOSResponse( int nResponse )
 {
 	m_nGLaDOSResponse = nResponse;
-}
-
-int CRadialButton::GetGLaDOSResponse( void )
-{
-	return m_nGLaDOSResponse;
 }

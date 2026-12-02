@@ -8,6 +8,7 @@
 #include "portal_grabcontroller_shared.h"
 #include "portal_player_shared.h"
 #include "portal_player_shared.h"
+#include "player_pickup.h"
 #include "vphysics/friction.h"
 #include "collisionutils.h"
 
@@ -18,11 +19,12 @@
 #include "c_npc_portal_turret_floor.h"
 typedef C_NPC_Portal_FloorTurret CNPC_Portal_FloorTurret;
 #else
-#include "player_pickup.h"
 #include "portal_player.h"
 #include "props.h"
 #include "physics_saverestore.h"
 #include "weapon_portalgun.h"
+#include "env_portal_laser.h"
+#include "prop_weightedcube.h"
 #include "npc_portal_turret_floor.h"
 #endif // CLIENT_DLL
 
@@ -3248,5 +3250,6 @@ QAngle C_PlayerHeldObjectClone::PreferredCarryAngles( void )
 }
 
 #endif
+
 
 

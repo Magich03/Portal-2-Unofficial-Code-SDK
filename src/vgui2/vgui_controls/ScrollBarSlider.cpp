@@ -7,16 +7,16 @@
 
 #define PROTECTED_THINGS_DISABLE
 
-#include <vgui/IBorder.h>
-#include <vgui/IInput.h>
-#include <vgui/ISystem.h>
-#include <vgui/IScheme.h>
-#include <vgui/ISurface.h>
-#include <vgui/MouseCode.h>
+#include <vgui/iborder.h>
+#include <vgui/iinput.h>
+#include <vgui/isystem.h>
+#include <vgui/ischeme.h>
+#include <vgui/isurface.h>
+#include <vgui/mousecode.h>
 #include <keyvalues.h>
 
-#include <vgui_controls/ScrollBarSlider.h>
-#include <vgui_controls/Controls.h>
+#include <vgui_controls/scrollbarslider.h>
+#include <vgui_controls/controls.h>
 
 #include <math.h>
 
@@ -594,7 +594,7 @@ void ScrollBarSlider::OnMouseReleased(MouseCode code)
 	if ( !_dragging )
 		return;
 	_dragging = false;
-	input()->SetMouseCapture(0);
+	input()->SetMouseCapture(null);
 	SendScrollBarSliderReleasedMessage();
 }
 

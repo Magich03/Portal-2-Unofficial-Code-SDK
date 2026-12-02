@@ -15,7 +15,6 @@
 
 
 bool g_bForceCLPredictOff = false;
-bool g_bSpectatingForceCLPredictOff = false;
 
 // ------------------------------------------------------------------------------------------ //
 // cl_predict.
@@ -27,11 +26,7 @@ public:
 	CBoundedCvar_Predict() :
 	  ConVar_ServerBounded( "cl_predict", 
 		  "1.0", 
-#ifdef INFESTED_DLL
 		  FCVAR_USERINFO, 
-#else
-		  FCVAR_USERINFO | FCVAR_CHEAT, 
-#endif
 		  "Perform client side prediction." )
 	  {
 	  }
@@ -39,7 +34,7 @@ public:
 	  virtual float GetFloat() const
 	  {
 		  // Used temporarily for CS kill cam.
-		  if ( g_bForceCLPredictOff || g_bSpectatingForceCLPredictOff )
+		  if ( g_bForceCLPredictOff )
 			  return 0;
 
 		  static const ConVar *pClientPredict = dynamic_cast< const ConVar* >( g_pCVar->FindCommandBase( "sv_client_predict" ) );
@@ -137,12 +132,8 @@ float GetClientInterpAmount()
 	}
 	else
 	{
-		if (!CommandLine()->FindParm("-hushasserts"))
-		{
-			AssertMsgOnce( false, "GetInterpolationAmount: can't get cl_updaterate cvar." );
-		}
-	
-		return 0.1;
+		AssertMsgOnce( false, "GetInterpolationAmount: can't get cl_updaterate cvar." );	
+		return 0.1f;
 	}
 }
 

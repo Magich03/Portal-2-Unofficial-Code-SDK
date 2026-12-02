@@ -14,7 +14,7 @@
 
 #include "tier1/utlstring.h"
 #include "vgui_controls/treeview.h"
-#include "vgui_controls/ImageList.h"
+#include "vgui_controls/imagelist.h"
 
 
 //-----------------------------------------------------------------------------

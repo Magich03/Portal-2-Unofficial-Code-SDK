@@ -8,8 +8,8 @@
 #define __VPASSWORDENTRY_H__
 
 #include "basemodui.h"
-#include "vgui_controls/TextEntry.h"
-#include "tier1/UtlString.h"
+#include "vgui_controls/textentry.h"
+#include "tier1/utlstring.h"
 
 namespace BaseModUI {
 

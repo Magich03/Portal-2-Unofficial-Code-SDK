@@ -1,4 +1,4 @@
-//====== Copyright © 1996-2003, Valve Corporation, All rights reserved. =======
+//====== Copyright ï¿½ 1996-2003, Valve Corporation, All rights reserved. =======
 //
 // Purpose: 
 //
@@ -15,13 +15,13 @@
 #include "movevars_shared.h"
 
 #ifdef CLIENT_DLL
-#include "C_Portal_Player.h"
-#include "C_Weapon_Portalgun.h"
+#include "c_portal_player.h"
+#include "c_weapon_portalgun.h"
 #include "c_te_effect_dispatch.h"
 #include "particle_parse.h"
 #else
-#include "Portal_Player.h"
-#include "Weapon_Portalgun.h"
+#include "portal_player.h"
+#include "weapon_portalgun.h"
 #endif
 
 #define PORTAL_RUN_SPEED			320.0f
@@ -153,7 +153,7 @@ Activity CPortalPlayerAnimState::TranslateActivity( Activity actDesired )
 
 	if ( GetPortalPlayer()->GetActiveWeapon() )
 	{
-		translateActivity = GetPortalPlayer()->GetActiveWeapon()->ActivityOverride( translateActivity, false );
+		translateActivity = GetPortalPlayer()->GetActiveWeapon()->ActivityOverride( translateActivity, NULL );
 	}
 
 	return translateActivity;
@@ -369,10 +369,13 @@ bool CPortalPlayerAnimState::HandleMoving( Activity &idealActivity )
 	}
 	else
 	{
-		bool bHasSpeedPower = pPortalPlayer->GetPaintPower( SPEED_POWER ).m_State == ACTIVE_PAINT_POWER;
+		CEG_GCV_PRE();
+		static const int CEG_SPEED_POWER = CEG_GET_CONSTANT_VALUE( PaintSpeedPower );
+		CEG_GCV_POST();
+		bool bHasSpeedPower = pPortalPlayer->GetPaintPower( CEG_SPEED_POWER ).m_State == ACTIVE_PAINT_POWER;
 
 #ifdef CLIENT_DLL
-		if ( HASPAINTMAP && !bHasSpeedPower && !pPortalPlayer->IsLocalPlayer() )
+		if ( engine->HasPaintmap() && !bHasSpeedPower && !pPortalPlayer->IsLocalPlayer() )
 		{
 			// FIXME: Is this doing extra work in splitscreen?
 			// Non-local players don't update paint powers on the client because this has to happen in gamemovement!
@@ -384,7 +387,7 @@ bool CPortalPlayerAnimState::HandleMoving( Activity &idealActivity )
 			for( PaintPowerConstIter i = activeRange.first; i != activeRange.second; ++i )
 			{
 				const PaintPowerInfo_t &newPower = *i;
-				if ( newPower.m_PaintPowerType == SPEED_POWER )
+				if ( newPower.m_PaintPowerType == CEG_SPEED_POWER )
 				{
 					bHasSpeedPower = true;
 				}

@@ -28,6 +28,18 @@ void GetModSubdirectory( const char *pSubDir, char *pBuf, int nBufLen )
 		*pSemi = 0;
 	}
 
+	char *pSecondChoice = pSemi + 1;
+	if ( Q_stristr( pBuf, "update" ) )
+	{
+		pSemi = strchr( pSecondChoice, ';' );
+		if ( pSemi )
+		{
+			*pSemi = 0;
+		}
+
+		V_strncpy( pBuf, pSecondChoice, nBufLen );
+	}
+
 	Q_StripTrailingSlash( pBuf );
 	if ( pSubDir )
 	{
@@ -93,6 +105,18 @@ void ComputeModContentFilename( const char *pGameFileName, char *pBuf, size_t nB
 	if ( pSemi )
 	{
 		*pSemi = 0;
+	}
+
+	char *pSecondChoice = pSemi + 1;
+	if ( Q_stristr( pContentRoot, "update" ) )
+	{
+		pSemi = strchr( pSecondChoice, ';' );
+		if ( pSemi )
+		{
+			*pSemi = 0;
+		}
+
+		V_strncpy( pContentRoot, pSecondChoice, nBufLen );
 	}
 
 	Q_ComposeFileName( pContentRoot, pRelativePath, pBuf, nBufLen );

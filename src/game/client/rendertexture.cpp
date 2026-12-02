@@ -7,8 +7,8 @@
 //=============================================================================//
 
 #include "materialsystem/imesh.h"
-#include "materialsystem/ITexture.h"
-#include "materialsystem/MaterialSystemUtil.h"
+#include "materialsystem/itexture.h"
+#include "materialsystem/materialsystemutil.h"
 #include "tier1/strtools.h"
 #include "rendertexture.h"
 
@@ -28,12 +28,28 @@ void AddReleaseFunc( void )
 }
 
 //=============================================================================
+// Stereo Param Texture
+//=============================================================================
+static CTextureReference s_pStereoParamTexture;
+ITexture *GetStereoParamTexture( void )
+{
+	if ( !s_pStereoParamTexture )
+	{
+		s_pStereoParamTexture.Init( materials->FindTexture( "stereoparam", TEXTURE_GROUP_OTHER ) );
+		Assert( !IsErrorTexture( s_pStereoParamTexture ) );
+		AddReleaseFunc();
+	}
+
+	return s_pStereoParamTexture;
+}
+
+//=============================================================================
 // Power of Two Frame Buffer Texture
 //=============================================================================
 static CTextureReference s_pPowerOfTwoFrameBufferTexture;
 ITexture *GetPowerOfTwoFrameBufferTexture( void )
 {
-	if ( IsX360() )
+	if ( IsGameConsole() )
 	{
 		return GetFullFrameFrameBufferTexture( 1 );
 	}
@@ -107,7 +123,7 @@ ITexture *GetFullFrameFrameBufferTexture( int textureIndex )
 		char name[256];
 		if( textureIndex != 0 )
 		{
-			sprintf( name, "_rt_FullFrameFB%d", textureIndex );
+			Q_snprintf( name, ARRAYSIZE( name ), "_rt_FullFrameFB%d", textureIndex );
 		}
 		else
 		{
@@ -224,7 +240,7 @@ ITexture *GetSmallBuffer1( void )
 static CTextureReference s_TeenyTextures[MAX_TEENY_TEXTURES];
 ITexture *GetTeenyTexture( int which )
 {
-	if ( IsX360() )
+	if ( IsGameConsole() )
 	{
 		Assert( 0 );
 		return NULL;
@@ -235,7 +251,7 @@ ITexture *GetTeenyTexture( int which )
 	if ( !s_TeenyTextures[which] )
 	{
 		char nbuf[20];
-		sprintf( nbuf, "_rt_TeenyFB%d", which );
+		Q_snprintf( nbuf, ARRAYSIZE( nbuf ), "_rt_TeenyFB%d", which );
 		s_TeenyTextures[which].Init( materials->FindTexture( nbuf, TEXTURE_GROUP_RENDER_TARGET ) );
 		Assert( !IsErrorTexture( s_TeenyTextures[which] ) );
 		AddReleaseFunc();

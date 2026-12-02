@@ -14,8 +14,8 @@
 #include "cmodel.h"
 #include "utlvector.h"
 #include "networkvar.h"
-#include "engine/IEngineTrace.h"
-#include "engine/IStaticPropMgr.h"
+#include "engine/ienginetrace.h"
+#include "engine/istaticpropmgr.h"
 #include "shared_classnames.h"
 
 #ifdef CLIENT_DLL
@@ -99,7 +99,7 @@ inline CBaseEntity *EntityFromEntityHandle( IHandleEntity *pHandleEntity )
 	IClientUnknown *pUnk = (IClientUnknown*)pHandleEntity;
 	return pUnk->GetBaseEntity();
 #else
-#ifndef _X360
+#ifndef _GAMECONSOLE
 	if ( staticpropmgr->IsStaticProp( pHandleEntity ) )
 		return NULL;
 #else
@@ -166,7 +166,7 @@ protected:
 	CUtlVector<IHandleEntity*>	m_PassEntities;
 };
 
-class CTraceFilterOnlyHitThis : public CTraceFilter
+class CTraceFilterOnlyHitThis : public CTraceFilterEntitiesOnly
 {
 public:
 	// It does have a base, but we'll never network anything below here..
@@ -320,11 +320,11 @@ inline void UTIL_TraceLine( const Vector& vecAbsStart, const Vector& vecAbsEnd, 
 		{
 			ReportExpensiveTrace( false );
 			BeginDetectTraceSpike();
-			Ray_t ray2;
-			ray2.Init( vecAbsStart, vecAbsEnd );
-			CTraceFilterSimple traceFilter2( ignore, collisionGroup );
+			Ray_t ray;
+			ray.Init( vecAbsStart, vecAbsEnd );
+			CTraceFilterSimple traceFilter( ignore, collisionGroup );
 
-			enginetrace->TraceRay( ray2, mask, &traceFilter2, ptr );
+			enginetrace->TraceRay( ray, mask, &traceFilter, ptr );
 			EndDetectTraceSpike();
 			if ( DidTraceSpike() )
 			{
@@ -351,10 +351,10 @@ inline void UTIL_TraceLine( const Vector& vecAbsStart, const Vector& vecAbsEnd, 
 		if ( DidTraceSpike() ) // Opimizer will remove this block
 		{
 			BeginDetectTraceSpike();
-			Ray_t ray2;
-			ray2.Init( vecAbsStart, vecAbsEnd );
+			Ray_t ray;
+			ray.Init( vecAbsStart, vecAbsEnd );
 
-			enginetrace->TraceRay( ray2, mask, pFilter, ptr );
+			enginetrace->TraceRay( ray, mask, pFilter, ptr );
 			EndDetectTraceSpike();
 
 			if ( DidTraceSpike() )
@@ -384,11 +384,11 @@ inline void UTIL_TraceHull( const Vector &vecAbsStart, const Vector &vecAbsEnd, 
 		if ( DidTraceSpike() ) // Opimizer will remove this block
 		{
 			BeginDetectTraceSpike();
-			Ray_t ray2;
-			ray2.Init( vecAbsStart, vecAbsEnd, hullMin, hullMax );
-			CTraceFilterSimple traceFilter2( ignore, collisionGroup );
+			Ray_t ray;
+			ray.Init( vecAbsStart, vecAbsEnd, hullMin, hullMax );
+			CTraceFilterSimple traceFilter( ignore, collisionGroup );
 
-			enginetrace->TraceRay( ray2, mask, &traceFilter2, ptr );
+			enginetrace->TraceRay( ray, mask, &traceFilter, ptr );
 			EndDetectTraceSpike();
 
 			if ( DidTraceSpike() )
@@ -416,10 +416,10 @@ inline void UTIL_TraceHull( const Vector &vecAbsStart, const Vector &vecAbsEnd, 
 		if ( DidTraceSpike() ) // Opimizer will remove this block
 		{
 			BeginDetectTraceSpike();
-			Ray_t ray2;
-			ray2.Init( vecAbsStart, vecAbsEnd, hullMin, hullMax );
+			Ray_t ray;
+			ray.Init( vecAbsStart, vecAbsEnd, hullMin, hullMax );
 
-			enginetrace->TraceRay( ray2, mask, pFilter, ptr );
+			enginetrace->TraceRay( ray, mask, pFilter, ptr );
 
 			EndDetectTraceSpike();
 			if( DidTraceSpike() )
@@ -959,6 +959,31 @@ inline int UTIL_EntitiesAlongRay( CBaseEntity **pList, int listMax, const Ray_t 
 	CFlaggedEntitiesEnum rayEnum( pList, listMax, flagMask );
 	return UTIL_EntitiesAlongRay( ray, &rayEnum );
 }
+
+
+
+
+#include "shareddefs.h"
+#if (PREDICTION_ERROR_CHECK_LEVEL > 0)
+
+extern void _Easy_DiffPrint( CBaseEntity *pEntity, const char *szFormatSTring, ... );
+
+#if defined( CLIENT_DLL )
+extern bool _Easy_DiffPrint_InternalConditions( C_BaseEntity *pEntity );
+#define _EASY_DIFFPRINT_INTERNALCONDITIONS(entity) _Easy_DiffPrint_InternalConditions( entity )
+#else
+#define _EASY_DIFFPRINT_INTERNALCONDITIONS(entity) true
+#endif
+
+#define EASY_DIFFPRINT_CONDITIONAL( conditions, entity, szFormatString, ... ) if( (conditions) && _EASY_DIFFPRINT_INTERNALCONDITIONS( entity ) ) { _Easy_DiffPrint( entity, szFormatString, __VA_ARGS__ ); }
+#define EASY_DIFFPRINT( entity, szFormatString, ... ) EASY_DIFFPRINT_CONDITIONAL( true, entity, szFormatString, __VA_ARGS__ )
+
+#else //#if (PREDICTION_ERROR_CHECK_LEVEL > 0)
+
+#define EASY_DIFFPRINT_CONDITIONAL( conditions, entity, szFormatString, ... )
+#define EASY_DIFFPRINT( entity, szFormatString, ... )
+
+#endif //#if (PREDICTION_ERROR_CHECK_LEVEL > 0)
 
 
 #endif // UTIL_SHARED_H

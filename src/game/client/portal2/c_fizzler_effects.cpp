@@ -1,17 +1,17 @@
-//========= Copyright ï¿½ 1996-2009, Valve Corporation, All rights reserved. ============//
+//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
 //
-// Purpose: (IDA Pro + 2014 dev leak PDB = this file made from scratch)
-//
-//=====================================================================================//
+// Purpose: Attaches to a fizzling entity to simulate the physical and graphical
+//			effects.
+//=============================================================================//
 
 #include "cbase.h"
-
+#include "movevars_shared.h"
 #include "c_fizzler_effects.h"
 
-// NOTE: This has to be the last file included!
+// memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
-IMPLEMENT_CLIENTCLASS_DT( C_FizzlerEffects, DT_FizzlerEffects, FizzlerEffects ) // Line 14
-END_RECV_TABLE() // (L15 BP)
+IMPLEMENT_CLIENTCLASS_DT( C_FizzlerEffects, DT_FizzlerEffects, FizzlerEffects )
+END_RECV_TABLE()
 
-LINK_ENTITY_TO_CLASS( fizzler_effects, C_FizzlerEffects ); // (L17 BP)
+LINK_ENTITY_TO_CLASS( env_fizzler_effects, C_FizzlerEffects );

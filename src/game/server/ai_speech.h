@@ -20,7 +20,6 @@
 #endif
 
 class KeyValues;
-class AI_CriteriaSet;
 
 using ResponseRules::ResponseType_t;
 using ResponseRules::AI_ResponseFollowup;
@@ -375,12 +374,12 @@ inline void CAI_ExpresserHost<BASE_NPC>::ModifyOrAppendCriteria( AI_CriteriaSet&
 {
 	BaseClass::ModifyOrAppendCriteria( criteriaSet );
 
-
+#ifndef TERROR  // no such thing as NPC pointers in L4D
 	if ( this->MyNPCPointer() )
 	{
 		CAI_ExpresserHost_NPC_DoModifyOrAppendCriteria( this->MyNPCPointer(), criteriaSet );
 	}
-
+#endif
 }
 
 //-----------------------------------------------------------------------------
@@ -491,7 +490,7 @@ inline void CAI_ExpresserHost<BASE_NPC>::DispatchResponse( const char *conceptNa
 template <class BASE_NPC, class EXPRESSER_TYPE>
 class CAI_ExpresserHostWithData : public CAI_ExpresserHost<BASE_NPC>
 {
-	DECLARE_CLASS_NOFRIEND( CAI_ExpresserHostWithData, CAI_ExpresserHost );
+	DECLARE_CLASS_NOFRIEND( CAI_ExpresserHostWithData, CAI_ExpresserHost<BASE_NPC> );
 
 public:
 	CAI_ExpresserHostWithData( ) : m_pExpresser(NULL) {};
@@ -507,11 +506,11 @@ public:
 protected:
 	EXPRESSER_TYPE *CreateExpresser( void )
 	{
-		AssertMsg1( m_pExpresser == NULL, "Tried to double-initialize expresser in %s\n", GetDebugName()  );
+		AssertMsg1( m_pExpresser == NULL, "Tried to double-initialize expresser in %s\n", this->GetDebugName()  );
 		m_pExpresser = new EXPRESSER_TYPE(this);
 		if ( !m_pExpresser)
 		{
-			AssertMsg1( false, "Creating an expresser failed in %s\n", GetDebugName() );
+			AssertMsg1( false, "Creating an expresser failed in %s\n", this->GetDebugName() );
 			return NULL;
 		}
 

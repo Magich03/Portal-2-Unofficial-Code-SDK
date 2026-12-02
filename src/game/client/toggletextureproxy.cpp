@@ -6,11 +6,11 @@
 //=============================================================================//
 #include "cbase.h"
 #include "toggletextureproxy.h"
-#include "materialsystem/IMaterial.h"
-#include "materialsystem/IMaterialVar.h"
-#include "materialsystem/ITexture.h"
-#include <KeyValues.h>
-#include "FunctionProxy.h"
+#include "materialsystem/imaterial.h"
+#include "materialsystem/imaterialvar.h"
+#include "materialsystem/itexture.h"
+#include <keyvalues.h>
+#include "functionproxy.h"
 
 #include "imaterialproxydict.h"
 // memdbgon must be the last include file in a .cpp file!!!
@@ -74,7 +74,6 @@ void CBaseToggleTextureProxy::Cleanup()
 //-----------------------------------------------------------------------------
 // Does the dirty deed
 //-----------------------------------------------------------------------------
-
 void CBaseToggleTextureProxy::OnBind( void *pC_BaseEntity )
 {
 	assert ( m_TextureVar );
@@ -92,16 +91,12 @@ void CBaseToggleTextureProxy::OnBind( void *pC_BaseEntity )
 	pTexture = m_TextureVar->GetTextureValue();
 
 	if ( pTexture == NULL )
-	{
-		return;
-	}
+		 return;
 
 	C_BaseEntity *pEntity = BindArgToEntity( pC_BaseEntity );
 
 	if ( pEntity == NULL )
-	{
-		return;
-	}
+		 return;
 	
 	int numFrames = pTexture->GetNumAnimationFrames();
 	int frame = pEntity->GetTextureFrameIndex();

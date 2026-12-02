@@ -9,7 +9,7 @@
 #include "engine/ienginesound.h"
 #include "filesystem.h"
 #include "igamemovement.h"
-#include "engine/IEngineTrace.h"
+#include "engine/ienginetrace.h"
 #include "engine/ivmodelinfo.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -256,8 +256,11 @@ void CMoveHelperClient::Con_NPrintf( int idx, char const* pFormat, ...)
 	Q_vsnprintf(msg, sizeof( msg ), pFormat, marker);
 	va_end(marker);
 	
-
+#if defined( CSTRIKE_DLL )
+	engine->Con_NPrintf( idx, "%s", msg );
+#else
 	engine->Con_NPrintf( idx, msg );
+#endif
 }
 
 //-----------------------------------------------------------------------------

@@ -5,12 +5,12 @@
 // $NoKeywords: $
 //=============================================================================//
 
-#include <vgui/KeyCode.h>
+#include <vgui/keycode.h>
 #include <keyvalues.h>
 
-#include <vgui_controls/Button.h>
-#include <vgui_controls/PropertyDialog.h>
-#include <vgui_controls/PropertySheet.h>
+#include <vgui_controls/button.h>
+#include <vgui_controls/propertydialog.h>
+#include <vgui_controls/propertysheet.h>
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include <tier0/memdbgon.h>

@@ -1,4 +1,4 @@
-//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
+//========= Copyright (c) 1996-2005, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: 
 //
@@ -13,8 +13,8 @@
 #include "view.h"
 #include "weapon_portalbase.h"
 #include "vgui_controls/controls.h"
-#include "vgui/ISurface.h"
-#include "IVRenderView.h"
+#include "vgui/isurface.h"
+#include "ivrenderview.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -76,7 +76,7 @@ bool CHudPortalCrosshair::ShouldDraw()
 			!engine->IsPaused() && 
 			GetClientMode()->ShouldDrawCrosshair() &&
 			!( pPlayer->GetFlags() & FL_FROZEN ) &&
-			( pPlayer->entindex() == render->GetViewEntity() ) &&
+			( pPlayer->IsViewEntity() ) &&
 			!pPlayer->IsInVGuiInputMode() &&
 			( pPlayer->IsAlive() ||	( pPlayer->GetObserverMode() == OBS_MODE_IN_EYE ) || ( cl_observercrosshair.GetBool() && pPlayer->GetObserverMode() == OBS_MODE_ROAMING ) );
 
@@ -145,5 +145,6 @@ void CHudPortalCrosshair::SetCrosshair( CHudTexture *texture, Color& clr )
 //-----------------------------------------------------------------------------
 void CHudPortalCrosshair::ResetCrosshair()
 {
-	SetCrosshair( m_pDefaultCrosshair, Color(255, 255, 255, 255) );
+	Color white(255, 255, 255, 255);
+	SetCrosshair( m_pDefaultCrosshair, white );
 }

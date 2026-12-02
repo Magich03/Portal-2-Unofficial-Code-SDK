@@ -141,7 +141,9 @@ enum
 
 #define svc_CmdKeyValues	32	// Server submits KeyValues command for the client
 
-#define SVC_LASTMSG			32	// last known server messages
+#define svc_PaintmapData	33	// paintmap data
+
+#define SVC_LASTMSG			33	// last known server messages
 
 //
 // client to server
@@ -154,10 +156,11 @@ enum
 #define clc_ListenEvents		12		// client acknowledges a new baseline seqnr
 #define clc_RespondCvarValue	13		// client is responding to a svc_GetCvarValue message.
 #define clc_FileCRCCheck		14		// client is sending a file's CRC to the server to be verified.
-#define clc_LoadingProgress		15		// client loading progress
-#define clc_SplitPlayerConnect	16
-#define clc_CmdKeyValues		17
-#define CLC_LASTMSG			17		//	last known client message
+#define clc_SaveReplay			15		// client is sending a save replay request to the server.
+#define clc_LoadingProgress		16		// client loading progress
+#define clc_SplitPlayerConnect	17
+#define clc_CmdKeyValues		18
+#define CLC_LASTMSG			18		//	last known client message
 
 #define RES_FATALIFMISSING	(1<<0)   // Disconnect if we can't get this file.
 #define RES_PRELOAD			(1<<1)  // Load on client rather than just reserving name

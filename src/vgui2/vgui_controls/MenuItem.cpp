@@ -5,15 +5,15 @@
 // $NoKeywords: $
 //=============================================================================//
 
-#include <vgui/IScheme.h>
-#include <vgui/IVGui.h>
-#include "vgui/ISurface.h"
+#include <vgui/ischeme.h>
+#include <vgui/ivgui.h>
+#include "vgui/isurface.h"
 #include <keyvalues.h>
 
-#include <vgui_controls/Controls.h>
-#include <vgui_controls/Menu.h>
-#include <vgui_controls/MenuItem.h>
-#include <vgui_controls/TextImage.h>
+#include <vgui_controls/controls.h>
+#include <vgui_controls/menu.h>
+#include <vgui_controls/menuitem.h>
+#include <vgui_controls/textimage.h>
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include <tier0/memdbgon.h>
@@ -224,7 +224,7 @@ void MenuItem::OnCursorEntered()
 	// forward the message on to the parent of this menu.
 	KeyValues *msg = new KeyValues ("CursorEnteredMenuItem");
 	// tell the parent this menuitem is the one that was entered so it can highlight it
-	msg->SetPtr("VPanel", (void*)GetVPanel());
+	msg->SetInt("VPanel", GetVPanel());
 
 	ivgui()->PostMessage(GetVParent(), msg, NULL);
 }
@@ -238,7 +238,7 @@ void MenuItem::OnCursorExited()
 	// forward the message on to the parent of this menu.
 	KeyValues *msg = new KeyValues ("CursorExitedMenuItem");
 	// tell the parent this menuitem is the one that was entered so it can unhighlight it
-	msg->SetPtr("VPanel", (void*)GetVPanel());
+	msg->SetInt("VPanel", GetVPanel());
 
 	ivgui()->PostMessage(GetVParent(), msg, NULL);
 }

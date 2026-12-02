@@ -46,6 +46,7 @@
 
 #define	IN_COOP_PING	(1 << 27)	
 #define IN_REMOTE_VIEW	(1 << 28)
+#define IN_SWAP_SS_INPUT (1 << 29)
 #endif // PORTAL2
 
 #ifdef INFESTED_DLL

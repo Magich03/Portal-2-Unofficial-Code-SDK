@@ -1,4 +1,4 @@
-//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
+//========= Copyright (c) 1996-2005, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: 
 //
@@ -141,6 +141,7 @@ class SVC_GameEventList;
 class SVC_GetCvarValue;
 class SVC_SplitScreen;
 class SVC_CmdKeyValues;
+class SVC_PaintmapData;
 
 class IServerMessageHandler : public INetMessageHandler
 {
@@ -172,6 +173,7 @@ public:
 	PROCESS_SVC_MESSAGE( GetCvarValue ) = 0;
 	PROCESS_SVC_MESSAGE( SplitScreen ) = 0;
 	PROCESS_SVC_MESSAGE( CmdKeyValues ) = 0;
+	PROCESS_SVC_MESSAGE( PaintmapData ) = 0;
 };
 
 class IConnectionlessPacketHandler

@@ -10,7 +10,7 @@
 #pragma once
 #endif
 
-#include "KeyValues.h"
+#include "keyvalues.h"
 #include "utlvector.h"
 #include "filesystem_init.h"
 
@@ -24,7 +24,11 @@
 
 // STEAM CLOUD FLAGS
 #define STEAMREMOTESTORAGE_CLOUD_CONFIG		(1<<0)
+#ifndef PORTAL2
 #define STEAMREMOTESTORAGE_CLOUD_SPRAY		(1<<1)
+#else // Portal 2 doesn't cloud sprays
+#define STEAMREMOTESTORAGE_CLOUD_SPRAY 0
+#endif
 
 #define STEAMREMOTESTORAGE_CLOUD_ALL		0x7fff // all bits set, so any new items added will be on by default
 
@@ -41,10 +45,10 @@ struct defaultConfigInfo_t
 
 enum eSDKEpochs
 {
-	HL2 = 1,
-	EP1 = 2,
-	EP2 = 3,
-	SWARM = 4,
+	SDK_EPOCH_HL2 = 1,
+	SDK_EPOCH_EP1 = 2,
+	SDK_EPOCH_EP2 = 3,
+	SDK_EPOCH_PORTAL2 = 4
 };
 
 extern defaultConfigInfo_t *gDefaultConfigs[];
@@ -89,6 +93,25 @@ public:
 
 	const char *GetRootDirectory( void );
 	void	SetSDKEpoch( eSDKEpochs epoch ) { m_eSDKEpoch = epoch; };
+
+	static bool IsSDKDeployment()
+	{
+		static bool bRetVal = false;
+		static bool bInitialized = false;
+
+		if ( g_pFullFileSystem && !bInitialized )
+		{
+			char szBaseDirectory[MAX_PATH];
+
+			// Check to see whether 'steamapps/common' is part of the path to this EXE
+			g_pFullFileSystem->GetCurrentDirectory( szBaseDirectory, sizeof( szBaseDirectory ) );
+			V_FixSlashes( szBaseDirectory, '/' );
+			bRetVal = ( V_stristr( szBaseDirectory, "steamapps/common" ) != NULL );
+			bInitialized = true;
+		}
+
+		return ( bRetVal );
+	};
 
 private:
 

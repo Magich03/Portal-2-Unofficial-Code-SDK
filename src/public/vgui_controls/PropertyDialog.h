@@ -13,7 +13,7 @@
 #endif
 
 #include <vgui/vgui.h>
-#include <vgui_controls/Frame.h>
+#include <vgui_controls/frame.h>
 
 namespace vgui
 {

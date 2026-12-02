@@ -10,7 +10,7 @@
 #pragma once
 #endif
 
-#include "GameEventListener.h"
+#include "gameeventlistener.h"
 
 class C_HLTVCamera : CGameEventListener
 {

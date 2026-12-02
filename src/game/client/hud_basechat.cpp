@@ -8,25 +8,29 @@
 #include "cbase.h"
 #include "hud_basechat.h"
 
-#include <vgui/IScheme.h>
-#include <vgui/IVGui.h>
+#include <vgui/ischeme.h>
+#include <vgui/ivgui.h>
 #include "iclientmode.h"
 #include "hud_macros.h"
-#include "engine/IEngineSound.h"
+#include "engine/ienginesound.h"
 #include "text_message.h"
-#include <vgui/ILocalize.h>
+#include <vgui/ilocalize.h>
 #include "vguicenterprint.h"
 #include "vgui/keycode.h"
-#include <KeyValues.h>
+#include <keyvalues.h>
 #include "ienginevgui.h"
 #include "c_playerresource.h"
 #include "ihudlcd.h"
-#include "vgui/IInput.h"
-#include "vgui/ILocalize.h"
+#include "vgui/iinput.h"
+#include "vgui/ilocalize.h"
 #include "multiplay_gamerules.h"
 #include "time.h"
 #include "filesystem.h"
 #include "vgui_int.h"
+
+#ifndef NO_STEAM
+#include "steam/steam_api.h"
+#endif
 
 #if defined( _X360 )
 #include "xbox/xbox_win32stubs.h"
@@ -316,7 +320,7 @@ void CBaseHudChatLine::ApplySchemeSettings(vgui::IScheme *pScheme)
 
 	m_hFont = pScheme->GetFont( "Default" );
 
-	SetBgColor( Color( 0, 0, 0, 100 ) );
+	SetBgColor( Color( 0, 0, 0, 0 ) );
 
 	m_hFontMarlett = pScheme->GetFont( "Marlett" );
 
@@ -561,7 +565,7 @@ CHudChatFilterPanel::CHudChatFilterPanel( vgui::Panel *pParent, const char *pNam
 
 void CHudChatFilterPanel::ApplySchemeSettings(vgui::IScheme *pScheme)
 {
-	if ( IsConsole() )
+	if ( IsGameConsole() )
 	{
 		// not used
 		BaseClass::SetVisible( false );
@@ -573,14 +577,14 @@ void CHudChatFilterPanel::ApplySchemeSettings(vgui::IScheme *pScheme)
 	BaseClass::ApplySchemeSettings( pScheme );
 
 	Color cColor = pScheme->GetColor( "DullWhite", GetBgColor() );
-	SetBgColor( Color ( cColor.r(), cColor.g(), cColor.b(), CHAT_HISTORY_ALPHA ) );
+	SetBgColor( Color ( cColor.r(), cColor.g(), cColor.b(), 0 ) );
 
 	SetFgColor( pScheme->GetColor( "Blank", GetFgColor() ) );
 }
 
 void CHudChatFilterPanel::OnFilterButtonChecked( vgui::Panel *panel )
 {
-	if ( IsConsole() )
+	if ( IsGameConsole() )
 	{
 		// not used
 		return;
@@ -603,7 +607,7 @@ void CHudChatFilterPanel::OnFilterButtonChecked( vgui::Panel *panel )
 
 void CHudChatFilterPanel::SetVisible(bool state)
 {
-	if ( IsConsole() )
+	if ( IsGameConsole() )
 	{
 		// not used
 		return;
@@ -634,7 +638,7 @@ void CHudChatFilterPanel::SetVisible(bool state)
 
 void CHudChatFilterButton::DoClick( void )
 {
-	if ( IsConsole() )
+	if ( IsGameConsole() )
 	{
 		// not used
 		return;
@@ -675,7 +679,6 @@ void CHudChatHistory::ApplySchemeSettings( vgui::IScheme *pScheme )
 	BaseClass::ApplySchemeSettings( pScheme );
 
 	SetFont( pScheme->GetFont( "ChatFont" ) );
-	SetAlpha( 255 );
 }
 
 void CHudChatHistory::ApplySettings( KeyValues *inResourceData )
@@ -817,11 +820,11 @@ void CBaseHudChat::ApplySchemeSettings( vgui::IScheme *pScheme )
 	SetMouseInputEnabled( false );
 
 	Color cColor = pScheme->GetColor( "DullWhite", GetBgColor() );
-	SetBgColor( Color ( cColor.r(), cColor.g(), cColor.b(), CHAT_HISTORY_ALPHA ) );
+	SetBgColor( Color ( cColor.r(), cColor.g(), cColor.b(), 0 ) );
 
 	GetChatHistory()->SetVerticalScrollbar( false );
 
-	if ( IsConsole() )
+	if ( IsGameConsole() )
 	{
 		// console has no keyboard
 		// panel not used as input, only as output of chat history
@@ -832,6 +835,8 @@ void CBaseHudChat::ApplySchemeSettings( vgui::IScheme *pScheme )
 		m_pFilterPanel->SetVisible( false );
 		GetChatHistory()->SetBgColor( Color( 0, 0, 0, 0 ) );
 	}
+
+	FadeChatHistory();
 }
 
 void CBaseHudChat::Reset( void )
@@ -1169,7 +1174,7 @@ void CBaseHudChat::OnTick( void )
 
 	FadeChatHistory();
 
-	if ( IsConsole() )
+	if ( IsGameConsole() )
 	{
 		// force to one time only for layout
 		vgui::ivgui()->RemoveTickSignal( GetVPanel() );
@@ -1262,7 +1267,7 @@ void CBaseHudChat::StartMessageMode( int iMessageModeType )
 	m_nMessageMode = iMessageModeType;
 	cl_chat_active.SetValue( m_nMessageMode );
 
-	if ( !IsConsole() )
+	if ( !IsGameConsole() )
 	{
 		m_pChatInput->ClearEntry();
 		SetChatPrompt( iMessageModeType );
@@ -1324,7 +1329,7 @@ void CBaseHudChat::StopMessageMode( bool bFade )
 {
 	engine->ClientCmd_Unrestricted( "gameui_allowescapetoshow\n" );
 
-	if ( !IsConsole() )
+	if ( !IsGameConsole() )
 	{
 		SetKeyBoardInputEnabled( false );
 		SetMouseInputEnabled( false );
@@ -1353,7 +1358,7 @@ void CBaseHudChat::StopMessageMode( bool bFade )
 	else
 	{
 		m_flHistoryFadeTime = gpGlobals->curtime;
-		if ( IsConsole() )
+		if ( IsGameConsole() )
 		{
 			// console forces these off now
 			GetChatHistory()->ResetAllFades( false, false, 0 );
@@ -1364,7 +1369,7 @@ void CBaseHudChat::StopMessageMode( bool bFade )
 
 void CBaseHudChat::FadeChatHistory( void )
 {
-	if ( IsConsole() )
+	if ( IsGameConsole() )
 	{
 		return;
 	}
@@ -1630,7 +1635,7 @@ CBaseHudChatLine *CBaseHudChat::FindUnusedChatLine( void )
 
 void CBaseHudChat::Send( void )
 {
-	if ( IsConsole() )
+	if ( IsGameConsole() )
 	{
 		// not used
 		return;
@@ -1741,6 +1746,11 @@ void CBaseHudChat::LevelShutdown( void )
 //-----------------------------------------------------------------------------
 void CBaseHudChat::ChatPrintf( int iPlayerIndex, int iFilter, const char *fmt, ... )
 {
+#if defined( _PS3 ) && !defined( NO_STEAM )
+	if ( steamapicontext->SteamFriends()->GetUserRestrictions() )
+		return; // user not eligible to chat
+#endif
+
 	va_list marker;
 	char msg[4096];
 
@@ -1796,13 +1806,16 @@ void CBaseHudChat::ChatPrintf( int iPlayerIndex, int iFilter, const char *fmt, .
 			return;
 	}
 
-	if ( *pmsg < 32 )
+	if ( hudlcd )
 	{
-		hudlcd->AddChatLine( pmsg + 1 );
-	}
-	else
-	{
-		hudlcd->AddChatLine( pmsg );
+		if ( *pmsg < 32 )
+		{
+			hudlcd->AddChatLine( pmsg + 1 );
+		}
+		else
+		{
+			hudlcd->AddChatLine( pmsg );
+		}
 	}
 
 	line->SetText( "" );
@@ -1822,7 +1835,7 @@ void CBaseHudChat::ChatPrintf( int iPlayerIndex, int iFilter, const char *fmt, .
 	}	
 
 	int bufSize = (strlen( pmsg ) + 1 ) * sizeof(wchar_t);
-	wchar_t *wbuf = static_cast<wchar_t *>( _alloca( bufSize ) );
+	wchar_t *wbuf = static_cast<wchar_t *>( stackalloc( bufSize ) );
 	if ( wbuf )
 	{
 		Color clrNameColor = GetClientColor( iPlayerIndex );

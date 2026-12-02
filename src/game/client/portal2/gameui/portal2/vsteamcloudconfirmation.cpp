@@ -4,14 +4,14 @@
 //
 //=====================================================================================//
 
-#include "VSteamCloudConfirmation.h"
+#include "vsteamcloudconfirmation.h"
 
-#include "EngineInterface.h"
+#include "engineinterface.h"
 
-#include "ConfigManager.h"
+#include "configmanager.h"
 
-#include "vgui_controls/Label.h"
-#include "vgui/ISurface.h"
+#include "vgui_controls/label.h"
+#include "vgui/isurface.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"

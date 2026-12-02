@@ -33,7 +33,7 @@ IMPLEMENT_SERVERCLASS_ST_NOBASE( CRopeKeyframe, DT_RopeKeyframe )
 	SendPropInt( SENDINFO(m_iStartAttachment), 5, 0 ),
 	SendPropInt( SENDINFO(m_iEndAttachment), 5, 0 ),
 	
-	SendPropInt( SENDINFO(m_Slack), 12 ),
+	SendPropInt( SENDINFO(m_Slack), 13 ),
 	SendPropInt( SENDINFO(m_RopeLength), 15 ),
 	SendPropInt( SENDINFO(m_fLockedPoints), 4, SPROP_UNSIGNED ),
 	SendPropInt( SENDINFO(m_nChangeCount), 8, SPROP_UNSIGNED ),
@@ -53,7 +53,7 @@ IMPLEMENT_SERVERCLASS_ST_NOBASE( CRopeKeyframe, DT_RopeKeyframe )
 	SendPropInt		(SENDINFO(m_iParentAttachment), NUM_PARENTATTACHMENT_BITS, SPROP_UNSIGNED),
 
 #if 1
-// #ifndef _X360 -- X360 client and Win32 XLSP dedicated server need equivalent SendTables
+// #ifndef _GAMECONSOLE -- X360 client and Win32 XLSP dedicated server need equivalent SendTables
 	SendPropInt( SENDINFO(m_nMinCPULevel),				CPU_LEVEL_BIT_COUNT, SPROP_UNSIGNED ),
 	SendPropInt( SENDINFO(m_nMaxCPULevel),				CPU_LEVEL_BIT_COUNT, SPROP_UNSIGNED ),
 	SendPropInt( SENDINFO(m_nMinGPULevel),				GPU_LEVEL_BIT_COUNT, SPROP_UNSIGNED ),
@@ -339,7 +339,7 @@ void CRopeKeyframe::Init()
 	SetLocalAngles( vec3_angle );
 	RecalculateLength();
 
-	m_nSegments = clamp( m_nSegments, 2, ROPE_MAX_SEGMENTS );
+	m_nSegments = clamp( m_nSegments.Get(), 2, ROPE_MAX_SEGMENTS );
 
 	UpdateBBox( true );
 

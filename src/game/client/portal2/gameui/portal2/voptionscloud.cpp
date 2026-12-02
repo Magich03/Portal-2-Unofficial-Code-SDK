@@ -4,10 +4,10 @@
 //
 //=====================================================================================//
 
-#include "VOptionsCloud.h"
-#include "VFooterPanel.h"
-#include "VHybridButton.h"
-#include "vgui_controls/Button.h"
+#include "voptionscloud.h"
+#include "vfooterpanel.h"
+#include "vhybridbutton.h"
+#include "vgui_controls/button.h"
 #include "steamcloudsync.h"
 #include "fmtstr.h"
 #include "matchmaking/mm_helpers.h"
@@ -87,26 +87,24 @@ void OptionsCloud::OnKeyCodePressed( vgui::KeyCode code )
 	switch( GetBaseButtonCode( code ) )
 	{
 	case KEY_XBUTTON_B:
+	case STEAMCONTROLLER_B:
 		{
-			// Disabled: some of these functions do not exist
-			// and this entire dialog is PS3 only anyway
-			
-			//GameSteamCloudPreferences_t gscp;
-			//g_pGameSteamCloudSync->GetPreferences( gscp );
-			//if ( m_numSavesSelected != gscp.m_numSaveGamesToSync )
-			//{
-			//	TitleDataFieldsDescription_t const *fields = g_pMatchFramework->GetMatchTitle()->DescribeTitleDataStorage();
-			//	if ( TitleDataFieldsDescription_t const *pCloudSaves = TitleDataFieldsDescriptionFindByString( fields, "CFG.sys.cloud_saves" ) )
-			//	{
-			//		TitleDataFieldsDescriptionSetValue<uint8>( pCloudSaves, g_pMatchFramework->GetMatchSystem()
-			//			->GetPlayerManager()->GetLocalPlayer( XBX_GetPrimaryUserId() ), m_numSavesSelected + 1 );
+			GameSteamCloudPreferences_t gscp;
+			g_pGameSteamCloudSync->GetPreferences( gscp );
+			if ( m_numSavesSelected != gscp.m_numSaveGamesToSync )
+			{
+				TitleDataFieldsDescription_t const *fields = g_pMatchFramework->GetMatchTitle()->DescribeTitleDataStorage();
+				if ( TitleDataFieldsDescription_t const *pCloudSaves = TitleDataFieldsDescriptionFindByString( fields, "CFG.sys.cloud_saves" ) )
+				{
+					TitleDataFieldsDescriptionSetValue<uint8>( pCloudSaves, g_pMatchFramework->GetMatchSystem()
+						->GetPlayerManager()->GetLocalPlayer( XBX_GetPrimaryUserId() ), m_numSavesSelected + 1 );
 
-			//		// Force the Steam cloud manager to update with latest setting
-			//		KeyValues *kvUpdate = new KeyValues( "OnProfileDataLoaded" );
-			//		KeyValues::AutoDelete autodelete( kvUpdate );
-			//		g_pGameSteamCloudSync->OnEvent( kvUpdate );
-			//	}
-			//}
+					// Force the Steam cloud manager to update with latest setting
+					KeyValues *kvUpdate = new KeyValues( "OnProfileDataLoaded" );
+					KeyValues::AutoDelete autodelete( kvUpdate );
+					g_pGameSteamCloudSync->OnEvent( kvUpdate );
+				}
+			}
 		}
 		break;
 	}

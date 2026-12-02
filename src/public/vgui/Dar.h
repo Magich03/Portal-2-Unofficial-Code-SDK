@@ -14,7 +14,7 @@
 
 #include <stdlib.h>
 #include <string.h>
-#include <vgui/VGUI.h>
+#include <vgui/vgui.h>
 #include "tier1/utlvector.h"
 
 #include "tier0/memdbgon.h"
@@ -57,7 +57,7 @@ public:
 			return;
 
 		// quick check to see if it's already at the end
-		if ( Element( this->Count() - 1 ) == elem )
+		if ( this->Element( this->Count() - 1 ) == elem )
 			return;
 
 		int idx = this->Find( elem );
@@ -92,7 +92,7 @@ public:
 	// insert element at index and move all the others down 1
 	void InsertElementAt(ELEMTYPE elem,int index)
 	{
-		InsertBefore( index, elem );
+		this->InsertBefore( index, elem );
 	}
 	void SetElementAt(ELEMTYPE elem,int index)
 	{
@@ -113,7 +113,7 @@ public:
 
 	void RemoveElement(ELEMTYPE elem)
 	{
-		FindAndRemove( elem );
+		this->FindAndRemove( elem );
 	}
 
 	void *GetBaseData()

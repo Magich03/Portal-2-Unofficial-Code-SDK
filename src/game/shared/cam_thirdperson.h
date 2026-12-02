@@ -12,9 +12,9 @@
 #endif
 
 #ifdef CLIENT_DLL
-#include "c_baseplayer.h"
+	#include "c_baseplayer.h"
 #else
-#include "baseplayer.h"
+	#include "baseplayer.h"
 #endif
 
 #define DIST_FORWARD 0
@@ -44,7 +44,7 @@ public:
 	CThirdPersonManager();
 	void	SetCameraOffsetAngles( Vector vecOffset ) { m_vecCameraOffset = vecOffset; }
 	Vector	GetCameraOffsetAngles( void ) { return m_vecCameraOffset; }
-
+	
 	void	SetDesiredCameraOffset( Vector vecOffset ) { m_vecDesiredCameraOffset = vecOffset; }
 	Vector	GetDesiredCameraOffset( void );
 
@@ -71,9 +71,6 @@ public:
 
 	void	Init( void );
 
-	void	SetForcedThirdPerson( bool bForced ) { m_bForced = bForced; }
-	bool	GetForcedThirdPerson() const { return m_bForced; }
-
 private:
 
 	// What is the current camera offset from the view origin?
@@ -94,8 +91,6 @@ private:
 	float	m_flTargetUpFraction;
 
 	bool	m_bOverrideThirdPerson;
-
-	bool	m_bForced;
 
 	float	m_flUpOffset;
 

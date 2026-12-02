@@ -231,10 +231,13 @@ void CSendProxyRecipients::SetOnly( int iClient )
 			CUtlVector< CHandle< CBasePlayer> > &list = pPlayer->GetSplitScreenPlayers();
 			for ( int i = 0; i < list.Count(); ++i )
 			{
-				if ( !list[ i ] )
+				CBasePlayer *pSplitPlayer = list[ i ];
+				if ( !pSplitPlayer )
+				{
 					continue;
+				}
 
-				int iEntIndex = list[ i ]->entindex();
+				int iEntIndex = pSplitPlayer->entindex();
 				SetRecipient( iEntIndex - 1 );
 			}
 		}
@@ -261,10 +264,13 @@ void CSendProxyRecipients::ExcludeOnly( int iClient )
 			CUtlVector< CHandle< CBasePlayer> > &list = pPlayer->GetSplitScreenPlayers();
 			for ( int i = 0; i < list.Count(); ++i )
 			{
-				if ( !list[ i ] )
+				CBasePlayer *pSplitPlayer = list[ i ];
+				if ( !pSplitPlayer )
+				{
 					continue;
+				}
 
-				int iEntIndex = list[ i ]->entindex();
+				int iEntIndex = pSplitPlayer->entindex();
 				ClearRecipient( iEntIndex - 1 );
 			}
 		}

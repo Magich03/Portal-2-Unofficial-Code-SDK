@@ -120,7 +120,7 @@ public:
 
 		m_queue.PushItem( NULL );
 
-		CFunctor *pFunctor;
+		CFunctor *pFunctor = NULL;
 
 		while ( m_queue.PopItem( &pFunctor ) && pFunctor != NULL )
 		{

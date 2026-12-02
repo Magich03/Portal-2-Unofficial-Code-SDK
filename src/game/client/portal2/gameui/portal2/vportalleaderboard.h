@@ -7,11 +7,8 @@
 #ifndef __VPORTALLEADERBOARD_H__
 #define __VPORTALLEADERBOARD_H__
 
-// FIXME: This won't work until portal2_leaderboard_manager.cpp/h is RE'd
-#ifdef P2ASW_LEADERBOARDS
-
 #include "basemodui.h"
-#include "VGenericPanelList.h"
+#include "vgenericpanellist.h"
 #include "portal2_leaderboard_manager.h"
 
 using namespace vgui;
@@ -277,7 +274,5 @@ private:
 void AddAvatarPanelItem( CPortalLeaderboard *pLeaderboard, BaseModUI::GenericPanelList *pStatLists, const PortalLeaderboardItem_t *pData, int nScore, LeaderboardType nType, int nPlayerType, int nAvatarIndex, int nHeight, int nSlot, bool bHUDElement = false );
 
 };
-
-#endif // 0
 
 #endif // __VPORTALLEADERBOARD_H__

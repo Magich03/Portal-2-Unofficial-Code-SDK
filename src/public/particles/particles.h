@@ -1,4 +1,4 @@
-//===== Copyright © 1996-2006, Valve Corporation, All rights reserved. ======//
+//===== Copyright (c) 1996-2006, Valve Corporation, All rights reserved. ======//
 //
 // Purpose: particle system definitions
 //
@@ -31,6 +31,7 @@ class IMatRenderContext;
 #include "trace.h"
 #include "tier1/utlsoacontainer.h"
 #include "raytrace.h"
+#include "materialsystem/imesh.h"
 #if defined( CLIENT_DLL )
 #include "c_pixel_visibility.h"
 #endif
@@ -124,10 +125,10 @@ DEFPARTICLE_ATTRIBUTE( HITBOX_RELATIVE_XYZ, 15, ATTRDATATYPE_4V );
 DEFPARTICLE_ATTRIBUTE( ALPHA2, 16, ATTRDATATYPE_FLOAT );
 
 // particle trace caching fields
-DEFPARTICLE_ATTRIBUTE( TRACE_P0, 17, ATTRDATATYPE_4V );			// start pnt of trace
-DEFPARTICLE_ATTRIBUTE( TRACE_P1, 18, ATTRDATATYPE_4V );			// end pnt of trace
-DEFPARTICLE_ATTRIBUTE( TRACE_HIT_T, 19, ATTRDATATYPE_FLOAT );	// 0..1 if hit
-DEFPARTICLE_ATTRIBUTE( TRACE_HIT_NORMAL, 20, ATTRDATATYPE_4V );	// 0 0 0 if no hit
+DEFPARTICLE_ATTRIBUTE( SCRATCH_VEC, 17, ATTRDATATYPE_4V );		//scratch field used for storing arbitraty vec data	
+DEFPARTICLE_ATTRIBUTE( SCRATCH_FLOAT, 18, ATTRDATATYPE_4V );	//scratch field used for storing arbitraty float data		
+DEFPARTICLE_ATTRIBUTE( UNUSED, 19, ATTRDATATYPE_FLOAT );	
+DEFPARTICLE_ATTRIBUTE( PITCH, 20, ATTRDATATYPE_4V );	
 
 DEFPARTICLE_ATTRIBUTE( NORMAL, 21, ATTRDATATYPE_4V );			// 0 0 0 if none
 
@@ -136,34 +137,29 @@ DEFPARTICLE_ATTRIBUTE( GLOW_ALPHA, 23, ATTRDATATYPE_FLOAT );	// glow alpha
 
 #define MAX_PARTICLE_CONTROL_POINTS 64
 
-#define ATTRIBUTES_WHICH_ARE_VEC3S_MASK ( PARTICLE_ATTRIBUTE_TRACE_P0_MASK | PARTICLE_ATTRIBUTE_TRACE_P1_MASK | \
-										  PARTICLE_ATTRIBUTE_TRACE_HIT_NORMAL_MASK | PARTICLE_ATTRIBUTE_XYZ_MASK | \
+#define ATTRIBUTES_WHICH_ARE_VEC3S_MASK ( PARTICLE_ATTRIBUTE_SCRATCH_VEC_MASK | PARTICLE_ATTRIBUTE_XYZ_MASK | \
                                           PARTICLE_ATTRIBUTE_PREV_XYZ_MASK | PARTICLE_ATTRIBUTE_TINT_RGB_MASK | \
                                           PARTICLE_ATTRIBUTE_HITBOX_RELATIVE_XYZ_MASK  | PARTICLE_ATTRIBUTE_NORMAL_MASK | \
 	                                      PARTICLE_ATTRIBUTE_GLOW_RGB_MASK )
 
 #define ATTRIBUTES_WHICH_ARE_0_TO_1 (PARTICLE_ATTRIBUTE_ALPHA_MASK | PARTICLE_ATTRIBUTE_ALPHA2_MASK)
-#define ATTRIBUTES_WHICH_ARE_ANGLES (PARTICLE_ATTRIBUTE_ROTATION_MASK | PARTICLE_ATTRIBUTE_YAW_MASK )
+#define ATTRIBUTES_WHICH_ARE_ANGLES (PARTICLE_ATTRIBUTE_ROTATION_MASK | PARTICLE_ATTRIBUTE_YAW_MASK | PARTICLE_ATTRIBUTE_PITCH_MASK )
 #define ATTRIBUTES_WHICH_ARE_INTS (PARTICLE_ATTRIBUTE_PARTICLE_ID_MASK | PARTICLE_ATTRIBUTE_HITBOX_INDEX_MASK )
 
 // Auto filters
 #define ATTRIBUTES_WHICH_ARE_POSITION_AND_VELOCITY (PARTICLE_ATTRIBUTE_XYZ_MASK | PARTICLE_ATTRIBUTE_PREV_XYZ_MASK)
 #define ATTRIBUTES_WHICH_ARE_LIFE_DURATION (PARTICLE_ATTRIBUTE_LIFE_DURATION_MASK | PARTICLE_ATTRIBUTE_CREATION_TIME_MASK)
-#define ATTRIBUTES_WHICH_ARE_ROTATION (PARTICLE_ATTRIBUTE_ROTATION_MASK | PARTICLE_ATTRIBUTE_YAW_MASK | PARTICLE_ATTRIBUTE_ROTATION_SPEED_MASK)
+#define ATTRIBUTES_WHICH_ARE_ROTATION (PARTICLE_ATTRIBUTE_ROTATION_MASK | PARTICLE_ATTRIBUTE_YAW_MASK | PARTICLE_ATTRIBUTE_ROTATION_SPEED_MASK | PARTICLE_ATTRIBUTE_PITCH_MASK )
 #define ATTRIBUTES_WHICH_ARE_SIZE (PARTICLE_ATTRIBUTE_RADIUS_MASK | PARTICLE_ATTRIBUTE_TRAIL_LENGTH_MASK)
 #define ATTRIBUTES_WHICH_ARE_COLOR_AND_OPACITY (PARTICLE_ATTRIBUTE_TINT_RGB_MASK | PARTICLE_ATTRIBUTE_GLOW_RGB_MASK | PARTICLE_ATTRIBUTE_ALPHA_MASK | PARTICLE_ATTRIBUTE_ALPHA2_MASK | PARTICLE_ATTRIBUTE_GLOW_ALPHA_MASK )
 #define ATTRIBUTES_WHICH_ARE_ANIMATION_SEQUENCE (PARTICLE_ATTRIBUTE_SEQUENCE_NUMBER_MASK | PARTICLE_ATTRIBUTE_SEQUENCE_NUMBER1_MASK)
 #define ATTRIBUTES_WHICH_ARE_HITBOX (PARTICLE_ATTRIBUTE_HITBOX_INDEX_MASK | PARTICLE_ATTRIBUTE_HITBOX_RELATIVE_XYZ_MASK)
 #define ATTRIBUTES_WHICH_ARE_NORMAL (PARTICLE_ATTRIBUTE_NORMAL_MASK)
 
-#if defined( PLATFORM_X360 )
+#if defined( _GAMECONSOLE )
 #define MAX_PARTICLES_IN_A_SYSTEM 2000
 #else
-#ifdef SOB
-#define MAX_PARTICLES_IN_A_SYSTEM 25000
-#else
 #define MAX_PARTICLES_IN_A_SYSTEM 5000
-#endif
 #endif
 
 #define MEASURE_PARTICLE_PERF 0
@@ -269,6 +265,7 @@ public:
 		m_nNumPrevHitBoxes = 0;
 		m_pHitBoxes = NULL;
 		m_pPrevBoxes = NULL;
+
 	}
 
 	~CModelHitBoxesInfo( void )
@@ -319,6 +316,8 @@ public:
 							int collisionGroup,
 							CBaseTrace *ptr ) = 0;
 
+	virtual bool IsPointInSolid( const Vector& vecPos, const int nContentsMask ) = 0;
+
 	// given a possible spawn point, tries to movie it to be on or in the source object. returns
 	// true if it succeeded
 	virtual bool MovePointInsideControllingObject( CParticleCollection *pParticles,
@@ -356,14 +355,26 @@ public:
 		Vector vecDirectionBias,
 		Vector *pHitBoxRelativeCoordOut = NULL,
 		int *pHitBoxIndexOut = NULL, 
-		int nDesiredHitbox = -1 ) = 0;
+		int nDesiredHitbox = -1, 
+		const char *pszHitboxSetName = NULL ) = 0;
 
+	virtual void GetClosestControllingObjectHitBox( 
+		CParticleCollection *pParticles,
+		int nControlPointNumber, 
+		int nNumPtsIn,
+		float flBBoxScale,
+		Vector *pPntsIn,
+		Vector *pHitBoxRelativeCoordOut = NULL,
+		int *pHitBoxIndexOut = NULL,
+		int nDesiredHitbox = -1, 
+		const char *pszHitboxSetName = NULL ) = 0;
 
 	virtual int GetControllingObjectHitBoxInfo(
 		CParticleCollection *pParticles,
 		int nControlPointNumber,
 		int nBufSize,										// # of output slots available
-		ModelHitBoxInfo_t *pHitBoxOutputBuffer )
+		ModelHitBoxInfo_t *pHitBoxOutputBuffer,
+		const char *pszHitboxSetName )
 	{
 		// returns number of hit boxes output
 		return 0;
@@ -404,6 +415,8 @@ public:
 
 	virtual const char *GetActivityNameFromIndex( int nActivityIndex ) { return 0; }
 
+	virtual int GetActivityNumber( void *pModel, const char *m_pszActivityName ) { return -1; }
+
 	virtual float GetPixelVisibility( int *pQueryHandle, const Vector &vecOrigin, float flScale ) = 0;
 
 	virtual void SetUpLightingEnvironment( const Vector& pos )
@@ -419,7 +432,7 @@ public:
 	virtual void *GetModel( char const *pMdlName ) { return NULL; }
 
 	virtual void DrawModel( void *pModel, const matrix3x4_t &DrawMatrix, CParticleCollection *pParticles, int nParticleNumber, int nBodyPart, int nSubModel,
-							int nAnimationSequence = 0, float flAnimationRate = 30.0f, float r = 1.0f, float g = 1.0f, float b = 1.0f, float a = 1.0f ) = 0;
+							int nSkin, int nAnimationSequence = 0, float flAnimationRate = 30.0f, float r = 1.0f, float g = 1.0f, float b = 1.0f, float a = 1.0f ) = 0;
 
 	virtual void BeginDrawModels( int nNumModels, Vector const &vecCenter, CParticleCollection *pParticles ) {}
 
@@ -501,13 +514,13 @@ public:
 
 	// Particle sheet management
 	void ShouldLoadSheets( bool bLoadSheets );
-	CSheet *FindOrLoadSheet( CParticleSystemDefinition *pDef );
+	CSheet *FindOrLoadSheet( CParticleSystemDefinition *pDef, bool bTryReloading = false );
 	void FlushAllSheets( void );
 
 	// Render cache used to render opaque particle collections
 	void ResetRenderCache( void );
 	void AddToRenderCache( CParticleCollection *pParticles );
-	void DrawRenderCache( bool bShadowDepth );
+	void DrawRenderCache( IMatRenderContext *pRenderContext, bool bShadowDepth );
 
 	IParticleSystemQuery *Query( void ) { return m_pQuery; }
 
@@ -520,9 +533,6 @@ public:
 	CParticleSystemDefinition* FindParticleSystem( const DmObjectId_t& id );
 	CParticleSystemDefinition* FindParticleSystem( ParticleSystemHandle_t hParticleSystem );
 	CParticleSystemDefinition* FindPrecachedParticleSystem( int nPrecacheIndex );
-
-	// Method for overriding a parameter in a loaded particle system definition
-	bool OverrideEffectParameter( const char *pParticleSystemName, const char *pOperatorName, const char *pParameterName, const char *pParameterValue );
 
 
 	void CommitProfileInformation( bool bCommit );			// call after simulation, if you want
@@ -840,7 +850,7 @@ public:
 
 	// a renderer overrides this
 	virtual void Render( IMatRenderContext *pRenderContext, 
-						 CParticleCollection *pParticles, const Vector4D &vecDiffuseModulation, void *pContext ) const
+						 CParticleCollection *pParticles, const Vector4D &vecDiffuseModulation, void *pContext, int nViewRecursionDepth ) const
 	{
 	}
 
@@ -1047,9 +1057,9 @@ public:
 protected:
 	// utility function for initting a scalar attribute to a random range in an sse fashion
 	void InitScalarAttributeRandomRangeExpBlock( int nAttributeId, float fMinValue, float fMaxValue, float fExp,
-		CParticleCollection *pParticles, int nStartBlock, int nBlockCount ) const;
-	void AddScalarAttributeRandomRangeBlock( int nAttributeId, float fMinValue, float fMaxValue, float fExp,
-		CParticleCollection *pParticles, int nStartBlock, int nBlockCount, bool bRandomlyInvert ) const;
+		CParticleCollection *pParticles, int nStartBlock, int nBlockCount, bool bRandomlyInvert = false ) const;
+	void AddScalarAttributeRandomRangeExpBlock( int nAttributeId, float fMinValue, float fMaxValue, float fExp,
+		CParticleCollection *pParticles, int nStartBlock, int nBlockCount, bool bRandomlyInvert = false ) const;
 
 	void InitScalarAttributeRandomRangeExpScalar( int nAttributeId, float fMinValue, float fMaxValue, float fExp,
 												  CParticleCollection *pParticles, int nStartParticle, int nParticleCount ) const;
@@ -1235,16 +1245,16 @@ struct CParticleVisibilityData
 // and accesses it using sse. Any changes to this struct need the sort code updated.**
 struct ParticleRenderData_t
 {
-	float m_flSortKey;										// what we sort by
-	int   m_nIndex;									 // index or fudged index (for child particles)
-	float m_flRadius;					   // effective radius, using visibility
+	float m_flSortKey;					// what we sort by
+	int   m_nIndex;						// index or fudged index (for child particles)
+	float m_flRadius;					// effective radius, using visibility
 #if PLAT_LITTLE_ENDIAN
-	uint8 m_nAlpha;							// effective alpha, combining alpha and alpha2 and vis. 0 - 255
-	uint8 m_nAlphaPad[3];										// this will be written to
+	uint8 m_nAlpha;						// effective alpha, combining alpha and alpha2 and vis. 0 - 255
+	uint8 m_nAlphaPad[3];				// this will be written to
 #endif
 #if PLAT_BIG_ENDIAN
-	uint8 m_nAlphaPad[3];										// this will be written to
-	uint8 m_nAlpha;							// effective alpha, combining alpha and alpha2 and vis. 0 - 255
+	uint8 m_nAlphaPad[3];				// this will be written to
+	uint8 m_nAlpha;						// effective alpha, combining alpha and alpha2 and vis. 0 - 255
 #endif
 };
 
@@ -1514,7 +1524,7 @@ public:
 
 private:
 
-	static const int PARTICLE_SNAPSHOT_DMX_VERSION = 1;
+	enum ParticleSnapshotDmxVersion_t { PARTICLE_SNAPSHOT_DMX_VERSION = 1 };
 
 	// Whether we're using an external container (as opposed to our embedded one)
 	bool UsingExternalContainer( void ) { return ( m_pContainer && ( m_pContainer != &m_Container ) ); }
@@ -1660,6 +1670,74 @@ struct CParticleAttributeAddressTable
 	void CopyParticleAttributes( int nSrcIndex, int nDestIndex ) const;
 };
 
+//-----------------------------------------------------------------------------
+// CCachedParticleBatches
+//
+// Caches up to MAX_CACHED_PARTICLE_BATCHES particle batches.  The 
+// ICachedPerFrameMeshData comes from the dynamic mesh created when rendering
+// the particles the first time.  This cache is only valid for a single frame.
+//
+// Only certain particle systems work with caching.  The particle sytem must
+// not sort, must not alter vertices on the CPU based upon view data, and must
+// not be rendering in mat_queue_mode 0.  SpriteTrail particle system that use
+// the spritecard shader cache their particle batches for reuse throughout the
+// frame.
+//-----------------------------------------------------------------------------
+
+#define MAX_CACHED_PARTICLE_BATCHES 8
+class CCachedParticleBatches
+{
+public:
+	uint32 m_nLastValidParticleCacheFrame;
+	int m_nCachedRenderListCount;
+	ICachedPerFrameMeshData *m_pCachedBatches[ MAX_CACHED_PARTICLE_BATCHES ];
+
+	CCachedParticleBatches() : m_nLastValidParticleCacheFrame( (uint32)-1 ), m_nCachedRenderListCount( 0 )
+	{
+		Q_memset( m_pCachedBatches, 0, sizeof( ICachedPerFrameMeshData* ) * MAX_CACHED_PARTICLE_BATCHES );
+	}
+	~CCachedParticleBatches()
+	{
+		ClearBatches();
+	}
+
+	FORCEINLINE void ClearBatches()
+	{
+		m_nCachedRenderListCount = 0;
+		for ( int i=0; i<MAX_CACHED_PARTICLE_BATCHES; ++i )
+		{
+			if ( m_pCachedBatches[ i ] ) 
+				 m_pCachedBatches[ i ]->Free();
+			m_pCachedBatches[ i ] = NULL;
+		}
+	}
+
+	FORCEINLINE void SetCachedBatch( int nBatch, ICachedPerFrameMeshData* pBatch )
+	{
+		if ( nBatch >= MAX_CACHED_PARTICLE_BATCHES )
+			return;
+
+		m_pCachedBatches[ nBatch ] = pBatch;
+	}
+
+	FORCEINLINE ICachedPerFrameMeshData *GetCachedBatch( int nBatch )
+	{
+		if ( nBatch >= MAX_CACHED_PARTICLE_BATCHES )
+			return NULL;
+		
+		return m_pCachedBatches[ nBatch ];
+	}
+
+	FORCEINLINE void SetCachedRenderListCount( int nParticleCount )
+	{
+		m_nCachedRenderListCount = nParticleCount;
+	}
+
+	FORCEINLINE int GetCachedRenderListCount()
+	{
+		return m_nCachedRenderListCount;
+	}
+};
 
 class CParticleCollection
 {
@@ -1698,7 +1776,7 @@ public:
 	const int *GetIntAttributePtr( int nAttribute, size_t *pStrideOut ) const;
 
 	Vector GetVectorAttributeValue( int nAttribute, int nParticleNumber ) const;
-
+	float GetFloatAttributeValue( int nAttribute, int nParticleNumber ) const;
 
 	int *GetIntAttributePtrForWrite( int nAttribute, int nParticleNumber );
 
@@ -1716,7 +1794,7 @@ public:
 	void SkipToTime( float t );
 
 	// the camera objetc may be compared for equality against control point objects
-	void Render( IMatRenderContext *pRenderContext, const Vector4D &vecDiffuseModulation, bool bTranslucentOnly = false, void *pCameraObject = NULL );
+	void Render( int nViewRecursionLevel, IMatRenderContext *pRenderContext, const Vector4D &vecDiffuseModulation, bool bTranslucentOnly = false, void *pCameraObject = NULL );
 
 	bool IsValid( void ) const { return m_pDef != NULL; }
 
@@ -1842,7 +1920,7 @@ public:
 	void InitializeNewParticles( int nFirstParticle, int nParticleCount, uint32 nInittedMask, bool bApplyingParentKillList = false );
 	
 	// update hit boxes for control point if not updated yet for this sim step
-	void UpdateHitBoxInfo( int nControlPointNumber );
+	void UpdateHitBoxInfo( int nControlPointNumber, const char *pszHitboxSetName );
 
 	// Used by particle system definitions to manage particle collection lists
 	void UnlinkFromDefList( );
@@ -1866,6 +1944,9 @@ public:
 			( ! m_bFrozen ) );
 	}
 
+	void ResetParticleCache();
+	CCachedParticleBatches *GetCachedParticleBatches();
+
 	// render helpers
 	int GenerateCulledSortedIndexList( ParticleRenderData_t *pOut, Vector vecCamera, Vector vecFwd, CParticleVisibilityData *pVisibilityData, bool bSorted );
 	int GenerateSortedIndexList( ParticleRenderData_t *pOut, Vector vecCameraPos, CParticleVisibilityData *pVisibilityData, bool bSorted );
@@ -1873,6 +1954,7 @@ public:
 	CParticleCollection *GetNextCollectionUsingSameDef() { return m_pNextDef; }
 
 	CUtlReference< CSheet > m_Sheet;
+	bool m_bTriedLoadingSheet;
 
 
 
@@ -2094,6 +2176,7 @@ private:
 	void LoanKillListTo( CParticleCollection *pBorrower ) const;
 	bool HasAttachedKillList( void ) const;
 
+	CCachedParticleBatches *m_pCachedParticleBatches;
 
 	// For debugging
 	CParticleOperatorInstance *m_pRenderOp;
@@ -2102,7 +2185,6 @@ private:
 	friend class CParticleSystemDefinition;
 	friend class C4VInterpolatedAttributeIterator;
 	friend class CM128InterpolatedAttributeIterator;
-	friend class C_OP_RenderBlobs_Access;
 };
 
 
@@ -2457,6 +2539,7 @@ inline void CParticleCollection::SetControlPointForwardVector( int nWhichPoint, 
 	if ( nWhichPoint < m_nNumControlPointsAllocated ) 
 	{
 		ControlPoint( nWhichPoint ).m_ForwardVector = v;
+		m_nHighestCP = MAX( m_nHighestCP, nWhichPoint );
 	}
 	for( CParticleCollection *i = m_Children.m_pHead; i; i=i->m_pNext )
 	{
@@ -2470,6 +2553,7 @@ inline void CParticleCollection::SetControlPointUpVector( int nWhichPoint, const
 	if ( nWhichPoint < m_nNumControlPointsAllocated ) 
 	{
 		ControlPoint( nWhichPoint ).m_UpVector = v;
+		m_nHighestCP = MAX( m_nHighestCP, nWhichPoint );
 	}
 	for( CParticleCollection *i = m_Children.m_pHead; i; i=i->m_pNext )
 	{
@@ -2483,6 +2567,7 @@ inline void CParticleCollection::SetControlPointRightVector( int nWhichPoint, co
 	if ( nWhichPoint < m_nNumControlPointsAllocated )
 	{
 		ControlPoint( nWhichPoint ).m_RightVector = v;
+		m_nHighestCP = MAX( m_nHighestCP, nWhichPoint );
 	}
 	for( CParticleCollection *i = m_Children.m_pHead; i; i=i->m_pNext )
 	{
@@ -2496,6 +2581,7 @@ inline void CParticleCollection::SetControlPointParent( int nWhichPoint, int n )
 	if ( nWhichPoint < m_nNumControlPointsAllocated )
 	{
 		ControlPoint( nWhichPoint ).m_nParent = n;
+		m_nHighestCP = MAX( m_nHighestCP, nWhichPoint );
 	}
 	for( CParticleCollection *i = m_Children.m_pHead; i; i=i->m_pNext )
 	{
@@ -2707,6 +2793,13 @@ inline Vector CParticleCollection::GetVectorAttributeValue( int nAttribute, int 
 	return vecRet;
 }
 
+inline float CParticleCollection::GetFloatAttributeValue( int nAttribute, int nParticleNumber ) const
+{
+	Assert( nParticleNumber < m_nAllocatedParticles );
+	float const *pData = GetFloatAttributePtr( nAttribute, nParticleNumber );
+	return *pData;
+}
+
 
 inline float *CParticleCollection::GetFloatAttributePtrForWrite( int nAttribute, int nParticleNumber )
 {
@@ -2892,7 +2985,7 @@ public:
 	CDmxElement *Write();
 
 	const char *MaterialName() const;
-	IMaterial *GetMaterial();
+	IMaterial *GetMaterial() const;
 	const char *GetName() const;
     const DmObjectId_t& GetId() const;
 
@@ -2926,6 +3019,8 @@ public:
 	int GetCullControlPoint() const;
 	const char *GetCullReplacementDefinition() const;
 
+	int GetMaxRecursionDepth() const;
+
 	// Retirement
 	bool HasRetirementBeenChecked( int nFrame ) const;
 	void MarkRetirementCheck( int nFrame );
@@ -2953,7 +3048,7 @@ public:
 private:
 	void Precache();
 	void Uncache();
-	bool IsPrecached();
+	bool IsPrecached() const;
 
 	void UnlinkAllCollections();
 
@@ -2978,19 +3073,20 @@ private:
 	uint64 m_nControlPointNonPositionalMask;
 	Vector m_BoundingBoxMin;
 	Vector m_BoundingBoxMax;
-	char m_pszMaterialName[MAX_PATH];
+	CUtlString m_MaterialName;
 	CMaterialReference m_Material;
 	Vector4D m_vecMaterialModulation;
 	CParticleCollection *m_pFirstCollection;
-	char m_pszCullReplacementName[128];
+	CUtlString m_CullReplacementName;
 	float m_flCullRadius;
 	float m_flCullFillCost;
 	int m_nCullControlPoint;
 	int m_nRetireCheckFrame;
+	int m_nMaxRecursionDepth;
 	float m_flMaxTailLength;
 
 	// Fallbacks for exceeding maximum number of the same type of system at once.
-	char m_pszFallbackReplacementName[128];
+	CUtlString m_FallbackReplacementName;
 	int m_nFallbackMaxCount;
 	int m_nFallbackCurrentCount;
 	CUtlReference< CParticleSystemDefinition > m_pFallback;
@@ -3016,12 +3112,14 @@ private:
 	int m_nMinGPULevel;						// particle system to be allowed to spawn
 
 
+
 	// Is the particle system rendered on the viewmodel?
-	CUtlSymbol m_SheetSymbol;
 	bool m_bViewModelEffect;
 	bool m_bScreenSpaceEffect;
 	bool m_bDrawThroughLeafSystem;
 	bool m_bSheetSymbolCached;
+
+	CUtlSymbol m_SheetSymbol;
 
 	size_t m_nContextDataSize;
 	DmObjectId_t m_Id;
@@ -3120,6 +3218,7 @@ inline CParticleSystemDefinition::CParticleSystemDefinition( void )
 	m_flCullRadius = 0.0f;
 	m_flCullFillCost = 1.0f;
 	m_nRetireCheckFrame = 0;
+	m_nMaxRecursionDepth = 8;	
 	m_nFallbackCurrentCount = 0;
 	m_bDrawThroughLeafSystem = true; 
 	m_flMaxTailLength = 0.0f;
@@ -3156,12 +3255,17 @@ inline float CParticleSystemDefinition::GetCullFillCost() const
 
 inline const char *CParticleSystemDefinition::GetCullReplacementDefinition() const
 {
-	return m_pszCullReplacementName;
+	return m_CullReplacementName;
 }
 
 inline int CParticleSystemDefinition::GetCullControlPoint() const
 {
 	return m_nCullControlPoint;
+}
+
+inline int CParticleSystemDefinition::GetMaxRecursionDepth() const 
+{ 
+	return m_nMaxRecursionDepth;
 }
 
 inline bool CParticleSystemDefinition::HasFallback() const
@@ -3233,7 +3337,7 @@ inline void CParticleSystemDefinition::SetMaxTailLength( float flMaxTailLength )
 
 inline const char *CParticleSystemDefinition::MaterialName() const
 {
-	return m_pszMaterialName;
+	return m_MaterialName;
 }
 
 inline const DmObjectId_t& CParticleSystemDefinition::GetId() const
@@ -3277,5 +3381,6 @@ FORCEINLINE CParticleSnapshot *CParticleCollection::GetControlPointSnapshot( int
 		return NULL;
 	return ControlPoint( nControlPoint ).m_pSnapshot;
 }
+
 
 #endif	// PARTICLES_H

@@ -17,9 +17,9 @@
 
 #include <vgui/vgui.h>
 #include <color.h>
-#include <vgui_controls/Panel.h>
-#include <vgui_controls/Label.h>
-#include <vgui_controls/ListPanel.h>
+#include <vgui_controls/panel.h>
+#include <vgui_controls/label.h>
+#include <vgui_controls/listpanel.h>
 
 #include <utlvector.h>
 
@@ -236,6 +236,7 @@ public:
 	void SetSelectionTextColor( const Color& clr );
 	void SetSelectionBgColor( const Color& clr );
 	void SetSelectionUnfocusedBgColor( const Color& clr );
+	void SetCursorColor( const Color &color );
 
 	void SetUseFallbackFont( bool bState, HFont hFallback );
 	virtual void SetAutoLocalize( bool bState ) { m_bAutoLocalize = bState; }

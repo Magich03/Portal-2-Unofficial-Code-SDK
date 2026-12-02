@@ -6,12 +6,12 @@
 //=============================================================================//
 
 #include "cbase.h"
-#include "EnvMessage.h"
-#include "engine/IEngineSound.h"
-#include "KeyValues.h"
+#include "envmessage.h"
+#include "engine/ienginesound.h"
+#include "keyvalues.h"
 #include "filesystem.h"
-#include "Color.h"
-#include "GameStats.h"
+#include "color.h"
+#include "gamestats.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -65,7 +65,6 @@ void CPortalCredits::Spawn( void )
 
 static void CreditsDone_f( void )
 {
-	Msg("Credits done...");
 	CPortalCredits *pCredits = (CPortalCredits*)gEntList.FindEntityByClassname( NULL, "env_credits" );
 
 	if ( pCredits )
@@ -119,7 +118,9 @@ void CPortalCredits::InputRollOutroCredits( inputdata_t &inputdata )
 	// In case we save restore
 	m_bRolledOutroCredits = true;
 
+	#if !defined( _GAMECONSOLE ) && !defined( NO_STEAM )
 	gamestats->Event_Credits();
+	#endif
 }
 
 void CPortalCredits::RollPortalOutroCredits()
@@ -143,7 +144,9 @@ void CPortalCredits::InputRollPortalOutroCredits( inputdata_t &inputdata )
 	// In case we save restore
 	m_bRolledOutroCredits = true;
 
+	#if !defined( _GAMECONSOLE ) && !defined( NO_STEAM )
 	gamestats->Event_Credits();
+	#endif
 }
 
 

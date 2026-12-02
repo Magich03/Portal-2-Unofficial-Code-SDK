@@ -8,20 +8,23 @@
 #include "cbase.h"
 #include "hud_locator_target.h"
 #include "iclientmode.h"
-#include <vgui/ILocalize.h>
-#include <vgui/ISurface.h>
-#include <vgui/IVGUI.h>
-#include <vgui_controls/EditablePanel.h>
-#include <vgui_controls/Controls.h>
-#include <vgui_controls/Label.h>
-#include <vgui/IInput.h>
-#include <vgui/IScheme.h>
+#include <vgui/ilocalize.h>
+#include <vgui/isurface.h>
+#include <vgui/ivgui.h>
+#include <vgui_controls/editablepanel.h>
+#include <vgui_controls/controls.h>
+#include <vgui_controls/label.h>
+#include <vgui/iinput.h>
+#include <vgui/ischeme.h>
 #include "iinput.h"
 #include "view.h"
 #include "hud.h"
 #include "hudelement.h"
 #include "vgui_int.h"
 #include "ienginevgui.h"
+#include "vgui/iinput.h"
+#include "inputsystem/iinputsystem.h"
+
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -33,8 +36,7 @@
 #define OFFSCREEN_ICON_POSITION_RADIUS 100
 
 #define CAPTION_FONT_HANDLE		( ( IsLocatorSplitscreen() ) ? ( m_hCaptionFont_ss ) : ( m_hCaptionFont ) )
-#define CAPTION_GLOW_FONT_HANDLE		( ( IsLocatorSplitscreen() ) ? ( m_hCaptionGlowFont_ss ) : ( m_hCaptionGlowFont ) )
-#define BUTTON_FONT_HANDLE		( ( IsLocatorSplitscreen() ) ? ( m_hButtonFont_ss ) : ( m_hButtonFont ) )
+#define BUTTON_FONT_HANDLE		( g_pInputSystem->IsSteamControllerActive()?( IsLocatorSplitscreen() ) ? ( m_hButtonFontSC_ss ) : ( m_hButtonFontSC ):( IsLocatorSplitscreen() ) ? ( m_hButtonFont_ss ) : ( m_hButtonFont ) )
 
 #define ICON_DIST_TOO_FAR	(60.0f * 12.0f)
 
@@ -42,7 +44,7 @@
 #define MAX_ICON_ALPHA 1
 
 ConVar locator_icon_min_size_non_ss( "locator_icon_min_size_non_ss", "1.0", FCVAR_NONE, "Minimum scale of the icon on the screen" );
-ConVar locator_icon_max_size_non_ss( "locator_icon_max_size_non_ss", "1.75", FCVAR_NONE, "Maximum scale of the icon on the screen" );
+ConVar locator_icon_max_size_non_ss( "locator_icon_max_size_non_ss", "2", FCVAR_NONE, "Minimum scale of the icon on the screen" );
 
 #define MIN_ICON_SCALE			( ( IsLocatorSplitscreen() && !ss_verticalsplit.GetBool() ) ? ( locator_icon_min_size_non_ss.GetFloat() * 0.78 ) : ( locator_icon_min_size_non_ss.GetFloat() ) )
 #define MAX_ICON_SCALE			( ( IsLocatorSplitscreen() && !ss_verticalsplit.GetBool() ) ? ( locator_icon_max_size_non_ss.GetFloat() * 0.78 ) : ( locator_icon_max_size_non_ss.GetFloat() ) )
@@ -79,12 +81,49 @@ ConVar locator_background_border_thickness( "locator_background_border_thickness
 ConVar locator_target_offset_x( "locator_target_offset_x", "0", FCVAR_NONE, "How many pixels to offset the locator from the target position." );
 ConVar locator_target_offset_y( "locator_target_offset_y", "0", FCVAR_NONE, "How many pixels to offset the locator from the target position." );
 
-ConVar locator_text_drop_shadow( "locator_text_drop_shadow", "1", FCVAR_NONE, "If enabled, a drop shadow is drawn behind caption text.  PC only." );
-ConVar locator_text_glow( "locator_text_glow", "0", FCVAR_NONE, "If enabled, a glow is drawn behind caption text" );
-ConVar locator_text_glow_color( "locator_text_glow_color", "255 255 255 255", FCVAR_NONE, "Color of text glow" );
-
 ConVar locator_split_maxwide_percent( "locator_split_maxwide_percent", "0.80f", FCVAR_CHEAT );
 ConVar locator_split_len( "locator_split_len", "0.5f", FCVAR_CHEAT );
+
+// This maps a controller origin to a localized string (like "GameUI_Icons_SC_L_Trigger"). That string
+// will then remap to a character (like 'L'), which will correspond to a character inside the SC button font file.
+static const char *g_SteamControllerOriginStrings[k_EControllerActionOrigin_Count] = 
+{
+	"SC_None",				// 	k_EControllerActionOrigin_None,
+	"SC_A_Button",			// 	k_EControllerActionOrigin_A,
+	"SC_B_Button",			// 	k_EControllerActionOrigin_B,
+	"SC_X_Button",			// 	k_EControllerActionOrigin_X,
+	"SC_Y_Button",			// 	k_EControllerActionOrigin_Y,
+	"SC_L_Shoulder",		// 	k_EControllerActionOrigin_LeftBumper,
+	"SC_R_Shoulder",		// 	k_EControllerActionOrigin_RightBumper,
+	"SC_L_Grip",			// 	k_EControllerActionOrigin_LeftGrip,
+	"SC_R_Grip",			// 	k_EControllerActionOrigin_RightGrip,
+	"SC_Start_Button",		// 	k_EControllerActionOrigin_Start,
+	"SC_Back_Button",		// 	k_EControllerActionOrigin_Back,
+	"SC_Left_Pad_Touch",	// 	k_EControllerActionOrigin_LeftPad_Touch,
+	"SC_Left_Pad_Swipe",	// 	k_EControllerActionOrigin_LeftPad_Swipe,
+	"SC_Left_Pad_Click",	// 	k_EControllerActionOrigin_LeftPad_Click,
+	"SC_Left_Pad_DPad_N",	// 	k_EControllerActionOrigin_LeftPad_DPadNorth,
+	"SC_Left_Pad_DPad_S",	// 	k_EControllerActionOrigin_LeftPad_DPadSouth,
+	"SC_Left_Pad_DPad_W",	// 	k_EControllerActionOrigin_LeftPad_DPadWest,
+	"SC_Left_Pad_DPad_E",	// 	k_EControllerActionOrigin_LeftPad_DPadEast,
+	"SC_Right_Pad_Touch",	// 	k_EControllerActionOrigin_RightPad_Touch,
+	"SC_Right_Pad_Swipe",	// 	k_EControllerActionOrigin_RightPad_Swipe,
+	"SC_Right_Pad_Click",	// 	k_EControllerActionOrigin_RightPad_Click,
+	"SC_Right_Pad_DPad_N",	// 	k_EControllerActionOrigin_RightPad_DPadNorth, // include dpad ones on right pad? 
+	"SC_Right_Pad_DPad_S",	// 	k_EControllerActionOrigin_RightPad_DPadSouth,
+	"SC_Right_Pad_DPad_W",	// 	k_EControllerActionOrigin_RightPad_DPadWest,
+	"SC_Right_Pad_DPad_E",	// 	k_EControllerActionOrigin_RightPad_DPadEast,
+	"SC_L_Trigger_Pull",	// 	k_EControllerActionOrigin_LeftTrigger_Pull,
+	"SC_L_Trigger_Click",	// 	k_EControllerActionOrigin_LeftTrigger_Click,
+	"SC_R_Trigger_Pull",	// 	k_EControllerActionOrigin_RightTrigger_Pull,
+	"SC_R_Trigger_Pull",	// 	k_EControllerActionOrigin_RightTrigger_Click,
+	"SC_L_Stick_Move",		// 	k_EControllerActionOrigin_LeftStick_Move,
+	"SC_L_Stick_Click",		// 	k_EControllerActionOrigin_LeftStick_Click,
+	"SC_Gyro_Move",			// 	k_EControllerActionOrigin_Gyro_Move,
+	"SC_Gyro_Pitch",		// 	k_EControllerActionOrigin_Gyro_Pitch,
+	"SC_Gyro_Yaw",			// 	k_EControllerActionOrigin_Gyro_Yaw,
+	"SC_Gyro_Roll"			// 	k_EControllerActionOrigin_Gyro_Roll,
+};
 
 bool IsLocatorSplitscreen( void )
 {
@@ -103,6 +142,9 @@ bool IsLocatorSplitscreen( void )
 	return true;
 }
 
+#ifdef DEBUG
+ConVar sc_debug_origins( "sc_debug_origins", "0", FCVAR_ARCHIVE, "Debugging" );
+#endif
 
 //Precahce the effects
 
@@ -147,7 +189,8 @@ void CLocatorTarget::Activate( int serialNumber )
 	m_lastXPos = iStartX;
 	m_lastYPos = iStartY;
 
-	m_drawArrowDirection = DRAW_ARROW_NO;
+	m_bDrawArrow = false;
+	m_fDrawArrowAngle = 0.0f;
 	m_lerpStart = gpGlobals->curtime;
 	m_pulseStart = gpGlobals->curtime;
 	m_declutterIndex = 0;
@@ -501,18 +544,24 @@ void CLocatorTarget::SetBinding( const char *pszBinding )
 {
 	ASSERT_LOCAL_PLAYER_RESOLVABLE();
 	int nSlot = GET_ACTIVE_SPLITSCREEN_SLOT();
+	BindingLookupOption_t nBindingLookupFlags = BINDINGLOOKUP_ALL;
 
-	int iAllowJoystick = -1;
-
-	if ( !IsX360() )
+	if ( !IsGameConsole() )
 	{
 		// Only show joystick binds if it's enabled and non-joystick if it's disabled
-		iAllowJoystick = input->ControllerModeActive();
+		if ( g_pInputSystem->IsSteamControllerActive() )
+			nBindingLookupFlags = BINDINGLOOKUP_STEAMCONTROLLER_ONLY;
+		else
+			nBindingLookupFlags = input->ControllerModeActive() ? BINDINGLOOKUP_JOYSTICK_ONLY : BINDINGLOOKUP_KEYBOARD_ONLY;
 	}
 
-	bool bIsControllerNow = ( iAllowJoystick != 0 );
+	bool bIsControllerNow = ( nBindingLookupFlags != 0 );
 
-	if ( m_bWasControllerLast == bIsControllerNow )
+#ifdef DEBUG
+	if ( !sc_debug_origins.GetBool() && (m_bWasControllerLast == bIsControllerNow && m_bWasSteamControllerLast == g_pInputSystem->IsSteamControllerActive()) )
+#else
+	if ( m_bWasControllerLast == bIsControllerNow || m_bWasSteamControllerLast == g_pInputSystem->IsSteamControllerActive() )
+#endif
 	{
 		// We haven't toggled joystick enabled recently, so if it's the same bind, bail
 		if ( Q_strcmp( m_szBinding.String(), pszBinding ) == 0 )
@@ -521,7 +570,13 @@ void CLocatorTarget::SetBinding( const char *pszBinding )
 		}
 	}
 
+// 	Msg("RECALCING UI: \n");
+// 	Msg("    m_bWasControllerLast     : %s\n", m_bWasControllerLast ? "TRUE" : "FALSE" );
+// 	Msg("    m_bWasSteamControllerLast: %s\n", m_bWasSteamControllerLast ? "TRUE" : "FALSE" );
+// 	Msg("      -> \n" );
+
 	m_bWasControllerLast = bIsControllerNow;
+	m_bWasSteamControllerLast = g_pInputSystem->IsSteamControllerActive();
 
 	m_szBinding = pszBinding;
 	m_pIcon_onscreen = NULL; // Dirty the onscreen icon so that the Locator will look up the new icon by name.
@@ -538,27 +593,163 @@ void CLocatorTarget::SetBinding( const char *pszBinding )
 
 	pchToken = nexttoken( szToken, pchToken, ';' );
 
+	// Get our steam controller handles ready
+	uint64 nSteamControllerHandles[STEAM_CONTROLLER_MAX_COUNT];
+	int nSteamControllerCount = 0;
+	if ( nBindingLookupFlags == BINDINGLOOKUP_STEAMCONTROLLER_ONLY )
+	{
+		nSteamControllerCount = steamapicontext->SteamController()->GetConnectedControllers( nSteamControllerHandles );
+	}
+
+// 	Msg("    m_bWasControllerLast     : %s\n", m_bWasControllerLast ? "TRUE" : "FALSE" );
+// 	Msg("    m_bWasSteamControllerLast: %s\n", m_bWasSteamControllerLast ? "TRUE" : "FALSE" );
+// 	Msg("    nSteamControllerCount    : %d\n", nSteamControllerCount );
+
 	while ( pchToken )
 	{
-		// Get the first parameter
-		int iTokenBindingCount = 0;
-		const char *pchBinding = engine->Key_LookupBindingEx( szToken, nSlot, iTokenBindingCount, iAllowJoystick );
-
-		while ( m_iBindingChoicesCount < MAX_LOCATOR_BINDINGS_SHOWN && pchBinding )
+		if ( nBindingLookupFlags == BINDINGLOOKUP_STEAMCONTROLLER_ONLY && nSteamControllerCount > 0 )
 		{
-			m_pchBindingChoices[ m_iBindingChoicesCount ] = pchBinding;
-			m_iBindChoicesOriginalToken[ m_iBindingChoicesCount ] = nOriginalToken;
-			++m_iBindingChoicesCount;
-			++iTokenBindingCount;
+			// What to do if they have multiple controllers connected?
+			uint64 nController = nSteamControllerHandles[0];
 
-			pchBinding = engine->Key_LookupBindingEx( szToken, nSlot, iTokenBindingCount, iAllowJoystick );
+			const char *pszSearchToken = szToken;
+			if ( pszSearchToken && pszSearchToken[0] == '+' )
+			{
+				pszSearchToken++;
+			}
+
+			// Get the handle for the game action matching the command.
+			ControllerDigitalActionHandle_t hDigitalAction = steamapicontext->SteamController()->GetDigitalActionHandle( pszSearchToken );
+			if ( hDigitalAction )
+			{
+				EControllerActionOrigin eOrigins[STEAM_CONTROLLER_MAX_ORIGINS];
+				memset( eOrigins, k_EControllerActionOrigin_None, sizeof( eOrigins ) );
+				int nNumOrigins = steamapicontext->SteamController()->GetDigitalActionOrigins( nController, g_pInputSystem->GetActionSetHandle( GAME_ACTION_SET_FPSCONTROLS ), hDigitalAction, eOrigins );
+				SetSteamControllerBindingToOrigin( eOrigins, nOriginalToken, pszSearchToken );
+			}
+			else
+			{
+				ControllerAnalogActionHandle_t hAnalogAction = steamapicontext->SteamController()->GetAnalogActionHandle( pszSearchToken );
+				if ( hAnalogAction )
+				{
+					EControllerActionOrigin eOrigins[STEAM_CONTROLLER_MAX_ORIGINS];
+					memset( eOrigins, k_EControllerActionOrigin_None, sizeof( eOrigins ) );
+					steamapicontext->SteamController()->GetAnalogActionOrigins( nController, g_pInputSystem->GetActionSetHandle( GAME_ACTION_SET_FPSCONTROLS ), hAnalogAction, eOrigins );
+					SetSteamControllerBindingToOrigin( eOrigins, nOriginalToken, pszSearchToken );
+				}
+			}
+		}
+		else
+		{
+			// Get the first parameter
+			int iTokenBindingCount = 0;
+			const char *pchBinding = engine->Key_LookupBindingEx( szToken, nSlot, iTokenBindingCount, nBindingLookupFlags );
+
+			while ( m_iBindingChoicesCount < MAX_LOCATOR_BINDINGS_SHOWN && pchBinding )
+			{
+				m_pchBindingChoices[ m_iBindingChoicesCount ] = pchBinding;
+				m_iBindChoicesOriginalToken[ m_iBindingChoicesCount ] = nOriginalToken;
+				++m_iBindingChoicesCount;
+				++iTokenBindingCount;
+
+				pchBinding = engine->Key_LookupBindingEx( szToken, nSlot, iTokenBindingCount, nBindingLookupFlags );
+			}
 		}
 
 		nOriginalToken++;
 		pchToken = nexttoken( szToken, pchToken, ';' );
 	}
 
+	//Msg("    m_iBindingChoicesCount   : %d\n", m_iBindingChoicesCount );
+
+	if ( m_bWasSteamControllerLast && !m_iBindingChoicesCount )
+	{
+		// This is a hack until we can get origins in other game action sets.
+		// By setting this back to false, it'll force us to keep looking for origins until the
+		// game action set has switched from the main menu controls back to the FPS Controls.
+		m_bWasSteamControllerLast = false;
+	}
+
 	m_pulseStart = gpGlobals->curtime;
+}
+
+#ifdef DEBUG
+char *g_szControllerOrigins[] =
+{
+	"k_EControllerActionOrigin_None",
+	"k_EControllerActionOrigin_A",
+	"k_EControllerActionOrigin_B",
+	"k_EControllerActionOrigin_X",
+	"k_EControllerActionOrigin_Y",
+	"k_EControllerActionOrigin_LeftBumper",
+	"k_EControllerActionOrigin_RightBumper",
+	"k_EControllerActionOrigin_LeftGrip",
+	"k_EControllerActionOrigin_RightGrip",
+	"k_EControllerActionOrigin_Start",
+	"k_EControllerActionOrigin_Back",
+	"k_EControllerActionOrigin_LeftPad_Touch",
+	"k_EControllerActionOrigin_LeftPad_Swipe",
+	"k_EControllerActionOrigin_LeftPad_Click",
+	"k_EControllerActionOrigin_LeftPad_DPadNorth",
+	"k_EControllerActionOrigin_LeftPad_DPadSouth",
+	"k_EControllerActionOrigin_LeftPad_DPadWest",
+	"k_EControllerActionOrigin_LeftPad_DPadEast",
+	"k_EControllerActionOrigin_RightPad_Touch",
+	"k_EControllerActionOrigin_RightPad_Swipe",
+	"k_EControllerActionOrigin_RightPad_Click",
+	"k_EControllerActionOrigin_RightPad_DPadNorth", // include dpad ones on right pad? 
+	"k_EControllerActionOrigin_RightPad_DPadSouth",
+	"k_EControllerActionOrigin_RightPad_DPadWest",
+	"k_EControllerActionOrigin_RightPad_DPadEast",
+	"k_EControllerActionOrigin_LeftTrigger_Pull",
+	"k_EControllerActionOrigin_LeftTrigger_Click",
+	"k_EControllerActionOrigin_RightTrigger_Pull",
+	"k_EControllerActionOrigin_RightTrigger_Click",
+	"k_EControllerActionOrigin_LeftStick_Move",
+	"k_EControllerActionOrigin_LeftStick_Click",
+	"k_EControllerActionOrigin_Gyro_Move",
+	"k_EControllerActionOrigin_Gyro_Pitch",
+	"k_EControllerActionOrigin_Gyro_Yaw",
+	"k_EControllerActionOrigin_Gyro_Roll",
+};
+
+#endif
+
+//------------------------------------
+void CLocatorTarget::SetSteamControllerBindingToOrigin( EControllerActionOrigin *pOrigins, int nOriginalToken, const char *pszActionName )
+{
+#ifdef DEBUG
+	if ( sc_debug_origins.GetBool() )
+	{
+		bool bFound = false;
+		for( int i = 0; i < STEAM_CONTROLLER_MAX_ORIGINS; i++ )
+		{
+			if ( pOrigins[i] == k_EControllerActionOrigin_None )
+				break;
+
+			if ( !bFound )
+			{
+				bFound = true;
+				Msg("ORIGINS FOR %s\n", pszActionName);
+			}
+
+			Msg("   (%d) %s\n", pOrigins[i], g_szControllerOrigins[ pOrigins[i] ] );
+		}
+	}
+#endif
+
+	for( int i = 0; i < STEAM_CONTROLLER_MAX_ORIGINS; i++ )
+	{
+		if ( pOrigins[i] == k_EControllerActionOrigin_None )
+			break;
+
+		m_pchBindingChoices[ m_iBindingChoicesCount ] = g_SteamControllerOriginStrings[ pOrigins[i] ];
+		m_iBindChoicesOriginalToken[ m_iBindingChoicesCount ] = nOriginalToken;
+
+		m_iBindingChoicesCount++;
+		if ( m_iBindingChoicesCount >= MAX_LOCATOR_BINDINGS_SHOWN )
+			break;
+	}
 }
 
 //-----------------------------------------------------------------------------
@@ -568,7 +759,7 @@ const char *CLocatorTarget::UseBindingImage( char *pchIconTextureName, size_t bu
 {
 	if ( m_iBindingChoicesCount <= 0 )
 	{
-		if ( IsX360() )
+		if ( IsGameConsole() )
 		{
 			Q_strncpy( pchIconTextureName, "icon_blank", bufSize );
 		}
@@ -587,7 +778,15 @@ const char *CLocatorTarget::UseBindingImage( char *pchIconTextureName, size_t bu
 	// We counted at least one binding... this should not be NULL!
 	Assert( pchBinding );
 
-	if ( IsX360() )
+	if ( IsGameConsole() )
+	{
+		// Use a blank background for the button icons
+		Q_strncpy( pchIconTextureName, "icon_blank", bufSize );
+		return pchBinding;
+	}
+
+	// Steam controller overrides all actions now
+	if ( g_pInputSystem->IsSteamControllerActive() )
 	{
 		// Use a blank background for the button icons
 		Q_strncpy( pchIconTextureName, "icon_blank", bufSize );
@@ -731,7 +930,7 @@ public:
 	void DrawPointerBackground( CLocatorTarget *pTarget, int nPointerX, int nPointerY, int nWide, int nTall, bool bPointer );
 	void DrawStaticIcon( CLocatorTarget *pTarget );
 	void DrawDynamicIcon( CLocatorTarget *pTarget, bool bDrawCaption, bool bDrawSimpleArrow );
-	void DrawIndicatorArrow( int x, int y, int iconWide, int iconTall, int textWidth, int direction );
+	void DrawIndicatorArrow( int x, int y, int iconWide, int iconTall, int textWidth, float fAngle );
 	void DrawTargetCaption( CLocatorTarget *pTarget, int x, int y, bool bDrawMultiline );
 	int  GetScreenWidthForCaption( const wchar_t *pString, vgui::HFont hFont );
 	void DrawBindingName( CLocatorTarget *pTarget, const char *pchBindingName, int x, int y, bool bController );
@@ -759,21 +958,23 @@ private:
 
 	CPanelAnimationVar( vgui::HFont, m_hCaptionFont, "font", "InstructorTitle" );
 	CPanelAnimationVar( vgui::HFont, m_hCaptionFont_ss, "font", "InstructorTitle_ss" );
-	CPanelAnimationVar( vgui::HFont, m_hCaptionGlowFont, "font", "InstructorTitleGlow" );
-	CPanelAnimationVar( vgui::HFont, m_hCaptionGlowFont_ss, "font", "InstructorTitleGlow_ss" );
-	
 	CPanelAnimationVar( vgui::HFont, m_hButtonFont, "font", "InstructorButtons" );
-
+#ifdef TERROR
+	CPanelAnimationVar( vgui::HFont, m_hButtonFont_ss, "font", "GameUIButtons" );
+	CPanelAnimationVar( vgui::HFont, m_hKeysFont, "font", "MenuSubTitle" );
+#else
 	CPanelAnimationVar( vgui::HFont, m_hButtonFont_ss, "font", "InstructorButtons_ss" );
 	CPanelAnimationVar( vgui::HFont, m_hKeysFont, "font", "InstructorKeyBindings" );
-
+	CPanelAnimationVar( vgui::HFont, m_hKeysFontSmall, "font", "InstructorKeyBindingsSmall" );
+#endif
+#if !defined(_GAMECONSOLE)
+	CPanelAnimationVar( vgui::HFont, m_hButtonFontSC, "font", "InstructorButtonsSteamController" );
+	CPanelAnimationVar( vgui::HFont, m_hButtonFontSC_ss, "font", "InstructorButtonsSteamController_ss" );
+#endif
 	
 	CPanelAnimationVar( int, m_iShouldWrapStaticLocators, "WrapStaticLocators", "0" );
 
 	static	int		m_serializer;			// Used to issue unique serial numbers to targets, for use as handles
-	int				m_textureID_ArrowRight;
-	int				m_textureID_ArrowLeft;
-	int				m_textureID_ArrowUp;
 	int				m_textureID_ArrowDown;
 	int				m_textureID_SimpleArrow;
 
@@ -787,7 +988,7 @@ private:
 //-----------------------------------------------------------------------------
 static CLocatorPanel *s_pLocatorPanel[ MAX_SPLITSCREEN_PLAYERS ];
 
-inline CLocatorPanel * GetPlayerLocatorPanel()
+inline CLocatorPanel *GetPlayerLocatorPanel()
 {
 	ASSERT_LOCAL_PLAYER_RESOLVABLE();
 	if ( !engine->IsLocalPlayerResolvable() )
@@ -798,8 +999,8 @@ inline CLocatorPanel * GetPlayerLocatorPanel()
 	if ( nSlot < 0 || nSlot >= ARRAYSIZE( s_pLocatorPanel ) )
 		return NULL;
 
-	Assert( s_pLocatorPanel[nSlot] );
-	return s_pLocatorPanel[nSlot];
+	Assert( nSlot >= 0 && nSlot < MAX_SPLITSCREEN_PLAYERS );
+	return s_pLocatorPanel[ nSlot ];
 }
 
 
@@ -882,11 +1083,10 @@ CLocatorPanel::CLocatorPanel( Panel *parent, const char *name ) : EditablePanel(
 	Assert( s_pLocatorPanel[ nSlot ] == NULL );
 	DeactivateAllTargets();
 	s_pLocatorPanel[ nSlot ] = this;
-	m_textureID_ArrowRight = -1;
-	m_textureID_ArrowLeft = -1;
-	m_textureID_ArrowUp = -1;
 	m_textureID_ArrowDown = -1;
 	m_textureID_SimpleArrow = -1;
+
+	SetScheme( "basemodui_scheme" );
 }
 
 //-----------------------------------------------------------------------------
@@ -898,6 +1098,21 @@ CLocatorPanel::~CLocatorPanel( void )
 	int nSlot = GET_ACTIVE_SPLITSCREEN_SLOT();
 	Assert( s_pLocatorPanel[ nSlot ] == this );
 	s_pLocatorPanel[ nSlot ] = NULL;
+
+	if ( vgui::surface() )
+	{
+		if ( m_textureID_ArrowDown != -1 )
+		{
+			vgui::surface()->DestroyTextureID( m_textureID_ArrowDown );
+			m_textureID_ArrowDown = -1;
+		}
+
+		if ( m_textureID_SimpleArrow != -1 )
+		{
+			vgui::surface()->DestroyTextureID( m_textureID_SimpleArrow );
+			m_textureID_SimpleArrow = -1;
+		}
+	}
 }
 
 //-----------------------------------------------------------------------------
@@ -1022,7 +1237,7 @@ void CLocatorPanel::AnimateIconSize( int flags, int *wide, int *tall, float fPul
 
 	newWide = newWide * flScale;
 	newTall = newTall * flScale;
-	
+
 	if ( flags & LOCATOR_ICON_FX_SCALE_BY_DIST )
 	{
 		const float flMaxDist = 1800.0f;
@@ -1128,9 +1343,6 @@ void CLocatorPanel::PaintBackground( void )
 //-----------------------------------------------------------------------------
 void CLocatorPanel::Paint( void )
 {
-	ValidateTexture( &m_textureID_ArrowLeft, "vgui/hud/icon_arrow_left" );
-	ValidateTexture( &m_textureID_ArrowRight, "vgui/hud/icon_arrow_right" );
-	ValidateTexture( &m_textureID_ArrowUp, "vgui/hud/icon_arrow_up" );
 	ValidateTexture( &m_textureID_ArrowDown, "vgui/hud/icon_arrow_down" );
 	ValidateTexture( &m_textureID_SimpleArrow, "vgui/hud/icon_arrow_plain" );
 
@@ -1317,7 +1529,7 @@ bool CLocatorPanel::ValidateTargetTextures( CLocatorTarget *pTarget )
 			pTarget->m_iBindingTick++;
 		}
 
-		pTarget->m_flNextBindingTick = gpGlobals->curtime + 0.75f;
+		pTarget->m_flNextBindingTick = gpGlobals->curtime + 1.25f;
 
 		pTarget->UpdateVguiTarget();
 	}
@@ -1438,11 +1650,11 @@ void CLocatorPanel::ComputeTargetIconPosition( CLocatorTarget *pTarget, bool bSe
 		}
 	}
 
-	pTarget->m_drawArrowDirection = DRAW_ARROW_NO;
-
+	pTarget->m_bDrawArrow = false;
+	
 	float fTitleSafeInset = ScreenWidth() * 0.075f;
 
-	if( iconX < fTitleSafeInset || iconX > ScreenWidth() - fTitleSafeInset )
+	if ( iconX < fTitleSafeInset || iconX > ScreenWidth() - fTitleSafeInset || iconY < fTitleSafeInset || iconY > ScreenHeight() - fTitleSafeInset )
 	{
 		// It's off the screen left or right.
 		if ( pTarget->m_bOnscreen && !( pTarget->GetIconEffectsFlags() & LOCATOR_ICON_FX_NO_OFFSCREEN ) )
@@ -1459,34 +1671,16 @@ void CLocatorPanel::ComputeTargetIconPosition( CLocatorTarget *pTarget, bool bSe
 
 		GetIconPositionForOffscreenTarget( vecDelta, pTarget->m_distFromPlayer, &iconX, &iconY );
 
-		Vector vCenter = pTarget->m_vecOrigin;
-		if( MainViewRight(nSlot).Dot( vCenter - MainViewOrigin(nSlot) ) > 0 )
-			pTarget->m_drawArrowDirection = DRAW_ARROW_RIGHT;
-		else
-			pTarget->m_drawArrowDirection = DRAW_ARROW_LEFT;
-	}
-	else if( iconY < fTitleSafeInset || iconY > ScreenHeight() - fTitleSafeInset )
-	{
-		// It's off the screen up or down.
-		if ( pTarget->m_bOnscreen && !( pTarget->GetIconEffectsFlags() & LOCATOR_ICON_FX_NO_OFFSCREEN ) )
-		{
-			// Back to lerping
-			pTarget->StartTimedLerp();
-			pTarget->m_pulseStart = gpGlobals->curtime;
-		}
+		pTarget->m_bDrawArrow = true;
 
-		if ( bSetPosition )
-		{
-			pTarget->m_bOnscreen = false;
-		}
+		// Figure out the arrow angle
+		Vector vOffsetNormal = pTarget->m_vecOrigin - MainViewOrigin(nSlot);
+		VectorNormalize( vOffsetNormal );
 
-		GetIconPositionForOffscreenTarget( vecDelta, pTarget->m_distFromPlayer, &iconX, &iconY );
+		float fRightDot = MainViewRight(nSlot).Dot( vOffsetNormal );
+		float fUpDot = MainViewUp(nSlot).Dot( vOffsetNormal );
 
-		Vector vCenter = pTarget->m_vecOrigin;
-		if( MainViewUp(nSlot).Dot( vCenter - MainViewOrigin(nSlot) ) > 0 )
-			pTarget->m_drawArrowDirection = DRAW_ARROW_UP;
-		else
-			pTarget->m_drawArrowDirection = DRAW_ARROW_DOWN;
+		pTarget->m_fDrawArrowAngle = RemapVal( fUpDot, -1.0f, 1.0f, 0.0f, 180.0f ) * ( fRightDot > 0 ? 1.0f : -1.0f );
 	}
 	else
 	{
@@ -1509,7 +1703,7 @@ void CLocatorPanel::ComputeTargetIconPosition( CLocatorTarget *pTarget, bool bSe
 		AnimateIconSize( pTarget->GetIconEffectsFlags(), &wide, &tall, pTarget->m_pulseStart, pTarget->m_distFromPlayer );
 		AnimateIconPosition( pTarget->GetIconEffectsFlags(), &iconX, &iconY );
 		AnimateIconAlpha( pTarget->GetIconEffectsFlags(), &pTarget->m_alpha, pTarget->m_fadeStart );
-		
+
 		if( !(pTarget->GetIconEffectsFlags() & LOCATOR_ICON_FX_SCALE_BY_DIST) && !(pTarget->GetIconEffectsFlags() & LOCATOR_ICON_FX_SCALE_LARGE) && pTarget->m_distFromPlayer > ICON_DIST_TOO_FAR && !locator_topdown_style.GetBool() )
 		{
 			// Make the icon smaller
@@ -1664,6 +1858,9 @@ void CLocatorPanel::DrawPointerBackground( CLocatorTarget *pTarget, int nPointer
 //-----------------------------------------------------------------------------
 void CLocatorPanel::DrawStaticIcon( CLocatorTarget *pTarget )
 {
+	float flApparentZ = 15.0f;
+	vgui::surface()->DrawSetApparentDepth( flApparentZ );
+
 	int centerX = ScreenWidth() / 2;
 	int centerY = ScreenHeight() / 2;
 	centerY += m_staticIconPosition;
@@ -1675,7 +1872,7 @@ void CLocatorPanel::DrawStaticIcon( CLocatorTarget *pTarget )
 	pTarget->m_centerY = centerY;
 
 	// Animate the icon
-	AnimateIconSize(pTarget->GetIconEffectsFlags(), &iconWide, &iconTall, pTarget->m_pulseStart, pTarget->m_distFromPlayer);
+	AnimateIconSize( pTarget->GetIconEffectsFlags(), &iconWide, &iconTall, pTarget->m_pulseStart, pTarget->m_distFromPlayer );
 	AnimateIconPosition( pTarget->GetIconEffectsFlags(), &centerX, &centerY );
 	AnimateIconAlpha( pTarget->GetIconEffectsFlags(), &pTarget->m_alpha, pTarget->m_fadeStart );
 
@@ -1775,7 +1972,7 @@ void CLocatorPanel::DrawStaticIcon( CLocatorTarget *pTarget )
 			// Don't draw the icon if we're on 360 and have a binding to draw
 			Color colorIcon = pTarget->GetIconColor();
 			colorIcon[ 3 ] = pTarget->m_alpha * static_cast< float >( colorIcon[ 3 ] ) / 255.0f;
-			pTarget->m_pIcon_onscreen->DrawSelf( pTarget->GetIconX(), pTarget->GetIconY(), iconWide, iconTall, colorIcon );
+			pTarget->m_pIcon_onscreen->DrawSelf( pTarget->GetIconX(), pTarget->GetIconY(), iconWide, iconTall, colorIcon, flApparentZ );
 		}
 	}
 
@@ -1786,8 +1983,11 @@ void CLocatorPanel::DrawStaticIcon( CLocatorTarget *pTarget )
 	}
 
 	// Draw the arrow.
-	int iArrowSize = ScreenWidth() * ICON_SIZE;	// Always square width
-	DrawIndicatorArrow( pTarget->GetIconX(), pTarget->GetIconY(), iArrowSize, iArrowSize, pTarget->m_captionWide + ICON_GAP, pTarget->m_drawArrowDirection );
+	if ( pTarget->m_bDrawArrow )
+	{
+		int iArrowSize = ScreenWidth() * ICON_SIZE;	// Always square width
+		DrawIndicatorArrow( pTarget->GetIconX(), pTarget->GetIconY(), iArrowSize, iArrowSize, pTarget->m_captionWide + ICON_GAP, pTarget->m_fDrawArrowAngle );
+	}
 
 	pTarget->m_bOnscreen = true;
 
@@ -1798,7 +1998,8 @@ void CLocatorPanel::DrawStaticIcon( CLocatorTarget *pTarget )
 	{
 		m_staticIconPosition += (iconTall>>2);
 	}
-	return;
+
+	vgui::surface()->DrawClearApparentDepth();
 }
 
 //-----------------------------------------------------------------------------
@@ -1816,6 +2017,11 @@ void CLocatorPanel::DrawDynamicIcon( CLocatorTarget *pTarget, bool bDrawCaption,
 	{
 		return;
 	}
+
+	// Use the distance to target for stereo depth
+	Vector vOffsetNormal = pTarget->m_vecOrigin - MainViewOrigin( GET_ACTIVE_SPLITSCREEN_SLOT() );
+	float flApparentZ = vOffsetNormal.Length() * 0.75f; // Set the depth to 75% of the distance to center of object
+	vgui::surface()->DrawSetApparentDepth( flApparentZ );
 
 	// Draw the icon!
 	vgui::surface()->DrawSetColor( 255, 255, 255, alpha );
@@ -1931,7 +2137,8 @@ void CLocatorPanel::DrawDynamicIcon( CLocatorTarget *pTarget, bool bDrawCaption,
 		{
 			Color colorIcon = pTarget->GetIconColor();
 			colorIcon[ 3 ] = pTarget->m_alpha * static_cast< float >( colorIcon[ 3 ] ) / 255.0f;
-			pTarget->m_pIcon_onscreen->DrawSelf( pTarget->GetIconX(), pTarget->GetIconY(), iWide, pTarget->m_tall, colorIcon );
+			pTarget->m_pIcon_onscreen->DrawSelf( pTarget->GetIconX(), pTarget->GetIconY(), iWide, pTarget->m_tall, colorIcon, flApparentZ );
+			//Msg( "WIDE = %i\n", iWide );
 		}
 	}
 	else if ( pTarget->m_pIcon_offscreen )
@@ -1940,7 +2147,7 @@ void CLocatorPanel::DrawDynamicIcon( CLocatorTarget *pTarget, bool bDrawCaption,
 		{
 			Color colorIcon = pTarget->GetIconColor();
 			colorIcon[ 3 ] = pTarget->m_alpha * static_cast< float >( colorIcon[ 3 ] ) / 255.0f;
-			pTarget->m_pIcon_offscreen->DrawSelf( pTarget->GetIconX(), pTarget->GetIconY(), iWide, pTarget->m_tall, colorIcon );
+			pTarget->m_pIcon_offscreen->DrawSelf( pTarget->GetIconX(), pTarget->GetIconY(), iWide, pTarget->m_tall, colorIcon, flApparentZ );
 		}
 	}
 
@@ -1951,24 +2158,28 @@ void CLocatorPanel::DrawDynamicIcon( CLocatorTarget *pTarget, bool bDrawCaption,
 			DrawBindingName( pTarget, pTarget->DrawBindingName(), pTarget->GetIconX() + (iWide>>1), pTarget->GetIconY() + (pTarget->m_tall>>1), pTarget->m_bDrawControllerButtonOffscreen );
 		}
 
-		if ( locator_background_style.GetInt() == 0 )
+		if ( pTarget->m_bDrawArrow )
 		{
-			// Draw the arrow.
-			DrawIndicatorArrow( pTarget->GetIconX(), pTarget->GetIconY(), iWide, pTarget->m_tall, 0, pTarget->m_drawArrowDirection );
+			if ( locator_background_style.GetInt() == 0 )
+			{
+				// Draw the arrow.
+				DrawIndicatorArrow( pTarget->GetIconX(), pTarget->GetIconY(), iWide, pTarget->m_tall, 0, pTarget->m_fDrawArrowAngle );
+			}
 		}
 	}
 	else if( bShouldDrawCaption )
 	{
 		if( bDrawCaption )
 		{
-			//ScreenWidth() *  * pTarget->m_widthScale_onscreen
-			DrawTargetCaption( pTarget, pTarget->GetIconCenterX() + ICON_GAP + pTarget->GetIconWidth() * 0.5, pTarget->GetIconCenterY(), bDrawMultilineCaption );
+			DrawTargetCaption( pTarget, pTarget->GetIconCenterX() + ICON_GAP + ScreenWidth() * ICON_SIZE * pTarget->m_widthScale_onscreen * 0.5, pTarget->GetIconCenterY(), bDrawMultilineCaption );
 		}
 		if ( pTarget->DrawBindingName() )
 		{
 			DrawBindingName( pTarget, pTarget->DrawBindingName(), pTarget->GetIconX() + (iWide>>1), pTarget->GetIconY() + (pTarget->m_tall>>1), pTarget->m_bDrawControllerButton );
 		}
 	}
+
+	vgui::surface()->DrawClearApparentDepth();
 }
 
 //-----------------------------------------------------------------------------
@@ -1986,18 +2197,8 @@ void CLocatorPanel::DrawTargetCaption( CLocatorTarget *pTarget, int x, int y, bo
 		iCaptionWidth *= locator_split_len.GetFloat();
 	}
 
-	if ( locator_text_glow.GetBool() )
-	{
-		vgui::surface()->DrawSetTextFont( CAPTION_GLOW_FONT_HANDLE );
-		Color glowColor = locator_text_glow_color.GetColor();
-		vgui::surface()->DrawSetTextColor( glowColor.r(), glowColor.g(), glowColor.b(), ( glowColor.a() / 255.0f ) * pTarget->m_alpha );
-		vgui::surface()->DrawSetTextPos( x - 1, y - (fontTall >>1) - 1 );
-		vgui::surface()->DrawUnicodeString( pTarget->GetCaptionText() );
-		vgui::surface()->DrawSetTextFont( CAPTION_FONT_HANDLE );
-	}
-
 	// Only draw drop shadow on PC because it looks crappy on a TV
-	if ( !IsConsole() && locator_text_drop_shadow.GetBool() )
+	if ( !IsGameConsole() )
 	{
 		// Draw black text (drop shadow)
 		vgui::surface()->DrawSetTextColor( 0,0,0, pTarget->m_alpha );
@@ -2064,12 +2265,8 @@ int CLocatorPanel::GetScreenWidthForCaption( const wchar_t *pString, vgui::HFont
 //-----------------------------------------------------------------------------
 void CLocatorPanel::DrawBindingName( CLocatorTarget *pTarget, const char *pchBindingName, int x, int y, bool bController )
 {
-	if ( !bController && !IsConsole() )
+	if ( !bController && !IsGameConsole() )
 	{
-		// Draw the caption
-		vgui::surface()->DrawSetTextFont( m_hKeysFont );
-		int fontTall = vgui::surface()->GetFontTall( m_hKeysFont );
-
 		char szBinding[ 256 ];
 		Q_strcpy( szBinding, pchBindingName ? pchBindingName : "" );
 
@@ -2077,16 +2274,26 @@ void CLocatorPanel::DrawBindingName( CLocatorTarget *pTarget, const char *pchBin
 		{
 			Q_strcpy( szBinding, ";" );
 		}
+		else if ( Q_strcmp( szBinding, "ESCAPE" ) == 0 )
+		{
+			Q_strcpy( szBinding, "ESC" );
+		}
 		else if ( Q_strlen( szBinding ) == 1 && szBinding[ 0 ] >= 'a' && szBinding[ 0 ] <= 'z' )
 		{
 			// Make single letters uppercase
 			szBinding[ 0 ] += ( 'A' - 'a' );
 		}
+		
+		// Draw the caption
+		vgui::HFont &KeysFont = ( Q_strlen( szBinding ) <= 5 ? m_hKeysFont : m_hKeysFontSmall );
+
+		vgui::surface()->DrawSetTextFont( KeysFont );
+		int fontTall = vgui::surface()->GetFontTall( KeysFont );
 
 		wchar_t wszCaption[ 64 ];
 		g_pVGuiLocalize->ConstructString( wszCaption, sizeof(wchar_t)*64, szBinding, NULL );
 
-		int iWidth = GetScreenWidthForCaption( wszCaption, m_hKeysFont );
+		int iWidth = GetScreenWidthForCaption( wszCaption, KeysFont );
 
 		// Draw black text
 		vgui::surface()->DrawSetTextColor( 0,0,0, pTarget->m_alpha );
@@ -2126,47 +2333,42 @@ void CLocatorPanel::DrawBindingName( CLocatorTarget *pTarget, const char *pchBin
 // iconWide is sent to this function so that the arrow knows how to straddle
 // the icon that it is being drawn near.
 //-----------------------------------------------------------------------------
-void CLocatorPanel::DrawIndicatorArrow( int x, int y, int iconWide, int iconTall, int textWidth, int direction )
+void CLocatorPanel::DrawIndicatorArrow( int x, int y, int iconWide, int iconTall, int textWidth, float fAngle )
 {
-	int wide = iconWide;
-	int tall = iconTall;
+	float fWide = iconWide;
+	float fTall = iconTall;
 
-	//tall = wide = ScreenWidth() * ICON_SIZE;
+	// Rotated version of the bitmap!
+	// Rotate about the center of the bitmap
+	vgui::Vertex_t verts[4];
+	Vector2D center( x + (fWide * 0.5f), y + (fTall * 0.5f) );
 
-	switch( direction )
-	{
-	case DRAW_ARROW_LEFT:
-		vgui::surface()->DrawSetTexture( m_textureID_ArrowLeft );
-		x -= wide;
-		y += iconTall / 2 - tall / 2;
-		vgui::surface()->DrawTexturedRect( x, y, x + wide, y + tall );
-		break;
+	// Choose a basis...
+	float yawRadians = -fAngle * M_PI / 180.0f;
+	Vector2D axis[2];
+	axis[0].x = cos(yawRadians);
+	axis[0].y = sin(yawRadians);
+	axis[1].x = -axis[0].y;
+	axis[1].y = axis[0].x;
 
-	case DRAW_ARROW_RIGHT:
-		vgui::surface()->DrawSetTexture( m_textureID_ArrowRight );
-		x += iconWide + textWidth;
-		y += iconTall / 2 - tall / 2;
-		vgui::surface()->DrawTexturedRect( x, y, x + wide, y + tall );
-		break;
+	center += Vector2D( axis[ 1 ].x * fTall, axis[ 1 ].y * fTall );
 
-	case DRAW_ARROW_UP:
-		vgui::surface()->DrawSetTexture( m_textureID_ArrowUp );
-		x += iconWide / 2 - wide / 2;
-		y -= tall;
-		vgui::surface()->DrawTexturedRect( x, y, x + wide, y + tall );
-		break;
+	verts[0].m_TexCoord.Init( 0, 0 );
+	Vector2DMA( center, -0.5f * fWide, axis[0], verts[0].m_Position );
+	Vector2DMA( verts[0].m_Position, -0.5f * fTall, axis[1], verts[0].m_Position );
 
-	case DRAW_ARROW_DOWN:
-		vgui::surface()->DrawSetTexture( m_textureID_ArrowDown );
-		x += iconWide / 2 - wide / 2;
-		y += iconTall;
-		vgui::surface()->DrawTexturedRect( x, y, x + wide, y + tall );
-		break;
+	verts[1].m_TexCoord.Init( 1, 0 );
+	Vector2DMA( verts[0].m_Position, fWide, axis[0], verts[1].m_Position );
 
-	default:
-		// Do not draw.
-		break;
-	}
+	verts[2].m_TexCoord.Init( 1, 1 );
+	Vector2DMA( verts[1].m_Position, fTall, axis[1], verts[2].m_Position );
+
+	verts[3].m_TexCoord.Init( 0, 1 );
+	Vector2DMA( verts[0].m_Position, fTall, axis[1], verts[3].m_Position );
+
+	vgui::surface()->DrawSetTexture( m_textureID_ArrowDown );
+	vgui::surface()->DrawTexturedPolygon( 4, verts );
+
 }
 
 //-----------------------------------------------------------------------------
@@ -2185,8 +2387,8 @@ void CLocatorPanel::DrawSimpleArrow( int x, int y, int iconWide, int iconTall )
 //-----------------------------------------------------------------------------
 void CLocatorPanel::GetIconPositionForOffscreenTarget( const Vector &vecDelta, float flDist, int *pXPos, int *pYPos )
 {
-	float xpos, ypos;
-	float flRotation;
+	float xpos = 0, ypos = 0;
+	float flRotation = 0;
 	float flRadius = YRES(OFFSCREEN_ICON_POSITION_RADIUS);
 
 	if ( locator_topdown_style.GetBool() )

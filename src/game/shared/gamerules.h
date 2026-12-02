@@ -15,16 +15,6 @@
 //#define DISABLE_DEBUG_HISTORY	
 
 #ifdef CLIENT_DLL
-	// CEG interface functions:
-	#define ALLOW_TEXTCHAT_FLAG			0xAD1A
-	DWORD InitHudAllowTextChatFlag( void );
-
-	#define ALLOW_PROPER_TINT_FLAG		0x8E3C
-	DWORD InitUiAllowProperTintFlag( void );
-
-#endif
-
-#ifdef CLIENT_DLL
 
 	#include "c_baseentity.h"
 	
@@ -185,6 +175,8 @@ public:
 
 	virtual bool InRoundRestart( void ) { return false; }
 
+	virtual bool CheckAchievementsEnabled( int iAchievementID ) { return true; }
+
 	virtual void RegisterScriptFunctions( void ){ };
 
 	virtual void ClientCommandKeyValues( edict_t *pEntity, KeyValues *pKeyValues ) {} 
@@ -254,6 +246,9 @@ public:
 	virtual bool IsCoOp( void ) = 0;// is this a coop game?
 	virtual const char *GetGameDescription( void ) { return "Half-Life 2"; }  // this is the game name that gets seen in the server browser
 	
+	// Verify whether saving should be allowed or not
+	virtual bool IsSavingAllowed( void ) { return true; }
+
 // Client connection/disconnection
 	virtual bool ClientConnected( edict_t *pEntity, const char *pszName, const char *pszAddress, char *reject, int maxrejectlen ) = 0;// a client just connected to the server (player hasn't spawned yet)
 	virtual void InitHUD( CBasePlayer *pl ) = 0;		// the client dll is ready for updating
@@ -395,11 +390,6 @@ public:
 	virtual void UpdateGameplayStatsFromSteam( void ) { return; }
 
 	virtual edict_t *DoFindClientInPVS( edict_t *pEdict, unsigned char *pvs, unsigned pvssize );
-
-	// Saving
-
-	virtual bool IsSavingAllowed( void ) { return true; }
-
 #endif
 
 	virtual const char *GetGameTypeName( void ){ return NULL; }

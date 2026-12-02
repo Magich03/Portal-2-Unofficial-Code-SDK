@@ -6,41 +6,18 @@
 
 // this class defines a section of code to measure
 
-#ifndef L4D_TIER0_MINIPROFILER_HDR
-#define L4D_TIER0_MINIPROFILER_HDR
+#ifndef TIER0_MINIPROFILER_HDR
+#define TIER0_MINIPROFILER_HDR
 
-#include <tier0/cache_hints.h>
+#include "microprofiler.h"
 
-#ifdef IS_WINDOWS_PC
-#include <intrin.h>	// get __rdtsc
-#endif
 
-// Retail Portal 2 does not expose the ASW hardware-profiler object layout.
-// In particular, SubCallee on its last-profiler sentinel overwrites the adjacent
-// Plat_FloatTime clock origin. Keep native guards inert until that ABI is ported.
+#if !defined(_CERT) && ( defined( WIN32 ) || defined( _X360 ) || defined( _PS3 ) ) //	&& !defined(_LINUX)
 #define ENABLE_HARDWARE_PROFILER 0
-
-#if ENABLE_HARDWARE_PROFILER
-
-#ifdef _LINUX
-inline int GetHardwareClockFast( void )
-{
-	unsigned long long int nRet;
-	__asm__ volatile (".byte 0x0f, 0x31" : "=A" (nRet));
-	return ( int ) nRet;
-}
-
 #else
-inline int GetHardwareClockFast()
-{
-#ifdef _X360
-	return __mftb32();
-#else
-	return __rdtsc();
+#define ENABLE_HARDWARE_PROFILER 0
 #endif
-}
-#endif
-#endif
+
 
 class CMiniProfiler;
 class CLinkedMiniProfiler;
@@ -48,117 +25,70 @@ class CLinkedMiniProfiler;
 #ifdef TIER0_DLL_EXPORT
 extern "C"
 {
-	DLL_EXPORT CMiniProfiler *g_pLastMiniProfiler;
+	DLL_EXPORT CMiniProfiler * g_pLastMiniProfiler;
 	DLL_EXPORT uint32 g_nMiniProfilerFrame;
 }
 #else
-DLL_IMPORT void PublishAll(CLinkedMiniProfiler*pList, uint32 nHistoryMax);
+DLL_IMPORT void PublishAll( CLinkedMiniProfiler * pList, uint32 nHistoryMax );
 #if ENABLE_HARDWARE_PROFILER
-DLL_IMPORT CMiniProfiler *g_pLastMiniProfiler;
+DLL_IMPORT CMiniProfiler * g_pLastMiniProfiler;
 #endif
 #endif
 
-
-class CMiniProfilerSample
-{
 #if ENABLE_HARDWARE_PROFILER
-	int m_nTimeBaseBegin;       // time base is kept here instead of using -= and += for better reliability and to avoid a cache miss at the beginning of the profiled section
-#endif
 
-public:
-	CMiniProfilerSample()
-	{
-#if ENABLE_HARDWARE_PROFILER
-		m_nTimeBaseBegin = GetHardwareClockFast();
-#endif
-	}
-
-	int GetElapsed()const
-	{
-#if ENABLE_HARDWARE_PROFILER
-		return GetHardwareClockFast() - m_nTimeBaseBegin;
-#else
-		return 0;
-#endif
-	}
-};
-
-
-
-class CMiniProfiler
+typedef CMicroProfilerSample CMiniProfilerSample;
+class CMiniProfiler: public CMicroProfiler
 {
 public:
-#if ENABLE_HARDWARE_PROFILER
-	// numTicks is 
-	uint32 m_numTimeBaseTicks;	 // this will be totally screwed between Begin() and End()
-	uint32 m_numCalls;
 	uint32 m_numTimeBaseTicksInCallees; // this is the time to subtract from m_numTimeBaseTicks to get the "exclusive" time in this block
-#endif
 public:
 	CMiniProfiler()
 	{
-#if ENABLE_HARDWARE_PROFILER
 		Reset();
-#endif
 	}
 
-
-	void Begin()
+	void SubCallee( int numTimeBaseTicks )
 	{
-#if ENABLE_HARDWARE_PROFILER
-		m_numTimeBaseTicks -= GetHardwareClockFast();
-#endif
-	}
-
-	void End()
-	{
-#if ENABLE_HARDWARE_PROFILER
-		m_numTimeBaseTicks += GetHardwareClockFast();
-		m_numCalls ++;
-#endif
-	}
-
-
-	void Add(int numTimeBaseTicks, int numCalls = 1)
-	{
-#if ENABLE_HARDWARE_PROFILER
-		m_numTimeBaseTicks += numTimeBaseTicks;
-		m_numCalls += numCalls;
-#endif
-	}
-
-	void Add(const CMiniProfilerSample &sample)
-	{
-		Add(sample.GetElapsed());
-	}
-
-	void SubCallee(int numTimeBaseTicks)
-	{
-#if ENABLE_HARDWARE_PROFILER
 		m_numTimeBaseTicksInCallees += numTimeBaseTicks;
-#endif
 	}
-	
-	
+
 	void Reset()
 	{
-#if ENABLE_HARDWARE_PROFILER
 		m_numTimeBaseTicks = 0;
 		m_numCalls = 0;
 		m_numTimeBaseTicksInCallees = 0;
-#endif
 	}
 
-	void Damp(int shift = 1)
-	{
-#if ENABLE_HARDWARE_PROFILER
-		m_numTimeBaseTicks >>= shift;
-		m_numCalls >>= shift;
-#endif
-	}
-
-	DLL_CLASS_EXPORT  void Publish(const char *szMessage, ...);
+	DLL_CLASS_EXPORT  void Publish( const char *szMessage, ... );
 };
+
+#else
+
+class CMiniProfilerSample
+{
+public:
+	int GetElapsed()const
+	{
+		return 0;
+	}
+};
+class CMiniProfiler
+{
+public:
+	CMiniProfiler() {}
+	void Begin() {}
+	void End() {}
+	void Add( int numTimeBaseTicks, int numCalls = 1 ) {}
+	void Add( const CMiniProfilerSample &sample ) {}
+	void SubCallee( int numTimeBaseTicks ) {}
+	void Reset() {}
+	void Damp( int shift = 1 ) {}
+	void Publish( const char *szMessage, ... ) {}
+};
+
+#endif
+
 
 
 
@@ -169,10 +99,10 @@ class CMiniProfilerGuard: public CMiniProfilerSample
 	int m_numCallsToAdd;
 #endif
 public:
-	CMiniProfilerGuard(CMiniProfiler *pProfiler, int numCallsToAdd = 1)
+	CMiniProfilerGuard( CMiniProfiler *pProfiler, int numCallsToAdd = 1 )
 	{
 #if ENABLE_HARDWARE_PROFILER
-		PREFETCH_CACHE_LINE(pProfiler,0);
+		PREFETCH_CACHE_LINE( pProfiler, 0 );
 		m_numCallsToAdd = numCallsToAdd;
 		m_pProfiler = pProfiler;
 		m_pLastProfiler = g_pLastMiniProfiler;
@@ -183,8 +113,8 @@ public:
 	{
 #if ENABLE_HARDWARE_PROFILER
 		int nElapsed = GetElapsed();
-		m_pProfiler->Add(nElapsed, m_numCallsToAdd);
-		m_pLastProfiler->SubCallee(nElapsed);
+		m_pProfiler->Add( nElapsed, m_numCallsToAdd );
+		m_pLastProfiler->SubCallee( nElapsed );
 		g_pLastMiniProfiler = m_pLastProfiler;
 #endif
 	}
@@ -196,7 +126,7 @@ class CMiniProfilerAntiGuard: public CMiniProfilerSample
 	CMiniProfiler *m_pProfiler;
 #endif
 public:
-	CMiniProfilerAntiGuard(CMiniProfiler *pProfiler)
+	CMiniProfilerAntiGuard( CMiniProfiler *pProfiler )
 	{
 #if ENABLE_HARDWARE_PROFILER
 		m_pProfiler = pProfiler;
@@ -205,7 +135,7 @@ public:
 	~CMiniProfilerAntiGuard()
 	{
 #if ENABLE_HARDWARE_PROFILER
-		m_pProfiler->Add(-GetElapsed());
+		m_pProfiler->Add( -GetElapsed() );
 #endif
 	}
 };
@@ -223,7 +153,7 @@ public:
 	uint32 m_nFrameHistoryBegins;
 #endif
 public:
-	CLinkedMiniProfiler(const char *szName, CLinkedMiniProfiler**ppList)
+	CLinkedMiniProfiler( const char *szName, CLinkedMiniProfiler**ppList )
 	{
 #if ENABLE_HARDWARE_PROFILER
 		m_nFrameHistoryBegins = 0;
@@ -241,14 +171,14 @@ public:
 	~CLinkedMiniProfiler()
 	{
 #if ENABLE_HARDWARE_PROFILER
-		// We need to remove miniprofiler from the list properly. This is an issue because we unload DLLs sometimes. 
+		// We need to remove miniprofiler from the list properly. This is an issue because we unload DLLs sometimes.
 		*m_ppPrev = m_pNext; // that's it: we just remove this object from the list by linking previous object with the next
-		if(m_pNext)
+		if ( m_pNext )
 			m_pNext->m_ppPrev = m_ppPrev;
 #endif
 	}
 
-	void Publish(uint nHistoryMax);
+	void Publish( uint nHistoryMax );
 	void PurgeHistory();
 };
 

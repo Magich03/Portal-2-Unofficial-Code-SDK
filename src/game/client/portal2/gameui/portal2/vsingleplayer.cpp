@@ -1,4 +1,4 @@
-//========= Copyright ï¿½ 1996-2008, Valve Corporation, All rights reserved. ============//
+//========= Copyright © 1996-2008, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: 
 //
@@ -6,10 +6,10 @@
 
 #include "vsingleplayer.h"
 #include "vsaveloadgamedialog.h"
-#include "VFooterPanel.h"
-#include "VHybridButton.h"
-#include "vgui_controls/Button.h"
-#include "KeyValues.h"
+#include "vfooterpanel.h"
+#include "vhybridbutton.h"
+#include "vgui_controls/button.h"
+#include "keyvalues.h"
 #include "vgenericconfirmation.h"
 #include "filesystem.h"
 #include "vportalleaderboard.h"
@@ -18,7 +18,7 @@
 #include "sysutil/sysutil_savedata.h"
 #endif
 
-#include "cegclientwrapper.h"
+#include "CegClientWrapper.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -108,13 +108,9 @@ CEG_NOINLINE void CSinglePlayer::OnCommand( char const *pCommand )
 	}
 	else if ( !V_stricmp( pCommand, "OpenChallengeMode" ) )
 	{
-#ifdef P2ASW_LEADERBOARDS
 		KeyValues *pSettings = new KeyValues( "Setting" );
 		pSettings->SetInt( "state", STATE_MAIN_MENU );
 		CBaseModPanel::GetSingleton().OpenWindow( WT_PORTALLEADERBOARD, this, true, KeyValues::AutoDeleteInline( pSettings ) );
-#else
-		Assert(!"Leaderboards are not currently implemented");
-#endif
 		return;
 	}
 	else if ( !V_stricmp( pCommand, "OpenCommentaryDialog" ) )

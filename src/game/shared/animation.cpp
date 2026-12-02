@@ -8,7 +8,7 @@
 #include "cbase.h"
 #include "studio.h"
 #include "activitylist.h"
-#include "engine/IEngineSound.h"
+#include "engine/ienginesound.h"
 #include "ai_activity.h"
 #include "animation.h"
 #include "bone_setup.h"
@@ -184,6 +184,7 @@ void SetActivityForSequence( CStudioHdr *pstudiohdr, int i )
 
 void IndexModelSequences( CStudioHdr *pstudiohdr )
 {
+	VPROF_2( "IndexModelSequences",  IsServerDll() ? VPROF_BUDGETGROUP_SERVER_ANIM : VPROF_BUDGETGROUP_CLIENT_ANIMATION, false, BUDGETFLAG_ALL );
 	int i;
 
 	if (! pstudiohdr)
@@ -214,6 +215,68 @@ void ResetActivityIndexes( CStudioHdr *pstudiohdr )
 	pstudiohdr->SetActivityListVersion( g_nActivityListVersion - 1 );
 }
 
+#ifdef _DEBUG
+// used to test a reent change to verifysequenceindex below: can the client count on the server's
+// activity numbers?
+bool DebugValidateActivityIndexes( CStudioHdr *pstudiohdr ) 
+{
+	bool bGood = true;
+	int i;
+
+	if (! pstudiohdr)
+		return bGood;
+
+	if (!pstudiohdr->SequencesAvailable())
+		return bGood;
+
+	for ( i = 0 ; i < pstudiohdr->GetNumSeq() ; i++ )
+	{
+		mstudioseqdesc_t &seqdesc = pstudiohdr->pSeqdesc( i );
+
+		// test SetActivityForSequence( pstudiohdr, i );
+		{ 
+			const char *pszActivityName;
+
+			pszActivityName = GetSequenceActivityName( pstudiohdr, i );
+			if ( pszActivityName[0] != '\0' )
+			{
+				int iActIdx = ActivityList_IndexForName( pszActivityName );
+				AssertMsg1( iActIdx == seqdesc.activity, "Client and server sequence activity index numbers differ for %s", pstudiohdr->pszName() );
+				bGood = bGood && iActIdx == seqdesc.activity;
+			}
+		}
+
+		// test 			SetEventIndexForSequence( pstudiohdr->pSeqdesc( i ) );
+		{	
+			if ( &seqdesc == NULL )
+				return bGood;
+
+			if ( seqdesc.numevents == 0 )
+				return bGood;
+
+			for ( int index = 0; index < (int)seqdesc.numevents; index++ )
+			{
+				mstudioevent_t *pevent = (mstudioevent_for_client_server_t*)seqdesc.pEvent( index );
+
+				if ( !pevent )
+					continue;
+
+				if ( pevent->type & AE_TYPE_NEWEVENTSYSTEM )
+				{
+					const char *pEventName = pevent->pszEventName();
+
+					int iEventIndex = EventList_IndexForName( pEventName );
+
+					AssertMsg1( iEventIndex == pevent->event_newsystem, "Client and server sequence event index numbers differ for %s", pstudiohdr->pszName() );
+					bGood = bGood && iEventIndex == pevent->event_newsystem;
+				}
+			}
+		}
+	}
+	return bGood;
+}
+#endif
+
 void VerifySequenceIndex( CStudioHdr *pstudiohdr )
 {
 	if ( !pstudiohdr )
@@ -221,12 +284,23 @@ void VerifySequenceIndex( CStudioHdr *pstudiohdr )
 		return;
 	}
 
-	if( pstudiohdr->GetActivityListVersion( ) != g_nActivityListVersion )
+	if( pstudiohdr->GetActivityListVersion( ) < g_nActivityListVersion ) // sometimes the server's numbers can get ahead of the client's if we're sharing memory between the two, so it's only necessary to reindex if a model is lagging the version number.
 	{
 		// this model's sequences have not yet been indexed by activity
 		IndexModelSequences( pstudiohdr );
 	}
+#if 0
+	else if ( pstudiohdr->GetActivityListVersion( ) != g_nActivityListVersion )
+	{
+		if ( !DebugValidateActivityIndexes( pstudiohdr ) )
+		{
+			Warning( "Client and server activity index numbers differ for %s\n", pstudiohdr->pszName() );
+		}
+	}
+#endif
 }
+
+
 
 #if !defined( MAKEXVCD )
 bool IsInPrediction()

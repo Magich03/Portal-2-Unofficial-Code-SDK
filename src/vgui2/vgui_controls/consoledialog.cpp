@@ -7,18 +7,18 @@
 
 #include "vgui_controls/consoledialog.h"
 
-#include "vgui/IInput.h"
-#include "vgui/IScheme.h"
-#include "vgui/IVGui.h"
-#include "vgui/ISurface.h"
-#include "vgui/ILocalize.h"
+#include "vgui/iinput.h"
+#include "vgui/ischeme.h"
+#include "vgui/ivgui.h"
+#include "vgui/isurface.h"
+#include "vgui/ilocalize.h"
 #include "keyvalues.h"
 
-#include "vgui_controls/Button.h"
-#include "vgui/KeyCode.h"
-#include "vgui_controls/Menu.h"
-#include "vgui_controls/TextEntry.h"
-#include "vgui_controls/RichText.h"
+#include "vgui_controls/button.h"
+#include "vgui/keycode.h"
+#include "vgui_controls/menu.h"
+#include "vgui_controls/textentry.h"
+#include "vgui_controls/richtext.h"
 #include "tier1/convar.h"
 #include "tier1/convar_serverbounded.h"
 #include "icvar.h"
@@ -1034,18 +1034,6 @@ void CConsolePanel::ApplySchemeSettings(IScheme *pScheme)
 	m_pEntry->SetFont( pScheme->GetFont( "DefaultSmall", IsProportional() ) );
 	m_pCompletionList->SetFont( pScheme->GetFont( "DefaultSmall", IsProportional() ) );
 	m_pSubmit->SetFont( pScheme->GetFont( "DefaultSmall", IsProportional() ) );
-
-#if defined( CSTRIKE15 ) && !defined( PORTAL2 ) // SanyaSho: disable this for PORTAL2
-	if ( true ) // make the console opaque
-	{
-		Color bgColor( 64,64,64, 255 );
-		SetBgColor( bgColor );
-		m_pHistory->SetBgColor( bgColor );
-		m_pEntry->SetBgColor( bgColor );
-		m_pCompletionList->SetBgColor( bgColor );
-	}
-#endif
-
 	InvalidateLayout();
 }
 
@@ -1089,9 +1077,9 @@ void CConsolePanel::AddToHistory( const char *commandText, const char *extraText
 	{
 		memset( command, 0x0, strlen( commandText ) + 1 );
 		strncpy( command, commandText, strlen( commandText ));
-		if ( command[ strlen( commandText ) -1 ] == ' ' )
+		if ( command[ strlen( command ) -1 ] == ' ' )
 		{
-			 command[ strlen( commandText ) -1 ] = '\0';
+			 command[ strlen( command ) -1 ] = '\0';
 		}
 	}
 
@@ -1295,14 +1283,6 @@ void CConsoleDialog::Activate()
 {
 	BaseClass::Activate();
 	m_pConsolePanel->m_pEntry->RequestFocus();
-
-	static ConVarRef cv_vguipanel_active( "vgui_panel_active" );
-	static ConVarRef cv_console_window_open( "console_window_open" );
-
-	if ( !cv_console_window_open.GetBool() )
-		cv_vguipanel_active.SetValue( cv_vguipanel_active.GetInt() + 1 );
-
-	cv_console_window_open.SetValue( true );
 }
 
 
@@ -1311,14 +1291,6 @@ void CConsoleDialog::Activate()
 //-----------------------------------------------------------------------------
 void CConsoleDialog::Hide()
 {
-	static ConVarRef cv_vguipanel_active( "vgui_panel_active" );
-	static ConVarRef cv_console_window_open( "console_window_open" );
-
-	if ( cv_console_window_open.GetBool() )
-		cv_vguipanel_active.SetValue( cv_vguipanel_active.GetInt() - 1 );
-
-	cv_console_window_open.SetValue( false );
-
 	OnClose();
 	m_pConsolePanel->Hide();
 }
@@ -1370,4 +1342,14 @@ void CConsoleDialog::DumpConsoleTextToFile()
 	m_pConsolePanel->DumpConsoleTextToFile( );
 }
 
-
+void CConsoleDialog::OnKeyCodePressed( vgui::KeyCode code )
+{
+	if ( GetBaseButtonCode( code ) == KEY_XBUTTON_B || GetBaseButtonCode( code ) == STEAMCONTROLLER_B )
+	{
+		Hide();
+	}
+	else
+	{
+		BaseClass::OnKeyCodePressed(code);
+	}
+}

@@ -7,9 +7,9 @@
 //===========================================================================//
 #include "cbase.h"
 #include "particles_simple.h"
-#include "IViewRender.h"
-#include "ProxyEntity.h"
-#include "materialsystem/IMaterialVar.h"
+#include "iviewrender.h"
+#include "proxyentity.h"
+#include "materialsystem/imaterialvar.h"
 #include "model_types.h"
 #include "engine/ivmodelinfo.h"
 #include "c_physbox.h"

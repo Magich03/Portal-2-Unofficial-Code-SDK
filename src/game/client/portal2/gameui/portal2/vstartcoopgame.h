@@ -11,8 +11,6 @@
 #include "vfoundgames.h"
 #include "matchmaking/imatchframework.h"
 
-class vgui::Label;
-
 namespace BaseModUI {
 
 class CStartCoopGame : public CBaseModFrame

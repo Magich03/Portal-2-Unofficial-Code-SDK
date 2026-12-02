@@ -226,7 +226,7 @@ bool CEngineSprite::Init( const char *pName )
 
 	const char *pExt = Q_GetFileExtension( pName );
 	bool bIsAVI = pExt && !Q_stricmp( pExt, "avi" );
-#if !defined( _X360 ) || defined( BINK_ENABLED_FOR_X360 )
+#if !defined( _GAMECONSOLE ) || defined( BINK_ENABLED_FOR_CONSOLE )
 	bool bIsBIK = pExt && !Q_stricmp( pExt, "bik" );
 #endif
 	if ( bIsAVI && IsPC() )
@@ -244,7 +244,7 @@ bool CEngineSprite::Init( const char *pName )
 			pMaterial->IncrementReferenceCount();
 		}
 	}
-#if !defined( _X360 ) || defined( BINK_ENABLED_FOR_X360 )
+#if !defined( _GAMECONSOLE ) || defined( BINK_ENABLED_FOR_CONSOLE )
 	else if ( bIsBIK )
 	{
 		m_hBIKMaterial = bik->CreateMaterial( pName, pName, "GAME" );
@@ -364,7 +364,7 @@ void CEngineSprite::Shutdown( void )
 		m_hAVIMaterial = AVIMATERIAL_INVALID;
 	}
 
-#if !defined( _X360 ) || defined( BINK_ENABLED_FOR_X360 )
+#if !defined( _GAMECONSOLE ) || defined( BINK_ENABLED_FOR_CONSOLE )
 	if ( m_hBIKMaterial != BIKMATERIAL_INVALID )
 	{
 		bik->DestroyMaterial( m_hBIKMaterial );
@@ -404,7 +404,7 @@ void CEngineSprite::GetTexCoordRange( float *pMinU, float *pMinV, float *pMaxU, 
 	{
 		avi->GetTexCoordRange( m_hAVIMaterial, pMaxU, pMaxV );
 	}
-#if !defined( _X360 ) || defined( BINK_ENABLED_FOR_X360 )
+#if !defined( _GAMECONSOLE ) || defined( BINK_ENABLED_FOR_CONSOLE )
 	if ( IsBIK() )
 	{
 		bik->GetTexCoordRange( m_hBIKMaterial, pMaxU, pMaxV );
@@ -457,7 +457,7 @@ IMaterial *CEngineSprite::GetMaterial( RenderMode_t nRenderMode, int nFrame )
 		return m_material[ 0 ];	// render mode is ignored for avi
 	}
 
-#if !defined( _X360 ) || defined( BINK_ENABLED_FOR_X360 )
+#if !defined( _GAMECONSOLE ) || defined( BINK_ENABLED_FOR_CONSOLE )
 	if ( IsBIK() )
 	{
 		bik->SetFrame( m_hBIKMaterial, nFrame );
@@ -487,7 +487,7 @@ void CEngineSprite::SetFrame( RenderMode_t nRenderMode, int nFrame )
 		return;
 	}
 
-#if !defined( _X360 ) || defined( BINK_ENABLED_FOR_X360 )
+#if !defined( _GAMECONSOLE ) || defined( BINK_ENABLED_FOR_CONSOLE )
 	if ( IsBIK() )
 	{
 		bik->SetFrame( m_hBIKMaterial, nFrame );

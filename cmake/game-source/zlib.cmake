@@ -1,0 +1,44 @@
+set(P2_SOURCES
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/zlib-1.2.5/adler32.c"
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/zlib-1.2.5/compress.c"
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/zlib-1.2.5/crc32.c"
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/zlib-1.2.5/deflate.c"
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/zlib-1.2.5/gzclose.c"
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/zlib-1.2.5/gzlib.c"
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/zlib-1.2.5/gzread.c"
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/zlib-1.2.5/gzwrite.c"
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/zlib-1.2.5/infback.c"
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/zlib-1.2.5/inffast.c"
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/zlib-1.2.5/inflate.c"
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/zlib-1.2.5/inftrees.c"
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/zlib-1.2.5/trees.c"
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/zlib-1.2.5/uncompr.c"
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/zlib-1.2.5/zutil.c"
+)
+set(P2_INCLUDES
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/zlib-1.2.5"
+)
+set(P2_DEFINITIONS
+    "WIN32"
+    "_WINDOWS"
+    "NDEBUG"
+    "_CRT_SECURE_NO_WARNINGS"
+    "_CRT_NONSTDC_NO_DEPRECATE"
+    "CMAKE_INTDIR=\"Release\""
+)
+set(P2_LIBRARIES
+)
+set(P2_OPTIONS
+    "/W3"
+    "/MP2"
+    "/fp:fast"
+    "/GR"
+    "/arch:SSE2"
+    "/Gy"
+    "/Gw"
+    "/Zc:forScope"
+    "/wd4316"
+)
+set(P2_NO_PCH
+)
+

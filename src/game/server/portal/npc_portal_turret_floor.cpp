@@ -1,41 +1,105 @@
-//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
+//========= Copyright (c) 1996-2005, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: 
 //
 // $NoKeywords: $
 //=============================================================================//
 #include "cbase.h"
-#include "npc_portal_turret_floor.h"
 #include "portal_player.h"
-#include "portal_grabcontroller_shared.h"
+#include "weapon_physcannon.h"
 #include "basehlcombatweapon_shared.h"
 #include "ammodef.h"
 #include "ai_senses.h"
 #include "ai_memory.h"
-#include "rope.h"
-#include "rope_shared.h"
-#include "prop_portal_shared.h"
 #include "sprite.h"
-#include "particle_parse.h"
+#include "npc_portal_turret_floor.h"
 
-ConVar sv_portal_turret_fire_cone_z_tolerance("sv_portal_turret_fire_cone_z_tolerance", "45.0", FCVAR_CHEAT, "The max height of the turrets firing view cone (in degrees)", true, 0.0f, true, 180.0f);
-ConVar sv_portal_turret_burn_time_min("sv_portal_turret_burn_time_min", "1.0f", FCVAR_CHEAT, "The min time that the turret will burn for.");
-ConVar sv_portal_turret_burn_time_max("sv_portal_turret_burn_time_max", "1.5f", FCVAR_CHEAT, "The max time that the turret will burn for.");
-ConVar sv_portal_turret_shoot_at_death("sv_portal_turret_shoot_at_death", "1", FCVAR_CHEAT, "If the turrets should shoot after they die.");
-ConVar sv_portal_turret_shoot_through_portals_proximity("sv_portal_turret_shoot_through_portals_proximity", "36864", FCVAR_CHEAT, "Only allow turrets to shoot through portals at players this close to portals (in square units)");
+#ifdef PORTAL2
+#include "explode.h"
+#include "props_shared.h"
+#endif // PORTAL2
 
-extern ConVar player_held_object_collide_with_player;
 
-int ACT_FLOOR_TURRET_FIRE2;
+#define SF_FLOOR_TURRET_AUTOACTIVATE		0x00000020
+#define SF_FLOOR_TURRET_STARTINACTIVE		0x00000040
+#define SF_FLOOR_TURRET_FASTRETIRE			0x00000080
+#define SF_FLOOR_TURRET_OUT_OF_AMMO			0x00000100
+
+#define	FLOOR_TURRET_PORTAL_MODEL	"models/npcs/turret/turret.mdl"
+char const *const FLOOR_TURRET_FIZZLE_FX_MODEL = "models/npcs/turret/turret_fx_fizzler.mdl";
+#define FLOOR_TURRET_GLOW_SPRITE	"sprites/glow1.vmt"
+#define FLOOR_TURRET_BC_YAW			"aim_yaw"
+#define FLOOR_TURRET_BC_PITCH		"aim_pitch"
+#define	PORTAL_FLOOR_TURRET_RANGE	1024
+#define	PORTAL_FLOOR_TURRET_MAX_SHOT_DELAY	2.5f
+#define	FLOOR_TURRET_MAX_WAIT		4
+#define FLOOR_TURRET_SHORT_WAIT		1.5f		// Used for FAST_RETIRE spawnflag
+
+#define	FLOOR_TURRET_BOX_MODEL			"models/npcs/turret/turret_boxed.mdl"
+#define	FLOOR_TURRET_BACKWARDS_MODEL	"models/npcs/turret/turret_backwards.mdl"
+#define	FLOOR_TURRET_SKELETON_MODEL		"models/npcs/turret/turret_skeleton.mdl"
+
+
+#define TURRET_FLOOR_SUPER_DAMAGE_MULTIPLIER 4.0f // in some cases we want them to do A LOT of damage - this gets multiplied by the normal multiplier above
+#define TURRET_FLOOR_PHYSICAL_FORCE_MULTIPLIER 135.0f
+
+//Turret skins
+#define PORTAL_TURRET_CLEAN_SKIN 0
+#define PORTAL_TURRET_BROKEN_SKIN 1
+#define PORTAL_TURRET_CLEAN_BOUNCE_SKIN 2
+#define PORTAL_TURRET_BROKEN_BOUNCE_SKIN 4
+#define PORTAL_TURRET_CLEAN_SPEED_SKIN 3
+#define PORTAL_TURRET_BROKEN_SPEED_SKIN 5
+
+//Turret Models
+#define PORTAL_TURRET_MODEL_INDEX_DEFAULT 0
+#define PORTAL_TURRET_MODEL_INDEX_BOX 2
+#define PORTAL_TURRET_MODEL_INDEX_BACKWARDS 3
+#define PORTAL_TURRET_MODEL_INDEX_SKELETON 4
+
+
+//Turret states
+enum portalTurretState_e
+{
+	PORTAL_TURRET_DISABLED = TURRET_STATE_TOTAL,
+	PORTAL_TURRET_COLLIDE,
+	PORTAL_TURRET_PICKUP,
+	PORTAL_TURRET_SHOTAT,
+	PORTAL_TURRET_DISSOLVED,
+	PORTAL_TURRET_FLUNG,
+	PORTAL_TURRET_BURNED,
+	PORTAL_TURRET_START_BURNING,
+
+	PORTAL_TURRET_STATE_TOTAL
+};
+
+//Debug visualization
+extern ConVar	g_debug_turret;
+extern ConVar	player_held_object_collide_with_player;
+
+ConVar sv_portal_turret_fire_cone_z_tolerance( "sv_portal_turret_fire_cone_z_tolerance", "45.0", FCVAR_CHEAT, "The max height of the turrets firing view cone (in degrees)", true, 0.0, true, 180 );
+ConVar sv_portal_turret_burn_time_min( "sv_portal_turret_min_burn_time", "1.0f", FCVAR_CHEAT, "The min time that the turret will burn for." );
+ConVar sv_portal_turret_burn_time_max( "sv_portal_turret_max_burn_time", "1.5f", FCVAR_CHEAT, "The max time that the turret will burn for." );
+ConVar sv_portal_turret_shoot_at_death( "sv_portal_turret_shoot_at_death", "1", FCVAR_CHEAT, "If the turrets should shoot after they die." );
+ConVar sv_portal_turret_shoot_through_portals_proximity( "sv_portal_turret_shoot_through_portals_proximity", "36864", FCVAR_CHEAT, "Only allow turrets to shoot through portals at players this close to portals (in square units)" );
+
+//Activities
+extern int ACT_FLOOR_TURRET_OPEN;
+extern int ACT_FLOOR_TURRET_CLOSE;
+extern int ACT_FLOOR_TURRET_OPEN_IDLE;
+extern int ACT_FLOOR_TURRET_CLOSED_IDLE;
+extern int ACT_FLOOR_TURRET_FIRE;
 int ACT_FLOOR_TURRET_DIE;
 int ACT_FLOOR_TURRET_DIE_IDLE;
+int ACT_FLOOR_TURRET_FIRE2;
+
 
 const char *g_TalkNames[] = 
 {
 	"NPC_FloorTurret.TalkSearch",
 	"NPC_FloorTurret.TalkAutosearch",
 	"NPC_FloorTurret.TalkActive",
-	"NPC_FloorTurret.TalkSupress",
+	"",	// Unused
 	"NPC_FloorTurret.TalkDeploy",
 	"NPC_FloorTurret.TalkRetire",
 	"NPC_FloorTurret.TalkTipped",
@@ -50,9 +114,29 @@ const char *g_PortalTalkNames[ PORTAL_TURRET_STATE_TOTAL - TURRET_STATE_TOTAL ] 
 	"NPC_FloorTurret.TalkShotAt",
 	"NPC_FloorTurret.TalkDissolved",
 	"NPC_FloorTurret.TalkFlung",
-	"NPC_FloorTurret.TalkStartBurning",
-	"NPC_FloorTurret.TalkBurned"
+	"NPC_FloorTurret.TalkBurned",
+	"NPC_FloorTurret.TalkStartBurning"
 };
+
+
+bool IsPlayerNearTargetPortal( const CPortal_Base2D *pPortal )
+{
+	if ( sv_portal_turret_shoot_through_portals_proximity.GetFloat() < 0 )
+		return true;
+
+	for ( int i = 0; i < gpGlobals->maxClients; ++i )
+	{
+		CBasePlayer *pPlayer = UTIL_PlayerByIndex ( i+1 );
+		if ( !pPlayer )
+			continue;
+
+		if ( pPlayer->GetAbsOrigin().DistToSqr( pPortal->GetAbsOrigin() ) < sv_portal_turret_shoot_through_portals_proximity.GetFloat() )
+		{
+			return true;
+		}
+	}
+	return false;
+}
 
 const char* GetTurretTalkName( int iState )
 {
@@ -72,17 +156,18 @@ BEGIN_DATADESC( CNPC_Portal_FloorTurret )
 	DEFINE_FIELD( m_bIsFiring, FIELD_BOOLEAN ),
 	DEFINE_FIELD( m_sLaserHaloSprite, FIELD_INTEGER ),
 	DEFINE_FIELD( m_flDistToEnemy, FIELD_FLOAT ),
+	DEFINE_FIELD( m_bSeeEnemyThroughPortal, FIELD_BOOLEAN ),
 
-//	DEFINE_ARRAY( m_iBarrelAttachments, FIELD_INTEGER, 4 ),
-	DEFINE_FIELD( m_bShootWithBottomBarrels, FIELD_BOOLEAN ),
+	DEFINE_FIELD( m_iNextShootingBarrel, FIELD_INTEGER ),
 	DEFINE_FIELD( m_fSearchSpeed, FIELD_FLOAT ),
-	DEFINE_FIELD( m_fMovingTargetThreashold, FIELD_FLOAT ),
 	DEFINE_FIELD( m_iLastState, FIELD_INTEGER ),
 	DEFINE_FIELD( m_fNextTalk, FIELD_FLOAT ),
 	DEFINE_FIELD( m_bDelayTippedTalk, FIELD_BOOLEAN ),
 	DEFINE_FIELD( m_bIsDead, FIELD_BOOLEAN ),
+	DEFINE_FIELD( m_hPreviousHeldOwner, FIELD_EHANDLE ),
 
 	DEFINE_KEYFIELD( m_nModelIndex, FIELD_INTEGER, "ModelIndex" ),
+
 	DEFINE_KEYFIELD( m_bDamageForce, FIELD_BOOLEAN, "DamageForce" ),
 	DEFINE_KEYFIELD( m_bGagged, FIELD_BOOLEAN, "Gagged" ),
 	DEFINE_KEYFIELD( m_bUsedAsActor, FIELD_BOOLEAN, "UsedAsActor" ),
@@ -90,7 +175,9 @@ BEGIN_DATADESC( CNPC_Portal_FloorTurret )
 	DEFINE_KEYFIELD( m_bDisableMotion, FIELD_BOOLEAN, "DisableMotion" ),
 	DEFINE_KEYFIELD( m_flTurretRange, FIELD_FLOAT, "TurretRange" ),
 	DEFINE_KEYFIELD( m_nCollisionType, FIELD_INTEGER, "CollisionType" ),
+	DEFINE_KEYFIELD( m_bAllowShootThroughPortals, FIELD_BOOLEAN, "AllowShootThroughPortals" ),
 	DEFINE_KEYFIELD( m_bUseSuperDamageScale, FIELD_BOOLEAN, "UseSuperDamageScale" ),
+
 	DEFINE_KEYFIELD( m_bLoadAlternativeModels, FIELD_BOOLEAN, "LoadAlternativeModels" ),
 
 	DEFINE_THINKFUNC( Retire ),
@@ -104,20 +191,21 @@ BEGIN_DATADESC( CNPC_Portal_FloorTurret )
 	DEFINE_THINKFUNC( DieThink ),
 	DEFINE_THINKFUNC( SuppressThink ),
 	DEFINE_THINKFUNC( DisabledThink ),
-	DEFINE_THINKFUNC( BreakThink ),
 	DEFINE_THINKFUNC( BurnThink ),
-#ifndef NO_TRACTOR_BEAM
+	DEFINE_THINKFUNC( BreakThink ),
 	DEFINE_THINKFUNC( TractorBeamThink ),
-#endif
-
 	// Inputs
 	DEFINE_INPUTFUNC( FIELD_STRING, "FireBullet", InputFireBullet ),
-	DEFINE_INPUTFUNC( FIELD_VOID, "EnableGagging", InputEnableGagging),
-	DEFINE_INPUTFUNC( FIELD_VOID, "DisableGagging", InputDisableGagging),
-	DEFINE_INPUTFUNC( FIELD_VOID, "EnablePickup", InputEnablePickup),
-	DEFINE_INPUTFUNC( FIELD_VOID, "DisablePickup", InputDisablePickup),
-	DEFINE_INPUTFUNC( FIELD_VOID, "SelfDestructImmediately", InputSelfDestructImmediately),
-	DEFINE_INPUTFUNC( FIELD_INTEGER, "SetModel", InputSetModel),
+	DEFINE_INPUTFUNC( FIELD_VOID, "EnableGagging", InputEnableGagging ),
+	DEFINE_INPUTFUNC( FIELD_VOID, "DisableGagging", InputDisableGagging ),
+	DEFINE_INPUTFUNC( FIELD_VOID, "EnablePickup", InputEnablePickup ),
+	DEFINE_INPUTFUNC( FIELD_VOID, "DisablePickup", InputDisablePickup ),
+	DEFINE_INPUTFUNC( FIELD_VOID, "SelfDestructImmediately", InputSelfDestructImmediately ),
+	DEFINE_INPUTFUNC( FIELD_VOID, "SetAsBouncePainted", InputSetAsBouncePainted ),
+
+	DEFINE_INPUTFUNC( FIELD_INTEGER, "SetModel", InputSetModel ),
+
+	DEFINE_OUTPUT( m_OnPainted, "OnPainted" ),
 
 END_DATADESC()
 
@@ -125,46 +213,55 @@ IMPLEMENT_SERVERCLASS_ST(CNPC_Portal_FloorTurret, DT_NPC_Portal_FloorTurret)
 
 	SendPropBool( SENDINFO( m_bOutOfAmmo ) ),
 	SendPropBool( SENDINFO( m_bLaserOn ) ),
+	SendPropBool( SENDINFO( m_bIsFiring ) ),
 	SendPropInt( SENDINFO( m_sLaserHaloSprite ) ),
 
 END_SEND_TABLE()
 
 
 CNPC_Portal_FloorTurret::CNPC_Portal_FloorTurret( void )
+#ifdef PORTAL2
+:  BaseClass( DAMAGED_TURRET )
+#endif
 {
 	CNPC_FloorTurret::fMaxTipControllerVelocity = 100.0f * 100.0f;
 	CNPC_FloorTurret::fMaxTipControllerAngularVelocity = 30.0f * 30.0f;
 
-	m_nModelIndex = 0;
-	m_bUseSuperDamageScale = false;
+	m_bDamageForce = false;
 	m_flPreviousVelocity = 0.0f;
-	m_bDamageForce = true;
 	m_bPickupEnabled = true;
+	m_bSeeEnemyThroughPortal = false;
+	m_bDisableMotion = false;
+	m_nModelIndex = PORTAL_TURRET_MODEL_INDEX_DEFAULT;
+	m_nCurrentPaintedType = -1;
+	m_bUseSuperDamageScale = false;
 }
 
 void CNPC_Portal_FloorTurret::Precache( void )
 {
-	if (m_bLoadAlternativeModels)
+	if( m_bLoadAlternativeModels )
 	{
-		PrecacheModel(BOX_TURRET_MODEL);
-		PrecacheModel(BACKWARDS_TURRET_MODEL);
-		PrecacheModel(DEFECTIVE_TURRET_MODEL);
+		PrecacheModel( FLOOR_TURRET_BOX_MODEL );
+		PrecacheModel( FLOOR_TURRET_BACKWARDS_MODEL );
+		PrecacheModel( FLOOR_TURRET_SKELETON_MODEL );
 	}
-	PrecacheGibsForModel(PrecacheModel(FLOOR_TURRET_PORTAL_MODEL));
+	
+	int modelIndex = PrecacheModel( FLOOR_TURRET_PORTAL_MODEL );
+	PrecacheGibsForModel( modelIndex );
+	
 	BaseClass::Precache();
 
 	ADD_CUSTOM_ACTIVITY( CNPC_FloorTurret, ACT_FLOOR_TURRET_FIRE2 );
-	ADD_CUSTOM_ACTIVITY( CNPC_FloorTurret, ACT_FLOOR_TURRET_DIE);
-	ADD_CUSTOM_ACTIVITY( CNPC_FloorTurret, ACT_FLOOR_TURRET_DIE_IDLE);
+	ADD_CUSTOM_ACTIVITY( CNPC_FloorTurret, ACT_FLOOR_TURRET_DIE );
+	ADD_CUSTOM_ACTIVITY( CNPC_FloorTurret, ACT_FLOOR_TURRET_DIE_IDLE );
 
-	PrecacheParticleSystem("turret_coop_explosion");
+	PrecacheParticleSystem( "turret_coop_explosion" );
+
 	CRopeKeyframe::PrecacheShakeRopes();
+
 	m_sLaserHaloSprite = PrecacheModel( "sprites/redlaserglow.vmt" );
 	PrecacheModel("effects/redlaser1.vmt");
-	PrecacheModel("models/npcs/turret/turret_fx_fizzler.mdl");
-	PrecacheEffect("AR2Tracer");
-	PrecacheParticleSystem("burning_character");
-	PrecacheEffect("ShakeRopes");
+	PrecacheModel( FLOOR_TURRET_FIZZLE_FX_MODEL );
 
 	for ( int iTalkScript = 0; iTalkScript < PORTAL_TURRET_STATE_TOTAL; ++iTalkScript )
 	{
@@ -180,12 +277,21 @@ void CNPC_Portal_FloorTurret::Precache( void )
 			PrecacheScriptSound( g_PortalTalkNames[ iTalkScript - TURRET_STATE_TOTAL ] );
 		}
 	}
-	PrecacheModel("cable/cable.vmt");
-	PrecacheMaterial("cable/rope_shadowdepth");
-	// m_nModelIndex is the "ModelIndex" keyvalue (turret variant); GetModelIndex()
-	// is the engine model precache index and picked a random variant.
-	SetTurretType(m_nModelIndex);
 
+	// Get our tracer type
+	PrecacheEffect( GetTracerType() );
+
+	// Our ropes will need this content. Precache here so we don't hit the disk if/when the ropes get created.
+	PrecacheModel( "cable/cable.vmt" );
+	PrecacheMaterial( "cable/rope_shadowdepth" );
+
+	SetTurretType( m_nModelIndex );
+
+	// If we changed to a new turret type we need to precache the gibs for it
+	if ( GetModelIndex() != modelIndex )
+	{
+		PrecacheGibsForModel( GetModelIndex() );
+	}
 }
 
 //-----------------------------------------------------------------------------
@@ -194,10 +300,10 @@ void CNPC_Portal_FloorTurret::Precache( void )
 void CNPC_Portal_FloorTurret::Spawn( void )
 { 
 	BaseClass::Spawn();
+	AddFlag( FL_NPC );
 
-	CAmmoDef* pAmmoDef = GetAmmoDef();
-	m_iAmmoType = pAmmoDef->Index("PortalTurretBullet");
-	AddFlag(FL_NPC);
+	// do this *after* base class spawn because we're overriding the bullet type.
+	m_iAmmoType = GetAmmoDef()->Index( "PortalTurretBullet" );
 
 	m_iBarrelAttachments[ 0 ] = LookupAttachment( "LFT_Gun1_Muzzle" );
 	m_iBarrelAttachments[ 1 ] = LookupAttachment( "RT_Gun1_Muzzle" );
@@ -205,33 +311,52 @@ void CNPC_Portal_FloorTurret::Spawn( void )
 	m_iBarrelAttachments[ 3 ] = LookupAttachment( "RT_Gun2_Muzzle" );
 
 	m_fSearchSpeed = RandomFloat( 1.0f, 1.4f );
-	m_fMovingTargetThreashold = 20.0f;
 
 	m_bNoAlarmSounds = true;
-
 	m_bIsFiring = false;
-
 	m_bOutOfAmmo = ( m_spawnflags & SF_FLOOR_TURRET_OUT_OF_AMMO ) != 0;
+	m_iNextShootingBarrel = 0;
 
-	if (m_flTurretRange == 0.0f)
-		m_flTurretRange = 1024.0f;
+	if( m_flTurretRange == 0.f )
+	{
+		m_flTurretRange = PORTAL_FLOOR_TURRET_RANGE;
+	}
 
-	SetMaxHealth(10);
+#ifdef PORTAL2
+	// FIXME: Temp!
+	SetMaxHealth( 10 );
+	SetHealth( 10 );
+#endif // PORTAL2
 
 	m_bIsDead = false;
+	GetSenses()->AddSensingFlags( SENSING_FLAGS_DONT_LOOK | SENSING_FLAGS_DONT_LISTEN );
 
-	if (m_bDisableMotion)
-		if (m_pPhysicsObject)
-			m_pPhysicsObject->EnableMotion(false);
+	if( !m_bAllowShootThroughPortals )
+	{
+		GetSenses()->AddSensingFlags( SENSING_FLAGS_IGNORE_PORTALS );
+	}
 
-	if (m_nCollisionType == COLLISION_GROUP_DEBRIS)
-		SetCollisionGroup(COLLISION_GROUP_DEBRIS_TRIGGER);
+	if( m_bDisableMotion )
+	{
+		IPhysicsObject *pPhysicsObject = VPhysicsGetObject();
+		if ( pPhysicsObject != NULL )
+		{
+			pPhysicsObject->EnableMotion( false );
+		}
+	}
+
+	if ( m_nCollisionType == 1 )
+	{
+		// Special case where we don't what the player to collided with turrets
+		SetCollisionGroup( COLLISION_GROUP_DEBRIS_TRIGGER );
+	}
 
 	m_nSkin = m_iKeySkin;
+	AddEffects( EF_MARKED_FOR_FAST_REFLECTION );
 
-	AddEffects(EF_NOFLASHLIGHT);
-	SetFadeDistance(-1.0f, 0.0f);
-	SetGlobalFadeScale(0.0f);
+	// Never let crucial game components fade out!
+	SetFadeDistance( -1.0f, 0.0f );
+	SetGlobalFadeScale( 0.0f );
 }
 
 //-----------------------------------------------------------------------------
@@ -268,22 +393,26 @@ void CNPC_Portal_FloorTurret::Activate( void )
 	m_iBarrelAttachments[ 3 ] = LookupAttachment( "RT_Gun2_Muzzle" );
 }
 
-void CNPC_Portal_FloorTurret::OnRestore(void)
+
+void CNPC_Portal_FloorTurret::OnRestore( void )
 {
 	BaseClass::OnRestore();
-	if (m_pPhysicsObject)
+
+	IPhysicsObject *pPhysics = VPhysicsGetObject();
+	if ( pPhysics && pPhysics->IsAsleep() )
 	{
-		if (m_pPhysicsObject->IsAsleep())
-		m_pPhysicsObject->Wake();
+		pPhysics->Wake();
 	}
 }
 
+
 void CNPC_Portal_FloorTurret::UpdateOnRemove( void )
 {
-	if ( IsDissolving() && !m_bGagged )
-		EmitSound( GetTurretTalkName( PORTAL_TURRET_DISSOLVED ) );
+	if ( IsDissolving() )
+		TryEmitSound( GetTurretTalkName( PORTAL_TURRET_DISSOLVED ) );
 
 	LaserOff();
+	RopesOff();
 	BaseClass::UpdateOnRemove();
 }
 
@@ -297,8 +426,7 @@ int CNPC_Portal_FloorTurret::OnTakeDamage( const CTakeDamageInfo &info )
 	{
 		if ( gpGlobals->curtime > m_fNextTalk )
 		{
-			if (!m_bGagged)
-				EmitSound( GetTurretTalkName( PORTAL_TURRET_SHOTAT ) );
+			TryEmitSound( GetTurretTalkName( PORTAL_TURRET_SHOTAT ) );
 			m_fNextTalk = gpGlobals->curtime + 3.0f;
 		}
 	}
@@ -322,6 +450,15 @@ Vector CNPC_Portal_FloorTurret::GetAutoAimCenter()
 	return WorldSpaceCenter() + Vector( 0.0f, 0.0f, -18.0f );
 }
 
+void CNPC_Portal_FloorTurret::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
+{
+	if ( m_bPickupEnabled == false )
+	{
+		return;
+	}
+
+	BaseClass::Use( pActivator, pCaller, useType, value );
+}
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
@@ -333,13 +470,60 @@ void CNPC_Portal_FloorTurret::OnPhysGunPickup( CBasePlayer *pPhysGunUser, PhysGu
 		SetThink( &CNPC_Portal_FloorTurret::HeldThink );
 	}
 
+	m_hPreviousHeldOwner = pPhysGunUser;
+
 	BaseClass::OnPhysGunPickup( pPhysGunUser, reason );
-	EnableTipController(false);
+
+	EnableTipController( false );
+
+	// if we weren't allowed to shoot through portals allow that now - we don't want to be in a weird situation.
+	if( !m_bAllowShootThroughPortals )
+	{
+		m_bAllowShootThroughPortals = true;
+		GetSenses()->RemoveSensingFlags( SENSING_FLAGS_IGNORE_PORTALS );
+	}
 }
 
 void CNPC_Portal_FloorTurret::NotifySystemEvent(CBaseEntity *pNotify, notify_system_event_t eventType, const notify_system_event_params_t &params )
 {
+	// On teleport, we record a pointer to the portal we are arriving at
+	if ( eventType == NOTIFY_EVENT_TELEPORT )
+	{
+		RopesOff();
+		RopesOn();
+	}
+
 	BaseClass::NotifySystemEvent( pNotify, eventType, params );
+}
+
+float CNPC_Portal_FloorTurret::GetFireConeZTolerance( void )
+{
+	return sv_portal_turret_fire_cone_z_tolerance.GetFloat();
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Determine if we're very suddenly moving quickly
+//-----------------------------------------------------------------------------
+bool CNPC_Portal_FloorTurret::IsMovingSuddenly( void )
+{
+	if ( VPhysicsGetObject() == NULL )
+		return false;
+
+	if ( IsHeldByPhyscannon() )
+		return false;
+
+	Vector vVelocity;
+	VPhysicsGetObject()->GetVelocity( &vVelocity, NULL );
+
+	float flOldVelocity = m_flPreviousVelocity;
+	float flCurrentVelocity = vVelocity.Length();
+
+	m_flPreviousVelocity = flCurrentVelocity;
+
+	if ( fabs( flCurrentVelocity - flOldVelocity ) > 200 )
+		return true;
+
+	return false;
 }
 
 //-----------------------------------------------------------------------------
@@ -348,46 +532,48 @@ void CNPC_Portal_FloorTurret::NotifySystemEvent(CBaseEntity *pNotify, notify_sys
 //-----------------------------------------------------------------------------
 bool CNPC_Portal_FloorTurret::PreThink( turretState_e state )
 {
-	if (IsOnFire())
+#ifdef PORTAL2
+	if ( IsOnFire() )
 	{
-		m_flBurnExplodeTime = random->RandomFloat(sv_portal_turret_burn_time_min.GetFloat(), sv_portal_turret_burn_time_max.GetFloat()) + gpGlobals->curtime;
-		
-		if (!random->RandomInt(0, 3))
+		// Burn me!
+		m_flBurnExplodeTime = gpGlobals->curtime + random->RandomFloat( sv_portal_turret_burn_time_min.GetFloat(), sv_portal_turret_burn_time_max.GetFloat() );
+
+		// Randomly start out with a proclamation of burnination
+		if ( random->RandomInt( 0, 3 ) == 0 )
 		{
-			if (!m_bGagged)
-				EmitSound(GetTurretTalkName(PORTAL_TURRET_STARTBURNING));
-			m_fNextTalk = gpGlobals->curtime + 1.0;
+			TryEmitSound( GetTurretTalkName( PORTAL_TURRET_START_BURNING ) );
+			m_fNextTalk = gpGlobals->curtime + 1.0f;
 		}
-		SetThink(&CNPC_Portal_FloorTurret::BurnThink);
-		SetNextThink(gpGlobals->curtime + 0.1f);
+
+		SetThink( &CNPC_Portal_FloorTurret::BurnThink );
+		SetNextThink( gpGlobals->curtime + 0.1f );
 		return false;
 	}
-
-	m_bIsFiring = state == TURRET_ACTIVE;
-
-	if ( IsMovingSuddenly() )
-	{
-		if ( !m_bGagged )
-			EmitSound( GetTurretTalkName( PORTAL_TURRET_FLUNG ) );
-
-		m_fNextTalk = gpGlobals->curtime + 1.0;
-	}
+#endif // PORTAL2
 
 	// Working 2 enums into one integer
 	int iNewState = state;
+
+	m_bIsFiring = ( state == TURRET_ACTIVE ) ? ( true ) : ( false );
 
 	// If the turret is dissolving go to a special state
 	if ( IsDissolving() )
 		iNewState = PORTAL_TURRET_DISSOLVED;
 
+	// Emit a sound if the turret is moving suddenly
+	if ( IsMovingSuddenly() )
+	{
+		const char *pchScriptName = GetTurretTalkName( PORTAL_TURRET_FLUNG );
+		TryEmitSound( pchScriptName );
+		m_fNextTalk = gpGlobals->curtime + 1.0f;
+	}
+
 	// Need to play these sounds immediately
 	if ( m_iLastState != iNewState && ( ( iNewState == TURRET_TIPPED && !m_bDelayTippedTalk ) || 
 										iNewState == TURRET_RETIRING || 
 										iNewState == PORTAL_TURRET_DISSOLVED || 
-										iNewState == PORTAL_TURRET_FLUNG ||
-										iNewState == PORTAL_TURRET_STARTBURNING ||
-										iNewState == PORTAL_TURRET_BURNED ||
-										iNewState == PORTAL_TURRET_PICKUP ) )
+										iNewState == PORTAL_TURRET_PICKUP ||
+										iNewState == PORTAL_TURRET_FLUNG ) )
 	{
 		m_fNextTalk = gpGlobals->curtime -1.0f;
 	}
@@ -446,25 +632,24 @@ bool CNPC_Portal_FloorTurret::PreThink( turretState_e state )
 				TryEmitSound( pchScriptName );
 				m_fNextTalk = gpGlobals->curtime + 10.0f;	// Never going to talk again
 				break;
-
-			case PORTAL_TURRET_STARTBURNING:
-				TryEmitSound( pchScriptName );
-				m_fNextTalk = gpGlobals->curtime + 1.0f;
-				break;
-			case PORTAL_TURRET_BURNED:
-				TryEmitSound( pchScriptName );
-				m_fNextTalk = gpGlobals->curtime + 1.0f;
-				break;
 		}
 	}
 
-	// New states are not supported by old turret code
-	if (!m_bUsedAsActor &&
-		iNewState != TURRET_TIPPED &&
-		iNewState < TURRET_STATE_TOTAL )
+	if ( !m_bUsedAsActor && iNewState != TURRET_TIPPED && iNewState < TURRET_STATE_TOTAL )	// New states are not supported by old turret code
 		return BaseClass::PreThink( (turretState_e)iNewState );
-	
+
 	return true;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Fire!
+//-----------------------------------------------------------------------------
+void CNPC_Portal_FloorTurret::TryEmitSound( const char *soundname )
+{
+	if( !m_bGagged )
+	{
+		EmitSound( soundname );
+	}
 }
 
 //-----------------------------------------------------------------------------
@@ -506,18 +691,22 @@ void CNPC_Portal_FloorTurret::Shoot( const Vector &vecSrc, const Vector &vecDirT
 		info.m_iAmmoType = m_iAmmoType;
 	}
 
-	if (m_nModelIndex == 3)
-		info.m_vecDirShooting = info.m_vecDirShooting * Vector(-1.0f, -1.0f, -1.0f);
+	if( m_nModelIndex == PORTAL_TURRET_MODEL_INDEX_BACKWARDS )
+	{
+		info.m_vecDirShooting *= -1.f;
 		m_iNextShootingBarrel = 0;
+	}
 
-	info.m_flDamageForceScale = ( ( !m_bDamageForce ) ? ( 0.0f ) : ( TURRET_FLOOR_BULLET_FORCE_MULTIPLIER ) );
+	CEG_GCV_PRE();
+	static const float CEG_TURRET_FLOOR_BULLET_FORCE_MULTIPLIER = CEG_GET_CONSTANT_VALUE( TurretFloorBulletForceMultiplier );
+	CEG_GCV_POST();
+	info.m_flDamageForceScale = ( ( !m_bDamageForce ) ? ( 0.0f ) : ( CEG_TURRET_FLOOR_BULLET_FORCE_MULTIPLIER ) );
 
-	int iBarrelIndex = ( m_bShootWithBottomBarrels ) ? ( 2 ) : ( 0 );
 	QAngle angBarrelDir;
 
 	// Shoot out of the left barrel if there's nothing solid between the turret's center and the muzzle
 	trace_t tr;
-	GetAttachment( m_iBarrelAttachments[ iBarrelIndex ], info.m_vecSrc, angBarrelDir );
+	GetAttachment( m_iBarrelAttachments[ m_iNextShootingBarrel ], info.m_vecSrc, angBarrelDir );
 	Vector vecCenter = GetAbsOrigin();
 	UTIL_TraceLine( vecCenter, info.m_vecSrc, MASK_SHOT, this, COLLISION_GROUP_NONE, &tr );
 	if ( !tr.m_pEnt || !tr.m_pEnt->IsWorld() )
@@ -525,47 +714,31 @@ void CNPC_Portal_FloorTurret::Shoot( const Vector &vecSrc, const Vector &vecDirT
 		FireBullets( info );
 	}
 
-	// Shoot out of the right barrel if there's nothing solid between the turret's center and the muzzle
-	GetAttachment( m_iBarrelAttachments[ iBarrelIndex + 1 ], info.m_vecSrc, angBarrelDir );
-	vecCenter = GetAbsOrigin();
-	UTIL_TraceLine( vecCenter, info.m_vecSrc, MASK_SHOT, this, COLLISION_GROUP_NONE, &tr );
-	if ( !tr.m_pEnt || !tr.m_pEnt->IsWorld() )
-	{
-		FireBullets( info );
-	}
-
-	// Flip shooting from the top or bottom
-	m_bShootWithBottomBarrels = !m_bShootWithBottomBarrels;
+	// cycle through all of our barrels
+	m_iNextShootingBarrel = (m_iNextShootingBarrel + 1) % 4;
 
 	EmitSound( "NPC_FloorTurret.ShotSounds" );
 	DoMuzzleFlash();
-	/*
-	// Make ropes shake if they exist
-	for ( int iRope = 0; iRope < PORTAL_FLOOR_TURRET_NUM_ROPES; ++iRope )
-	{
-		if ( m_hRopes[ iRope ] )
-		{
-			m_hRopes[ iRope ]->ShakeRopes( vecSrc, 32.0f, 5.0f );
-		}
-	}
-	*/
+
 	// If a turret is partially tipped the recoil with each shot so that it can knock itself over
 	Vector	up;
 	GetVectors( NULL, NULL, &up );
 
 	if ( up.z < 0.9f )
 	{
-		m_pMotionController->Suspend( 2.0f );
+		if( m_pMotionController != NULL )
+		{
+			m_pMotionController->Suspend( 2.0f );
+		}
 
 		IPhysicsObject *pTurretPhys = VPhysicsGetObject();
-		Vector vVelocityImpulse = info.m_vecDirShooting * -35.0f;
+		Vector vVelocityImpulse = info.m_vecDirShooting * -30.0f;
 		pTurretPhys->AddVelocity( &vVelocityImpulse, &vVelocityImpulse );
 	}
 
 	if ( m_iLastState == TURRET_ACTIVE && gpGlobals->curtime > m_fNextTalk )
 	{
-		if (!m_bGagged)
-			EmitSound( GetTurretTalkName( m_iLastState ) );
+		TryEmitSound( GetTurretTalkName( m_iLastState ) );
 		m_fNextTalk = gpGlobals->curtime + 2.5f;
 	}
 }
@@ -588,7 +761,11 @@ void CNPC_Portal_FloorTurret::SetEyeState( eyeState_t state )
 		m_hEyeGlow->SetAttachment( this, m_iEyeAttachment );
 	}
 
-//	bool bNewState = ( m_iEyeState != state );
+
+#if 0
+	//NOTE: New turret model (turret/turret.mdl) has no 'off' skin for eye... disabling this
+	bool bNewState = ( m_iEyeState != state );
+#endif
 
 	m_iEyeState = state;
 
@@ -629,10 +806,16 @@ void CNPC_Portal_FloorTurret::SetEyeState( eyeState_t state )
 		m_hEyeGlow->SetBrightness( 192, 0.5f );
 		break;
 
-	case TURRET_EYE_DEAD: //Fade out slowly
+	case TURRET_EYE_DEAD: //Fade out
 		m_hEyeGlow->SetColor( 255, 0, 0 );
-		m_hEyeGlow->SetScale( 0.1f, 3.0f );
-		m_hEyeGlow->SetBrightness( 0, 3.0f );
+		m_hEyeGlow->SetScale( 0.1f, 0.25f );
+		m_hEyeGlow->SetBrightness( 0, 0.25f );
+
+#if 0
+		//NOTE: New turret model (turret/turret.mdl) has no 'off' skin for eye... disabling this
+		if ( bNewState )
+			m_nSkin = 1;
+#endif
 		break;
 
 	case TURRET_EYE_DISABLED:
@@ -640,38 +823,6 @@ void CNPC_Portal_FloorTurret::SetEyeState( eyeState_t state )
 		m_hEyeGlow->SetScale( 0.1f, 1.0f );
 		m_hEyeGlow->SetBrightness( 0, 1.0f );
 		break;
-	}
-}
-
-void CNPC_Portal_FloorTurret::TryEmitSound(const char* soundname)
-{
-	if (!m_bGagged)
-		CBaseEntity::EmitSound(soundname);
-}
-
-void CNPC_Portal_FloorTurret::SetTurretType(int nType)
-{
-	m_nModelIndex = nType;
-	switch (nType)
-	{
-	case 0:
-		SetModelName(AllocPooledString(FLOOR_TURRET_PORTAL_MODEL));
-		SetModel(FLOOR_TURRET_PORTAL_MODEL);
-		break;
-	case 2:
-		SetModelName(AllocPooledString(BOX_TURRET_MODEL));
-		SetModel(BOX_TURRET_MODEL);
-		break;
-	case 3:
-		SetModelName(AllocPooledString(BACKWARDS_TURRET_MODEL));
-		SetModel(BACKWARDS_TURRET_MODEL);
-		break;
-	case 4:
-		SetModelName(AllocPooledString(DEFECTIVE_TURRET_MODEL));
-		SetModel(DEFECTIVE_TURRET_MODEL);
-		break;
-	default:
-		return;
 	}
 }
 
@@ -686,30 +837,36 @@ inline bool CNPC_Portal_FloorTurret::OnSide( void )
 	return ( DotProduct( up, Vector(0,0,1) ) < 0.5f );
 }
 
-void CNPC_Portal_FloorTurret::EnableTipController(bool bEnabled)
+void CNPC_Portal_FloorTurret::EnableTipController( bool bEnabled )
 {
-	m_pMotionController->Enable(bEnabled);
+	if( m_pMotionController != NULL )
+	{
+		m_pMotionController->Enable( bEnabled );
+	}
 }
 
 float CNPC_Portal_FloorTurret::GetAttackDamageScale( CBaseEntity *pVictim )
 {
 	CBaseCombatCharacter *pBCC = pVictim->MyCombatCharacterPointer();
+	CEG_GCV_PRE();
+	static const float CEG_TURRET_FLOOR_DAMAGE_MULTIPLIER = CEG_GET_CONSTANT_VALUE( TurretFloorDamageMultiplier );
+	CEG_GCV_POST();
 
-	// Do extra damage to antlions & combine
 	if ( pBCC )
 	{
 		if ( pBCC->Classify() == CLASS_PLAYER )
 		{
 			// Does normal damage when thrashing
-			if ( OnSide() )
+			if ( OnSide() || m_bSeeEnemyThroughPortal )
 				return 1.0f;
 
-			return TURRET_FLOOR_DAMAGE_MULTIPLIER;
+			if ( m_bUseSuperDamageScale )
+				return CEG_TURRET_FLOOR_DAMAGE_MULTIPLIER * TURRET_FLOOR_SUPER_DAMAGE_MULTIPLIER;
+
+			// This is doubled since the turret shoots half as many bullets
+			return CEG_TURRET_FLOOR_DAMAGE_MULTIPLIER;
 		}
 	}
-
-	if (m_bUseSuperDamageScale)
-		return TURRET_FLOOR_DAMAGE_MULTIPLIER * 4.0;
 
 	return BaseClass::GetAttackDamageScale( pVictim );
 }
@@ -749,9 +906,40 @@ void CNPC_Portal_FloorTurret::Retire( void )
 void CNPC_Portal_FloorTurret::Deploy( void )
 {
 	LaserOn();
+	RopesOn();
 
 	BaseClass::Deploy();
 }
+
+
+bool CNPC_Portal_FloorTurret::IsEnemyBehindGlass( CPortal_Base2D *pPortal, CBaseEntity *pEnemy, const Vector &vecMuzzle, const Vector &vecDirToEnemy, float flDistToEnemy )
+{
+	Ray_t ray_to_enemy;
+	ray_to_enemy.Init( vecMuzzle, vecMuzzle + vecDirToEnemy*m_flDistToEnemy );
+	CTraceFilterSimple filter( this, COLLISION_GROUP_NONE );
+	trace_t tr;
+
+	bool bHitPortal = UTIL_Portal_TraceRay_Bullets( pPortal, ray_to_enemy, CONTENTS_WINDOW, &filter, &tr, false );
+
+	if( g_debug_turret.GetBool() )
+	{
+		NDebugOverlay::Line( tr.startpos, tr.endpos, 255, 0, 0, true, 1.0f );
+		if( bHitPortal )
+		{
+			NDebugOverlay::Line( vecMuzzle, vecMuzzle + vecDirToEnemy * pPortal->GetAbsOrigin().DistTo( vecMuzzle ), 0, 0, 255, true, 1.0f );
+		}
+		NDebugOverlay::Sphere( tr.endpos, 4.0f, 0, 255, 0, true, 1.0f );
+	}
+
+	// Any solid windows between us and our enemy will cause us to look but not shoot
+	if ( tr.DidHit() && tr.m_pEnt && tr.m_pEnt != pEnemy && tr.contents & CONTENTS_WINDOW )
+	{
+		return true;
+	}
+
+	return false;
+}
+
 
 void CNPC_Portal_FloorTurret::ActiveThink( void )
 {
@@ -760,6 +948,18 @@ void CNPC_Portal_FloorTurret::ActiveThink( void )
 	//Allow descended classes a chance to do something before the think function
 	if ( PreThink( TURRET_ACTIVE ) )
 		return;
+
+	// Turrets pick best target based on distance and don't care if they're hitting their current target or not.
+	// This is a brute force trace to see if the current enemy is blocked by something, and if it is then mark it as unreachable
+	if ( g_pGameRules->IsMultiplayer() && GetEnemy() && GetEnemies() && GetEnemies()->NumEnemies() > 1 )
+	{
+		trace_t tr;
+		UTIL_TraceLine( EyePosition(), m_vecEnemyLKP, MASK_SHOT, this, COLLISION_GROUP_NONE, &tr );
+		if ( tr.DidHit() && tr.m_pEnt != GetEnemy() )
+		{
+			RememberUnreachable( GetEnemy(), 4.0f );
+		}
+	}
 
 	HackFindEnemy();
 
@@ -778,6 +978,7 @@ void CNPC_Portal_FloorTurret::ActiveThink( void )
 		return;
 	}
 
+
 	//Get our shot positions
 	Vector vecMid = EyePosition();
 	Vector vecMidEnemy = pEnemy->BodyTarget( vecMid );
@@ -788,6 +989,7 @@ void CNPC_Portal_FloorTurret::ActiveThink( void )
 	//Look for our current enemy
 	bool bEnemyInFOV = FInViewCone( pEnemy );
 	bool bEnemyVisible = FVisible( pEnemy ) && pEnemy->IsAlive();
+	m_bSeeEnemyThroughPortal = false;
 
 	//Calculate dir and dist to enemy
 	Vector	vecDirToEnemy = vecMidEnemy - vecMid;	
@@ -795,7 +997,7 @@ void CNPC_Portal_FloorTurret::ActiveThink( void )
 
 	// If the enemy isn't in the normal fov, check the fov through portals
 	CPortal_Base2D *pPortal = NULL;
-	if ( pEnemy->IsAlive() )
+	if ( m_bAllowShootThroughPortals && pEnemy->IsAlive() )
 	{
 		pPortal = FInViewConeThroughPortal( pEnemy );
 
@@ -817,6 +1019,7 @@ void CNPC_Portal_FloorTurret::ActiveThink( void )
 				vecMidEnemy = vecMidEnemyTransformed;
 				vecDirToEnemy = vecDirToEnemyTransformed;
 				m_flDistToEnemy = flDistToEnemyTransformed;
+				m_bSeeEnemyThroughPortal = true;
 			}
 			else
 			{
@@ -930,8 +1133,15 @@ void CNPC_Portal_FloorTurret::ActiveThink( void )
 			minCos3d = 0.7071; // 45 degrees
 		}
 
+		//BUG 31290: If we're aiming through glass, just look but don't shoot to avoid noise and decal clutter
+		GetAttachment( m_iMuzzleAttachment, vecMuzzle, &vecMuzzleDir );
+		if( IsEnemyBehindGlass( pPortal, pEnemy, vecMuzzle, vecDirToEnemy, m_flDistToEnemy ) )
+		{
+			bCanShoot = false;
+		}
+
 		//Fire the gun
-		if ( IsEnemyBehindGlass(pPortal, pEnemy, vecMuzzle, vecDirToEnemy, m_flDistToEnemy ) || bCanShoot ) // 10 degree slop XY
+		if ( bCanShoot ) // 10 degree slop XY
 		{
 			float dot3d = DotProduct( vecDirToEnemy, vecMuzzleDir );
 
@@ -944,7 +1154,7 @@ void CNPC_Portal_FloorTurret::ActiveThink( void )
 				if ( dot3d >= minCos3d ) 
 				{
 					SetActivity( (Activity) ACT_FLOOR_TURRET_OPEN_IDLE );
-					SetActivity( (Activity)( ( m_bShootWithBottomBarrels ) ? ( ACT_FLOOR_TURRET_FIRE2 ) : ( ACT_FLOOR_TURRET_FIRE ) ) );
+					SetActivity( (Activity)( ( m_iNextShootingBarrel >= 2 ) ? ( ACT_FLOOR_TURRET_FIRE2 ) : ( ACT_FLOOR_TURRET_FIRE ) ) );
 
 					//Fire the weapon
 #if !DISABLE_SHOT
@@ -984,6 +1194,7 @@ void CNPC_Portal_FloorTurret::ActiveThink( void )
 	UpdateFacing();
 }
 
+
 //-----------------------------------------------------------------------------
 // Purpose: Target doesn't exist or has eluded us, so search for one
 //-----------------------------------------------------------------------------
@@ -993,7 +1204,7 @@ void CNPC_Portal_FloorTurret::SearchThink( void )
 	if ( PreThink( TURRET_SEARCHING ) )
 		return;
 
-	SetNextThink( gpGlobals->curtime + 0.05f );
+	SetNextThink( gpGlobals->curtime + 0.1f );
 
 	SetActivity( (Activity) ACT_FLOOR_TURRET_OPEN_IDLE );
 
@@ -1028,28 +1239,31 @@ void CNPC_Portal_FloorTurret::SearchThink( void )
 		Vector	vecDirToEnemy = vecMidEnemy - vecMid;	
 		m_flDistToEnemy = VectorNormalize( vecDirToEnemy );
 
-		// If the enemy isn't in the normal fov, check the fov through portals
-		CPortal_Base2D *pPortal = NULL;
-		pPortal = FInViewConeThroughPortal( pEnemy );
-
-		if ( pPortal && FVisibleThroughPortal( pPortal, pEnemy ) )
+		if ( m_bAllowShootThroughPortals )
 		{
-			// Translate our target across the portal
-			Vector vecMidEnemyTransformed;
-			UTIL_Portal_PointTransform( pPortal->m_hLinkedPortal->MatrixThisToLinked(), vecMidEnemy, vecMidEnemyTransformed );
+			// If the enemy isn't in the normal fov, check the fov through portals
+			CPortal_Base2D *pPortal = NULL;
+			pPortal = FInViewConeThroughPortal( pEnemy );
 
-			//Calculate dir and dist to enemy
-			Vector	vecDirToEnemyTransformed = vecMidEnemyTransformed - vecMid;	
-			float	flDistToEnemyTransformed = VectorNormalize( vecDirToEnemyTransformed );
-
-			// If it's not visible through normal means or the enemy is closer through the portal, use the translated info
-			if ( !bEnemyInFOV || !bEnemyVisible || flDistToEnemyTransformed < m_flDistToEnemy )
+			if ( pPortal && FVisibleThroughPortal( pPortal, pEnemy ) )
 			{
-				bEnemyInFOV = true;
-				bEnemyVisible = true;
-				vecMidEnemy = vecMidEnemyTransformed;
-				vecDirToEnemy = vecDirToEnemyTransformed;
-				m_flDistToEnemy = flDistToEnemyTransformed;
+				// Translate our target across the portal
+				Vector vecMidEnemyTransformed;
+				UTIL_Portal_PointTransform( pPortal->m_hLinkedPortal->MatrixThisToLinked(), vecMidEnemy, vecMidEnemyTransformed );
+
+				//Calculate dir and dist to enemy
+				Vector	vecDirToEnemyTransformed = vecMidEnemyTransformed - vecMid;	
+				float	flDistToEnemyTransformed = VectorNormalize( vecDirToEnemyTransformed );
+
+				// If it's not visible through normal means or the enemy is closer through the portal, use the translated info
+				if ( !bEnemyInFOV || !bEnemyVisible || flDistToEnemyTransformed < m_flDistToEnemy )
+				{
+					bEnemyInFOV = true;
+					bEnemyVisible = true;
+					vecMidEnemy = vecMidEnemyTransformed;
+					vecDirToEnemy = vecDirToEnemyTransformed;
+					m_flDistToEnemy = flDistToEnemyTransformed;
+				}
 			}
 		}
 
@@ -1065,8 +1279,7 @@ void CNPC_Portal_FloorTurret::SearchThink( void )
 
 		if ( gpGlobals->curtime > m_flNextActivateSoundTime )
 		{
-			if (!m_bGagged)
-				EmitSound( "NPC_FloorTurret.Activate" );
+			TryEmitSound( "NPC_FloorTurret.Activate" );
 			m_flNextActivateSoundTime = gpGlobals->curtime + 3.0;
 		}
 		return;
@@ -1093,6 +1306,7 @@ void CNPC_Portal_FloorTurret::SearchThink( void )
 void CNPC_Portal_FloorTurret::AutoSearchThink( void )
 {
 	LaserOn();
+	RopesOff();
 
 	BaseClass::AutoSearchThink();
 }
@@ -1116,6 +1330,7 @@ void CNPC_Portal_FloorTurret::TippedThink( void )
 	}
 
 	LaserOn();
+	RopesOn();
 
 	//See if we should continue to thrash
 	if ( gpGlobals->curtime < m_flThrashTime && !IsDissolving() )
@@ -1127,17 +1342,20 @@ void CNPC_Portal_FloorTurret::TippedThink( void )
 				SetActivity( (Activity) ACT_FLOOR_TURRET_OPEN_IDLE );
 				DryFire();
 			}
-			else if (sv_portal_turret_shoot_at_death.GetInt())
+			else
 			{
-				Vector vecMuzzle, vecMuzzleDir;
-				GetAttachment( m_iMuzzleAttachment, vecMuzzle, &vecMuzzleDir );
+				if( sv_portal_turret_shoot_at_death.GetBool() )
+				{
+					Vector vecMuzzle, vecMuzzleDir;
+					GetAttachment( m_iMuzzleAttachment, vecMuzzle, &vecMuzzleDir );
 
-				SetActivity( (Activity) ACT_FLOOR_TURRET_OPEN_IDLE );
-				SetActivity( (Activity)( ( m_bShootWithBottomBarrels ) ? ( ACT_FLOOR_TURRET_FIRE2 ) : ( ACT_FLOOR_TURRET_FIRE ) ) );
+					SetActivity( (Activity) ACT_FLOOR_TURRET_OPEN_IDLE );
+					SetActivity( (Activity)( ( m_iNextShootingBarrel >= 2 ) ? ( ACT_FLOOR_TURRET_FIRE2 ) : ( ACT_FLOOR_TURRET_FIRE ) ) );
 
 #if !DISABLE_SHOT
-				Shoot( vecMuzzle, vecMuzzleDir );
+					Shoot( vecMuzzle, vecMuzzleDir );
 #endif
+				}
 			}
 
 			m_flShotTime = gpGlobals->curtime + 0.05f;
@@ -1161,19 +1379,13 @@ void CNPC_Portal_FloorTurret::TippedThink( void )
 			//If we're done moving to our desired facing, close up
 			if ( UpdateFacing() == false )
 			{
-				if (!m_bGagged)
-				{
-					EmitSound("NPC_FloorTurret.Die");
-				}
-				if (!m_bGagged)
-				{
-					EmitSound(GetTurretTalkName(PORTAL_TURRET_DISABLED));
-				}
+				//Make any last death noises and anims
+				TryEmitSound( "NPC_FloorTurret.Die" );
+				TryEmitSound( GetTurretTalkName( PORTAL_TURRET_DISABLED ) );
 				SpinDown();
 
 				SetActivity( (Activity) ACT_FLOOR_TURRET_CLOSE );
-				if (!m_bGagged)
-					EmitSound( "NPC_FloorTurret.Retract" );
+				TryEmitSound( "NPC_FloorTurret.Retract" );
 
 				CTakeDamageInfo	info;
 				info.SetDamage( 1 );
@@ -1186,7 +1398,7 @@ void CNPC_Portal_FloorTurret::TippedThink( void )
 			m_bActive		= false;
 			m_flLastSight	= 0;
 
-			SetActivity( (Activity) ACT_FLOOR_TURRET_CLOSED_IDLE );
+			SetActivity( (Activity) ACT_FLOOR_TURRET_DIE );
 
 			// Don't need to store last NPC anymore, because I've been knocked over
 			if ( m_hLastNPCToKickMe )
@@ -1198,20 +1410,47 @@ void CNPC_Portal_FloorTurret::TippedThink( void )
 			//Try to look straight
 			if ( UpdateFacing() == false )
 			{
+				ResetSequenceInfo();
+
 				m_OnTipped.FireOutput( this, this );
 				SetEyeState( TURRET_EYE_DEAD );
 				//SetCollisionGroup( COLLISION_GROUP_DEBRIS_TRIGGER );
 
-				// Start thinking slowly to see if we're ever set upright somehow
-				SetThink( &CNPC_FloorTurret::InactiveThink );
-				SetNextThink( gpGlobals->curtime + 1.0f );
+				// Turn off our eye.
+				SetThink( &CNPC_Portal_FloorTurret::DieThink );
+				SetNextThink( gpGlobals->curtime + 0.1f );
+				RopesOff();
 			}
 		}
 	}
 }
 
 //-----------------------------------------------------------------------------
-// Purpose: The turret has been tipped over and will thrash for awhile
+// Purpose: The turret has shut and his eye is in the process of going out
+//-----------------------------------------------------------------------------
+void CNPC_Portal_FloorTurret::DieThink( void )
+{
+	LaserOff();
+	StudioFrameAdvance();
+	SetNextThink( gpGlobals->curtime + 0.1f );
+
+	m_bIsDead = true;
+
+	if ( GetActivity() != ACT_FLOOR_TURRET_DIE )
+	{
+		SetActivity( (Activity) ACT_FLOOR_TURRET_DIE );
+	}
+	else if ( IsActivityFinished() )
+	{
+		SetActivity( (Activity) ACT_FLOOR_TURRET_DIE_IDLE);
+
+		SetThink( &CNPC_Portal_FloorTurret::InactiveThink );
+		SetNextThink( gpGlobals->curtime + 1.0f );
+	}
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The turret is being carried and will thrash for awhile
 //-----------------------------------------------------------------------------
 void CNPC_Portal_FloorTurret::HeldThink( void )
 {
@@ -1236,9 +1475,10 @@ void CNPC_Portal_FloorTurret::HeldThink( void )
 	}
 
 	LaserOn();
+	RopesOn();
 
 	//See if we should continue to thrash
-	if ( !IsDissolving() )
+	if ( !IsDissolving() && !m_bSelfDestructing )
 	{
 		if ( m_flShotTime < gpGlobals->curtime )
 		{
@@ -1256,14 +1496,36 @@ void CNPC_Portal_FloorTurret::HeldThink( void )
 	}
 }
 
+void CNPC_Portal_FloorTurret::MakeSolid( void )
+{
+	if ( false == player_held_object_collide_with_player.GetBool() )
+	{
+		IPhysicsObject *pTurretPhys = VPhysicsGetObject();
+
+		if ( (pTurretPhys->GetGameFlags() & FVPHYSICS_PLAYER_HELD) )
+		{
+			SetCollisionGroup( COLLISION_GROUP_PLAYER_HELD );
+		}
+		else
+		{
+			SetCollisionGroup( COLLISION_GROUP_NONE );
+		}
+	}
+	else
+	{
+		SetCollisionGroup( COLLISION_GROUP_NONE );
+	}
+}
+
 void CNPC_Portal_FloorTurret::InactiveThink( void )
 {
 	LaserOff();
+	RopesOff();
 
 	// Update our PVS state
 	CheckPVSCondition();
 
-	SetNextThink( gpGlobals->curtime + 1.0f );
+	SetNextThink( gpGlobals->curtime + 0.1f );
 
 	// Wake up if we're not on our side
 	if ( !OnSide() && VPhysicsGetObject()->GetContactPoint( NULL, NULL ) && m_bEnabled )
@@ -1272,49 +1534,41 @@ void CNPC_Portal_FloorTurret::InactiveThink( void )
 		MakeSolid();
 		//ReturnToLife();
 	}
-
-	if (IsOnFire())
+#ifdef PORTAL2
+	// Wake up if burning
+	else if( IsOnFire() )
 	{
 		MakeSolid();
 		ReturnToLife();
 		LaserOn();
-		PreThink( (turretState_e)PORTAL_TURRET_STARTBURNING );
+		//RopesOn();
+		PreThink( static_cast< turretState_e >( PORTAL_TURRET_BURNED ) );
 	}
-
-	if (m_pPhysicsObject->GetGameFlags() & FVPHYSICS_PLAYER_HELD)
-	{
-		if (player_held_object_collide_with_player.GetBool())
-		{
-			SetCollisionGroup(COLLISION_GROUP_NONE);
-		}
-		SetCollisionGroup(COLLISION_GROUP_PLAYER_HELD);
-	}
-
-	if (m_pPhysicsObject->IsAsleep())
-	{
-		SetCollisionGroup(COLLISION_GROUP_DEBRIS_TRIGGER);
-	}
-}
-
-void CNPC_Portal_FloorTurret::DieThink()
-{
-	LaserOff();
-
-	StudioFrameAdvance();
-	SetNextThink(gpGlobals->curtime + 0.1f);
-	m_bIsDead = true;
-	if (GetActivity() != ACT_FLOOR_TURRET_DIE)
-	{
-		if (IsActivityFinished())
-		{
-			SetActivity((Activity)ACT_FLOOR_TURRET_DIE_IDLE);
-			SetThink(&CNPC_Portal_FloorTurret::InactiveThink);
-			SetNextThink(gpGlobals->curtime + 1.0f);
-		}
-	}
+#endif
 	else
 	{
-		SetActivity((Activity)ACT_FLOOR_TURRET_DIE);
+		IPhysicsObject *pTurretPhys = VPhysicsGetObject();
+
+		// If held, we either want to be NONE or PLAYER_HELD
+		if ( (pTurretPhys->GetGameFlags() & FVPHYSICS_PLAYER_HELD) )
+		{
+			if ( false == player_held_object_collide_with_player.GetBool() )
+			{
+				SetCollisionGroup( COLLISION_GROUP_PLAYER_HELD );
+			}
+			else
+			{
+				SetCollisionGroup( COLLISION_GROUP_NONE );
+			}
+		}
+		else if ( pTurretPhys->IsAsleep() ) // not held, asleep
+		{
+			SetCollisionGroup( COLLISION_GROUP_DEBRIS_TRIGGER );
+		}
+		else // not held, not asleep
+		{
+			SetCollisionGroup( COLLISION_GROUP_NONE );
+		}
 	}
 }
 
@@ -1328,101 +1582,28 @@ void CNPC_Portal_FloorTurret::SuppressThink( void )
 //-----------------------------------------------------------------------------
 // Purpose: The turret is not doing anything at all
 //-----------------------------------------------------------------------------
-void CNPC_Portal_FloorTurret::DisabledThink(void)
+void CNPC_Portal_FloorTurret::DisabledThink( void )
 {
-	float thinkTime;
-
 	LaserOff();
+	RopesOff();
 
-	if (m_bUsedAsActor)
+
+	if( m_bUsedAsActor )
 	{
-		// The generic NPC AI picks face-the-sound / take-cover schedules and
-		// turns the body towards its ideal yaw. A floor turret's orientation
-		// belongs to physics (e.g. the bts4 template turret is constrained in
-		// its socket), so undo any AI body rotation.
-		const QAngle angBeforeAI = GetLocalAngles();
 		NPCThink();
-		if ( GetLocalAngles() != angBeforeAI )
-		{
-			SetLocalAngles( angBeforeAI );
-			if ( GetMotor() )
-				GetMotor()->SetIdealYaw( angBeforeAI.y );
-		}
-		thinkTime = gpGlobals->curtime + 0.1;
+		SetNextThink( gpGlobals->curtime + 0.1 );
 	}
 	else
 	{
-		thinkTime = gpGlobals->curtime + 0.5;
+		SetNextThink( gpGlobals->curtime + 0.5 );
 	}
 
-	SetNextThink(thinkTime);
 	if ( OnSide() )
 	{
 		m_OnTipped.FireOutput( this, this );
 		SetEyeState( TURRET_EYE_DEAD );
+		//SetCollisionGroup( COLLISION_GROUP_DEBRIS_TRIGGER );
 		SetThink( NULL );
-	}
-
-}
-
-//-----------------------------------------------------------------------------
-// Purpose: 
-//-----------------------------------------------------------------------------
-void CNPC_Portal_FloorTurret::BreakThink(void)
-{
-	Vector vecUp;
-	GetVectors(NULL, NULL, &vecUp);
-	Vector vecOrigin = WorldSpaceCenter() + (vecUp * 12.0f);
-
-	// K-boom
-	RadiusDamage(CTakeDamageInfo(this, this, 15.0f, DMG_BLAST), vecOrigin, (10 * 12), CLASS_NONE, this);
-
-	EmitSound("NPC_FloorTurret.Destruct");
-
-	if (g_pGameRules->IsMultiplayer())
-	{
-		DispatchParticleEffect("turret_coop_explosion", vecOrigin, GetAbsAngles(), PATTACH_ABSORIGIN, NULL);
-	}
-	else
-	{
-		breakablepropparams_t params(GetAbsOrigin(), GetAbsAngles(), vec3_origin, RandomAngularImpulse(-800.0f, 800.0f));
-		params.impactEnergyScale = 1.0f;
-		params.defCollisionGroup = COLLISION_GROUP_INTERACTIVE;
-
-		// no damage/damage force? set a burst of 100 for some movement
-		params.defBurstScale = 100;
-		PropBreakableCreateAll(GetModelIndex(), VPhysicsGetObject(), params, this, -1, true);
-
-		// Throw out some small chunks too obscure the explosion even more
-		CPVSFilter filter(vecOrigin);
-		Vector gibVelocity = RandomVector(-100, 100);
-		int iModelIndex = modelinfo->GetModelIndex(g_PropDataSystem.GetRandomChunkModel("MetalChunks"));
-		te->BreakModel(filter, 0.0, vecOrigin, GetAbsAngles(), Vector(40, 40, 40), gibVelocity, iModelIndex, 150, 4, 2.5, BREAK_METAL);
-	}
-	// We're done!
-	UTIL_Remove(this);
-}
-
-void CNPC_Portal_FloorTurret::BurnThink(void)
-{
-	if (gpGlobals->curtime <= m_flBurnExplodeTime)
-	{
-		if (gpGlobals->curtime > m_fNextTalk)
-		{
-			if (!m_bGagged)
-				EmitSound(GetTurretTalkName(PORTAL_TURRET_BURNED ) );
-			m_fNextTalk = gpGlobals->curtime + random->RandomFloat(0.5f, 0.75f);
-		}
-		SetThink(&CNPC_Portal_FloorTurret::BurnThink);
-		SetNextThink(gpGlobals->curtime + 0.1f);
-	}
-	else
-	{
-		ExplosionCreate(WorldSpaceCenter(), GetAbsAngles(), this, 1000, 500, 1385);
-		UTIL_ScreenShake(WorldSpaceCenter(), 20.0f, 150.0f, 0.75f, 750.0f, SHAKE_START, false);
-		SetThink(&CNPC_Portal_FloorTurret::BreakThink);
-		SetNextThink(gpGlobals->curtime);
-		StopSound(GetTurretTalkName(PORTAL_TURRET_BURNED));
 	}
 }
 
@@ -1437,7 +1618,7 @@ void CNPC_Portal_FloorTurret::HackFindEnemy( void )
 	GetEnemies()->RefreshMemories();
 
 	GetSenses()->Look( m_flTurretRange );
-	SetEnemy(BestEnemy());
+	SetEnemy( BestEnemy() );
 }
 
 void CNPC_Portal_FloorTurret::StartTouch( CBaseEntity *pOther )
@@ -1498,7 +1679,7 @@ void CNPC_Portal_FloorTurret::StartTouch( CBaseEntity *pOther )
 				if ( vOtherVelocity.LengthSqr() > vTurretVelocity.LengthSqr() )
 				{
 					// Make the turret falling onto this one talk
-					pPortalFloor->EmitSound( GetTurretTalkName( PORTAL_TURRET_COLLIDE ) );
+					pPortalFloor->TryEmitSound( GetTurretTalkName( PORTAL_TURRET_COLLIDE ) );
 					pPortalFloor->m_fNextTalk = gpGlobals->curtime + 1.2f;
 					pPortalFloor->m_bDelayTippedTalk = true;
 
@@ -1521,6 +1702,7 @@ void CNPC_Portal_FloorTurret::StartTouch( CBaseEntity *pOther )
 	}
 }
 
+
 void CNPC_Portal_FloorTurret::LaserOff( void )
 {
 	m_bLaserOn = false;
@@ -1528,11 +1710,26 @@ void CNPC_Portal_FloorTurret::LaserOff( void )
 
 void CNPC_Portal_FloorTurret::LaserOn( void )
 {
-	if (m_nModelIndex == 2)
+	if( m_nModelIndex == PORTAL_TURRET_MODEL_INDEX_BOX )
+	{
 		m_bLaserOn = false;
-
-	m_bLaserOn = true;
+	}
+	else
+	{
+		m_bLaserOn = true;
+	}
 }
+
+void CNPC_Portal_FloorTurret::RopesOn( void )
+{
+	// ROPES BE EXPENSIVE, YO
+}
+
+void CNPC_Portal_FloorTurret::RopesOff( void )
+{
+
+}
+
 void CNPC_Portal_FloorTurret::FireBullet( const char *pTargetName )
 {
 	CBaseEntity *pEnemy = gEntList.FindEntityByName( NULL, pTargetName );
@@ -1562,15 +1759,6 @@ void CNPC_Portal_FloorTurret::FireBullet( const char *pTargetName )
 
 	if ( m_flShotTime < gpGlobals->curtime )
 	{
-		Vector2D vecDirToEnemy2D = vecDirToEnemy.AsVector2D();
-		Vector2D vecMuzzleDir2D = vecMuzzleDir.AsVector2D();
-
-		if ( m_flDistToEnemy < 60.0 )
-		{
-			vecDirToEnemy2D.NormalizeInPlace();
-			vecMuzzleDir2D.NormalizeInPlace();
-		}
-
 		//Fire the gun
 		if( m_bOutOfAmmo )
 		{
@@ -1579,7 +1767,7 @@ void CNPC_Portal_FloorTurret::FireBullet( const char *pTargetName )
 		else
 		{
 			SetActivity( (Activity) ACT_FLOOR_TURRET_OPEN_IDLE );
-			SetActivity( (Activity)( ( m_bShootWithBottomBarrels ) ? ( ACT_FLOOR_TURRET_FIRE2 ) : ( ACT_FLOOR_TURRET_FIRE ) ) );
+			SetActivity( (Activity)( ( m_iNextShootingBarrel >= 2 ) ? ( ACT_FLOOR_TURRET_FIRE2 ) : ( ACT_FLOOR_TURRET_FIRE ) ) );
 
 			//Fire the weapon
 #if !DISABLE_SHOT
@@ -1594,8 +1782,7 @@ void CNPC_Portal_FloorTurret::FireBullet( const char *pTargetName )
 		//Turn to face
 		UpdateFacing();
 
-		if(!m_bGagged)
-			EmitSound( "NPC_FloorTurret.Alert" );
+		TryEmitSound( "NPC_FloorTurret.Alert" );
 		SetThink( &CNPC_FloorTurret::SuppressThink );
 	}
 }
@@ -1608,129 +1795,166 @@ void CNPC_Portal_FloorTurret::InputFireBullet( inputdata_t &inputdata )
 	FireBullet( inputdata.value.String() );
 }
 
-void CNPC_Portal_FloorTurret::InputEnableGagging(inputdata_t& inputdata)
+//-----------------------------------------------------------------------------
+// Purpose: Control if the turret is allowed to automatically speak
+//-----------------------------------------------------------------------------
+void CNPC_Portal_FloorTurret::InputEnableGagging( inputdata_t &inputdata )
 {
 	m_bGagged = true;
 }
 
-void CNPC_Portal_FloorTurret::InputDisableGagging(inputdata_t& inputdata)
+void CNPC_Portal_FloorTurret::InputDisableGagging( inputdata_t &inputdata )
 {
 	m_bGagged = false;
 }
 
-void CNPC_Portal_FloorTurret::InputEnablePickup(inputdata_t& inputdata)
+//-----------------------------------------------------------------------------
+// Purpose: Allow a turret to be picked up 
+//-----------------------------------------------------------------------------
+void CNPC_Portal_FloorTurret::InputEnablePickup( inputdata_t &inputdata )
 {
 	m_bPickupEnabled = true;
 }
 
-void CNPC_Portal_FloorTurret::InputDisablePickup(inputdata_t& inputdata)
+void CNPC_Portal_FloorTurret::InputDisablePickup( inputdata_t &inputdata )
 {
 	m_bPickupEnabled = false;
 }
 
-void CNPC_Portal_FloorTurret::InputSelfDestructImmediately(inputdata_t& inputdata)
+//-----------------------------------------------------------------------------
+// Purpose: 
+//-----------------------------------------------------------------------------
+void CNPC_Portal_FloorTurret::InputSelfDestructImmediately( inputdata_t &inputdata )
 {
-	SetThink(&CNPC_Portal_FloorTurret::BreakThink);
-	SetNextThink(gpGlobals->curtime);
+	SetThink( &CNPC_Portal_FloorTurret::BreakThink );
+	SetNextThink( gpGlobals->curtime );
 }
 
-void CNPC_Portal_FloorTurret::InputSetModel(inputdata_t& inputdata)
+//-----------------------------------------------------------------------------
+// Purpose: 
+//-----------------------------------------------------------------------------
+void CNPC_Portal_FloorTurret::InputSetModel( inputdata_t &inputdata )
 {
-	SetTurretType(inputdata.value.Int());
+	SetTurretType( inputdata.value.Int() );
+
 	VPhysicsDestroyObject();
 	CreateVPhysics();
 }
 
-void CNPC_Portal_FloorTurret::Use(CBaseEntity* pActivator, CBaseEntity* pCaller, USE_TYPE useType, float value)
+//-----------------------------------------------------------------------------
+// Purpose: 
+//-----------------------------------------------------------------------------
+void CNPC_Portal_FloorTurret::SetTurretType( int nType )
 {
-	CBasePlayer* pPlayer = ToBasePlayer(pActivator);
-
-	if ( m_bPickupEnabled && pActivator)
-		pPlayer->PickupObject(this, false);
-}
-
-float CNPC_Portal_FloorTurret::GetFireConeZTolerance()
-{
-	return sv_portal_turret_fire_cone_z_tolerance.GetFloat();
-}
-
-bool CNPC_Portal_FloorTurret::IsMovingSuddenly()
-{
-	Vector vVelocity;
-
-	if (m_pPhysicsObject)
+	m_nModelIndex = nType;
+	switch( m_nModelIndex )
 	{
-		if (m_pPhysicsObject->GetGameFlags() & FVPHYSICS_PLAYER_HELD)
-		{
-			m_pPhysicsObject->GetVelocity(&vVelocity, NULL);
-			m_flPreviousVelocity = (vVelocity.x * vVelocity.x + vVelocity.y * vVelocity.y + vVelocity.z * vVelocity.z);	
-		
-			if (200.0f < m_flPreviousVelocity)
-			{
-				return true;
-			}
-		}
+	case PORTAL_TURRET_MODEL_INDEX_DEFAULT:
+		SetModelName( MAKE_STRING( FLOOR_TURRET_PORTAL_MODEL ) );
+		SetModel( FLOOR_TURRET_PORTAL_MODEL );
+		break;
+	case PORTAL_TURRET_MODEL_INDEX_BOX:
+		SetModelName( MAKE_STRING( FLOOR_TURRET_BOX_MODEL ) );
+		SetModel( FLOOR_TURRET_BOX_MODEL );
+		break;
+	case PORTAL_TURRET_MODEL_INDEX_BACKWARDS:
+		SetModelName( MAKE_STRING( FLOOR_TURRET_BACKWARDS_MODEL ) );
+		SetModel( FLOOR_TURRET_BACKWARDS_MODEL );
+		break;
+	case PORTAL_TURRET_MODEL_INDEX_SKELETON:
+		SetModelName( MAKE_STRING( FLOOR_TURRET_SKELETON_MODEL ) );
+		SetModel( FLOOR_TURRET_SKELETON_MODEL );
+		break;
 	}
-	
-	return false;
 }
 
-bool CNPC_Portal_FloorTurret::IsEnemyBehindGlass(CPortal_Base2D* pPortal, CBaseEntity* pEnemy, Vector& vecMuzzle, Vector& vecDirToEnemy, float flDistToEnemy)
+//-----------------------------------------------------------------------------
+// Purpose: Burn to death!
+//-----------------------------------------------------------------------------
+void CNPC_Portal_FloorTurret::BurnThink( void )
 {
-	bool pTraceFilter;
-
-	Ray_t ray_to_enemy;
-	
-	// Init sets every field (extents, start offset, swept flag); filling only
-	// start/delta left garbage extents that could hang the engine's trace.
-	ray_to_enemy.Init( vecMuzzle, vecMuzzle + vecDirToEnemy * m_flDistToEnemy );
-
-	trace_t tr;
-
-	Vector target;
-
-	CTraceFilterSimple filter(this, COLLISION_GROUP_NONE);
-
-	pTraceFilter = UTIL_Portal_TraceRay_Bullets(pPortal, ray_to_enemy, CONTENTS_WINDOW, &filter, &tr);
-
-	if (g_debug_turret.GetBool())
+	// Tick down
+	if ( gpGlobals->curtime > m_flBurnExplodeTime )
 	{
-		NDebugOverlay::Line(tr.startpos, tr.endpos, 255, 0, 0, true, 1.0f);
-		if (pTraceFilter)
-		{
-			m_flDistToEnemy * pPortal->GetAbsOrigin() - vecMuzzle;
-			target = vecMuzzle + vecDirToEnemy * m_flDistToEnemy;
-			NDebugOverlay::Line(vecMuzzle, target, 0, 0, 255, true, 1.0f);
-		}
-		NDebugOverlay::Sphere(tr.endpos, 4.0f, 0, 255, 0, true, 1.0);
+		ExplosionCreate( WorldSpaceCenter(), vec3_angle, this, 1000, 500.0f, 
+						 SF_ENVEXPLOSION_NODAMAGE |
+						 SF_ENVEXPLOSION_NOSPARKS |
+						 SF_ENVEXPLOSION_NODLIGHTS |
+						 SF_ENVEXPLOSION_NOSMOKE |
+						 SF_ENVEXPLOSION_NOFIREBALLSMOKE |
+						 SF_ENVEXPLOSION_NOSOUND, 0 );
+
+		UTIL_ScreenShake( WorldSpaceCenter(), 20.0, 150.0, 0.75, 750.0f, SHAKE_START );
+
+		// AddEffects( EF_NODRAW );
+		SetThink( &CNPC_Portal_FloorTurret::BreakThink );
+		SetNextThink( gpGlobals->curtime );
+
+		StopSound( GetTurretTalkName( PORTAL_TURRET_BURNED ) );
+		return;
 	}
 
-	if ((tr.fraction < 1.0 || tr.allsolid) || (tr.startsolid))
+	// Keep talking!
+	if ( gpGlobals->curtime > m_fNextTalk )
 	{
-		return true;
+		TryEmitSound( GetTurretTalkName( PORTAL_TURRET_BURNED ) );
+		m_fNextTalk = gpGlobals->curtime + random->RandomFloat( 0.5f, 0.75f );
 	}
 
-	return false;
+	// Think again
+	SetThink( &CNPC_Portal_FloorTurret::BurnThink );
+	SetNextThink( gpGlobals->curtime + 0.1f );
 }
 
-void CNPC_Portal_FloorTurret::MakeSolid()
+//-----------------------------------------------------------------------------
+// Purpose: 
+//-----------------------------------------------------------------------------
+void CNPC_Portal_FloorTurret::BreakThink( void )
 {
-	if (!player_held_object_collide_with_player.GetBool() && m_pPhysicsObject->GetGameFlags() & FVPHYSICS_PLAYER_HELD)
+	bool bIsCoop = (g_pGameRules && g_pGameRules->IsMultiplayer()) ? true : false;
+
+	Vector vecUp;
+	GetVectors( NULL, NULL, &vecUp );
+	Vector vecOrigin = WorldSpaceCenter() + ( vecUp * 12.0f );
+
+	// K-boom
+	m_takedamage = DAMAGE_NO;
+	RadiusDamage( CTakeDamageInfo( this, this, 15.0f, DMG_BLAST ), vecOrigin, (10*12), CLASS_NONE, this );
+
+	EmitSound( "NPC_FloorTurret.Destruct" );
+
+	// don't break in coop.  Spawn some cheap particle gibs and be done
+	if ( bIsCoop )
 	{
-		SetCollisionGroup(COLLISION_GROUP_PLAYER_HELD);
+		DispatchParticleEffect( "turret_coop_explosion", vecOrigin, GetAbsAngles() );
 	}
 	else
 	{
-		SetCollisionGroup(COLLISION_GROUP_NONE);
+		breakablepropparams_t params( GetAbsOrigin(), GetAbsAngles(), vec3_origin, RandomAngularImpulse( -800.0f, 800.0f ) );
+		params.impactEnergyScale = 1.0f;
+		params.defCollisionGroup = COLLISION_GROUP_DEBRIS;
+
+		// no damage/damage force? set a burst of 100 for some movement
+		params.defBurstScale = 100;
+		PropBreakableCreateAll( GetModelIndex(), VPhysicsGetObject(), params, this, -1, true );
 	}
+
+	m_OnExplode.FireOutput( NULL, this );
+
+	// We're done!
+	UTIL_Remove( this );
 }
 
-#ifndef NO_TRACTOR_BEAM
-void CNPC_Portal_FloorTurret::OnEnteredTractorBeam()
+void CNPC_Portal_FloorTurret::InputSetAsBouncePainted( inputdata_t &inputdata )
 {
-	const float yawImpulse = RandomFloat( -70.0f, 70.0f );
-	const float rollImpulse = RandomFloat( -30.0f, 30.0f );
-	ApplyLocalAngularVelocityImpulse( AngularImpulse( 100.0f, yawImpulse, rollImpulse ) );
+	PaintDatabase.PaintEntity( this, BOUNCE_POWER, GetAbsOrigin() ); 
+}
+
+void CNPC_Portal_FloorTurret::OnEnteredTractorBeam( void )
+{
+	AngularImpulse impulse;
+	impulse.Init( 100, RandomFloat(-70, 70), RandomFloat(-30, 30) );
+	ApplyLocalAngularVelocityImpulse( impulse );	
 	if ( !m_bIsDead )
 	{
 		SetThink( &CNPC_Portal_FloorTurret::TractorBeamThink );
@@ -1738,7 +1962,7 @@ void CNPC_Portal_FloorTurret::OnEnteredTractorBeam()
 	}
 }
 
-void CNPC_Portal_FloorTurret::OnExitedTractorBeam()
+void CNPC_Portal_FloorTurret::OnExitedTractorBeam( void )
 {
 	if ( !m_bIsDead )
 	{
@@ -1747,7 +1971,7 @@ void CNPC_Portal_FloorTurret::OnExitedTractorBeam()
 	}
 }
 
-void CNPC_Portal_FloorTurret::TractorBeamThink()
+void CNPC_Portal_FloorTurret::TractorBeamThink( void )
 {
 	if ( !m_bIsDead )
 	{
@@ -1755,4 +1979,88 @@ void CNPC_Portal_FloorTurret::TractorBeamThink()
 		SetNextThink( gpGlobals->curtime + 0.1f );
 	}
 }
-#endif
+
+
+void CNPC_Portal_FloorTurret::Paint( PaintPowerType paintType, const Vector &vecWorldContactPt )
+{
+	BaseClass::Paint( paintType, vecWorldContactPt );
+
+	// if we are now painted or our paint type changed, fire the output
+	if ( m_nCurrentPaintedType != paintType )
+	{
+		m_OnPainted.FireOutput( this, this );
+		RANDOM_CEG_TEST_SECRET_PERIOD( 6, 10 );
+	}
+
+	m_nCurrentPaintedType = paintType;
+
+
+	bool bBrokenSkin = m_iKeySkin == PORTAL_TURRET_BROKEN_SKIN;
+
+	switch( GetPaintedPower() )
+	{
+		case BOUNCE_POWER:
+		{
+			if( bBrokenSkin )
+			{
+				m_nSkin = PORTAL_TURRET_BROKEN_BOUNCE_SKIN;
+			}
+			else
+			{
+				m_nSkin = PORTAL_TURRET_CLEAN_BOUNCE_SKIN;
+			}
+		}
+		break;
+		case SPEED_POWER:
+		{
+			if( bBrokenSkin )
+			{
+				m_nSkin = PORTAL_TURRET_BROKEN_SPEED_SKIN;
+			}
+			else
+			{
+				m_nSkin = PORTAL_TURRET_CLEAN_SPEED_SKIN;
+			}
+		}
+		break;
+		default:
+		{
+			if( bBrokenSkin )
+			{
+				m_nSkin = PORTAL_TURRET_BROKEN_SKIN;
+			}
+			else
+			{
+				m_nSkin = PORTAL_TURRET_CLEAN_SKIN;
+			}
+		}
+		break;
+	}
+}
+
+bool CNPC_Portal_FloorTurret::IsProjectedWallBlockingTurretFromPlayer( CBasePlayer *pQueryPlayer )
+{	
+	for ( int i = 1; i <= gpGlobals->maxClients; ++i )
+	{
+		CBaseEntity* pBlocker = NULL;
+		CBasePlayer* pPlayer = UTIL_PlayerByIndex( i );
+		if ( pPlayer && FInViewCone( pPlayer ) && FVisible( pPlayer, MASK_BLOCKLOS, &pBlocker ) == false )
+		{
+			if ( pBlocker && FClassnameIs( pBlocker, "projected_wall_entity" ) )
+			{
+				if ( pQueryPlayer == pPlayer )
+				{
+					RANDOM_CEG_TEST_SECRET();
+					return true;
+				}
+			}
+		}
+	}
+	return false;
+}
+
+
+CBasePlayer *CNPC_Portal_FloorTurret::GetPreviousHeldOwner() const
+{
+	return m_hPreviousHeldOwner;
+}

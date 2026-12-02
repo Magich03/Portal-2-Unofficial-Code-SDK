@@ -11,7 +11,7 @@
 #endif
 
 #include "tier1/utlstring.h"
-#include "vgui_controls/Frame.h"
+#include "vgui_controls/frame.h"
 #include "matsys_controls/baseassetpicker.h"
 #include "datacache/imdlcache.h"
 

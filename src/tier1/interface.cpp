@@ -23,8 +23,8 @@
 #include <stdlib.h>
 #include "tier1/strtools.h"
 #include "tier0/icommandline.h"
-#include "tier0/stacktools.h"
 #include "tier0/dbg.h"
+#include "tier0/stacktools.h"
 #include "tier0/threadtools.h"
 #ifdef _WIN32
 #include <direct.h> // getcwd
@@ -194,17 +194,12 @@ struct ThreadedLoadLibaryContext_t
 static HMODULE InternalLoadLibrary( const char *pName )
 {
 #if defined(_X360)
-	HMODULE result = LoadLibrary( pName );
-	if (result == NULL)
-	{
-		Warning( "Failed to load library %s: %d\n", pName, GetLastError() );
-	}
-	return result;
+	return LoadLibrary( pName );
 #else
 	return LoadLibraryEx( pName, NULL, LOAD_WITH_ALTERED_SEARCH_PATH );
 #endif
 }
-uintp ThreadedLoadLibraryFunc( void *pParam )
+unsigned ThreadedLoadLibraryFunc( void *pParam )
 {
 	ThreadedLoadLibaryContext_t *pContext = (ThreadedLoadLibaryContext_t*)pParam;
 	pContext->m_hLibrary = InternalLoadLibrary(pContext->m_pLibraryName);
@@ -422,10 +417,19 @@ CSysModule *Sys_LoadModule( const char *pModuleName )
 		// full path wasn't passed in, using the current working dir
 		char szAbsoluteModuleName[1024];
 #if defined( _PS3 ) 
-		// getcwd not supported on ps3; use PRX path instead (TODO: fallback to DISK path too)
-		Q_snprintf( szAbsoluteModuleName, sizeof(szAbsoluteModuleName), "%s/%s",
-			g_pPS3PathInfo->PrxPath(), pModuleName );
-		hDLL = Sys_LoadLibrary( szAbsoluteModuleName );
+		// getcwd not supported on ps3; use PRX PATCH path if patched
+		if ( g_pPS3PathInfo->IsPatched() )
+		{
+			Q_snprintf( szAbsoluteModuleName, sizeof(szAbsoluteModuleName), "%s/bin/%s",
+				g_pPS3PathInfo->GamePatchBasePath(), pModuleName );
+			hDLL = Sys_LoadLibrary( szAbsoluteModuleName );
+		}
+		if ( !hDLL ) // use base PRX path
+		{
+			Q_snprintf( szAbsoluteModuleName, sizeof(szAbsoluteModuleName), "%s/%s",
+				g_pPS3PathInfo->PrxPath(), pModuleName );
+			hDLL = Sys_LoadLibrary( szAbsoluteModuleName );
+		}
 #else // !_PS3
 		char szCwd[1024];
 		_getcwd( szCwd, sizeof( szCwd ) );
@@ -562,7 +566,7 @@ void Sys_UnloadModule( CSysModule *pModule )
 	PS3_PrxUnload( ( ( PS3_PrxLoadParametersBase_t *)pModule )->sysPrxId );
 	delete ( PS3_PrxLoadParametersBase_t *)pModule;
 #elif defined( POSIX )
-//$$$$$$ mikesart: for testing with valgrind don't unload so...	dlclose((void *)hDLL);
+	dlclose((void *)hDLL);
 #endif
 }
 

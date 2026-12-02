@@ -6,7 +6,8 @@
 // $Date:         $
 // $NoKeywords: $
 //===========================================================================//
-#if defined( WIN32 ) && !defined( _X360 )
+#if defined( WIN32 ) && !defined( _GAMECONSOLE )
+#define _WIN32_WINNT 0x0502
 #include <windows.h>
 #endif
 #ifdef OSX
@@ -27,7 +28,9 @@
 #include "cdll_client_int.h"
 #include "cdll_util.h"
 #include "tier1/convar_serverbounded.h"
+#include "inputsystem/iinputsystem.h"
 #include "inputsystem/iinputstacksystem.h"
+#include "inputsystem/inputenums.h"
 
 #if defined( _X360 )
 #include "xbox/xbox_win32stubs.h"
@@ -49,6 +52,7 @@ extern const ConVar *sv_cheats;
 #if defined PORTAL
 ConVar cl_mouselook_roll_compensation( "cl_mouselook_roll_compensation", "1", 0, "In Portal and Paint, if your view is being rolled, compensate for that. So mouse movements are always relative to the screen." );
 #endif
+
 
 class ConVar_m_pitch : public ConVar_ServerBounded
 {
@@ -91,25 +95,29 @@ extern ConVar cam_idealyaw;
 extern ConVar cam_idealpitch;
 extern ConVar thirdperson_platformer;
 
-static ConVar m_filter( "m_filter","0", FCVAR_ARCHIVE | FCVAR_SS, "Mouse filtering (set this to 1 to average the mouse over 2 frames)." );
 ConVar sensitivity( "sensitivity","3", FCVAR_ARCHIVE, "Mouse sensitivity.", true, 0.0001f, true, 10000000 );
 
 static ConVar m_side( "m_side","0.8", FCVAR_ARCHIVE, "Mouse side factor." );
 static ConVar m_yaw( "m_yaw","0.022", FCVAR_ARCHIVE, "Mouse yaw factor." );
 static ConVar m_forward( "m_forward","1", FCVAR_ARCHIVE, "Mouse forward factor." );
 
-static ConVar m_customaccel( "m_customaccel", "0", FCVAR_ARCHIVE, "Custom mouse acceleration (0 disable, 1 to enable, 2 enable with separate yaw/pitch rescale)."\
-	"\nFormula: mousesensitivity = ( rawmousedelta^m_customaccel_exponent ) * m_customaccel_scale + sensitivity"\
-	"\nIf mode is 2, then x and y sensitivity are scaled by m_pitch and m_yaw respectively.", true, 0, false, 0.0f );
+static ConVar m_customaccel( "m_customaccel", "0", FCVAR_ARCHIVE, "Custom mouse acceleration:"
+	"\n0: custom accelaration disabled"
+	"\n1: mouse_acceleration = min(m_customaccel_max, pow(raw_mouse_delta, m_customaccel_exponent) * m_customaccel_scale + sensitivity)"
+	"\n2: Same as 1, with but x and y sensitivity are scaled by m_pitch and m_yaw respectively."
+	"\n3: mouse_acceleration = pow(raw_mouse_delta, m_customaccel_exponent - 1) * sensitivity"
+	);
 static ConVar m_customaccel_scale( "m_customaccel_scale", "0.04", FCVAR_ARCHIVE, "Custom mouse acceleration value.", true, 0, false, 0.0f );
 static ConVar m_customaccel_max( "m_customaccel_max", "0", FCVAR_ARCHIVE, "Max mouse move scale factor, 0 for no limit" );
-static ConVar m_customaccel_exponent( "m_customaccel_exponent", "1", FCVAR_ARCHIVE, "Mouse move is raised to this power before being scaled by scale factor.");
+static ConVar m_customaccel_exponent( "m_customaccel_exponent", "1.3", FCVAR_ARCHIVE, "Mouse move is raised to this power before being scaled by scale factor.", true, 1.0f, false, 0.0f);
 
+static ConVar m_mousespeed( "m_mousespeed", "1", FCVAR_ARCHIVE, "Windows mouse acceleration (0 to disable, 1 to enable [Windows 2000: enable initial threshold], 2 to enable secondary threshold [Windows 2000 only]).", true, 0, true, 2 );
 static ConVar m_mouseaccel1( "m_mouseaccel1", "0", FCVAR_ARCHIVE, "Windows mouse acceleration initial threshold (2x movement).", true, 0, false, 0.0f );
 static ConVar m_mouseaccel2( "m_mouseaccel2", "0", FCVAR_ARCHIVE, "Windows mouse acceleration secondary threshold (4x movement).", true, 0, false, 0.0f );
-static ConVar m_mousespeed( "m_mousespeed", "1", FCVAR_ARCHIVE, "Windows mouse speed factor (range 1 to 20).", true, 1, true, 20 );
 
+static ConVar m_rawinput( "m_rawinput", "0", FCVAR_ARCHIVE, "Use Raw Input for mouse input.");
 ConVar cl_mouselook( "cl_mouselook", "1", FCVAR_ARCHIVE | FCVAR_NOT_CONNECTED | FCVAR_USERINFO | FCVAR_SS, "Set to 1 to use mouse for look, 0 for keyboard look. Cannot be set while connected to a server." );
+
 
 ConVar cl_mouseenable( "cl_mouseenable", "1", FCVAR_RELEASE );
 
@@ -126,21 +134,28 @@ void CInput::ActivateMouse (void)
 	{
 		if ( m_fMouseParmsValid )
 		{
-#ifdef WIN32
+#if defined( WIN32 ) && !defined( USE_SDL )
 			m_fRestoreSPI = SystemParametersInfo (SPI_SETMOUSE, 0, m_rgNewMouseParms, 0) ? true : false;
 #endif
 		}
 		m_fMouseActive = true;
 
 		ResetMouse();
-		g_pInputStackSystem->SetCursorIcon( m_hInputContext, INPUT_CURSOR_HANDLE_INVALID );
-
+#if defined( USE_SDL ) || defined( OSX )
+		int dx, dy;
+		engine->GetMouseDelta( dx, dy, true );
+#endif
+		
 		// Clear accumulated error, too
 		for ( int hh = 0; hh < MAX_SPLITSCREEN_PLAYERS; ++hh )
 		{
 			GetPerUser( hh ).m_flAccumulatedMouseXMovement = 0;
 			GetPerUser( hh ).m_flAccumulatedMouseYMovement = 0;
 		}
+
+		// clear raw mouse accumulated data
+		int rawX, rawY;
+		inputsystem->GetRawMouseAccumulators(rawX, rawY);
 	}
 }
 
@@ -158,13 +173,17 @@ void CInput::DeactivateMouse (void)
 	{
 		if ( m_fRestoreSPI )
 		{
-#ifdef WIN32
+#if defined( WIN32 ) && !defined( USE_SDL )
 			SystemParametersInfo( SPI_SETMOUSE, 0, m_rgOrigMouseParms, 0 );
 #endif
 		}
 		m_fMouseActive = false;
-		g_pInputStackSystem->SetCursorIcon( m_hInputContext, g_pInputSystem->GetStandardCursor( INPUT_CURSOR_ARROW ) );
-
+		vgui::surface()->SetCursor( vgui::dc_arrow );
+#if defined( USE_SDL ) || defined( OSX )
+		// now put the mouse back in the middle of the screen
+		ResetMouse();
+#endif
+		
 		// Clear accumulated error, too
 		for ( int hh = 0; hh < MAX_SPLITSCREEN_PLAYERS; ++hh )
 		{
@@ -246,13 +265,6 @@ void CInput::Init_Mouse (void)
 	if ( CommandLine()->FindParm("-nomouse" ) ) 
 		return; 
 
-	for ( int hh = 0; hh < MAX_SPLITSCREEN_PLAYERS; ++hh )
-	{
-		ACTIVE_SPLITSCREEN_PLAYER_GUARD( hh );
-		GetPerUser().m_flPreviousMouseXPosition = 0.0f;
-		GetPerUser().m_flPreviousMouseYPosition = 0.0f;
-	}
-
 	m_fMouseInitialized = true;
 
 	m_fMouseParmsValid = false;
@@ -269,10 +281,22 @@ void CInput::Init_Mouse (void)
 			if ( CommandLine()->FindParm ("-noforcemspd" ) ) 
 			{
 				m_rgNewMouseParms[ MOUSE_SPEED_FACTOR ] = m_rgOrigMouseParms[ MOUSE_SPEED_FACTOR ];
+
+/*
+				int mouseAccel[3];
+				SystemParametersInfo(SPI_GETMOUSE, 0, &mouseAccel, 0); mouseAccel[2] = 0; 
+				bool ok = SystemParametersInfo(SPI_SETMOUSE, 0, &mouseAccel, SPIF_UPDATEINIFILE); 
+				
+				// Now check registry and close/re-open Control Panel > Mouse and see 'Enhance pointer precision' is OFF 
+				mouseAccel[2] = 1; 
+				ok = SystemParametersInfo(SPI_SETMOUSE, 0, &mouseAccel, SPIF_UPDATEINIFILE); 
+				
+				// Now check registry and close/re-open Control Panel > Mouse and see 'Enhance pointer precision' is ON
+*/
 			}
 			else
 			{
-				m_rgCheckMouseParam[ MOUSE_SPEED_FACTOR ] = true;
+				m_rgCheckMouseParam[ MOUSE_SPEED_FACTOR ] = 1;
 			}
 
 			if ( CommandLine()->FindParm ("-noforcemaccel" ) ) 
@@ -308,9 +332,22 @@ void CInput::GetWindowCenter( int&x, int& y )
 //-----------------------------------------------------------------------------
 void CInput::ResetMouse( void )
 {
+	//On Linux, we don't warp the mouse to the middle of the screen,
+	//since CSDLMgr has its own handling of the mouse.
+#ifndef LINUX
 	int x, y;
 	GetWindowCenter( x,  y );
 	SetMousePos( x, y );	
+#endif
+	
+	// There are cases when coming back from an alt+tab, the mouse is outside of the client rect.  Because of this, our earlier call
+	// to SetCursorIcon is overridden, and we're stuck with a cursor on the screen in front of the crosshairs.  We should actually be calling
+	// ShowCursor to enable/disable the cursor, but that's another story.
+	//
+	// On WINDOWS_PC this should be ok to call every frame without a perf hit.  Inside ResetCursorIcon, we call ::SetCursor.  
+	// According to the msdn docs for SetCursor:
+	// "The cursor is set only if the new cursor is different from the previous cursor; otherwise, the function returns immediately."
+	g_pInputSystem->ResetCursorIcon();
 }
 
 
@@ -327,8 +364,18 @@ void CInput::GetAccumulatedMouseDeltasAndResetAccumulators( int nSlot, float *mx
 
 	PerUserInput_t &user = GetPerUser( nSlot );
 
-	*mx = user.m_flAccumulatedMouseXMovement;
-	*my = user.m_flAccumulatedMouseYMovement;
+	if ( m_rawinput.GetBool() && IsPlatformWindowsPC() )
+	{
+		int rawMouseX, rawMouseY;
+		inputsystem->GetRawMouseAccumulators(rawMouseX, rawMouseY);
+		*mx = (float)rawMouseX;
+		*my = (float)rawMouseY;
+	}
+	else
+	{
+		*mx = user.m_flAccumulatedMouseXMovement;
+		*my = user.m_flAccumulatedMouseYMovement;
+	}
 
 	user.m_flAccumulatedMouseXMovement = 0;
 	user.m_flAccumulatedMouseYMovement = 0;
@@ -346,23 +393,8 @@ void CInput::GetAccumulatedMouseDeltasAndResetAccumulators( int nSlot, float *mx
 void CInput::GetMouseDelta( int nSlot, float inmousex, float inmousey, float *pOutMouseX, float *pOutMouseY )
 {
 	// Apply filtering?
-	static SplitScreenConVarRef s_m_filter( "m_filter" );
-	if ( s_m_filter.GetBool( nSlot ) )
-	{
-		// Average over last two samples
-		*pOutMouseX = ( inmousex + GetPerUser().m_flPreviousMouseXPosition ) * 0.5f;
-		*pOutMouseY = ( inmousey + GetPerUser().m_flPreviousMouseYPosition ) * 0.5f;
-	}
-	else
-	{
-		*pOutMouseX = inmousex;
-		*pOutMouseY = inmousey;
-	}
-
-	// Latch previous
-	GetPerUser().m_flPreviousMouseXPosition = inmousex;
-	GetPerUser().m_flPreviousMouseYPosition = inmousey;
-
+	*pOutMouseX = inmousex;
+	*pOutMouseY = inmousey;
 }
 
 //-----------------------------------------------------------------------------
@@ -379,15 +411,15 @@ void CInput::ScaleMouse( int nSlot, float *x, float *y )
 
 	float flHudSensitivity = GetHud( nSlot ).GetSensitivity();
 
-	float mouse_senstivity = ( flHudSensitivity != 0 ) ? flHudSensitivity : sensitivity.GetFloat();
+	float mouse_sensitivity = ( flHudSensitivity != 0 ) ? flHudSensitivity : sensitivity.GetFloat();
 
-	if ( m_customaccel.GetBool() ) 
+	if ( m_customaccel.GetInt() == 1 ||  m_customaccel.GetInt() == 2 ) 
 	{ 
 		float raw_mouse_movement_distance = sqrt( mx * mx + my * my );
 		float acceleration_scale = m_customaccel_scale.GetFloat();
 		float accelerated_sensitivity_max = m_customaccel_max.GetFloat();
 		float accelerated_sensitivity_exponent = m_customaccel_exponent.GetFloat();
-		float accelerated_sensitivity = ( (float)pow( raw_mouse_movement_distance, accelerated_sensitivity_exponent ) * acceleration_scale + mouse_senstivity );
+		float accelerated_sensitivity = ( (float)pow( raw_mouse_movement_distance, accelerated_sensitivity_exponent ) * acceleration_scale + mouse_sensitivity );
 
 		if ( accelerated_sensitivity_max > 0.0001f && 
 			accelerated_sensitivity > accelerated_sensitivity_max )
@@ -398,19 +430,28 @@ void CInput::ScaleMouse( int nSlot, float *x, float *y )
 		*x *= accelerated_sensitivity; 
 		*y *= accelerated_sensitivity; 
 
-		// Further re-scale by yaw and pitch magnitude if user requests alternate mode 2
+		// Further re-scale by yaw and pitch magnitude if user requests alternate mode 2/4
 		// This means that they will need to up their value for m_customaccel_scale greatly (>40x) since m_pitch/yaw default
 		//  to 0.022
-		if ( m_customaccel.GetInt() == 2 )
+		if ( m_customaccel.GetInt() == 2 || m_customaccel.GetInt() == 4 )
 		{ 
 			*x *= m_yaw.GetFloat(); 
 			*y *= m_pitch->GetFloat(); 
 		} 
 	}
+	else if ( m_customaccel.GetInt() == 3 )
+	{
+		float raw_mouse_movement_distance_squared = mx * mx + my * my;
+		float fExp = MAX( 0.0f, ((m_customaccel_exponent.GetFloat() - 1.0f) / 2.0f) );
+		float accelerated_sensitivity = powf( raw_mouse_movement_distance_squared, fExp ) * mouse_sensitivity;
+
+		*x *= accelerated_sensitivity; 
+		*y *= accelerated_sensitivity; 
+	}
 	else
 	{ 
-		*x *= mouse_senstivity;
-		*y *= mouse_senstivity;
+		*x *= mouse_sensitivity;
+		*y *= mouse_sensitivity;
 	}
 }
 
@@ -556,7 +597,7 @@ void CInput::ApplyMouse( int nSlot, QAngle& viewangles, CUserCmd *cmd, float mou
 
 	// Finally, add mouse state to usercmd.
 	// NOTE:  Does rounding to int cause any issues?  ywb 1/17/04
-    cmd->mousedx = (int)mouse_x;
+	cmd->mousedx = (int)mouse_x;
 	cmd->mousedy = (int)mouse_y;
 }
 
@@ -577,22 +618,17 @@ void CInput::AccumulateMouse( int nSlot )
 		return;
 	}
 
+	if ( m_rawinput.GetBool() && IsPlatformWindowsPC() )
+	{
+		return;
+	}
+
 	int w, h;
 	engine->GetScreenSize( w, h );
 
 	// x,y = screen center
 	int x = w >> 1;
 	int y = h >> 1;
-
-	// Clamp
-	if ( m_fMouseActive )
-	{
-		int ox, oy;
-		GetMousePos( ox, oy );
-		ox = clamp( ox, 0, w - 1 );
-		oy = clamp( oy, 0, h - 1 );
-		SetMousePos( ox, oy );
-	}
 
 	//only accumulate mouse if we are not moving the camera with the mouse
 	PerUserInput_t &user = GetPerUser( nSlot );
@@ -601,25 +637,36 @@ void CInput::AccumulateMouse( int nSlot )
 	{
 		//Assert( !vgui::surface()->IsCursorVisible() );
 
-#ifdef WIN32
+#if defined( WIN32 ) && !defined( USE_SDL )
 		int current_posx, current_posy;
 
 		GetMousePos(current_posx, current_posy);
 
 		user.m_flAccumulatedMouseXMovement += current_posx - x;
 		user.m_flAccumulatedMouseYMovement += current_posy - y;
-
-		// force the mouse to the center, so there's room to move
-		ResetMouse();
-#elif defined(OSX)
-		CGMouseDelta deltaX, deltaY;
-		CGGetLastMouseDelta( &deltaX, &deltaY );
-		user.m_flAccumulatedMouseXMovement += deltaX;
-		user.m_flAccumulatedMouseYMovement += deltaY;
+#elif defined( USE_SDL ) || defined( OSX )
+		int dx, dy;
+		engine->GetMouseDelta( dx, dy );
+		user.m_flAccumulatedMouseXMovement += dx;
+		user.m_flAccumulatedMouseYMovement += dy;
+#elif defined( _PS3 )
 #else
 #error
 #endif
+		// force the mouse to the center, so there's room to move
+		ResetMouse();
 	}
+	else if ( m_fMouseActive )
+	{
+		// Clamp
+		int ox, oy;
+		GetMousePos( ox, oy );
+		ox = clamp( ox, 0, w - 1 );
+		oy = clamp( oy, 0, h - 1 );
+		SetMousePos( ox, oy );
+	}
+
+
 }
 
 //-----------------------------------------------------------------------------
@@ -673,10 +720,10 @@ void CInput::MouseMove( int nSlot, CUserCmd *cmd )
 
 		// Filter, etc. the delta values and place into mouse_x and mouse_y
 		GetMouseDelta( nSlot, mx, my, &mouse_x, &mouse_y );
-		
+
 		if ( IsPC() )
 		{
-			if ( ControllerModeActive() )
+			if ( ControllerModeActive() && g_pInputSystem->GetControllerTypeForSlot( nSlot ) != INPUT_TYPE_STEAMCONTROLLER )
 			{
 				// accumulate mouse movements and if we go over a certain threshold, switch out of controller mode
 				m_fAccumulatedMouseMove += fabsf( mouse_x ) + fabsf( mouse_y );
@@ -719,7 +766,7 @@ void CInput::GetFullscreenMousePos( int *mx, int *my, int *unclampedx /*=NULL*/,
 	Assert( mx );
 	Assert( my );
 
-#if !(INFESTED_DLL)
+#if !(INFESTED_DLL) && !(DOTA_CLIENT_DLL)
 	if ( g_pInputStackSystem->IsTopmostEnabledContext( m_hInputContext ) )
 		return;
 #endif
@@ -787,4 +834,8 @@ void CInput::ClearStates (void)
 		GetPerUser().m_flAccumulatedMouseXMovement = 0;
 		GetPerUser().m_flAccumulatedMouseYMovement = 0;
 	}
+
+	// clear raw mouse accumulated data
+	int rawX, rawY;
+	inputsystem->GetRawMouseAccumulators(rawX, rawY);
 }

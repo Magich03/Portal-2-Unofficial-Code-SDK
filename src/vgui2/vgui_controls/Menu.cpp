@@ -1274,6 +1274,7 @@ void Menu::OnKeyCodeTyped(KeyCode keycode)
 	{
 	case KEY_ESCAPE:
 	case KEY_XBUTTON_B: 
+	case STEAMCONTROLLER_B:
 		{
 			// hide the menu on ESC
 			SetVisible(false);
@@ -1284,6 +1285,9 @@ void Menu::OnKeyCodeTyped(KeyCode keycode)
 	case KEY_UP:
 	case KEY_XBUTTON_UP: 
 	case KEY_XSTICK1_UP: 
+	case STEAMCONTROLLER_DPAD_UP:
+	case STEAMCONTROLLER_LEFT_PAD_UP:
+	case STEAMCONTROLLER_RIGHT_PAD_UP:
 		{	
 			MoveAlongMenuItemList(MENU_UP, 0);
 			if ( m_MenuItems.IsValidIndex( m_iCurrentlySelectedItemID ) )
@@ -1295,6 +1299,9 @@ void Menu::OnKeyCodeTyped(KeyCode keycode)
 	case KEY_DOWN:
 	case KEY_XBUTTON_DOWN: 
 	case KEY_XSTICK1_DOWN: 
+	case STEAMCONTROLLER_DPAD_DOWN:
+	case STEAMCONTROLLER_LEFT_PAD_DOWN:
+	case STEAMCONTROLLER_RIGHT_PAD_DOWN:
 		{
 			MoveAlongMenuItemList(MENU_DOWN, 0);
 			if ( m_MenuItems.IsValidIndex( m_iCurrentlySelectedItemID ) )
@@ -1307,6 +1314,9 @@ void Menu::OnKeyCodeTyped(KeyCode keycode)
 	case KEY_RIGHT:
 	case KEY_XBUTTON_RIGHT: 
 	case KEY_XSTICK1_RIGHT: 
+	case STEAMCONTROLLER_DPAD_RIGHT:
+	case STEAMCONTROLLER_LEFT_PAD_RIGHT:
+	case STEAMCONTROLLER_RIGHT_PAD_RIGHT:
 		{
 			// make sure a menuItem is currently selected
 			if ( m_MenuItems.IsValidIndex(m_iCurrentlySelectedItemID) )
@@ -1329,6 +1339,9 @@ void Menu::OnKeyCodeTyped(KeyCode keycode)
 	case KEY_LEFT:
 	case KEY_XBUTTON_LEFT: 
 	case KEY_XSTICK1_LEFT: 
+	case STEAMCONTROLLER_DPAD_LEFT:
+	case STEAMCONTROLLER_LEFT_PAD_LEFT:
+	case STEAMCONTROLLER_RIGHT_PAD_LEFT:
 		{
 			// if our parent is a menu item then we are a submenu so close us.
 			if (GetParentMenuItem())
@@ -1343,6 +1356,7 @@ void Menu::OnKeyCodeTyped(KeyCode keycode)
 		}
 	case KEY_ENTER:
 	case KEY_XBUTTON_A:
+	case STEAMCONTROLLER_A:
 		{
 			// make sure a menuItem is currently selected
 			if ( m_MenuItems.IsValidIndex(m_iCurrentlySelectedItemID) )
@@ -2322,7 +2336,7 @@ int Menu::GetCurrentlyHighlightedItem()
 //-----------------------------------------------------------------------------
 // Purpose: Respond to cursor entering a menuItem.
 //-----------------------------------------------------------------------------
-void Menu::OnCursorEnteredMenuItem(vgui::Panel* VPanel)
+void Menu::OnCursorEnteredMenuItem(int VPanel)
 {
 	VPANEL menuItem = (VPANEL)VPanel;
 	// if we are in mouse mode
@@ -2340,7 +2354,7 @@ void Menu::OnCursorEnteredMenuItem(vgui::Panel* VPanel)
 //-----------------------------------------------------------------------------
 // Purpose: Respond to cursor exiting a menuItem
 //-----------------------------------------------------------------------------
-void Menu::OnCursorExitedMenuItem(vgui::Panel* VPanel)
+void Menu::OnCursorExitedMenuItem(int VPanel)
 {
 	VPANEL menuItem = (VPANEL)VPanel;
 	// only care if we are in mouse mode

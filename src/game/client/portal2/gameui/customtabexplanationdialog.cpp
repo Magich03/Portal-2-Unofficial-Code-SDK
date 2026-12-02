@@ -4,14 +4,14 @@
 //
 //=============================================================================
 
-#include "CustomTabExplanationDialog.h"
-#include "BasePanel.h"
+#include "customtabexplanationdialog.h"
+#include "basepanel.h"
 #include "convar.h"
-#include "EngineInterface.h"
-#include "GameUI_Interface.h"
-#include "vgui/ISurface.h"
-#include "vgui/IInput.h"
-#include "ModInfo.h"
+#include "engineinterface.h"
+#include "gameui_interface.h"
+#include "vgui/isurface.h"
+#include "vgui/iinput.h"
+#include "modinfo.h"
 #include <stdio.h>
 
 using namespace vgui;
@@ -58,7 +58,7 @@ void CCustomTabExplanationDialog::ApplySchemeSettings( vgui::IScheme *pScheme )
 //-----------------------------------------------------------------------------
 void CCustomTabExplanationDialog::OnKeyCodePressed(KeyCode code)
 {
-	if (code == KEY_ESCAPE)
+	if (code == KEY_ESCAPE || code == STEAMCONTROLLER_B || code == STEAMCONTROLLER_START )
 	{
 		Close();
 	}

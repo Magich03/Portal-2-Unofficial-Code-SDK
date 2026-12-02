@@ -18,7 +18,6 @@
 #include "mapentities_shared.h"
 #include "debugoverlay_shared.h"
 #include "coordsize.h"
-#include "AI_Criteria.h"
 
 #ifdef CLIENT_DLL
 	#include "c_te_effect_dispatch.h"
@@ -30,9 +29,7 @@
 	#include "waterbullet.h"
 	#include "func_break.h"
 
-	#include "GameStats.h"
-	#include "globalstate.h"
-	#include "world.h"
+	#include "gamestats.h"
 
 #endif
 
@@ -44,6 +41,10 @@ ConVar hl2_episodic( "hl2_episodic", "0", FCVAR_REPLICATED );
 
 #ifdef PORTAL
 	#include "portal_base2d_shared.h"
+#endif
+
+#ifdef PORTAL2
+	#include "trigger_tractorbeam_shared.h"
 #endif
 
 #include "rumble_shared.h"
@@ -168,6 +169,11 @@ void CBaseEntity::SetEffects( int nEffects )
 {
 	if ( nEffects != m_fEffects )
 	{
+#if defined ( CLIENT_DLL )
+		bool bFastReflectionChanged =
+			( (nEffects & EF_MARKED_FOR_FAST_REFLECTION ) != ( m_fEffects & EF_MARKED_FOR_FAST_REFLECTION ) );
+#endif
+
 #if !defined( CLIENT_DLL )
 #ifdef HL2_EPISODIC
 		// Hack for now, to avoid player emitting radius with his flashlight
@@ -186,9 +192,6 @@ void CBaseEntity::SetEffects( int nEffects )
 #endif // !CLIENT_DLL
 
 		m_fEffects = nEffects;
-#ifdef CLIENT_DLL
-		OnFastReflectionRenderingChanged();
-#endif
 
 #if !defined( CLIENT_DLL )
 		if ( nEffects & ( EF_NOINTERP ) )
@@ -206,6 +209,12 @@ void CBaseEntity::SetEffects( int nEffects )
 		DispatchUpdateTransmitState();
 #else
 		UpdateVisibility();
+		if ( bFastReflectionChanged )
+		{
+			OnFastReflectionRenderingChanged();
+		}
+		OnDisableShadowDepthRenderingChanged();
+		OnShadowDepthRenderingCacheableStateChanged();
 #endif
 	}
 }
@@ -226,10 +235,7 @@ void CBaseEntity::AddEffects( int nEffects )
 #endif // !CLIENT_DLL
 
 	m_fEffects |= nEffects;
-#ifdef CLIENT_DLL
-	if ( nEffects & EF_MARKED_FOR_FAST_REFLECTION )
-		OnFastReflectionRenderingChanged();
-#endif
+
 #if !defined( CLIENT_DLL )
 	if ( nEffects & ( EF_NOINTERP ) )
 	{
@@ -251,6 +257,15 @@ void CBaseEntity::AddEffects( int nEffects )
 		UpdateVisibility();
 #endif
 	}
+
+#ifdef CLIENT_DLL
+	if ( nEffects & EF_MARKED_FOR_FAST_REFLECTION )
+	{
+		OnFastReflectionRenderingChanged();
+	}
+	OnDisableShadowDepthRenderingChanged();
+	OnShadowDepthRenderingCacheableStateChanged();
+#endif
 }
 
 void CBaseEntity::SetBlocksLOS( bool bBlocksLOS )
@@ -354,6 +369,40 @@ bool CBaseEntity::KeyValue( const char *szKeyName, const char *szValue )
 		return true;
 	}
 
+	if ( FStrEq( szKeyName, "drawinfastreflection" ) )
+	{
+		int val = atoi( szValue );
+		if (val)
+		{
+			AddEffects( EF_MARKED_FOR_FAST_REFLECTION );
+		}
+		return true;
+	}
+
+	if ( FStrEq( szKeyName, "disableshadowdepth" ) )
+	{
+		int val = atoi( szValue );
+		if (val)
+		{
+			AddEffects( EF_NOSHADOWDEPTH );
+		}
+		return true;
+	}
+
+	if ( FStrEq( szKeyName, "shadowdepthnocache" ) )
+	{
+		int val = atoi( szValue );
+		if ( val == 1 )
+		{
+			AddEffects( EF_SHADOWDEPTH_NOCACHE );
+		}
+		else if ( val == 2 )
+		{
+			RemoveEffects( EF_SHADOWDEPTH_NOCACHE );
+		}
+		return true;
+	}
+
 	if ( FStrEq( szKeyName, "mins" ))
 	{
 		Vector mins;
@@ -376,6 +425,16 @@ bool CBaseEntity::KeyValue( const char *szKeyName, const char *szValue )
 		if (val)
 		{
 			AddEffects( EF_NORECEIVESHADOW );
+		}
+		return true;
+	}
+
+	if ( FStrEq( szKeyName, "disableflashlight" ))
+	{
+		int val = atoi( szValue );
+		if (val)
+		{
+			AddEffects( EF_NOFLASHLIGHT );
 		}
 		return true;
 	}
@@ -442,7 +501,7 @@ bool CBaseEntity::KeyValue( const char *szKeyName, const char *szValue )
 	
 	if ( FStrEq( szKeyName, "targetname" ) )
 	{
-		m_iName = AllocPooledString( szValue );
+		SetName( AllocPooledString( szValue ) );
 		return true;
 	}
 
@@ -591,6 +650,12 @@ bool CBaseEntity::GetKeyValue( const char *szKeyName, char *szValue, int iMaxLen
 	if ( FStrEq( szKeyName, "disablereceiveshadows" ))
 	{
 		Q_snprintf( szValue, iMaxLen, "%d", IsEffectActive( EF_NORECEIVESHADOW ) );
+		return true;
+	}
+
+	if ( FStrEq( szKeyName, "disableflashlight" ))
+	{
+		Q_snprintf( szValue, iMaxLen, "%d", IsEffectActive( EF_NOFLASHLIGHT ) );
 		return true;
 	}
 
@@ -792,8 +857,8 @@ int CBaseEntity::RegisterThinkContext( const char *szContext )
 BASEPTR	CBaseEntity::ThinkSet( BASEPTR func, float thinkTime, const char *szContext )
 {
 #if !defined( CLIENT_DLL )
-#ifdef _DEBUG
-#ifdef GNUC
+#if defined( _DEBUG )
+#if defined( GNUC ) || defined( COMPILER_PS3 )
 	COMPILE_TIME_ASSERT( sizeof(func) == 8 );
 #else
 	COMPILE_TIME_ASSERT( sizeof(func) == 4 );
@@ -807,7 +872,7 @@ BASEPTR	CBaseEntity::ThinkSet( BASEPTR func, float thinkTime, const char *szCont
 		m_pfnThink = func;
 #if !defined( CLIENT_DLL )
 #ifdef _DEBUG
-		FunctionCheck( *(reinterpret_cast<void **>(&m_pfnThink)), "BaseThinkFunc" ); 
+		FunctionCheck( reinterpret_cast<inputfunc_t>(m_pfnThink), "BaseThinkFunc" ); 
 #endif
 #endif
 		return m_pfnThink;
@@ -823,7 +888,7 @@ BASEPTR	CBaseEntity::ThinkSet( BASEPTR func, float thinkTime, const char *szCont
 	m_aThinkFunctions[ iIndex ].m_pfnThink = func;
 #if !defined( CLIENT_DLL )
 #ifdef _DEBUG
-	FunctionCheck( *(reinterpret_cast<void **>(&m_aThinkFunctions[ iIndex ].m_pfnThink)), szContext ); 
+	FunctionCheck( reinterpret_cast<inputfunc_t>(m_aThinkFunctions[ iIndex ].m_pfnThink), szContext ); 
 #endif
 #endif
 
@@ -1179,7 +1244,6 @@ void CBaseEntity::VPhysicsUpdate( IPhysicsObject *pPhysics )
 		{
 			if ( GetMoveParent() )
 			{
-				Log_Warning( LOG_DEVELOPER_VERBOSE, "Updating physics on object in hierarchy %s!\n", GetClassname());
 				return;
 			}
 			Vector origin;
@@ -1271,6 +1335,10 @@ IPhysicsObject *CBaseEntity::VPhysicsInitStatic( void )
 	{
 		pPhysicsObject = PhysModelCreateBox( this, WorldAlignMins(), WorldAlignMaxs(), GetAbsOrigin(), true );
 	}
+	else if ( GetSolid() == SOLID_OBB )
+	{
+		pPhysicsObject = PhysModelCreateOBB( this, CollisionProp()->OBBMins(), CollisionProp()->OBBMaxs(), GetAbsOrigin(), GetAbsAngles(), true );
+	}
 	else
 	{
 		pPhysicsObject = PhysModelCreateUnmoveable( this, GetModelIndex(), GetAbsOrigin(), GetAbsAngles() );
@@ -1295,7 +1363,6 @@ void CBaseEntity::VPhysicsSetObject( IPhysicsObject *pPhysics )
 #endif
 	if ( m_pPhysicsObject )
 	{
-		m_flNonShadowMass = m_pPhysicsObject->GetMass();
 #ifndef CLIENT_DLL
 		if ( m_pPhysicsObject->IsStatic() )
 		{
@@ -1335,6 +1402,10 @@ void CBaseEntity::VPhysicsDestroyObject( void )
 #endif
 		PhysDestroyObject( m_pPhysicsObject, this );
 		m_pPhysicsObject = NULL;
+
+#ifdef PORTAL2
+		g_TractorBeamManager.RemoveHistoryFromEnt( this );
+#endif
 	}
 }
 
@@ -1352,8 +1423,6 @@ bool CBaseEntity::VPhysicsInitSetup()
 	// If this entity already has a physics object, then it should have been deleted prior to making this call.
 	Assert(!m_pPhysicsObject);
 	VPhysicsDestroyObject();
-
-	m_flNonShadowMass = -1.0f;
 
 	// make sure absorigin / absangles are correct
 	return true;
@@ -1847,7 +1916,7 @@ void CBaseEntity::FireBullets( const FireBulletsInfo_t &info )
 			tr.endpos = tr.startpos;
 			tr.fraction = 0.0f;
 		}
-		
+
 	// bullet's final direction can be changed by passing through a portal
 #ifdef PORTAL
 		if ( !tr.startsolid && tr.fraction > 0.0f )
@@ -1867,7 +1936,7 @@ void CBaseEntity::FireBullets( const FireBulletsInfo_t &info )
 #ifdef GAME_DLL
 			Vector vBubbleStart = info.m_vecSrc;
 			Vector vBubbleEnd = tr.endpos;
-			
+
 #ifdef PORTAL
 			if ( pShootThroughPortal )
 			{
@@ -2040,7 +2109,7 @@ void CBaseEntity::FireBullets( const FireBulletsInfo_t &info )
 #endif //#ifdef PORTAL
 
 				MakeTracer( vecTracerSrc, Tracer, pAmmoDef->TracerType(info.m_iAmmoType) );
-				
+
 #ifdef PORTAL
 				if ( pShootThroughPortal )
 				{
@@ -2088,9 +2157,11 @@ void CBaseEntity::FireBullets( const FireBulletsInfo_t &info )
 
 	if ( IsPlayer() && flCumulativeDamage > 0.0f )
 	{
-		CBasePlayer *pPlayer = static_cast< CBasePlayer * >( this );
+		#if !defined( _GAMECONSOLE ) && !defined( NO_STEAM )
 		CTakeDamageInfo dmgInfo( this, pAttacker, flCumulativeDamage, nDamageType );
+		CBasePlayer *pPlayer = static_cast< CBasePlayer * >( this );
 		gamestats->Event_WeaponHit( pPlayer, info.m_bPrimaryAttack, pPlayer->GetActiveWeapon()->GetClassname(), dmgInfo );
+		#endif
 	}
 #endif
 }
@@ -2542,7 +2613,7 @@ void CBaseEntity::SetWaterType( int nType )
 		m_nWaterType |= 2;
 }
 
-ConVar	sv_alternateticks( "sv_alternateticks", ( IsX360() ) ? "1" : "0", FCVAR_SPONLY, "If set, server only simulates entities on even numbered ticks.\n" );
+ConVar	sv_alternateticks( "sv_alternateticks", "1", FCVAR_SPONLY, "If set, server only simulates entities on even numbered ticks.\n" );
 
 //-----------------------------------------------------------------------------
 // Purpose: 
@@ -2550,8 +2621,6 @@ ConVar	sv_alternateticks( "sv_alternateticks", ( IsX360() ) ? "1" : "0", FCVAR_S
 //-----------------------------------------------------------------------------
 bool CBaseEntity::IsSimulatingOnAlternateTicks()
 {
-
-
 	if ( gpGlobals->maxClients != 1 )
 	{
 		return false;
@@ -2624,70 +2693,4 @@ void CBaseEntity::PhysicsTouchTriggers( const Vector *pPrevAbsOrigin )
 			engine->TriggerMoved( pEntity, sm_bAccurateTriggerBboxChecks );
 		}
 	}
-}
-
-
-//-----------------------------------------------------------------------------
-// Purpose: 
-// Input  : set - 
-//-----------------------------------------------------------------------------
-void CBaseEntity::ModifyOrAppendCriteria( AI_CriteriaSet& set )
-{
-	// TODO
-	// Append chapter/day?
-
-	set.AppendCriteria( "randomnum", UTIL_VarArgs("%d", RandomInt(0,100)) );
-	
-	// Append our classname and game name
-	set.AppendCriteria( "classname", GetClassname() );
-
-	const char *pEntityName = "";
-
-#ifdef CLIENT_DLL
-	pEntityName = GetEntityName();
-#else
-	pEntityName = GetEntityNameAsCStr();
-#endif
-
-	set.AppendCriteria( "name", pEntityName );
-
-	// Append our health
-	set.AppendCriteria( "health", UTIL_VarArgs( "%i", GetHealth() ) );
-
-	float healthfrac = 0.0f;
-	if ( GetMaxHealth() > 0 )
-	{
-		healthfrac = (float)GetHealth() / (float)GetMaxHealth();
-	}
-
-	set.AppendCriteria( "healthfrac", UTIL_VarArgs( "%.3f", healthfrac ) );
-
-	// Go through all the global states and append them
-
-#ifdef GAME_DLL
-	for ( int i = 0; i < GlobalEntity_GetNumGlobals(); i++ ) 
-	{
-		const char *szGlobalName = GlobalEntity_GetName(i);
-		int iGlobalState = (int)GlobalEntity_GetStateByIndex(i);
-		set.AppendCriteria( szGlobalName, UTIL_VarArgs( "%i", iGlobalState ) );
-	}
-
-	// Append map name
-	set.AppendCriteria( "map", gpGlobals->mapname.ToCStr() );
-
-	// Append anything from I/O or keyvalues pairs
-	AppendContextToCriteria( set );
-
-	if( hl2_episodic.GetBool() )
-	{
-		set.AppendCriteria( "episodic", "1" );
-	}
-
-	// Append anything from world I/O/keyvalues with "world" as prefix
-	CWorld *world = assert_cast< CWorld * >( CBaseEntity::Instance( INDEXENT( 0 ) ) );
-	if ( world )
-	{
-		world->AppendContextToCriteria( set, "world" );
-	}
-#endif
 }

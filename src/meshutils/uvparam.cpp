@@ -3,7 +3,7 @@
 // Purpose: Mesh class UV parameterization operations.
 //
 //===========================================================================//
-#include "meshutils/mesh.h"
+#include "mesh.h"
 #include "tier1/utlbuffer.h"
 
 Vector4D PlaneFromTriangle( Vector &A, Vector &B, Vector &C )

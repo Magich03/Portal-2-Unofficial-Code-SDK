@@ -1,83 +1,21 @@
-#ifndef TRIGGER_PORTAL_CLEANSER_H
-#define TRIGGER_PORTAL_CLEANSER_H
+//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
+//
+// Purpose: A volume which bumps portal placement. Keeps a global list loaded in from the map
+//			and provides an interface with which prop_portal can get this list and avoid successfully
+//			creating portals partially inside the volume.
+//
+// $NoKeywords: $
+//======================================================================================//
 
-#include "cbase.h"
 #include "triggers.h"
+#include "fizzler_multiorigin_sound_player.h"
 
-static char *g_pszPortalNonCleansable[] = 
-{ 
-	"func_door", 
-	"func_door_rotating", 
-	"prop_door_rotating",
-	"func_tracktrain",
-	"env_ghostanimating",
-	"physicsshadowclone",
-	"prop_energy_ball",
-	"npc_personality_core",
-	NULL,
-};
-
-static char *g_pszFizzlingVortexObjects[] =
-{
-	"prop_weighted_cube",
-	"npc_portal_turret_floor",
-	"simple_physics_prop",
-	"prop_monster_box",
-	"hot_potato",
-	NULL,
-};
+#define FIZZLER_VORTEX_COUNT_MAX 2
 
 struct FizzlerVortexObjectInfo_t
 {
-	FizzlerVortexObjectInfo_t()
-	{
-		m_flDistanceSq = 0;
-		m_hEnt = NULL;
-	}
-	
 	float m_flDistanceSq;
-    EHANDLE m_hEnt;
-};
-
-class FizzlerMultiOriginSoundPlayer : public CBaseEntity
-{
-	DECLARE_CLASS( FizzlerMultiOriginSoundPlayer, CBaseEntity );
-	DECLARE_DATADESC();
-public:
-	DECLARE_SERVERCLASS();
-    
-    FizzlerMultiOriginSoundPlayer();
-	~FizzlerMultiOriginSoundPlayer();
-
-	void Spawn();
-    
-	static FizzlerMultiOriginSoundPlayer *Create( IRecipientFilter &filter, const char *soundName );
-    int UpdateTransmitState();
-
-private:
-    CSoundPatch *m_pSound;
-    void RemoveThink();	
-};
-
-class CleanserVortexTraceEnum : public ICountedPartitionEnumerator
-{
-public:
-	CleanserVortexTraceEnum( CBaseEntity **pList, int listMax, CBaseTrigger *pCleanser );
-	IterationRetval_t EnumElement( IHandleEntity *pHandleEntity );
-	int GetCount() const { return m_count; }
-    bool AddToList( CBaseEntity *pEntity );
-private:
-	CBaseEntity **m_pList;
-    int m_listMax;
-    int m_count;
-    CBaseTrigger *m_pCleanser;
-};
-
-class CFizzlerVortexObjectInfoLess
-{
-public:
-	// FIXME!!
-    bool Less( FizzlerVortexObjectInfo_t &vortexObjectInfo1 ,FizzlerVortexObjectInfo_t &vortexObjectInfo2, void *pUnknown );
+	EHANDLE m_hEnt;
 };
 
 DECLARE_AUTO_LIST( ITriggerPortalCleanserAutoList );
@@ -89,65 +27,70 @@ DECLARE_AUTO_LIST( ITriggerPortalCleanserAutoList );
 class CTriggerPortalCleanser : public CBaseTrigger, public ITriggerPortalCleanserAutoList
 {
 public:
-	DECLARE_CLASS( CTriggerPortalCleanser, CBaseTrigger );   
-	DECLARE_DATADESC();
+	DECLARE_CLASS( CTriggerPortalCleanser, CBaseTrigger );
 	DECLARE_SERVERCLASS();
-	
-    CTriggerPortalCleanser();
-    ~CTriggerPortalCleanser();
-	
-	virtual void Spawn();
-	virtual void Precache();
-	virtual void Activate();
-    virtual void Touch( CBaseEntity *pOther );
+
+	CTriggerPortalCleanser( void );
+
+	// ITriggerPortalCleanserAutoList
+	IMPLEMENT_AUTO_LIST_GET();
+
+	virtual void Spawn( void );
+	virtual void Precache( void );
+	virtual void Activate( void );
+	virtual void Touch( CBaseEntity *pOther );
 	virtual void UpdateOnRemove( void );
+	virtual int UpdateTransmitState( void )	{ return SetTransmitState( FL_EDICT_PVSCHECK );	}
+
 	virtual void Enable( void );
 	virtual void Disable( void );
-    void SearchThink();
-    void SetPortalShot();
-    void PlayerPassesTriggerFiltersThink();
-		
-    int UpdateTransmitState();
-	
-	bool IsEnabled() { return !m_bDisabled; }
-	
-    CBaseEntity *GetEntity() { return this; }
-	
-	static void FizzleBaseAnimating( CTriggerPortalCleanser *pFizzler, CBaseAnimating *pBaseAnimating );
-    static char *s_szPlayerPassesTriggerFiltersThinkContext;
-	
-	//CNetworkVar( bool, m_bDisabled );	
-	
-private:	
-	
-    bool IsCloserThanExistingObjects( FizzlerVortexObjectInfo_t &info, int &iIndex );
-    void ClearVortexObjects();
-    void StartAmbientSounds();
-    void StopAmbientSounds();
-    void FizzleTouchingPortals();
-    void InputFizzleTouchingPortals( inputdata_t &inputdata );
-    
+	bool IsEnabled( void ) { return !m_bDisabled; }
+
+	static void FizzleBaseAnimating( CTriggerPortalCleanser* pFizzler, CBaseAnimating* pBaseAnimating );
+
+	void SearchThink( void );
+
+	void SetPortalShot( void );
+
+	void			PlayerPassesTriggerFiltersThink( void );
+	static const char *s_szPlayerPassesTriggerFiltersThinkContext;
+
+	DECLARE_DATADESC();
+
+	IMPLEMENT_NETWORK_VAR_FOR_DERIVED( m_bDisabled );
+
+private:
+
+	bool IsCloserThanExistingObjects( const FizzlerVortexObjectInfo_t &info, int &iIndex );
+	void ClearVortexObjects( void );
+
+	void StartAmbientSounds( void );
+	void StopAmbientSounds( void );
+
+	void FizzleTouchingPortals( void );
+	void InputFizzleTouchingPortals( inputdata_t &data )
+	{
+		FizzleTouchingPortals();
+	}
+
+	// Outputs
 	COutputEvent m_OnDissolve;
-    COutputEvent m_OnFizzle;
-    COutputEvent m_OnDissolveBox;
-    Vector m_vecSearchBoxMins;
-    Vector m_vecSearchBoxMaxs;
-    
-	FizzlerVortexObjectInfo_t m_VortexObjects[2];	
-	
+	COutputEvent m_OnFizzle;
+	COutputEvent m_OnDissolveBox;
+
+	Vector m_vecSearchBoxMins;
+	Vector m_vecSearchBoxMaxs;
+
+	FizzlerVortexObjectInfo_t m_VortexObjects[FIZZLER_VORTEX_COUNT_MAX];
+
 	CNetworkVar( bool, m_bVisible );
-	
 	CNetworkVar( float, m_flPortalShotTime );
-	
 	CNetworkVar( bool, m_bObject1InRange );
 	CNetworkVar( bool, m_bObject2InRange );
 	CNetworkVar( bool, m_bUseScanline );
 	CNetworkVar( bool, m_bPlayersPassTriggerFilters );
-	
 	CNetworkHandle( CBaseEntity, m_hObject1 );
 	CNetworkHandle( CBaseEntity, m_hObject2 );
-	
-    CHandle<FizzlerMultiOriginSoundPlayer> s_FizzlerAmbientSoundPlayer;
-};
 
-#endif
+	static CHandle< FizzlerMultiOriginSoundPlayer > s_FizzlerAmbientSoundPlayer;
+};

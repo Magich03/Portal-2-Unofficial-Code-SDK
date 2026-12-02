@@ -1,4 +1,4 @@
-//========= Copyright � 1996-2005, Valve Corporation, All rights reserved. ============//
+//========= Copyright (c) 1996-2005, Valve Corporation, All rights reserved. ============//
 //
 // Purpose:		Namespace for functions dealing with Debug Overlays
 //
@@ -13,7 +13,7 @@
 #include "ndebugoverlay.h"
 #include "wcedit.h"
 
-#ifdef DEDICATED
+#if defined( DEDICATED ) || defined( _PS3 ) || defined( POSIX )
 #include "ai_basenpc.h"
 #include "ai_network.h"
 #include "ai_networkmanager.h"

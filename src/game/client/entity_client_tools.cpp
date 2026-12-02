@@ -6,7 +6,7 @@
 
 #include "cbase.h"
 #include "toolframework/itoolentity.h"
-#include "tier1/KeyValues.h"
+#include "tier1/keyvalues.h"
 #include "sprite.h"
 #include "enginesprite.h"
 #include "beamdraw.h"
@@ -15,9 +15,11 @@
 #include "particle_parse.h"
 #include "rendertexture.h"
 #include "model_types.h"
+#include "vstdlib/ikeyvaluessystem.h"
 
 #ifdef PORTAL
-#include "PortalRender.h"
+	#include "portalrender.h"
+	#include "c_portal_player.h"
 #endif
 
 // NOTE: This has to be the last file included!
@@ -34,6 +36,8 @@ void DrawSpriteModel( IClientEntity *baseentity, CEngineSprite *psprite,
 						const Vector& forward, const Vector& right, const Vector& up, float flHDRColorScale = 1.0f );
 float StandardGlowBlend( const pixelvis_queryparams_t &params, pixelvis_handle_t *queryHandle,
 						int rendermode, int renderfx, int alpha, float *pscale );
+
+void HandleGameEntityKeyValues( KeyValues *pKeyValues );
 
 
 // Interface from engine to tools for manipulating entities
@@ -853,18 +857,23 @@ void CClientTools::PostToolMessage( KeyValues *pKeyValues )
 	}
 
 #ifdef PORTAL
-	if (!Q_stricmp(pKeyValues->GetName(), "portals"))
+	if ( !Q_stricmp( pKeyValues->GetName(), "portals" ) )
 	{
-		g_pPortalRender->HandlePortalPlaybackMessage(pKeyValues);
+		g_pPortalRender->HandlePortalPlaybackMessage( pKeyValues );
 		return;
 	}
-
-	if (!Q_stricmp(pKeyValues->GetName(), "query CPortalRenderer"))
+	
+	if ( !Q_stricmp( pKeyValues->GetName(), "query CPortalRenderer" ) )
 	{
-		pKeyValues->SetInt("IsRenderingPortal", g_pPortalRender->IsRenderingPortal() ? 1 : 0);
+		pKeyValues->SetInt( "IsRenderingPortal", g_pPortalRender->GetViewRecursionLevel() );
 		return;
 	}
 #endif
+
+	if ( !Q_strcmp( pKeyValues->GetName(), "Game Entity KeyValues" ) )
+	{
+		HandleGameEntityKeyValues( pKeyValues );
+	}
 }
 
 
@@ -903,7 +912,8 @@ void CClientTools::ReloadParticleDefintions( const char *pFileName, const void *
 	// slow, but necessary if we want live reloads to work - and doesn't happen too often
 	CUtlVector<CUtlString> systemNamesToReload;
 
-	g_pParticleSystemMgr->GetParticleSystemsInBuffer( CUtlBuffer(pBufData, nLen, CUtlBuffer::READ_ONLY), &systemNamesToReload );
+	CUtlBuffer bufSystemsInBuffer(pBufData, nLen, CUtlBuffer::READ_ONLY);
+	g_pParticleSystemMgr->GetParticleSystemsInBuffer( bufSystemsInBuffer, &systemNamesToReload );
 
 	CUtlVector<CNewParticleEffect*> toReplaceEffects;
 	CUtlVector<CUtlString> toReplaceNames;
@@ -943,7 +953,8 @@ void CClientTools::ReloadParticleDefintions( const char *pFileName, const void *
 
 	//////////////
 	// Load the data and stomp the old definitions
-	g_pParticleSystemMgr->ReadParticleConfigFile( CUtlBuffer(pBufData, nLen, CUtlBuffer::READ_ONLY), true );
+	CUtlBuffer bufReadParticleConfigFile(pBufData, nLen, CUtlBuffer::READ_ONLY);
+	g_pParticleSystemMgr->ReadParticleConfigFile( bufReadParticleConfigFile, true );
 
 	//////////////
 	// Now replace all of the systems with their new versions
@@ -963,3 +974,201 @@ void CClientTools::ReloadParticleDefintions( const char *pFileName, const void *
 		pEffect->m_pSystem = g_pParticleSystemMgr->CreateParticleCollection( toReplaceNamesNonDrawing[i] );
 	}
 }
+
+
+CIFM_EntityKeyValuesHandler_AutoRegister::CIFM_EntityKeyValuesHandler_AutoRegister( const char *szHandlerID )
+: m_szHandlerID( szHandlerID )
+{
+#if defined( DBGFLAG_ASSERT )
+	const CIFM_EntityKeyValuesHandler_AutoRegister *pWalk = s_pRegisteredHandlers;
+	while( pWalk )
+	{
+		AssertMsg( strcmp( szHandlerID, pWalk->m_szHandlerID ) != 0, "Handler already registered for this ID" );
+		pWalk = pWalk->m_pNext;
+	}
+#endif
+	m_pNext = s_pRegisteredHandlers;
+	s_pRegisteredHandlers = this;
+}
+
+void CIFM_EntityKeyValuesHandler_AutoRegister::AllHandlers_PreUpdate( void )
+{
+	CIFM_EntityKeyValuesHandler_AutoRegister *pWalk = s_pRegisteredHandlers;
+	while( pWalk )
+	{
+		pWalk->HandleData_PreUpdate();
+		pWalk = pWalk->m_pNext;
+	}
+}
+
+void CIFM_EntityKeyValuesHandler_AutoRegister::FindAndCallHandler( const char *szHandlerID, KeyValues *pKeyValues )
+{
+	CIFM_EntityKeyValuesHandler_AutoRegister *pWalk = s_pRegisteredHandlers;
+	while( pWalk )
+	{
+		if( strcmp( szHandlerID, pWalk->m_szHandlerID ) == 0 )
+		{
+			pWalk->HandleData( pKeyValues );
+			return;
+		}
+		pWalk = pWalk->m_pNext;
+	}
+
+	AssertMsg( false, "Unhandled NonConformantData update" );
+}
+
+void CIFM_EntityKeyValuesHandler_AutoRegister::AllHandlers_PostUpdate( void )
+{
+	CIFM_EntityKeyValuesHandler_AutoRegister *pWalk = s_pRegisteredHandlers;
+	while( pWalk )
+	{
+		pWalk->HandleData_PostUpdate();
+		pWalk = pWalk->m_pNext;
+	}
+}
+
+void CIFM_EntityKeyValuesHandler_AutoRegister::AllHandlers_RemoveAll( void )
+{
+	CIFM_EntityKeyValuesHandler_AutoRegister *pWalk = s_pRegisteredHandlers;
+	while( pWalk )
+	{
+		pWalk->HandleData_RemoveAll();
+		pWalk = pWalk->m_pNext;
+	}
+}
+
+CIFM_EntityKeyValuesHandler_AutoRegister *CIFM_EntityKeyValuesHandler_AutoRegister::s_pRegisteredHandlers;
+
+HKeySymbol CIFM_EntityKeyValuesHandler_AutoRegister::GetGameKeyValuesKeySymbol( void )
+{
+	static HKeySymbol s_hNonConformantSymbol = KeyValuesSystem()->GetSymbolForString( GetGameKeyValuesKeyString() );
+	return s_hNonConformantSymbol;
+}
+
+const char *CIFM_EntityKeyValuesHandler_AutoRegister::GetGameKeyValuesKeyString( void )
+{
+	return "gamekeyvalues";
+}
+
+HKeySymbol CIFM_EntityKeyValuesHandler_AutoRegister::GetHandlerIDKeySymbol( void )
+{
+	static HKeySymbol s_hHandlerIDSymbol = KeyValuesSystem()->GetSymbolForString( GetHandlerIDKeyString() );
+	return s_hHandlerIDSymbol;
+}
+
+const char *CIFM_EntityKeyValuesHandler_AutoRegister::GetHandlerIDKeyString( void )
+{
+	return "handlerID";
+}
+
+
+
+KeyValues *CIFM_EntityKeyValuesHandler_AutoRegister::FindOrCreateNonConformantKeyValues( KeyValues *pParentKV )
+{
+	KeyValues *pReturn = pParentKV->FindKey( GetGameKeyValuesKeySymbol() );
+	if( !pReturn )
+	{
+		pReturn = pParentKV->FindKey( GetGameKeyValuesKeyString(), true );
+	}
+	
+	return pReturn;
+}
+
+void HandleGameEntityKeyValues( KeyValues *pKeyValues )
+{
+	if( pKeyValues->GetBool( "RemoveAll", false ) )
+	{
+		CIFM_EntityKeyValuesHandler_AutoRegister::AllHandlers_RemoveAll();
+	}
+	else
+	{
+		HKeySymbol handlerIDsym = CIFM_EntityKeyValuesHandler_AutoRegister::GetHandlerIDKeySymbol();
+
+		CIFM_EntityKeyValuesHandler_AutoRegister::AllHandlers_PreUpdate();
+
+		for ( KeyValues *pCurr = pKeyValues->GetFirstTrueSubKey(); pCurr; pCurr = pCurr->GetNextTrueSubKey() )
+		{
+			const char *szHandler = pCurr->GetString( handlerIDsym, "" );
+			CIFM_EntityKeyValuesHandler_AutoRegister::FindAndCallHandler( szHandler, pCurr );
+		}
+
+		CIFM_EntityKeyValuesHandler_AutoRegister::AllHandlers_PostUpdate();
+	}
+}
+
+
+
+
+
+
+
+
+CIFM_EntityKeyValuesHandler_RecreateEntities::CIFM_EntityKeyValuesHandler_RecreateEntities( const char *szHandlerID )
+: CIFM_EntityKeyValuesHandler_AutoRegister( szHandlerID )
+{
+}
+
+void CIFM_EntityKeyValuesHandler_RecreateEntities::HandleData_PreUpdate( void )
+{
+	for( int i = 0; i != m_PlaybackEntities.Count(); ++i )
+	{
+		m_PlaybackEntities[i].bTouched = false;
+	}
+}
+
+void CIFM_EntityKeyValuesHandler_RecreateEntities::HandleData_PostUpdate( void )
+{
+	for( int i = m_PlaybackEntities.Count(); --i >= 0; )
+	{
+		if( !m_PlaybackEntities[i].bTouched )
+		{
+			//not updated, clear it
+			DestroyInstance( m_PlaybackEntities[i].pEntity );
+			m_PlaybackEntities.FastRemove( i );
+		}
+	}
+}
+
+void CIFM_EntityKeyValuesHandler_RecreateEntities::HandleData( KeyValues *pKeyValues )
+{
+	int iEntIndex = pKeyValues->GetInt( "entIndex", -1 );
+	Assert( iEntIndex != -1 );
+	if( iEntIndex == -1 )
+		return;
+
+	for( int i = 0; i != m_PlaybackEntities.Count(); ++i )
+	{
+		if( m_PlaybackEntities[i].iEntIndex == iEntIndex )
+		{
+			HandleInstance( m_PlaybackEntities[i].pEntity, pKeyValues );
+			m_PlaybackEntities[i].bTouched = true;
+			return;
+		}
+	}
+
+	//didn't exist, create it.
+	RecordedEntity_t temp;
+	temp.iEntIndex = iEntIndex;
+	temp.pEntity = CreateInstance();
+	temp.bTouched = true;
+
+	m_PlaybackEntities.AddToTail( temp );
+	HandleInstance( temp.pEntity, pKeyValues );
+}
+
+
+void CIFM_EntityKeyValuesHandler_RecreateEntities::HandleData_RemoveAll( void )
+{
+	for( int i = m_PlaybackEntities.Count(); --i >= 0; )
+	{
+		DestroyInstance( m_PlaybackEntities[i].pEntity );
+	}
+	m_PlaybackEntities.RemoveAll();
+}
+
+
+	
+
+
+
+

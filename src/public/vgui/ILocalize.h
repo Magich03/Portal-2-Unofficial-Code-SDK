@@ -21,11 +21,7 @@ namespace vgui
 typedef uint32 StringIndex_t;
 const uint32 INVALID_STRING_INDEX = (uint32) -1;
 
-abstract_class ILocalize : public ::ILocalize
-{
-public:
-	virtual const char *FindAsUTF8( const char *tokenName ) = 0;
-};
+class IVGUILocalize : public ::ILocalize { };		// backwards compatability with vgui::IVGUILocalize declarations
 
 }; // namespace vgui
 

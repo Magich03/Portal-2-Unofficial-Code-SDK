@@ -74,6 +74,6 @@ void SharedVehicleViewSmoothing(CBasePlayer *pPlayer,
 								bool bEnterAnimOn, bool bExitAnimOn, 
 								const Vector &vecEyeExitEndpoint, 
 								ViewSmoothingData_t *pData, 
-								float *pFOV );
+								float *pFOV, bool bForceViewToAttachment = false );
 
 #endif // VEHICLE_VIEWBLEND_SHARED_H

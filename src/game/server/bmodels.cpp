@@ -1,4 +1,4 @@
-//========= Copyright Â© 1996-2005, Valve Corporation, All rights reserved. ============//
+//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: Spawn, think, and use functions for common brush entities.
 //
@@ -9,7 +9,7 @@
 #include "mathlib/mathlib.h"
 #include "physics.h"
 #include "ndebugoverlay.h"
-#include "engine/IEngineSound.h"
+#include "engine/ienginesound.h"
 #include "globals.h"
 #include "filters.h"
 						 
@@ -499,7 +499,7 @@ BEGIN_DATADESC( CFuncRotating )
 	DEFINE_INPUTFUNC( FIELD_VOID, "StopAtStartPos", InputStopAtStartPos ),
 
 	// Outputs
-	DEFINE_OUTPUT( m_OnGetSpeed, "OnGetSpeed" ),
+	DEFINE_OUTPUT(m_OnGetSpeed, "OnGetSpeed"),
 
 END_DATADESC()
 
@@ -603,7 +603,9 @@ bool CFuncRotating::KeyValue( const char *szKeyName, const char *szValue )
 //-----------------------------------------------------------------------------
 void CFuncRotating::Spawn( )
 {
-
+#if defined(TF_DLL)
+	AddSpawnFlags( SF_BRUSH_ROTATE_CLIENTSIDE );
+#endif
 
 	//
 	// Maintain compatibility with previous maps.
@@ -1238,13 +1240,13 @@ void CFuncRotating::InputSetSpeed( inputdata_t &inputdata )
 
 //-----------------------------------------------------------------------------
 //-----------------------------------------------------------------------------
-void CFuncRotating::InputGetSpeed(inputdata_t& inputdata)
+void CFuncRotating::InputGetSpeed( inputdata_t &inputdata )
 {
 	float flOutValue = m_flSpeed;
-	if (flOutValue < 0)
+	if ( flOutValue < 0 )
 		flOutValue *= -1;
 
-	m_OnGetSpeed.Set(flOutValue, inputdata.pActivator, inputdata.pCaller);
+	m_OnGetSpeed.Set( flOutValue, inputdata.pActivator, inputdata.pCaller );
 }
 
 //-----------------------------------------------------------------------------

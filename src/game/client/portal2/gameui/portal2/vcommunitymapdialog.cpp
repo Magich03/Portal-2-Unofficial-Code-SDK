@@ -8,29 +8,30 @@
 #if defined( PORTAL2_PUZZLEMAKER )
 
 #include <time.h>
-#include "VFooterPanel.h"
-#include "VGenericPanelList.h"
-#include "vgui_controls/ImagePanel.h"
-#include "vgui/ISurface.h"
-#include "vgui/IVGui.h"
+#include "vfooterpanel.h"
+#include "vgenericpanellist.h"
+#include "vgui_controls/imagepanel.h"
+#include "vgui/isurface.h"
+#include "vgui/ivgui.h"
 #include "vgui/ilocalize.h"
-#include "FileSystem.h"
-#include "VGenericConfirmation.h"
+#include "filesystem.h"
+#include "vgenericconfirmation.h"
 #include "bitmap/tgaloader.h"
 #include "steamcloudsync.h"
 #ifdef _PS3
 #include "sysutil/sysutil_savedata.h"
 #endif
 #include "vgui_controls/scrollbar.h"
-#include <vgui_controls/ImageList.h>
+#include <vgui_controls/imagelist.h>
 #include "vgui_avatarimage.h"
 #include "transitionpanel.h"
 #include "econ_gcmessages.h"
 #include "gc_clientsystem.h"
 #include "imageutils.h"
-#include "vCommunityMapDialog.h"
+#include "vcommunitymapdialog.h"
 #include "portal_mp_gamerules.h"
 #include "c_community_coop.h"
+#include "inputsystem/iinputsystem.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -659,6 +660,23 @@ void CommunityMapItem::ViewMapInWorkshop( void )
 				data.pfnOkCallback = CommunityMapDialog::FixFooter;
 				confirmation->SetUsageData(data);
 			}
+			if ( g_pInputSystem->IsSteamControllerActive() )
+			{
+				g_pInputSystem->ActivateSteamControllerActionSetForSlot( STEAM_CONTROLLER_HANDLE_ALL_CONTROLLERS, GAME_ACTION_SET_FPSCONTROLS );
+				int w, h;
+				engine->GetScreenSize( w, h );
+				g_pInputSystem->SetCursorPosition( w * 0.25, h >> 1 );
+			}
+		}
+		else
+		{
+			if ( g_pInputSystem->IsSteamControllerActive() )
+			{
+				g_pInputSystem->ActivateSteamControllerActionSetForSlot( STEAM_CONTROLLER_HANDLE_ALL_CONTROLLERS, GAME_ACTION_SET_PUZZLEMAKER );
+				int w, h;
+				engine->GetScreenSize( w, h );
+				g_pInputSystem->SetCursorPosition( w * 0.25, h >> 1 );
+			}
 		}
 #endif // !NO_STEAM
 	}
@@ -672,6 +690,7 @@ bool CommunityMapItem::OnKeyCodePressed_Queue( vgui::KeyCode code )
 	switch( GetBaseButtonCode( code ) )
 	{
 	case KEY_XBUTTON_A:
+	case STEAMCONTROLLER_A:
 	case KEY_ENTER:
 		{
 			CommunityMapItem* pListItem = static_cast< CommunityMapItem* >( m_pListCtrlr->GetSelectedPanelItem() );
@@ -693,6 +712,7 @@ bool CommunityMapItem::OnKeyCodePressed_Queue( vgui::KeyCode code )
 		return true;
 
 	case KEY_XBUTTON_LEFT_SHOULDER:
+	case STEAMCONTROLLER_LEFT_BUMPER:
 		{
 			ViewMapInWorkshop();
 			return true;
@@ -700,6 +720,7 @@ bool CommunityMapItem::OnKeyCodePressed_Queue( vgui::KeyCode code )
 		break;
 
 	case KEY_XBUTTON_X:
+	case STEAMCONTROLLER_X:
 	case KEY_DELETE:
 		{
 			CBaseModFooterPanel *pFooter = BASEMODPANEL_SINGLETON.GetFooterPanel();
@@ -715,6 +736,7 @@ bool CommunityMapItem::OnKeyCodePressed_Queue( vgui::KeyCode code )
 		return true;
 
 	case KEY_XBUTTON_Y:
+	case STEAMCONTROLLER_Y:
 		m_pDialog->HandleYbutton();
 		return true;
 	}
@@ -731,6 +753,7 @@ bool CommunityMapItem::OnKeyCodePressed_History( vgui::KeyCode code )
 	switch( GetBaseButtonCode( code ) )
 	{
 	case KEY_XBUTTON_A:
+	case STEAMCONTROLLER_A:
 	case KEY_ENTER:
 		{
 			BASEMODPANEL_SINGLETON.SubscribeToMap( GetCommunityMapIndex() );
@@ -744,6 +767,7 @@ bool CommunityMapItem::OnKeyCodePressed_History( vgui::KeyCode code )
 		return true;
 	
 	case KEY_XBUTTON_LEFT_SHOULDER:
+	case STEAMCONTROLLER_LEFT_BUMPER:
 		{
 			ViewMapInWorkshop();
 			return true;
@@ -1127,6 +1151,7 @@ void CommunityMapDialog::OnKeyCodePressed( vgui::KeyCode code )
 		if ( pListItem )
 		{
 			if ( code == KEY_XBUTTON_A || code == KEY_XBUTTON_X || code == KEY_DELETE ||
+				 code == STEAMCONTROLLER_A || code == STEAMCONTROLLER_X || code == STEAMCONTROLLER_LEFT_BUMPER ||
 				 code == KEY_ENTER || code == KEY_XBUTTON_LEFT_SHOULDER )
 			{
 				pListItem->OnKeyCodePressed( code );
@@ -1141,6 +1166,7 @@ void CommunityMapDialog::OnKeyCodePressed( vgui::KeyCode code )
 	switch( GetBaseButtonCode( code ) )
 	{
 	case KEY_XBUTTON_Y:
+	case STEAMCONTROLLER_Y:
 		HandleYbutton();
 		return;
 	}
@@ -1177,6 +1203,23 @@ void CommunityMapDialog::HandleYbutton()
 			data.bOkButtonEnabled = true;
 			data.pfnOkCallback = CommunityMapDialog::FixFooter;
 			confirmation->SetUsageData(data);
+		}
+		if ( g_pInputSystem->IsSteamControllerActive() )
+		{
+			g_pInputSystem->ActivateSteamControllerActionSetForSlot( STEAM_CONTROLLER_HANDLE_ALL_CONTROLLERS, GAME_ACTION_SET_FPSCONTROLS );
+			int w, h;
+			engine->GetScreenSize( w, h );
+			g_pInputSystem->SetCursorPosition( w * 0.5, h >> 1 );
+		}
+	}
+	else
+	{
+		if ( g_pInputSystem->IsSteamControllerActive() )
+		{
+			g_pInputSystem->ActivateSteamControllerActionSetForSlot( STEAM_CONTROLLER_HANDLE_ALL_CONTROLLERS, GAME_ACTION_SET_PUZZLEMAKER );
+			int w, h;
+			engine->GetScreenSize( w, h );
+			g_pInputSystem->SetCursorPosition( w * 0.5, h >> 1 );
 		}
 	}
 #endif // !NO_STEAM
@@ -1375,7 +1418,7 @@ void CommunityMapDialog::EnsureSelection( void )
 //-----------------------------------------------------------------------------
 // Purpose:	
 //-----------------------------------------------------------------------------
-void CommunityMapDialog::ScreenshotLoaded( const FileAsyncRequest_t &asyncRequest, int nNumReadBytes, FSAsyncStatus_t err )
+void CommunityMapDialog::ScreenshotLoaded( CUtlBuffer& srcBuf, FSAsyncStatus_t err )
 {
 	CommunityMapItem* pListItem = static_cast< CommunityMapItem* >( m_pCommunityMapList->GetSelectedPanelItem() );
 	if ( !pListItem )
@@ -1386,8 +1429,6 @@ void CommunityMapDialog::ScreenshotLoaded( const FileAsyncRequest_t &asyncReques
 	if ( err == FSASYNC_OK )
 	{
 		int nWidth, nHeight;
-		CUtlBuffer srcBuf;
-		srcBuf.SetExternalBuffer( asyncRequest.pData, nNumReadBytes, 0, CUtlBuffer::READ_ONLY );
 		CUtlBuffer dstBuf;
 
 		// Read the preview JPEG to RGB
@@ -1414,16 +1455,37 @@ void CommunityMapDialog::ScreenshotLoaded( const FileAsyncRequest_t &asyncReques
 	m_nThumbnailImageId = nSaveGameImageId;
 }
 
+struct SScreenshotLoadedInfo
+{
+	explicit SScreenshotLoadedInfo( FSAsyncStatus_t error=FSASYNC_OK )
+	  : pszData(NULL), nDataLen(0), err(error)
+	{
+	}
+	char *pszData;
+	int nDataLen;
+	FSAsyncStatus_t err;
+};
+
+static CUtlQueue<SScreenshotLoadedInfo> g_screenshotLoadedInfoQueue;
+static CThreadMutex g_screenshotLoadedInfoQueueMutex;
+
 //-----------------------------------------------------------------------------
 // Purpose:	
 //-----------------------------------------------------------------------------
 void CMScreenshotLoaded( const FileAsyncRequest_t &asyncRequest, int numReadBytes, FSAsyncStatus_t err )
 {
-	CommunityMapDialog *pDialog = static_cast< CommunityMapDialog* >( BASEMODPANEL_SINGLETON.GetWindow( WT_COMMUNITYMAP ) );
-	if ( pDialog )
+	// We got the screenshot data back. Load it into a buffer for consumption by the main thread.
+	SScreenshotLoadedInfo info( err );
+	if ( err == FSASYNC_OK )
 	{
-		pDialog->ScreenshotLoaded( asyncRequest, numReadBytes, err );
+		info.pszData = reinterpret_cast< char* >( malloc( numReadBytes ) );
+		memcpy( info.pszData, asyncRequest.pData, numReadBytes );
+		info.nDataLen = numReadBytes;
 	}
+
+	g_screenshotLoadedInfoQueueMutex.Lock();
+	g_screenshotLoadedInfoQueue.Insert( info );
+	g_screenshotLoadedInfoQueueMutex.Unlock();
 }	
 
 //-----------------------------------------------------------------------------
@@ -1883,6 +1945,35 @@ void CommunityMapDialog::UpdateSpinners( void )
 void CommunityMapDialog::RunFrame()
 {
 	BaseClass::RunFrame();
+
+	// Here we consume any screenshots loaded in the main thread.
+	g_screenshotLoadedInfoQueueMutex.Lock();
+	while ( g_screenshotLoadedInfoQueue.Count() )
+	{
+		SScreenshotLoadedInfo info = g_screenshotLoadedInfoQueue.RemoveAtHead();
+
+		g_screenshotLoadedInfoQueueMutex.Unlock();
+
+		CUtlBuffer dataBuf;
+		dataBuf.SetBufferType( true, true );
+
+		if ( info.pszData )
+		{
+			dataBuf.Put( info.pszData, info.nDataLen );
+		}
+
+		CommunityMapDialog *pDialog = static_cast< CommunityMapDialog* >( BASEMODPANEL_SINGLETON.GetWindow( WT_COMMUNITYMAP ) );
+		if ( pDialog )
+		{
+			pDialog->ScreenshotLoaded( dataBuf, info.err );
+		}
+
+		free( info.pszData );
+
+		g_screenshotLoadedInfoQueueMutex.Lock();
+	}
+
+	g_screenshotLoadedInfoQueueMutex.Unlock();
 
 	// Update the wait screen status if we're waiting to launch a map
 	if ( m_bWaitingForMapDownload && ( gpGlobals->curtime - m_flWaitScreenDelay ) > MIN_WAITSCREEN_DELAY )

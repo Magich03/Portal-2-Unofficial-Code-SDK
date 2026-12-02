@@ -14,7 +14,7 @@
 
 #include "const.h"
 
-//#include "asw_shareddefs.h"
+
 //--------------------------------------------------------------------------
 // Collision groups
 //--------------------------------------------------------------------------
@@ -36,7 +36,12 @@ enum
 	HL2COLLISION_GROUP_LAST_NPC,
 	HL2COLLISION_GROUP_COMBINE_BALL_NPC,
 	 
-
+#ifdef HL2_EP3
+	HL2COLLISION_GROUP_BLOB,
+	HL2COLLISION_GROUP_BLOB_TINY,
+	HL2COLLISION_GROUP_FIRE,
+	HL2COLLISION_GROUP_FUEL,
+#endif
 };
 
 

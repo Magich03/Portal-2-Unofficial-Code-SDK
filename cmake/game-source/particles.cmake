@@ -1,0 +1,62 @@
+set(P2_SOURCES
+    "${PROJECT_SOURCE_DIR}/src/particles/addbuiltin_ops.cpp"
+    "${PROJECT_SOURCE_DIR}/src/particles/builtin_constraints.cpp"
+    "${PROJECT_SOURCE_DIR}/src/particles/builtin_initializers.cpp"
+    "${PROJECT_SOURCE_DIR}/src/particles/builtin_particle_emitters.cpp"
+    "${PROJECT_SOURCE_DIR}/src/particles/builtin_particle_forces.cpp"
+    "${PROJECT_SOURCE_DIR}/src/particles/builtin_particle_ops.cpp"
+    "${PROJECT_SOURCE_DIR}/src/particles/builtin_particle_render_ops.cpp"
+    "${PROJECT_SOURCE_DIR}/src/common/debug_lib_check.cpp"
+    "${PROJECT_SOURCE_DIR}/src/particles/particle_snapshot.cpp"
+    "${PROJECT_SOURCE_DIR}/src/particles/particle_sort.cpp"
+    "${PROJECT_SOURCE_DIR}/src/particles/particles.cpp"
+)
+set(P2_INCLUDES
+    "${PROJECT_SOURCE_DIR}/src/common"
+    "${PROJECT_SOURCE_DIR}/src/public"
+    "${PROJECT_SOURCE_DIR}/src/public/tier0"
+    "${PROJECT_SOURCE_DIR}/src/public/tier1"
+)
+set(P2_DEFINITIONS
+    "WIN32"
+    "_WIN32"
+    "NDEBUG"
+    "_LIB"
+    "_CRT_SECURE_NO_DEPRECATE"
+    "_CRT_NONSTDC_NO_DEPRECATE"
+    "COMPILER_MSVC32"
+    "COMPILER_MSVC"
+    "_DLL_EXT=.dll"
+    "LIBNAME=particles"
+    "BINK_VIDEO"
+    "AVI_VIDEO"
+    "WMV_VIDEO"
+    "USE_BLOBULATOR"
+    "_EXTERNAL_DLL_EXT=.dll"
+    "VPCGAMECAPS=PORTAL2"
+    "PROJECTDIR=${PROJECT_SOURCE_DIR}/src/particles"
+    "SOURCE1=1"
+    "VPCGAME=portal2"
+    "USE_SLOWTIME=1"
+)
+set(P2_LIBRARIES
+    "bitmap"
+    "blobulator"
+)
+set(P2_OPTIONS
+    "/W3"
+    "/MP2"
+    "/fp:fast"
+    "/GR"
+    "/arch:SSE2"
+    "/Gy"
+    "/Gw"
+    "/Zc:forScope"
+    "/wd4316"
+    "/GS-"
+    "/TP"
+)
+set(P2_NO_PCH
+    "${PROJECT_SOURCE_DIR}/src/common/debug_lib_check.cpp"
+)
+

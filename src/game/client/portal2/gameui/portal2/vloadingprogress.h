@@ -8,7 +8,7 @@
 #define __VLOADINGPROGRESS_H__
 
 #include "basemodui.h"
-#include "vgui/IScheme.h"
+#include "vgui/ischeme.h"
 #include "const.h"
 #include "loadingtippanel.h"
 

@@ -14,7 +14,7 @@
 
 #include <vgui/vgui.h>
 #include <color.h>
-#include <vgui/IImage.h>
+#include <vgui/iimage.h>
 
 namespace vgui
 {

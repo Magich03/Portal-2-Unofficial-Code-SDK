@@ -13,7 +13,7 @@
 #include "choreoscene.h"
 #include "filesystem.h"
 #include "ichoreoeventcallback.h"
-#include "scenefilecache/ISceneFileCache.h"
+#include "scenefilecache/iscenefilecache.h"
 #include "materialsystem/imaterialsystemhardwareconfig.h"
 #include "tier2/tier2.h"
 #include "hud_closecaption.h"
@@ -231,10 +231,7 @@ void C_SceneEntity::SetupClientOnlyScene( const char *pszFilename, C_BaseFlex *p
 	{
 		LoadSceneFromFile( szFilename );
 		
-		if (!CommandLine()->FindParm("-hushasserts"))
-		{
-			Assert( m_pScene );
-		}
+		Assert( m_pScene );
 
 		// Should handle gestures and sequences client side.
 		if ( m_bMultiplayer )
@@ -269,10 +266,7 @@ void C_SceneEntity::SetupClientOnlyScene( const char *pszFilename, C_BaseFlex *p
 
 	if ( m_hOwner.Get() )
 	{
-		if (!CommandLine()->FindParm("-hushasserts"))
-		{
-			Assert( m_pScene );
-		}
+		Assert( m_pScene );
 
 		if ( m_pScene )
 		{
@@ -1078,10 +1072,7 @@ void C_SceneEntity::SetCurrentTime( float t, bool forceClientSync )
 //-----------------------------------------------------------------------------
 void C_SceneEntity::PrefetchAnimBlocks( CChoreoScene *pScene )
 {
-	if (!CommandLine()->FindParm("-hushasserts"))
-	{
-		Assert( pScene && m_bMultiplayer );
-	}
+	Assert( pScene && m_bMultiplayer );
 	if ( !pScene || !m_bMultiplayer )
 		return;
 

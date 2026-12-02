@@ -15,7 +15,7 @@
 
 
 #include <vgui/vgui.h>
-#include "vgui/ISurface.h"
+#include "vgui/isurface.h"
 
 
 //-----------------------------------------------------------------------------
@@ -48,12 +48,12 @@ class IMatSystemSurface : public vgui::ISurface
 {
 public:
 	// Hook needed to get input to work.
-	// If the app drives the input (like the engine needs to do for VCR mode),
+	// If the app drives the input (like the engine needs to do for VCR mode), 
 	// it can set bLetAppDriveInput to true and call HandleInputEvent for the input events.
-	virtual void AttachToWindow( void *hwnd, bool bLetAppDriveInput = false ) = 0;
+	virtual void AttachToWindow( void *hwnd, bool bLetAppDriveInput=false ) = 0;
 
-	// If the app drives the input (like the engine needs to do for VCR mode),
-	// it can call this, setting bLetAppDriveInput to true and call
+	// If the app drives the input (like the engine needs to do for VCR mode), 
+	// it can call this, setting bLetAppDriveInput to true and call 
 	// HandleInputEvent for the input events.
 	virtual void SetAppDrivesInput( bool bLetAppDriveInput ) = 0;
 
@@ -70,6 +70,9 @@ public:
 	// method of a panel. Use it to disable clipping for the rendering
 	// of this panel.
 	virtual void DisableClipping( bool bDisable ) = 0;
+
+	// Prevents vgui from changing the cursor
+	virtual bool IsCursorLocked() const = 0;
 
 	// Sets the mouse get + set callbacks
 	virtual void SetMouseCallbacks( GetMouseCallback_t getFunc, SetMouseCallback_t setFunc ) = 0;
@@ -92,7 +95,7 @@ public:
 	// Also assumes the (x,y) coordinates of the panels are defined in 640xN coords
 	// (N isn't necessary 480 because the panel may not be 4x3)
 	// The width + height specified are the size of the panel in world coordinates
-	virtual void DrawPanelIn3DSpace( vgui::VPANEL pRootPanel, const VMatrix &panelCenterToWorld, int nPixelWidth, int nPixelHeight, float flWorldWidth, float flWorldHeight ) = 0;
+	virtual void DrawPanelIn3DSpace( vgui::VPANEL pRootPanel, const VMatrix &panelCenterToWorld, int nPixelWidth, int nPixelHeight, float flWorldWidth, float flWorldHeight ) = 0; 
 
 	// Binds a material to a surface texture ID
 	virtual void DrawSetTextureMaterial( int id, IMaterial *pMaterial ) = 0;
@@ -112,7 +115,7 @@ public:
 	// uploads a part of a texture, used for font rendering
 	virtual void DrawSetSubTextureRGBA( int textureID, int drawX, int drawY, unsigned const char *rgba, int subTextureWide, int subTextureTall ) = 0;
 
-	// Draws a gradient filled rect where the colors may be different
+	// Draws a gradient filled rect where the colors may be different 
 	virtual void DrawTexturedSubRectGradient( int x0, int y0, int x1, int y1, float texs0, float text0, float texs1, float text1, Color colStart, Color colEnd, bool bHorizontal ) = 0;
 
 	// Sets texture RGBA with linear scaling (normally it's pointsampling on the DrawSetTextureRGBA call)

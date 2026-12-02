@@ -1,10 +1,10 @@
-//===== Copyright © 1996-2005, Valve Corporation, All rights reserved. ======//
+//===== Copyright (c) Valve Corporation, All rights reserved. ======//
 //
 // Purpose: Client-side CBasePlayer.
 //
 //			- Manages the player's flashlight effect.
 //
-//===========================================================================//
+//==================================================================//
 
 #ifndef C_BASEPLAYER_H
 #define C_BASEPLAYER_H
@@ -23,12 +23,14 @@
 #include "hintsystem.h"
 #include "soundemittersystem/isoundemittersystembase.h"
 #include "c_env_fog_controller.h"
-#include "C_PostProcessController.h"
-#include "C_ColorCorrection.h"
+#include "c_postprocesscontroller.h"
+#include "c_colorcorrection.h"
+
 
 class C_BaseCombatWeapon;
 class C_BaseViewModel;
 class C_FuncLadder;
+enum CrossPlayPlatform_t;
 
 extern int g_nKillCamMode;
 extern int g_nKillCamTarget1;
@@ -80,6 +82,7 @@ public:
 
 	virtual void	Spawn( void );
 	virtual void	SharedSpawn(); // Shared between client and server.
+	virtual bool	GetSteamID( CSteamID *pID );
 	virtual void	UpdateOnRemove( void );
 	Class_T		Classify( void ) { return CLASS_PLAYER; }
 
@@ -97,7 +100,7 @@ public:
 	virtual void	MakeTracer( const Vector &vecTracerSrc, const trace_t &tr, int iTracerType );
 
 	virtual void	GetToolRecordingState( KeyValues *msg );
-	
+
 #ifdef PORTAL2
 	bool			ClearUseEntity();
 #endif
@@ -140,7 +143,7 @@ public:
 	virtual void	PlayerUse( void );
 	CBaseEntity		*FindUseEntity( void );
 	virtual bool	IsUseableEntity( CBaseEntity *pEntity, unsigned int requiredCaps );
-	
+
 #ifdef PORTAL2
 	virtual bool	CanPickupObject( CBaseEntity *pObject, float massLimit, float sizeLimit );
 	virtual float	GetHeldObjectMass( IPhysicsObject *pHeldObject );
@@ -163,7 +166,9 @@ public:
 
 	bool IsObserver() const;
 	bool IsHLTV() const;
+#if defined( REPLAY_ENABLED )
 	bool IsReplay() const;
+#endif
 	void ResetObserverMode();
 	bool IsBot( void ) const { return false; }
 
@@ -249,7 +254,7 @@ public:
 
 	void						AddSplitScreenPlayer( C_BasePlayer *pOther );
 	void						RemoveSplitScreenPlayer( C_BasePlayer *pOther );
-	CUtlVector< CHandle< C_BasePlayer > > &GetSplitScreenPlayers();
+	CUtlVector< CHandle< C_BasePlayer > >& GetSplitScreenPlayers( void );
 	void						AddPictureInPicturePlayer( C_BasePlayer *pOther );
 	void						RemovePictureInPicturePlayer( C_BasePlayer *pOther );
 	CUtlVector< CHandle< C_BasePlayer > >& GetSplitScreenAndPictureInPicturePlayers( void );
@@ -261,7 +266,8 @@ public:
 	int							GetSplitScreenPlayerSlot();
 	bool						HasAttachedSplitScreenPlayers() const;
 
-	virtual IClientModelRenderable*	GetClientModelRenderable();
+	CrossPlayPlatform_t			GetCrossPlayPlatform( void ) const;
+
 	virtual bool				PreRender( int nSplitScreenPlayerSlot );
 
 	int							GetUserID( void ) const;
@@ -292,8 +298,7 @@ public:
 	void						SetPhysicsFlag( int nFlag, bool bSet );
 	bool						HasPhysicsFlag( unsigned int flag ) { return (m_afPhysicsFlags & flag) != 0; }
 	void						SetVCollisionState( const Vector &vecAbsOrigin, const Vector &vecAbsVelocity, int collisionState );
-	virtual unsigned int	PhysicsSolidMaskForEntity( void ) const { return MASK_PLAYERSOLID; }
-	void						PhysicsTouchTriggers( const Vector *pPrevAbsOrigin = NULL ); // prediction calls it on C_BasePlayer object
+	virtual unsigned int		PhysicsSolidMaskForEntity( void ) const { return MASK_PLAYERSOLID; }
 
 	// Prediction stuff
 	virtual bool				ShouldPredict( void );
@@ -335,9 +340,8 @@ public:
 
 	virtual bool				ShouldInterpolate();
 
-	virtual bool				ShouldDraw();
-	virtual int					DrawModel( int flags, const RenderableInstance_t &instance );
 	virtual bool				ShouldSuppressForSplitScreenPlayer( int nSlot );
+	virtual const char *		GetPlayerModelName( void );
 
 	// Called when not in tactical mode. Allows view to be overriden for things like driving a tank.
 	virtual void				OverrideView( CViewSetup *pSetup );
@@ -438,7 +442,11 @@ public:
 	bool 					HintMessage( int hint, bool bForce = false, bool bOnlyIfClear = false ) { return Hints() ? Hints()->HintMessage( hint, bForce, bOnlyIfClear ) : false; }
 	void 					HintMessage( const char *pMessage ) { if (Hints()) Hints()->HintMessage( pMessage ); }
 
-	virtual	IMaterial *GetHeadLabelMaterial( void );
+	virtual	IMaterial			*GetHeadLabelMaterial( void );
+	virtual void				UpdateSpeechVOIP( bool bVoice );
+	virtual bool				ShouldShowVOIPIcon() const;
+	virtual const char			*GetVOIPParticleEffectName() const { return /*TODO: make real effect*/"impact_physics_dust"; }
+	virtual CNewParticleEffect	*GetVOIPParticleEffect( void );
 
 	// Fog
 	virtual fogparams_t		*GetFogParams( void ) { return &m_CurrentFog; }
@@ -454,7 +462,7 @@ public:
 
 	float					GetFOVTime( void ){ return m_flFOVTime; }
 
-	PlayerRenderMode_t 		GetPlayerRenderMode( int nSlot );
+	virtual PlayerRenderMode_t GetPlayerRenderMode( int nSlot );
 
 	virtual void			OnAchievementAchieved( int iAchievement ) {}
 
@@ -479,7 +487,7 @@ public:
 	static void RecvProxy_NonLocalCellOriginZ( const CRecvProxyData *pData, void *pStruct, void *pOut );
 
 	virtual bool ShouldRegenerateOriginFromCellBits() const;
-	
+
 	void SetUseEntity( CBaseEntity *pUseEntity );
 
 public:
@@ -552,12 +560,14 @@ protected:
 	typedef CHandle<C_BaseCombatWeapon> CBaseCombatWeaponHandle;
 	CBaseCombatWeaponHandle	m_hLastWeapon;
 	// players own view models, left & right hand
-	CHandle< C_BaseViewModel >	m_hViewModel[ MAX_VIEWMODELS ];		
+	CHandle< C_BaseViewModel >	m_hViewModel[ MAX_VIEWMODELS ];	
+
+	CUtlReference< CNewParticleEffect > m_speechVOIPParticleEffect;
 
 public:
 	// For weapon prediction
 	bool					m_fOnTarget;		//Is the crosshair on a target?
-	
+
 
 	EHANDLE			m_hUseEntity;
 
@@ -629,6 +639,8 @@ private:
 	// Vehicle stuff.
 	EHANDLE			m_hOldVehicle;
 	
+
+
 	// Not replicated
 	Vector			m_vecWaterJumpVel;
 
@@ -675,6 +687,7 @@ private:
 
 	friend class CPrediction;
 	friend class CASW_Prediction;
+	friend class CDOTAPrediction;
 
 	// HACK FOR TF2 Prediction
 	friend class CTFGameMovementRecon;
@@ -684,7 +697,6 @@ private:
 	friend class CHL2GameMovement;
 	friend class CPortalGameMovement;
 	friend class CASW_MarineGameMovement;
-	friend class CPaintGameMovement;
 	
 	// Accessors for gamemovement
 	float GetStepSize( void ) const { return m_Local.m_flStepSize; }
@@ -761,18 +773,24 @@ private:
 
 	// fog params
 	fogplayerparams_t		m_PlayerFog;
-	
+#if defined( DEBUG_MOTION_CONTROLLERS )
+public:
+	Vector					m_Debug_vPhysPosition;
+	Vector					m_Debug_vPhysVelocity;
+	Vector					m_Debug_LinearAccel;
+#endif
+
 	float m_flTimeLastTouchedGround;
 
 public:
 	float GetAirTime( void );
-	
+
 private:
 	void UpdateSplitScreenAndPictureInPicturePlayerList();
 
 	//HACK: always contains the last origin we received through C_BasePlayer::RecvProxy_LocalOriginXY() & C_BasePlayer::RecvProxy_LocalOriginZ(). Intended to fix bug 85693 without as small a scale change as possible
 	//only works because we receive both the local and nonlocal representations of our origin on recreation. It just happens that the nonlocal wins out by default because it comes last
-	Vector m_vecHack_RecvProxy_LocalPlayerOrigin;
+	Vector m_vecHack_RecvProxy_LocalPlayerOrigin; 
 };
 
 EXTERN_RECV_TABLE(DT_BasePlayer);
@@ -868,5 +886,6 @@ inline CUserCmd const *C_BasePlayer::GetLastUserCommand( void )
 {
 	return &m_LastCmd;
 }
+
 
 #endif // C_BASEPLAYER_H

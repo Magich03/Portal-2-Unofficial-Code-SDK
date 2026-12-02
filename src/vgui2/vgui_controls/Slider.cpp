@@ -8,18 +8,18 @@
 #include <stdio.h>
 #define PROTECTED_THINGS_DISABLE
 
-#include <vgui/MouseCode.h>
+#include <vgui/mousecode.h>
 #include <keyvalues.h>
-#include <vgui/IBorder.h>
-#include <vgui/IInput.h>
-#include <vgui/ISystem.h>
-#include <vgui/IScheme.h>
-#include <vgui/ISurface.h>
-#include <vgui/ILocalize.h>
+#include <vgui/iborder.h>
+#include <vgui/iinput.h>
+#include <vgui/isystem.h>
+#include <vgui/ischeme.h>
+#include <vgui/isurface.h>
+#include <vgui/ilocalize.h>
 
-#include <vgui_controls/Slider.h>
-#include <vgui_controls/Controls.h>
-#include <vgui_controls/TextImage.h>
+#include <vgui_controls/slider.h>
+#include <vgui_controls/controls.h>
+#include <vgui_controls/textimage.h>
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include <tier0/memdbgon.h>
@@ -878,7 +878,7 @@ void Slider::OnMouseReleased(MouseCode code)
 	if ( _dragging )
 	{
 		_dragging=false;
-		input()->SetMouseCapture(0);
+		input()->SetMouseCapture(null);
 		SendSliderDragEndMessage();
 	}
 }

@@ -63,4 +63,4 @@ private:
 	bool		m_bHeadlightIsOn;
 };
 
-#endif C_VEHICLE_JEEP_H
+#endif // C_VEHICLE_JEEP_H

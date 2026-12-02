@@ -1,131 +1,162 @@
-//========= Copyright ï¿½ 1996-2009, Valve Corporation, All rights reserved. ============//
+//============== Copyright © Valve Corporation, All rights reserved. =================//
 //
-// Purpose: (IDA Pro + 2014 dev leak PDB = this file made from scratch)
+// Helper entities which assist in portal placement by players
 //
 //=====================================================================================//
 
 #include "cbase.h"
-#include "utlvector.h"
-
 #include "c_info_placement_helper.h"
+#include "c_portal_base2d.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
-IMPLEMENT_CLIENTCLASS_DT( C_InfoPlacementHelper, DT_InfoPlacementHelper, CInfoPlacementHelper )
-    RecvPropVector( RECVINFO( m_vecOrigin ) ),
-    RecvPropVector( RECVINFO( m_angRotation ) ),
 
-    RecvPropString( RECVINFO( m_strTargetProxy ) ),
-    RecvPropString( RECVINFO( m_strTargetEntity ) ),
-    RecvPropFloat( RECVINFO( m_flRadius ) ),
-    RecvPropBool( RECVINFO( m_bSnapToHelperAngles ) ),
-    RecvPropBool( RECVINFO( m_bForcePlacement ) ),
-    RecvPropBool( RECVINFO( m_bDisabled ) ),
-    RecvPropFloat( RECVINFO( m_flDisableTime ) ),
-    RecvPropBool( RECVINFO( m_bDeferringToPortal ) ),
+
+IMPLEMENT_CLIENTCLASS_DT( C_InfoPlacementHelper, DT_InfoPlacementHelper, CInfoPlacementHelper )
+	RecvPropVector( RECVINFO_NAME( m_vecNetworkOrigin, m_vecOrigin ) ),
+	RecvPropVector( RECVINFO_NAME( m_angNetworkAngles, m_angRotation ) ),
+
+	RecvPropString( RECVINFO(m_strTargetProxy) ),
+	RecvPropString( RECVINFO(m_strTargetEntity) ),
+	RecvPropFloat( RECVINFO(m_flRadius) ),
+	RecvPropBool( RECVINFO(m_bSnapToHelperAngles) ),
+	RecvPropBool( RECVINFO(m_bForcePlacement) ),
+	RecvPropBool( RECVINFO(m_bDisabled) ),
+	RecvPropFloat( RECVINFO(m_flDisableTime) ),
+	RecvPropBool( RECVINFO(m_bDeferringToPortal) ),
 END_RECV_TABLE()
 
-CUtlVector<C_InfoPlacementHelper *> s_PlacementHelpers; // TODO: Find line placements for the below functions
+/*BEGIN_PREDICTION_DATA( C_InfoPlacementHelper )
+	DEFINE_PRED_FIELD( m_flDisableTime, FIELD_FLOAT, 0 ),
+END_PREDICTION_DATA()*/
+
 
 //-----------------------------------------------------------------------------
-// Purpose: Completely restored
+
+CUtlVector<C_InfoPlacementHelper *>	s_PlacementHelpers;
+
+
 //-----------------------------------------------------------------------------
-C_InfoPlacementHelper::C_InfoPlacementHelper()
+// Purpose:
+//-----------------------------------------------------------------------------
+C_InfoPlacementHelper* UTIL_FindPlacementHelper( const Vector& vecEndPoint, C_BasePlayer *pPlayer )
 {
-    m_bSnapToHelperAngles = false;
-    m_bForcePlacement = false;
-    m_flDisableTime = 0.0;
-    m_bDeferringToPortal = false;
-}
-
-//-----------------------------------------------------------------------------
-// Purpose: Completely restored (Linux had better decompile)
-//-----------------------------------------------------------------------------
-void C_InfoPlacementHelper::Spawn()
-{
-    BaseClass::Spawn();
-    s_PlacementHelpers.AddToTail( this );
-}
-
-//-----------------------------------------------------------------------------
-// Purpose: Completely restored
-//-----------------------------------------------------------------------------
-void C_InfoPlacementHelper::UpdateOnRemove()
-{
-    BaseClass::UpdateOnRemove();
-    s_PlacementHelpers.FindAndFastRemove( this );
-}
-
-//-----------------------------------------------------------------------------
-// Purpose: Completely restored (Linux)
-//-----------------------------------------------------------------------------
-void C_InfoPlacementHelper::BindToPortal( C_Portal_Base2D *pPortal )
-{
-    if ( pPortal )
-    {
-        if ( !ShouldForcePlacement() ) // Replaced with optimized function "ShouldForcePlacement"
-            m_bDeferringToPortal = true;
-    }
-}
-
-//-----------------------------------------------------------------------------
-// Purpose: Completely restored (Linux)
-//-----------------------------------------------------------------------------
-bool C_InfoPlacementHelper::IsEnabled()
-{ // Unknown line
-    if ( !m_bDisabled && !m_bDeferringToPortal )
-    {
-        return ShouldForcePlacement() ? true : ( gpGlobals->curtime > m_flDisableTime ); // Replaced with optimized function "ShouldForcePlacement"
-    }
-    return false;
-}
-
-//-----------------------------------------------------------------------------
-// Purpose: Not sure if this is right; Will revisit soonTM
-//-----------------------------------------------------------------------------
-C_InfoPlacementHelper *UTIL_FindPlacementHelper( const Vector &vecEndPoint, C_BasePlayer *pPlayer )
-{
-	// We need a player
-    if ( !pPlayer )
-        return NULL;
+	// This query only makes sense with a viewer (ie. the player)
+	if ( pPlayer == NULL )
+		return NULL;
 
 	Vector vecEyeDir, vecEyePos;
 	pPlayer->EyePositionAndVectors( &vecEyePos, &vecEyeDir, NULL, NULL );
 
-    // Try to find the best helper according to the positional data
-    C_InfoPlacementHelper *pBestHelper = NULL;
-    float flBestDist = 9.9999998e17; // 10677D30: using guessed type const float FLOAT_9_9999998e17; prob a max value for vector tracing in a #define idk
+	C_InfoPlacementHelper *pBestHelper = NULL;
+	float flBestDist  = 1e18f;
 
-    for ( int i = 0; i < s_PlacementHelpers.Count(); i++ )
-    {
-        // Iterate over all placement helpers and get the one that is closest to the player's EyePosition, since thats where the gun shoots
-        C_InfoPlacementHelper *pHelper = s_PlacementHelpers[i];
+	// while( nStartIndex != m_PlacementHelpers.InvalidIndex() )
+	for ( int i = 0; i < s_PlacementHelpers.Count(); i++ )
+	{
+		// First, see if we can access this member
+		C_InfoPlacementHelper *pHelper = s_PlacementHelpers[i];
+		Assert( pHelper != NULL );
+		if ( pHelper == NULL )
+			continue;
 
-        if ( !pHelper )
-            continue;
+		// Don't bother if they're currently disabled
+		if ( pHelper->IsEnabled() == false )
+			continue;
 
-        // See if it is in a useable state
-        if ( !pHelper->IsEnabled() )
-            continue;
+		Vector vecTargetDir = ( pHelper->GetAbsOrigin() - vecEyePos );
+		float flTargetDist = VectorNormalize( vecTargetDir );
 
-        Vector vecTargetDir = pHelper->GetAbsOrigin() - vecEyePos;
-        float flTargetDist = VectorNormalize( vecTargetDir );
+		float flToleranceAngle = atan2( pHelper->GetTargetRadius(), flTargetDist ); // angle of the max deflection
+		float flTargetAngle = acos( DotProduct( vecEyeDir, vecTargetDir ) ); // Angle whose cosine is eye's deflection
 
-        float BLAH1 = DotProduct( vecEyeDir, vecTargetDir );
-        BLAH1 = acos( BLAH1 );
+		// If the angle of deflection of the eye is greater than our tolerance, we're outside the influence of this helper
+		if ( flTargetAngle > flToleranceAngle )
+			continue;
 
-        // Get the angle using the radius and see if this helper has better distancing than the previous
-        if ( BLAH1 <= atan2( pHelper->GetTargetRadius(), flTargetDist ) && flTargetDist <= flBestDist )
-        {
+		// Choose the closest placement helper if multiple pass the above tests.
+		if ( flTargetDist > flBestDist )
+			continue;
 
-            // Narrow down the best helper
-            pBestHelper = pHelper;
+		// Everything passed, so take this
+		pBestHelper = pHelper;
+		flBestDist = flTargetDist;
+	}
 
-
-            // Narrow down the best distance
-            flBestDist = flTargetDist;
-        }
-    }
-    return pBestHelper;
+	return pBestHelper;
 }
+
+//-----------------------------------------------------------------------------
+// Constructor
+//-----------------------------------------------------------------------------
+C_InfoPlacementHelper::C_InfoPlacementHelper():
+	m_bSnapToHelperAngles( false ),
+	m_bForcePlacement ( false ),
+	m_flDisableTime( 0.0f ),
+	m_bDeferringToPortal( false )
+{
+}
+
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
+void C_InfoPlacementHelper::Spawn( void )
+{
+	BaseClass::Spawn();
+
+	s_PlacementHelpers.AddToTail( this );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
+void C_InfoPlacementHelper::UpdateOnRemove( void )
+{
+	BaseClass::UpdateOnRemove();
+
+	s_PlacementHelpers.FindAndFastRemove( this );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Causes our specified angles to be relevant (otherwise only position is used)
+//-----------------------------------------------------------------------------
+bool C_InfoPlacementHelper::ShouldUseHelperAngles( void )
+{
+	return m_bSnapToHelperAngles;
+}
+
+
+
+//-----------------------------------------------------------------------------
+// Purpose: Whether or not we're a viable target
+//-----------------------------------------------------------------------------
+bool C_InfoPlacementHelper::IsEnabled( void )
+{ 
+	if ( m_bDisabled )
+		return false;
+
+	if ( m_bDeferringToPortal )
+		return false;
+
+	if ( m_bForcePlacement )
+		return true;
+
+	return ( m_flDisableTime < gpGlobals->curtime );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Bind the helper into the portal for toggling on/off
+//-----------------------------------------------------------------------------
+void C_InfoPlacementHelper::BindToPortal( CPortal_Base2D *pPortal )
+{
+	if ( pPortal == NULL )
+		return;
+
+	// Forcing means we don't care if a portal was already placed here
+	if ( m_bForcePlacement )
+		return;
+
+	m_bDeferringToPortal = true;
+}
+

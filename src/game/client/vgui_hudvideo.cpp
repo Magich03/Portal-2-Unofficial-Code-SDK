@@ -24,7 +24,7 @@ HUDVideoPanel::HUDVideoPanel( vgui::Panel *parent, const char *name ) :
 	SetName( name );
 
 	m_bStopAllSounds = false;
-	m_bAllowInterruption = false;
+	m_nAllowInterruption = 0;
 
 	m_szLoopVideo[ 0 ] = '\0';
 	m_szLastTempVideo[ 0 ] = '\0';
@@ -126,4 +126,38 @@ void HUDVideoPanel::SetLoopVideo( const char *pFilename, int nNumLoopAlternative
 const char* HUDVideoPanel::GetCurrentVideo( void ) const
 {
 	return ( m_bIsLoopVideo ? GetLoopVideo() : GetLastTempVideo() );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Create and playback a video in a panel
+//-----------------------------------------------------------------------------
+HUDVideoPanel *HUDVideoPanel_Create( vgui::Panel *pParent,
+							unsigned int iWide, unsigned int iTall, 
+							const char *pVideoFilename, 
+							const char *pExitCommand /*= NULL*/,
+							float flFadeInTime /*= 1*/,
+							bool bLoop /*= false*/, 
+							bool bPreloadVideo /*= false*/ )
+{
+	// Create the base video panel
+	HUDVideoPanel *pVideoPanel = new HUDVideoPanel( pParent, "HUDVideoPanel" );
+	if ( pVideoPanel == NULL )
+		return NULL;
+
+	pVideoPanel->SetSize( iWide, iTall );
+	pVideoPanel->SetExitCommand( pExitCommand );
+	pVideoPanel->SetFadeInTime( flFadeInTime );
+	pVideoPanel->SetLooping( bLoop );
+	pVideoPanel->SetIsTransitionVideo( false );
+	pVideoPanel->SetShouldPreload ( bPreloadVideo );
+
+	// Start it going
+	if ( pVideoPanel->BeginPlayback( pVideoFilename ) == false )
+	{
+		delete pVideoPanel;
+		return NULL;
+	}
+
+
+	return pVideoPanel;
 }

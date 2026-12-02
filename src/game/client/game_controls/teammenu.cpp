@@ -10,19 +10,19 @@
 
 #include "teammenu.h"
 
-#include <vgui/IScheme.h>
-#include <vgui/ILocalize.h>
-#include <vgui/ISurface.h>
-#include <KeyValues.h>
-#include <vgui_controls/ImageList.h>
-#include <FileSystem.h>
+#include <vgui/ischeme.h>
+#include <vgui/ilocalize.h>
+#include <vgui/isurface.h>
+#include <keyvalues.h>
+#include <vgui_controls/imagelist.h>
+#include <filesystem.h>
 
-#include <vgui_controls/RichText.h>
-#include <vgui_controls/Label.h>
-#include <vgui_controls/Button.h>
-#include <vgui_controls/HTML.h>
+#include <vgui_controls/richtext.h>
+#include <vgui_controls/label.h>
+#include <vgui_controls/button.h>
+#include <vgui_controls/html.h>
 
-#include "IGameUIFuncs.h" // for key bindings
+#include "igameuifuncs.h" // for key bindings
 #include <igameresources.h>
 #include <game/client/iviewport.h>
 #include <stdlib.h> // MAX_PATH define

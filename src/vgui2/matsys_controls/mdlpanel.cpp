@@ -6,11 +6,11 @@
 
 #include "matsys_controls/mdlpanel.h"
 #include "materialsystem/imaterialsystem.h"
-#include "materialsystem/imaterialsystemhardwareconfig.h"
+#include <materialsystem/imaterialsystemhardwareconfig.h>
 #include "materialsystem/imesh.h"
-#include "vgui/IVGui.h"
+#include "vgui/ivgui.h"
 #include "tier1/keyvalues.h"
-#include "vgui_controls/Frame.h"
+#include "vgui_controls/frame.h"
 #include "tier1/convar.h"
 #include "tier0/dbg.h"
 #include "istudiorender.h"
@@ -29,30 +29,6 @@ using namespace vgui;
 DECLARE_BUILD_FACTORY( CMDLPanel );
 
 //-----------------------------------------------------------------------------
-// Purpose: Keeps a global clock to autoplay sequences to run from
-//			Also deals with speedScale changes
-//-----------------------------------------------------------------------------
-static float GetAutoPlayTime( void )
-{
-	static int g_prevTicks;
-	static float g_time;
-
-	int ticks = Plat_MSTime();
-
-	// limit delta so that float time doesn't overflow
-	if (g_prevTicks == 0)
-	{
-		g_prevTicks = ticks;
-	}
-
-	g_time += ( ticks - g_prevTicks ) / 1000.0f;
-	g_prevTicks = ticks;
-
-	return g_time;
-}
-
-
-//-----------------------------------------------------------------------------
 // Constructor, destructor
 //-----------------------------------------------------------------------------
 CMDLPanel::CMDLPanel( vgui::Panel *pParent, const char *pName ) : BaseClass( pParent, pName )
@@ -62,6 +38,12 @@ CMDLPanel::CMDLPanel( vgui::Panel *pParent, const char *pName ) : BaseClass( pPa
 	// Used to poll input
 	vgui::ivgui()->AddTickSignal( GetVPanel() );
 
+	// Deal with the default cubemap
+	ITexture *pCubemapTexture = vgui::MaterialSystem()->FindTexture( "editor/cubemap", NULL, true );
+	m_DefaultEnvCubemap.Init( pCubemapTexture );
+	pCubemapTexture = vgui::MaterialSystem()->FindTexture( "editor/cubemap.hdr", NULL, true );
+	m_DefaultHDREnvCubemap.Init( pCubemapTexture );
+
 	SetIdentityMatrix( m_RootMDL.m_MDLToWorld );
 	m_bDrawCollisionModel = false;
 	m_bWireFrame = false;
@@ -69,14 +51,6 @@ CMDLPanel::CMDLPanel( vgui::Panel *pParent, const char *pName ) : BaseClass( pPa
 	m_bLockView = false;
 	m_bLookAtCamera = true;
 	m_nNumSequenceLayers = 0;
-	V_memset( m_PoseParameters, 0, sizeof( m_PoseParameters ) );
-	V_memset( m_SequenceLayers, 0, sizeof( m_SequenceLayers ) );
-
-	// Deal with the default cubemap
-	ITexture *pCubemapTexture = vgui::MaterialSystem()->FindTexture( "editor/cubemap", NULL, true );
-	m_DefaultEnvCubemap.Init( pCubemapTexture );
-	pCubemapTexture = vgui::MaterialSystem()->FindTexture( "editor/cubemap.hdr", NULL, true );
-	m_DefaultHDREnvCubemap.Init( pCubemapTexture );
 }
 
 CMDLPanel::~CMDLPanel()
@@ -130,9 +104,10 @@ void CMDLPanel::SetLookAtCamera( bool bLookAtCamera )
 //-----------------------------------------------------------------------------
 // Stores the clip
 //-----------------------------------------------------------------------------
-void CMDLPanel::SetMDL( MDLHandle_t handle )
+void CMDLPanel::SetMDL( MDLHandle_t handle, void *pProxyData )
 {
 	m_RootMDL.m_MDL.SetMDL( handle );
+	m_RootMDL.m_MDL.m_pProxyData = pProxyData;
 
 	Vector vecMins, vecMaxs;
 	GetMDLBoundingBox( &vecMins, &vecMaxs, handle, m_RootMDL.m_MDL.m_nSequence );
@@ -142,18 +117,15 @@ void CMDLPanel::SetMDL( MDLHandle_t handle )
 
 	// Set the pose parameters to the default for the mdl
 	SetPoseParameters( NULL, 0 );
-
+	
 	// Clear any sequence layers
 	SetSequenceLayers( NULL, 0 );
-
-	LookAtMDL();
 }
-
 
 //-----------------------------------------------------------------------------
 // An MDL was selected
 //-----------------------------------------------------------------------------
-void CMDLPanel::SetMDL( const char *pMDLName )
+void CMDLPanel::SetMDL( const char *pMDLName, void *pProxyData )
 {
 	MDLHandle_t hMDL = pMDLName ? vgui::MDLCache()->FindMDL( pMDLName ) : MDLHANDLE_INVALID;
 	if ( vgui::MDLCache()->IsErrorModel( hMDL ) )
@@ -161,34 +133,8 @@ void CMDLPanel::SetMDL( const char *pMDLName )
 		hMDL = MDLHANDLE_INVALID;
 	}
 
-	SetMDL( hMDL );
-
-	// FindMDL takes a reference and so does SetMDL
-	if ( hMDL != MDLHANDLE_INVALID )
-	{
-		vgui::MDLCache()->Release( hMDL );
-	}
+	SetMDL( hMDL, pProxyData );
 }
-
-
-//-----------------------------------------------------------------------------
-// Sets the camera to look at the model
-//-----------------------------------------------------------------------------
-void CMDLPanel::LookAtMDL()
-{
-	// Check to see if we have a valid model to look at.
-	if ( m_RootMDL.m_MDL.GetMDL() == MDLHANDLE_INVALID )
-		return;
-
-	if ( m_bLockView )
-		return;
-
-	float flRadius;
-	Vector vecCenter;
-	GetBoundingSphere( vecCenter, flRadius );
-	LookAt( vecCenter, flRadius );
-}
-
 
 //-----------------------------------------------------------------------------
 // Purpose: Returns a model bounding box.
@@ -203,7 +149,6 @@ bool CMDLPanel::GetBoundingBox( Vector &vecBoundsMin, Vector &vecBoundsMax )
 
 	return true;
 }
-
 
 //-----------------------------------------------------------------------------
 // Purpose: Returns a more accurate bounding sphere
@@ -221,24 +166,26 @@ bool CMDLPanel::GetBoundingSphere( Vector &vecCenter, float &flRadius )
 	return true;
 }
 
-
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-bool CMDLPanel::GetAttachment( const char *szAttachment, matrix3x4_t& matrixOut )
+bool CMDLPanel::GetAttachment( const char *pszAttachment, matrix3x4_t& matrixOut )
 {
 	if ( m_RootMDL.m_MDL.GetMDL() == MDLHANDLE_INVALID )
 		return false;
 
-	CStudioHdr studioHdr( vgui::MDLCache()->GetStudioHdr( m_RootMDL.m_MDL.GetMDL() ), vgui::MDLCache() );
+	CStudioHdr studioHdr( g_pMDLCache->GetStudioHdr( m_RootMDL.m_MDL.GetMDL() ), g_pMDLCache );
 
-	int iAttachmentNum = Studio_FindAttachment( &studioHdr, szAttachment );
+	int iAttachmentNum = Studio_FindAttachment( &studioHdr, pszAttachment );
 	if ( iAttachmentNum == -1 )
 		return false;
 
 	return GetAttachment( iAttachmentNum + 1, matrixOut );
 }
 
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
 bool CMDLPanel::GetAttachment( int iAttachmentNum, matrix3x4_t& matrixOut )
 {
 	if ( m_RootMDL.m_MDL.GetMDL() == MDLHANDLE_INVALID )
@@ -247,127 +194,31 @@ bool CMDLPanel::GetAttachment( int iAttachmentNum, matrix3x4_t& matrixOut )
 	return m_RootMDL.m_MDL.GetAttachment( iAttachmentNum, matrixOut );
 }
 
-
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-void CMDLPanel::SetModelAnglesAndPosition( const QAngle &angRot, const Vector &vecPos )
+void CMDLPanel::SetModelAnglesAndPosition(  const QAngle &angRot, const Vector &vecPos )
 {
 	SetIdentityMatrix( m_RootMDL.m_MDLToWorld );
 	AngleMatrix( angRot, vecPos, m_RootMDL.m_MDLToWorld );
 }
 
-
 //-----------------------------------------------------------------------------
-// Sets the current sequence
+// Sets the camera to look at the model
 //-----------------------------------------------------------------------------
-void CMDLPanel::SetSequence( int nSequence )
+void CMDLPanel::LookAtMDL()
 {
-	m_RootMDL.m_MDL.m_nSequence = nSequence;
-}
-
-
-//-----------------------------------------------------------------------------
-// Set the current pose parameters. If NULL the pose parameters will be reset
-// to the default values.
-//-----------------------------------------------------------------------------
-void CMDLPanel::SetPoseParameters( const float *pPoseParameters, int nCount )
-{
-	if ( pPoseParameters )
-	{
-		int nParameters = MIN( MAXSTUDIOPOSEPARAM, nCount );
-		for ( int iParam = 0; iParam < nParameters; ++iParam )
-		{
-			m_PoseParameters[ iParam ] = pPoseParameters[ iParam ];
-		}
-	}
-	else if ( m_RootMDL.m_MDL.GetMDL() != MDLHANDLE_INVALID )
-	{
-		CStudioHdr studioHdr( vgui::MDLCache()->GetStudioHdr( m_RootMDL.m_MDL.GetMDL() ), vgui::MDLCache() );
-		Studio_CalcDefaultPoseParameters( &studioHdr, m_PoseParameters, MAXSTUDIOPOSEPARAM );
-	}
-}
-
-
-//-----------------------------------------------------------------------------
-// Set the overlay sequence layers
-//-----------------------------------------------------------------------------
-void CMDLPanel::SetSequenceLayers( const MDLSquenceLayer_t *pSequenceLayers, int nCount )
-{
-	if ( pSequenceLayers )
-	{
-		m_nNumSequenceLayers = MIN( MAX_SEQUENCE_LAYERS, nCount );
-		for ( int iLayer = 0; iLayer < m_nNumSequenceLayers; ++iLayer )
-		{
-			m_SequenceLayers[ iLayer ] = pSequenceLayers[ iLayer ];
-		}
-	}
-	else
-	{
-		m_nNumSequenceLayers = 0;
-		V_memset( m_SequenceLayers, 0, sizeof( m_SequenceLayers ) );
-	}
-}
-
-void CMDLPanel::SetSkin( int nSkin )
-{
-	m_RootMDL.m_MDL.m_nSkin = nSkin;
-}
-
-
-//-----------------------------------------------------------------------------
-// Purpose:
-//-----------------------------------------------------------------------------
-void CMDLPanel::SetMergeMDL( MDLHandle_t handle )
-{
-	// Verify that we have a root model to merge to.
+	// Check to see if we have a valid model to look at.
 	if ( m_RootMDL.m_MDL.GetMDL() == MDLHANDLE_INVALID )
 		return;
 
-	int iIndex = m_aMergeMDLs.AddToTail();
-	if ( !m_aMergeMDLs.IsValidIndex( iIndex ) )
+	if ( m_bLockView )
 		return;
 
-	SetIdentityMatrix( m_aMergeMDLs[iIndex].m_MDLToWorld );
-	m_aMergeMDLs[iIndex].m_MDL.SetMDL( handle );
-}
-
-void CMDLPanel::SetMergeMDL( const char *pMDLName )
-{
-	// Verify that we have a root model to merge to.
-	if ( m_RootMDL.m_MDL.GetMDL() == MDLHANDLE_INVALID )
-		return;
-
-	MDLHandle_t hMDL = pMDLName ? vgui::MDLCache()->FindMDL( pMDLName ) : MDLHANDLE_INVALID;
-	if ( vgui::MDLCache()->IsErrorModel( hMDL ) )
-	{
-		hMDL = MDLHANDLE_INVALID;
-	}
-
-	SetMergeMDL( hMDL );
-
-	// FindMDL takes a reference and so does SetMergeMDL
-	if ( hMDL != MDLHANDLE_INVALID )
-	{
-		vgui::MDLCache()->Release( hMDL );
-	}
-}
-
-int CMDLPanel::GetMergeMDLIndex( MDLHandle_t handle )
-{
-	int nMergeCount = m_aMergeMDLs.Count();
-	for ( int iMerge = 0; iMerge < nMergeCount; ++iMerge )
-	{
-		if ( m_aMergeMDLs[iMerge].m_MDL.GetMDL() == handle )
-			return iMerge;
-	}
-
-	return -1;
-}
-
-void CMDLPanel::ClearMergeMDLs( void )
-{
-	m_aMergeMDLs.Purge();
+	float flRadius;
+	Vector vecCenter;
+	GetBoundingSphere( vecCenter, flRadius );
+	LookAt( vecCenter, flRadius );
 }
 
 
@@ -523,20 +374,23 @@ void CMDLPanel::OnPaint3D()
 	UpdateStudioRenderConfig();
 
 	CMatRenderContextPtr pRenderContext( vgui::MaterialSystem() );
-
+	
 	// We want the models to use their natural alpha, not depth in alpha
 	pRenderContext->SetIntRenderingParameter( INT_RENDERPARM_WRITE_DEPTH_TO_DESTALPHA, 0 );
 
 	// flashlights can't work in the model panel under queued mode (the state isn't ready yet, so causes a crash)
 	pRenderContext->SetFlashlightMode( false );
 
-	bool bHDR = vgui::MaterialSystemHardwareConfig()->GetHDRType() != HDR_TYPE_NONE;
-	ITexture *pMyCube = bHDR ? m_DefaultHDREnvCubemap : m_DefaultEnvCubemap;
-	if ( HasLightProbe() )
+	if ( vgui::MaterialSystemHardwareConfig()->GetHDRType() == HDR_TYPE_NONE )
 	{
-		pMyCube = GetLightProbeCubemap( bHDR );
+		ITexture *pMyCube = HasLightProbe() ? GetLightProbeCubemap( false ) : m_DefaultEnvCubemap;
+		pRenderContext->BindLocalCubemap( pMyCube );
 	}
-	pRenderContext->BindLocalCubemap( pMyCube );
+	else
+	{
+		ITexture *pMyCube = HasLightProbe() ? GetLightProbeCubemap( true ) : m_DefaultHDREnvCubemap;
+		pRenderContext->BindLocalCubemap( pMyCube );
+	}
 
 	if ( m_bGroundGrid )
 	{
@@ -555,25 +409,24 @@ void CMDLPanel::OnPaint3D()
 	}
 
 	// Draw the MDL
-	CStudioHdr studioHdr( vgui::MDLCache()->GetStudioHdr( m_RootMDL.m_MDL.GetMDL() ), vgui::MDLCache() );
+	CStudioHdr studioHdr( g_pMDLCache->GetStudioHdr( m_RootMDL.m_MDL.GetMDL() ), g_pMDLCache );
+
 	CMatRenderData< matrix3x4_t > rdBoneToWorld( pRenderContext, studioHdr.numbones() );
 	m_RootMDL.m_MDL.SetUpBones( m_RootMDL.m_MDLToWorld, studioHdr.numbones(), rdBoneToWorld.Base(), m_PoseParameters, m_SequenceLayers, m_nNumSequenceLayers );
-	m_RootMDL.m_MDL.Draw( m_RootMDL.m_MDLToWorld, rdBoneToWorld.Base() );
+	m_RootMDL.m_MDL.Draw( m_RootMDL.m_MDLToWorld, rdBoneToWorld.Base(), STUDIORENDER_DRAW_NO_SHADOWS );
 
 	// Draw the merge MDLs.
 	matrix3x4_t matMergeBoneToWorld[MAXSTUDIOBONES];
 	int nMergeCount = m_aMergeMDLs.Count();
 	for ( int iMerge = 0; iMerge < nMergeCount; ++iMerge )
 	{
-		if ( m_aMergeMDLs[iMerge].m_MDL.GetMDL() == MDLHANDLE_INVALID )
-			continue;
+		matrix3x4_t *pMergeBoneToWorld = &matMergeBoneToWorld[0];
 
 		// Get the merge studio header.
-		CStudioHdr mergeHdr( vgui::MDLCache()->GetStudioHdr( m_aMergeMDLs[iMerge].m_MDL.GetMDL() ), vgui::MDLCache() );
-		m_aMergeMDLs[iMerge].m_MDL.SetupBonesWithBoneMerge( &mergeHdr, matMergeBoneToWorld, &studioHdr, rdBoneToWorld.Base(), m_RootMDL.m_MDLToWorld );
-		m_aMergeMDLs[iMerge].m_MDL.Draw( m_aMergeMDLs[iMerge].m_MDLToWorld, matMergeBoneToWorld );
+		CStudioHdr mergeHdr( g_pMDLCache->GetStudioHdr( m_aMergeMDLs[iMerge].m_MDL.GetMDL() ), g_pMDLCache );
+		m_aMergeMDLs[iMerge].m_MDL.SetupBonesWithBoneMerge( &mergeHdr, pMergeBoneToWorld, &studioHdr, rdBoneToWorld.Base(), m_RootMDL.m_MDLToWorld );		
+		m_aMergeMDLs[iMerge].m_MDL.Draw( m_aMergeMDLs[iMerge].m_MDLToWorld, pMergeBoneToWorld, STUDIORENDER_DRAW_NO_SHADOWS );
 	}
-
 	rdBoneToWorld.Release();
 
 	if ( m_bDrawCollisionModel )
@@ -587,25 +440,97 @@ void CMDLPanel::OnPaint3D()
 
 
 //-----------------------------------------------------------------------------
+// Sets the current sequence
+//-----------------------------------------------------------------------------
+void CMDLPanel::SetSequence( int nSequence )
+{
+	m_RootMDL.m_MDL.m_nSequence = nSequence;
+}
+
+
+//-----------------------------------------------------------------------------
+// Set the current pose parameters. If NULL the pose parameters will be reset
+// to the default values.
+//-----------------------------------------------------------------------------
+void CMDLPanel::SetPoseParameters( const float *pPoseParameters, int nCount )
+{
+	if ( pPoseParameters )
+	{
+		int nParameters = MIN( MAXSTUDIOPOSEPARAM, nCount );
+		for ( int iParam = 0; iParam < nParameters; ++iParam )
+		{
+			m_PoseParameters[ iParam ] = pPoseParameters[ iParam ];
+		}
+	}
+	else if ( m_RootMDL.m_MDL.GetMDL() != MDLHANDLE_INVALID )
+	{
+		CStudioHdr studioHdr( g_pMDLCache->GetStudioHdr( m_RootMDL.m_MDL.GetMDL() ), g_pMDLCache );
+		Studio_CalcDefaultPoseParameters( &studioHdr, m_PoseParameters, MAXSTUDIOPOSEPARAM );
+	}
+}
+
+
+//-----------------------------------------------------------------------------
+// Set the overlay sequence layers
+//-----------------------------------------------------------------------------
+void CMDLPanel::SetSequenceLayers( const MDLSquenceLayer_t *pSequenceLayers, int nCount )
+{
+	if ( pSequenceLayers )
+	{
+		m_nNumSequenceLayers = MIN( MAX_SEQUENCE_LAYERS, nCount );
+		for ( int iLayer = 0; iLayer < m_nNumSequenceLayers; ++iLayer )
+		{
+			m_SequenceLayers[ iLayer ] = pSequenceLayers[ iLayer ];
+		}
+	}
+	else
+	{
+		m_nNumSequenceLayers = 0;
+		V_memset( m_SequenceLayers, 0, sizeof( m_SequenceLayers ) );
+	}
+}
+
+void CMDLPanel::SetSkin( int nSkin )
+{
+	m_RootMDL.m_MDL.m_nSkin = nSkin;
+}
+
+	
+//-----------------------------------------------------------------------------
+// Purpose: Keeps a global clock to autoplay sequences to run from
+//			Also deals with speedScale changes
+//-----------------------------------------------------------------------------
+static float GetAutoPlayTime( void )
+{
+	static int g_prevTicks;
+	static float g_time;
+
+	int ticks = Plat_MSTime();
+
+	// limit delta so that float time doesn't overflow
+	if (g_prevTicks == 0)
+	{
+		g_prevTicks = ticks;
+	}
+
+	g_time += ( ticks - g_prevTicks ) / 1000.0f;
+	g_prevTicks = ticks;
+
+	return g_time;
+}
+
+
+//-----------------------------------------------------------------------------
 // called when we're ticked...
 //-----------------------------------------------------------------------------
 void CMDLPanel::OnTick()
 {
 	BaseClass::OnTick();
-	float flTime = GetAutoPlayTime();
 	if ( m_RootMDL.m_MDL.GetMDL() != MDLHANDLE_INVALID )
 	{
-		m_RootMDL.m_MDL.m_flTime = flTime;
-	}
-	for ( int k = 0; k < m_aMergeMDLs.Count(); ++ k )
-	{
-		if ( m_aMergeMDLs[k].m_MDL.GetMDL() != MDLHANDLE_INVALID )
-		{
-			m_aMergeMDLs[k].m_MDL.m_flTime = flTime;
-		}
+		m_RootMDL.m_MDL.m_flTime = GetAutoPlayTime();
 	}
 }
-
 
 //-----------------------------------------------------------------------------
 // input
@@ -618,4 +543,78 @@ void CMDLPanel::OnMouseDoublePressed( vgui::MouseCode code )
 	LookAt( vecCenter, flRadius );
 
 	BaseClass::OnMouseDoublePressed( code );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: 
+//-----------------------------------------------------------------------------
+void CMDLPanel::SetMergeMDL( MDLHandle_t handle, void *pProxyData )
+{
+	// Verify that we have a root model to merge to.
+	if ( m_RootMDL.m_MDL.GetMDL() == MDLHANDLE_INVALID )
+		return;
+
+	int iIndex = m_aMergeMDLs.AddToTail();
+	if ( !m_aMergeMDLs.IsValidIndex( iIndex ) )
+		return;
+
+	m_aMergeMDLs[iIndex].m_MDL.SetMDL( handle );
+	m_aMergeMDLs[iIndex].m_MDL.m_pProxyData = pProxyData;
+	SetIdentityMatrix( m_aMergeMDLs[iIndex].m_MDLToWorld );
+
+	// Need to invalidate the layout so the panel will adjust is LookAt for the new model.
+	InvalidateLayout();
+}
+
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
+MDLHandle_t CMDLPanel::SetMergeMDL( const char *pMDLName, void *pProxyData )
+{
+	MDLHandle_t hMDL = pMDLName ? vgui::MDLCache()->FindMDL( pMDLName ) : MDLHANDLE_INVALID;
+	if ( vgui::MDLCache()->IsErrorModel( hMDL ) )
+	{
+		hMDL = MDLHANDLE_INVALID;
+	}
+
+	SetMergeMDL( hMDL, pProxyData );
+	return hMDL;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: 
+//-----------------------------------------------------------------------------
+int CMDLPanel::GetMergeMDLIndex( MDLHandle_t handle )
+{
+	int nMergeCount = m_aMergeMDLs.Count();
+	for ( int iMerge = 0; iMerge < nMergeCount; ++iMerge )
+	{
+		if ( m_aMergeMDLs[iMerge].m_MDL.GetMDL() == handle )
+			return iMerge;
+	}
+
+	return -1;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: 
+//-----------------------------------------------------------------------------
+CMDL *CMDLPanel::GetMergeMDL( MDLHandle_t handle )
+{
+	int nMergeCount = m_aMergeMDLs.Count();
+	for ( int iMerge = 0; iMerge < nMergeCount; ++iMerge )
+	{
+		if ( m_aMergeMDLs[iMerge].m_MDL.GetMDL() == handle )
+			return (&m_aMergeMDLs[iMerge].m_MDL);
+	}
+
+	return NULL;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: 
+//-----------------------------------------------------------------------------
+void CMDLPanel::ClearMergeMDLs( void )
+{
+	m_aMergeMDLs.Purge();
 }

@@ -144,6 +144,7 @@ inline void GlobalEntity_RemoveFlags( const char *pGlobalName, int flags )
 	GlobalEntity_RemoveFlags( GlobalEntity_GetIndex( pGlobalName ), flags );
 }
 
+
 inline GLOBALESTATE GlobalEntity_GetStateByIndex( int iIndex )
 {
 	return GlobalEntity_GetState( iIndex );

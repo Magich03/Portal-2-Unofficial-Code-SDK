@@ -37,7 +37,7 @@ enum DrawFlags_t
 	DF_RENDER_ABOVEWATER	= 0x20,
 	DF_RENDER_WATER			= 0x40,
 
-	DF_UNUSED1				= 0x100,
+	DF_RENDER_PSEUDO_TRANSLUCENT_WATER = 0x100, // Pseudo-translucent water is water that renders after all opaques but before all transparents, writes to depth, and uses alpha blending
 	DF_WATERHEIGHT			= 0x200,
 	DF_UNUSED2				= 0x400,
 	DF_DRAWSKYBOX			= 0x800,
@@ -56,7 +56,7 @@ enum DrawFlags_t
 	DF_DRAW_SIMPLE_WORLD_MODEL = 0x80000,	// Draw a singe studio model for the world to save CPU.
 
 	DF_SHADOW_DEPTH_MAP		= 0x100000,	// Currently rendering a shadow depth map
-
+	
 	DF_FAST_ENTITY_RENDERING = 0x200000, // Used with DF_DRAW_ENTITIES to only render marked entities into the water reflection buffer for "fast reflections"
 	DF_DRAW_SIMPLE_WORLD_MODEL_WATER = 0x400000,	// Draw a singe studio model for the world to save CPU.
 };
@@ -129,15 +129,12 @@ public:
 	virtual void		WriteSaveGameScreenshot( const char *pFilename ) = 0;
 	virtual void		WriteSaveGameScreenshotOfSize( const char *pFilename, int width, int height ) = 0;
 
-	// Draws another rendering over the top of the screen
-	virtual void		QueueOverlayRenderView( const CViewSetup &view, int nClearFlags, int whatToDraw ) = 0;
-
 	// Returns znear and zfar
 	virtual float		GetZNear() = 0;
 	virtual float		GetZFar() = 0;
 
+	// Returns the min/max fade distances, and distance scale
 	virtual void		GetScreenFadeDistances( float *pMin, float *pMax, float *pScale ) = 0;
-	virtual bool		AllowScreenspaceFade( void ) = 0;
 
 	virtual C_BaseEntity *GetCurrentlyDrawingEntity() = 0;
 	virtual void		SetCurrentlyDrawingEntity( C_BaseEntity *pEnt ) = 0;
@@ -150,7 +147,5 @@ public:
 };
 
 extern IViewRender *view;
-
-extern IViewRender *GetViewRenderInstance();
 
 #endif // IVIEWRENDER_H

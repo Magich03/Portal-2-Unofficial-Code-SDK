@@ -6,17 +6,19 @@
 //=============================================================================//
 
 #include "vcontrolslistpanel.h"
-#include "GameUI_Interface.h"
-#include "EngineInterface.h"
+#include "gameui_interface.h"
+#include "engineinterface.h"
 
-#include <vgui/IInput.h>
-#include <vgui/IScheme.h>
-#include <vgui/ISurface.h>
-#include <vgui/IVGui.h>
-#include <vgui/Cursor.h>
-#include <KeyValues.h>
-#include "vgui_controls/Label.h"
+#include <vgui/iinput.h>
+#include <vgui/ischeme.h>
+#include <vgui/isurface.h>
+#include <vgui/ivgui.h>
+#include <vgui/cursor.h>
+#include <keyvalues.h>
+#include "vgui_controls/label.h"
 #include "vgui_controls/scrollbar.h"
+#include "inputsystem/iinputsystem.h"
+#include "vgui/iinput.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include <tier0/memdbgon.h>
@@ -243,6 +245,11 @@ void VControlsListPanel::ApplySchemeSettings(IScheme *pScheme )
 	if ( IsPC() )
 	{
 		m_hSymbolFont = pScheme->GetFont( "MarlettLarge", true );
+
+		if ( g_pInputSystem->IsSteamControllerActive() )
+		{
+			m_hButtonFont = pScheme->GetFont( "GameUIButtonsSteamControllerMini", true );
+		}
 	}
 
 	m_SelectedTextColor = GetSchemeColor( "SectionedListPanel.SelectedTextColor", pScheme );
@@ -365,6 +372,7 @@ void VControlsListPanel::OnKeyCodePressed( vgui::KeyCode code )
 	switch( basecode )
 	{
 		case KEY_XBUTTON_UP:
+		case STEAMCONTROLLER_DPAD_UP:
 			{
 				int nItemId = GetSelectedItem();
 				if ( nItemId != -1 && nItemId <= 1 )
@@ -381,6 +389,7 @@ void VControlsListPanel::OnKeyCodePressed( vgui::KeyCode code )
 			return;
 
 		case KEY_XBUTTON_DOWN:
+		case STEAMCONTROLLER_DPAD_DOWN:
 			MoveSelectionDown();
 			return;
 	}
@@ -392,41 +401,41 @@ void VControlsListPanel::PerformLayout()
 {
 	BaseClass::PerformLayout();
 
-	// Console only
-#ifdef _GAMECONSOLE
-	int wide, tall;
-	m_pLblDownArrow->GetContentSize( wide, tall );
-	m_pLblDownArrow->SetSize( wide, tall );
+	if ( IsGameConsole() )
+	{
+		int wide, tall;
+		m_pLblDownArrow->GetContentSize( wide, tall );
+		m_pLblDownArrow->SetSize( wide, tall );
 
-	m_pLblUpArrow->GetContentSize( wide, tall );
-	m_pLblUpArrow->SetSize( wide, tall );
+		m_pLblUpArrow->GetContentSize( wide, tall );
+		m_pLblUpArrow->SetSize( wide, tall );
 
-	int xPos = GetWide() - wide - m_nScrollArrowInset;
-	int yPos = 0;
-	m_pLblUpArrow->SetPos( xPos, yPos );
-	m_pLblUpArrow->SetAlpha( 100 );
+		int xPos = GetWide() - wide - m_nScrollArrowInset;
+		int yPos = 0;
+		m_pLblUpArrow->SetPos( xPos, yPos );
+		m_pLblUpArrow->SetAlpha( 100 );
 
-	yPos = GetTall() - m_pLblDownArrow->GetTall();
-	m_pLblDownArrow->SetPos( xPos, yPos );	
-	m_pLblDownArrow->SetAlpha( 100 );
+		yPos = GetTall() - m_pLblDownArrow->GetTall();
+		m_pLblDownArrow->SetPos( xPos, yPos );	
+		m_pLblDownArrow->SetAlpha( 100 );
 		
-	int x, y;
-	if ( GetItemBounds( GetItemIDFromRow( 0 ), x, y, wide, tall ) )
-	{
-		if ( y < 0 )
+		int x, y;
+		if ( GetItemBounds( GetItemIDFromRow( 0 ), x, y, wide, tall ) )
 		{
-			m_pLblUpArrow->SetAlpha( 255 );
+			if ( y < 0 )
+			{
+				m_pLblUpArrow->SetAlpha( 255 );
+			}
 		}
-	}
 
-	if ( GetItemBounds( GetItemIDFromRow( GetItemCount() - 1 ), x, y, wide, tall ) )
-	{
-		if ( y + tall > GetTall() )
+		if ( GetItemBounds( GetItemIDFromRow( GetItemCount() - 1 ), x, y, wide, tall ) )
 		{
-			m_pLblDownArrow->SetAlpha( 255 );
+			if ( y + tall > GetTall() )
+			{
+				m_pLblDownArrow->SetAlpha( 255 );
+			}
 		}
 	}
-#endif
 }
 
 void VControlsListPanel::ResetToTop()

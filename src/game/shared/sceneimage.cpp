@@ -8,14 +8,14 @@
 #include "sceneimage.h"
 #include "choreoscene.h"
 #include "iscenetokenprocessor.h"
-#include "scenefilecache/SceneImageFile.h"
+#include "scenefilecache/sceneimagefile.h"
 
 #include "lzma/lzma.h"
 
 #include "tier1/utlbuffer.h"
-#include "tier1/UtlStringMap.h"
+#include "tier1/utlstringmap.h"
 #include "tier1/utlvector.h"
-#include "tier1/UtlSortVector.h"
+#include "tier1/utlsortvector.h"
 
 #include "scriplib.h"
 #include "cmdlib.h"
@@ -80,6 +80,11 @@ public:
 		return ::TokenAvailable() ? true : false;
 	}
 
+	void SetFilename( const char *pFilename )
+	{
+		m_Filename = pFilename;
+	}
+
 	void Error( const char *fmt, ... )
 	{
 		char string[2048];
@@ -88,9 +93,12 @@ public:
 		Q_vsnprintf( string, sizeof(string), fmt, argptr );
 		va_end( argptr );
 
-		Warning( "%s", string );
+		Warning( "%s: %s", m_Filename.Get(), string );
 		Assert( 0 );
 	}
+
+private:
+	CUtlString	m_Filename;
 };
 static CSceneTokenProcessor g_SceneTokenProcessor;
 ISceneTokenProcessor *tokenprocessor = &g_SceneTokenProcessor;
@@ -180,7 +188,8 @@ public:
 	{
 		for ( int i = 0; i < m_StringMap.GetNumStrings(); i++ )
 		{
-			const char *pString = m_StringMap.String( i );
+			const char *pString;
+			pString = m_StringMap.String( i );
 			Msg( "%s\n", pString );
 		}
 	}
@@ -225,6 +234,10 @@ void FindSoundsInEvent( CChoreoEvent *pEvent, CUtlVector< short >& soundList )
 	}
 }
 
+static void ChoreScene_MsgDummy( const char *fmt, ... )
+{
+}
+
 bool UpdateTargetFile_VCD( SceneFile_t *pEntry, const char *pSourceName, const char *pTargetName, bool bWriteToZip, bool bLittleEndian )
 {
 	pEntry->crcFileName = (CRC32_t)0u;
@@ -243,7 +256,13 @@ bool UpdateTargetFile_VCD( SceneFile_t *pEntry, const char *pSourceName, const c
 
 	ParseFromMemory( (char *)sourceBuf.Base(), sourceBuf.TellPut() );
 
-	CChoreoScene *pChoreoScene = ChoreoLoadScene( pSourceName, NULL, &g_SceneTokenProcessor, Msg );
+	g_SceneTokenProcessor.SetFilename( pSourceName );
+
+	void (*pfnMsgLoad)( const char *fmt, ... ) = ChoreScene_MsgDummy;
+#ifndef DBGFLAG_STRINGS_STRIP
+	pfnMsgLoad = Msg;
+#endif
+	CChoreoScene *pChoreoScene = ChoreoLoadScene( pSourceName, NULL, &g_SceneTokenProcessor, pfnMsgLoad );
 	if ( !pChoreoScene )
 	{
 		return false;
@@ -327,13 +346,13 @@ bool CSceneImage::CreateSceneImageFile( CUtlBuffer &targetBuffer, char const *pc
 	char *pPath = strtok( searchPaths, ";" );
 	while ( pPath )
 	{
-		int currentCount = vcdFileList.Count();
-
+		int currentCount;
 		char szPath[MAX_PATH];
 		V_ComposeFileName( pPath, "scenes/*.vcd", szPath, sizeof( szPath ) );
 
 		scriptlib->FindFiles( szPath, true, vcdFileList );
 
+		currentCount = vcdFileList.Count();
 		Msg( "Scenes: Searching '%s' - Found %d scenes.\n", szPath, vcdFileList.Count() - currentCount );
 
 		pPath = strtok( NULL, ";" );

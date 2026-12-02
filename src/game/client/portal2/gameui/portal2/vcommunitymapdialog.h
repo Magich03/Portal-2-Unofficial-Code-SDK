@@ -10,7 +10,7 @@
 
 #include "basemodui.h"
 #include "filesystem.h"
-#include "VGenericPanelList.h"
+#include "vgenericpanellist.h"
 #include "gameui/portal2/vdialoglistbutton.h"
 #include "vhybridbutton.h"
 
@@ -261,7 +261,7 @@ public:
 	void RequestOverwriteSaveGame( int nSaveGameIndex );
 	void ConfirmOverwriteSaveGame( void );
 
-	void ScreenshotLoaded( const FileAsyncRequest_t &asyncRequest, int numReadBytes, FSAsyncStatus_t err );
+	void ScreenshotLoaded( CUtlBuffer& srcBuf, FSAsyncStatus_t err );
 	void LoadSaveGameFromContainer( const char *pMapName, const char *pFilename );
 
 	bool IsInputEnabled() { return m_bInputEnabled; }

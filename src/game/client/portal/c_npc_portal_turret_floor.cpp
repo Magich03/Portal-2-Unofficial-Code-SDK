@@ -1,4 +1,4 @@
-//========= Copyright Valve Corporation, All rights reserved. ============//
+//========= Copyright (c) 1996-2005, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: 
 //
@@ -8,9 +8,15 @@
 #include "cbase.h"
 #include "c_ai_basenpc.h"
 #include "beam_shared.h"
-#include "prop_portal_shared.h"
-#include "player_pickup.h"
 #include "c_npc_portal_turret_floor.h"
+#include "portal_grabcontroller_shared.h"
+#include "c_portal_player.h"
+
+#define FLOOR_TURRET_PORTAL_EYE_ATTACHMENT 1
+#define FLOOR_TURRET_PORTAL_LASER_ATTACHMENT 2
+#define FLOOR_TURRET_PORTAL_LASER_RANGE 8192
+
+#define FLOOR_TURRET_PORTAL_END_POINT_PULSE_SCALE 4.0f
 
 
 IMPLEMENT_CLIENTCLASS_DT( C_NPC_Portal_FloorTurret, DT_NPC_Portal_FloorTurret, CNPC_Portal_FloorTurret )
@@ -22,33 +28,35 @@ IMPLEMENT_CLIENTCLASS_DT( C_NPC_Portal_FloorTurret, DT_NPC_Portal_FloorTurret, C
 
 END_RECV_TABLE()
 
-LINK_ENTITY_TO_CLASS( npc_portal_turret_floor, C_NPC_Portal_FloorTurret )
-
+C_NPC_Portal_FloorTurret::C_NPC_Portal_FloorTurret()
+#ifdef PORTAL2
+	: BaseClass( DAMAGED_TURRET )
+#endif
+{
+}
 
 C_NPC_Portal_FloorTurret::~C_NPC_Portal_FloorTurret( void )
 {
-	LaserOff();
 }
 
 
 void C_NPC_Portal_FloorTurret::Spawn( void )
 {
-	C_Beam *pBeam;
-
 	SetThink( &C_NPC_Portal_FloorTurret::ClientThink );
 	SetNextClientThink( CLIENT_THINK_ALWAYS );
 
-	pBeam = C_Beam::BeamCreate("effects/redlaser1.vmt", 0.2);
-	pBeam->SetRenderColor(255, 32, 32);
-	SetRenderAlpha(255);
-	pBeam->GetNoise();
-	pBeam->GetWidth();
-	pBeam->SetEndWidth(0.75f);
-	pBeam->GetScrollRate();
-	pBeam->GetFadeLength();
-	pBeam->SetHaloScale(4.0f);
-	pBeam->SetBeamFlag(FBEAM_REVERSED);
-	m_beamHelper.Init(pBeam);
+	CBeam* pBeamTemplate = CBeam::BeamCreate( "effects/redlaser1.vmt", 0.2 );
+	pBeamTemplate->SetColor( 255, 32, 32 );
+	pBeamTemplate->SetBrightness( 255 );
+	pBeamTemplate->SetNoise( 0 );
+	pBeamTemplate->SetWidth( 0.f );	// On low end TVs these lasers are very hard to see at a distance
+	pBeamTemplate->SetEndWidth( IsGameConsole() ? ( 1.5f ) : ( 0.75f ) );
+	pBeamTemplate->SetScrollRate( 0 );
+	pBeamTemplate->SetFadeLength( 0 );
+	pBeamTemplate->SetHaloScale( 4.0f );
+	pBeamTemplate->SetBeamFlag( FBEAM_REVERSED );
+
+	m_beamHelper.Init( pBeamTemplate );
 
 	m_fPulseOffset = RandomFloat( 0.0f, 2.0f * M_PI );
 
@@ -74,16 +82,16 @@ void C_NPC_Portal_FloorTurret::ClientThink( void )
 
 void C_NPC_Portal_FloorTurret::LaserOff( void )
 {
+	RANDOM_CEG_TEST_SECRET();
+
 	m_beamHelper.TurnOff();
 }
 
 void C_NPC_Portal_FloorTurret::LaserOn( void )
 {
-	C_Beam* pLastBeam;
-
 	if ( !IsBoneAccessAllowed() )
 	{
-		LaserOff();
+		m_beamHelper.TurnOff();
 		return;
 	}
 
@@ -98,45 +106,64 @@ void C_NPC_Portal_FloorTurret::LaserOn( void )
 	Vector vecMuzzleDir;
 	AngleVectors( angEyeDir, &vecMuzzleDir );
 
-	if ((vecMuzzleDir.x - m_vLastMuzzleDir.x) > 0.001f
-		|| (vecMuzzleDir.y - m_vLastMuzzleDir.y) > 0.001f
-		|| (vecMuzzleDir.z - m_vLastMuzzleDir.z) > 0.001f
-		|| (vecMuzzle.x - m_vLastMuzzle.x) > 0.001f
-		|| (vecMuzzle.y - m_vLastMuzzle.y) > 0.001f
-		|| (vecMuzzle.z - m_vLastMuzzle.z) > 0.001f
-		|| gpGlobals->curtime > this->m_flNextBeamUpdate)
+	// PERF: Updating the beams per-frame is costly when we have lots of turrets.
+	// Only update the beams once in a while-- unless the muzzle pos/dir move
+	if ( ( VectorsAreEqual( vecMuzzleDir, m_vLastMuzzleDir, 1e-3) == false || VectorsAreEqual( vecMuzzle, m_vLastMuzzle, 1e-3) == false ) || 
+		   gpGlobals->curtime > m_flNextBeamUpdate )
 	{
-		UpdateBeam(vecMuzzle, vecMuzzleDir);
-		m_flNextBeamUpdate = gpGlobals->curtime + 0.2;
+		UpdateBeam( vecMuzzle, vecMuzzleDir );
+		RANDOM_CEG_TEST_SECRET();
+		m_flNextBeamUpdate = gpGlobals->curtime + 0.2f;
 	}
-	if (m_beamHelper.GetLastBeam())
+
+	// The beam is backwards, sort of. The endpoint is the sniper. This is
+	// so that the beam can be tapered to very thin where it emits from the turret.
+	if ( m_beamHelper.GetLastBeam() )
 	{
-		pLastBeam = m_beamHelper.GetLastBeam();
-		pLastBeam->SetHaloScale(LaserEndPointSize());
-		pLastBeam->SetHaloTexture(m_sLaserHaloSprite);
+		m_beamHelper.GetLastBeam()->SetHaloScale( LaserEndPointSize() );
+		m_beamHelper.GetLastBeam()->SetHaloTexture( m_sLaserHaloSprite );
 	}
+}
+
+void C_NPC_Portal_FloorTurret::UpdateBeam( const Vector &vecMuzzle, const Vector &vecMuzzleDir )
+{
+	CTraceFilterSkipClassname traceFilter( this, "prop_energy_ball", COLLISION_GROUP_NONE );
+
+	m_beamHelper.UpdatePoints( vecMuzzle, vecMuzzle + FLOOR_TURRET_PORTAL_LASER_RANGE * vecMuzzleDir, MASK_SHOT, &traceFilter );
+
+	m_vLastMuzzle = vecMuzzle;
+	m_vLastMuzzleDir = vecMuzzleDir;
 }
 
 float C_NPC_Portal_FloorTurret::LaserEndPointSize( void )
 {
-	return ( ( MAX( 0.0f, sinf( gpGlobals->curtime * M_PI + m_fPulseOffset ) ) ) * FLOOR_TURRET_PORTAL_END_POINT_PULSE_SCALE + 3.0f ) * ( IsX360() ? ( 3.0f ) : ( 1.5f ) );
+	return ( ( MAX( 0.0f, sinf( gpGlobals->curtime * M_PI + m_fPulseOffset ) ) ) * FLOOR_TURRET_PORTAL_END_POINT_PULSE_SCALE + 3.0f ) * ( IsGameConsole() ? ( 3.0f ) : ( 1.5f ) );
 }
 
-bool C_NPC_Portal_FloorTurret::ShouldPredict()
+
+bool C_NPC_Portal_FloorTurret::ShouldPredict( void )
 {
-	C_BasePlayer* pPredOwner = GetPlayerHoldingEntity(this);
+	C_BasePlayer *pPredOwner = GetPlayerHoldingEntity( this );
 	return (pPredOwner && pPredOwner->IsLocalPlayer()) ? true : BaseClass::ShouldPredict();
 }
 
-void C_NPC_Portal_FloorTurret::UpdateBeam(Vector& vecMuzzle, Vector& vecMuzzleDir)
+C_BasePlayer *C_NPC_Portal_FloorTurret::GetPredictionOwner( void )
 {
-	trace_t tr;
-	Vector vEndPoint;
+	return GetPlayerHoldingEntity( this );
+}
 
-	CTraceFilterSkipClassname traceFilter(this, "prop_energy_ball", COLLISION_GROUP_NONE);
-	
-	vEndPoint = vecMuzzle + vecMuzzleDir * 8192.0f;
-	m_beamHelper.UpdatePoints(vecMuzzle, vEndPoint, MASK_SHOT, &traceFilter, &tr);
-	m_vLastMuzzle = vecMuzzle;
-	m_vLastMuzzleDir = vecMuzzleDir;
+const Vector& C_NPC_Portal_FloorTurret::GetRenderOrigin( void )
+{
+	if( GetPredictable() )
+	{
+		C_Portal_Player *pPlayer = (C_Portal_Player *)GetPlayerHoldingEntity( this );
+		if( pPlayer && pPlayer->GetGrabController().GetAttached() == this )
+		{
+			//predicted grab controllers will almost never get the prediction correct. Which nukes our interpolation histories, resulting in jittery movement
+			//workaround this by using the nuke-safe interpolation history directly in the grab controller
+			return pPlayer->GetGrabController().GetHeldObjectRenderOrigin();
+		}
+	}
+
+	return BaseClass::GetRenderOrigin();
 }

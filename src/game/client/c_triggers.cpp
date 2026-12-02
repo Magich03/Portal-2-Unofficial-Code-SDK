@@ -56,6 +56,7 @@ C_TriggerPlayerMovement::~C_TriggerPlayerMovement()
 {
 	g_TriggerPlayerMovementList.Remove( this );
 }
+
 //-----------------------------------------------------------------------------
 // Little enumeration class used to try touching all triggers
 //-----------------------------------------------------------------------------
@@ -66,7 +67,7 @@ public:
 	CFastTouchTriggers( C_BaseEntity *pEnt, T *pTriggers ) : m_pEnt( pEnt ), m_pTriggers( pTriggers )
 	{
 		m_pCollide = pEnt->GetCollideable();
-		m_nRequiredTriggerFlags = 0;//m_pCollide->GetRequiredTriggerFlags(); // TEMPORARY
+		m_nRequiredTriggerFlags = m_pCollide->GetRequiredTriggerFlags();
 		Assert( m_pCollide );
 
 		Vector vecMins, vecMaxs;
@@ -91,13 +92,12 @@ public:
 		}
 	}
 
-	FORCEINLINE void Check( T *pEntity, bool bIgnoreTriggerSolidFlags )
+	FORCEINLINE void Check( T *pEntity )
 	{
 		// Hmmm.. everything in this list should be a trigger....
 		ICollideable *pTriggerCollideable = pEntity->GetCollideable();
 		int nTriggerSolidFlags = pTriggerCollideable->GetSolidFlags();
-		if ( !bIgnoreTriggerSolidFlags
-			&& m_nRequiredTriggerFlags && ( nTriggerSolidFlags & m_nRequiredTriggerFlags ) == m_nRequiredTriggerFlags )
+		if ( m_nRequiredTriggerFlags && ( nTriggerSolidFlags & m_nRequiredTriggerFlags ) == m_nRequiredTriggerFlags )
 			return;
 
 		if ( nTriggerSolidFlags & FSOLID_USE_TRIGGER_BOUNDS )
@@ -123,13 +123,13 @@ public:
 		m_pEnt->PhysicsMarkEntitiesAsTouching( pEntity, tr );
 	}
 
-	FORCEINLINE void Run( bool bIgnoreTriggerSolidFlags = false )
+	FORCEINLINE void Run()
 	{
 		for ( T *trigger = m_pTriggers; trigger ; trigger = trigger->m_pNext )
 		{
 			if ( trigger->IsDormant() )
 				continue;
-			Check( trigger, bIgnoreTriggerSolidFlags );
+			Check( trigger );
 		}
 	}
 
@@ -157,7 +157,7 @@ void C_TriggerPlayerMovement::UpdatePartitionListEntry()
 		return;
 	}
 
-	::partition->RemoveAndInsert( 
+	partition->RemoveAndInsert( 
 		PARTITION_CLIENT_SOLID_EDICTS | PARTITION_CLIENT_RESPONSIVE_EDICTS | PARTITION_CLIENT_NON_STATIC_EDICTS,  // remove
 		PARTITION_CLIENT_TRIGGER_ENTITIES,  // add
 		CollisionProp()->GetPartitionHandle() );
@@ -213,122 +213,5 @@ void C_TriggerPlayerMovement::EndTouch( C_BaseEntity *pOther )
 IMPLEMENT_CLIENTCLASS_DT( C_BaseVPhysicsTrigger, DT_BaseVPhysicsTrigger, CBaseVPhysicsTrigger )
 	//RecvPropBool	( RECVINFO( m_bDisabled ) )
 END_RECV_TABLE()
-
-
-//////////////////////////////////////////////////////////////////////////
-//
-// Sound operator trigger
-//
-
-class C_TriggerSoundOperator : public C_BaseTrigger
-{
-public:
-	DECLARE_CLASS( C_TriggerSoundOperator, C_BaseTrigger );
-	DECLARE_CLIENTCLASS();
-
-	C_TriggerSoundOperator();
-	~C_TriggerSoundOperator();
-
-	void StartTouch( C_BaseEntity *pOther );
-	void EndTouch( C_BaseEntity *pOther );
-
-protected:
-	virtual void UpdatePartitionListEntry();
-
-	int m_nSoundOperator;
-	void UpdateSosVar( bool bTouchingNow );
-
-public:
-	C_TriggerSoundOperator	*m_pNext;
-};
-
-IMPLEMENT_CLIENTCLASS_DT( C_TriggerSoundOperator, DT_TriggerSoundOperator, CTriggerSoundOperator )
-	RecvPropInt( RECVINFO( m_nSoundOperator ) ),
-END_RECV_TABLE()
-
-C_EntityClassList< C_TriggerSoundOperator > g_TriggerSoundOperators;
-template<> C_TriggerSoundOperator *C_EntityClassList<C_TriggerSoundOperator>::m_pClassList = NULL;
-
-C_TriggerSoundOperator::C_TriggerSoundOperator()
-{
-	g_TriggerSoundOperators.Insert( this );
-	m_nSoundOperator = 0;
-}
-
-C_TriggerSoundOperator::~C_TriggerSoundOperator()
-{
-	g_TriggerSoundOperators.Remove( this );
-}
-
-
-static char const * g_szTriggerSoundOperatorVariables[] = {
-	"sosVarCustomVolume1",
-	"sosVarCustomVolume2"
-};
-static bool g_bTriggerSoundOperatorVariablesSet[ Q_ARRAYSIZE( g_szTriggerSoundOperatorVariables ) ] = {
-};
-
-void TouchTriggerSoundOperator( C_BaseEntity *pEntity )
-{
-	CFastTouchTriggers< C_TriggerSoundOperator > helper( pEntity, g_TriggerSoundOperators.m_pClassList );
-	helper.Run( true );
-}
-
-void UntouchAllTriggerSoundOperator( C_BaseEntity *pEntity )
-{
-	for ( int j = 0; j < Q_ARRAYSIZE( g_szTriggerSoundOperatorVariables ); ++ j )
-	{
-		if ( g_bTriggerSoundOperatorVariablesSet[ j ] )
-		{
-			g_bTriggerSoundOperatorVariablesSet[ j ] = false;
-			//engine->SOSSetOpvarFloat( g_szTriggerSoundOperatorVariables[ j ], 0.0f );
-		}
-	}
-}
-
-
-void C_TriggerSoundOperator::UpdatePartitionListEntry()
-{
-	if ( !m_bClientSidePredicted )
-	{
-		BaseClass::UpdatePartitionListEntry();
-		return;
-	}
-
-	::partition->RemoveAndInsert(
-		PARTITION_CLIENT_SOLID_EDICTS | PARTITION_CLIENT_RESPONSIVE_EDICTS | PARTITION_CLIENT_NON_STATIC_EDICTS,  // remove
-		PARTITION_CLIENT_TRIGGER_ENTITIES,  // add
-		CollisionProp()->GetPartitionHandle() );
-}
-
-void C_TriggerSoundOperator::StartTouch( C_BaseEntity *pOther )
-{
-	C_BasePlayer *pLocalPlayer = C_BasePlayer::GetLocalPlayer();
-	if ( !pLocalPlayer || ( pOther != pLocalPlayer ) )
-		return;
-
-	UpdateSosVar( true );
-}
-
-void C_TriggerSoundOperator::EndTouch( C_BaseEntity *pOther )
-{
-	C_BasePlayer *pLocalPlayer = C_BasePlayer::GetLocalPlayer();
-	if ( !pLocalPlayer || ( pOther != pLocalPlayer ) )
-		return;
-
-	UpdateSosVar( false );
-}
-
-void C_TriggerSoundOperator::UpdateSosVar( bool bTouchingNow )
-{
-	int nVar = 0;
-	if ( ( m_nSoundOperator >= 0 )
-		&& ( m_nSoundOperator < Q_ARRAYSIZE( g_szTriggerSoundOperatorVariables ) ) )
-		nVar = m_nSoundOperator;
-	//char const *szVar = g_szTriggerSoundOperatorVariables[ nVar ];
-	g_bTriggerSoundOperatorVariablesSet[ nVar ] = bTouchingNow;
-	//engine->SOSSetOpvarFloat( szVar, bTouchingNow ? 1.0f : 0.0f );
-}
-
 
 

@@ -9,7 +9,7 @@
 #include "client.h"
 #include "decals.h"
 #include "editor_sendcommand.h"
-#include "EnvMessage.h"
+#include "envmessage.h"
 #include "player.h"
 #include "gamerules.h"
 #include "teamplay_gamerules.h"
@@ -26,18 +26,21 @@
 #include "world.h"
 #include "mempool.h"
 #include "igamesystem.h"
-#include "engine/IEngineSound.h"
+#include "engine/ienginesound.h"
 #include "globals.h"
-#include "engine/IStaticPropMgr.h"
+#include "engine/istaticpropmgr.h"
 #include "particle_parse.h"
 #include "globalstate.h"
 #include "cvisibilitymonitor.h"
 #include "model_types.h"
 #include "vscript/ivscript.h"
 #include "vscript_server.h"
+#if defined( TERROR )
+#include "music.h"
+#endif
 
 #ifdef PORTAL2
-#include "paint/paint_stream_manager.h"
+#include "paint_stream_manager.h"
 #endif
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -64,6 +67,7 @@ class CInfoGameEventProxy : public CPointEntity
 private:
 	string_t	m_iszEventName;
 	float		m_flRange;
+	bool		m_bDisabled;
 
 public:
 	DECLARE_CLASS( CInfoGameEventProxy, CPointEntity );
@@ -72,7 +76,11 @@ public:
 	int UpdateTransmitState();
 	void InputGenerateGameEvent( inputdata_t &inputdata );
 
+	void InputEnable( inputdata_t &inputdata ) { m_bDisabled = false; }
+	void InputDisable( inputdata_t &inputdata ) { m_bDisabled = true; }
+
 	static bool GameEventProxyCallback( CBaseEntity *pProxy, CBasePlayer *pViewingPlayer );
+	static bool GameEventProxyEvaluator( CBaseEntity *pProxy, CBasePlayer *pViewingPlayer );
 
 	DECLARE_DATADESC();
 };
@@ -83,11 +91,9 @@ void CInfoGameEventProxy::Spawn()
 {
 	BaseClass::Spawn();
 
-	m_flRange *= 12.0f; // Convert feet to inches
-
 	if( GetSpawnFlags() & SF_GAME_EVENT_PROXY_AUTO_VISIBILITY )
 	{
-		VisibilityMonitor_AddEntity( this, m_flRange, &CInfoGameEventProxy::GameEventProxyCallback, NULL );
+		VisibilityMonitor_AddEntity( this, m_flRange, &CInfoGameEventProxy::GameEventProxyCallback, &CInfoGameEventProxy::GameEventProxyEvaluator );
 	}
 
 }
@@ -123,7 +129,7 @@ void CInfoGameEventProxy::InputGenerateGameEvent( inputdata_t &inputdata )
 //---------------------------------------------------------
 bool CInfoGameEventProxy::GameEventProxyCallback( CBaseEntity *pProxy, CBasePlayer *pViewingPlayer )
 {
-	CInfoGameEventProxy *pProxyPtr = dynamic_cast <CInfoGameEventProxy *>(pProxy);
+	CInfoGameEventProxy *pProxyPtr = assert_cast <CInfoGameEventProxy *>(pProxy);
 
 	if( !pProxyPtr )
 		return true;
@@ -139,13 +145,26 @@ bool CInfoGameEventProxy::GameEventProxyCallback( CBaseEntity *pProxy, CBasePlay
 	return false;
 }
 
+bool CInfoGameEventProxy::GameEventProxyEvaluator( CBaseEntity *pProxy, CBasePlayer *pViewingPlayer )
+{
+	CInfoGameEventProxy *pProxyPtr = assert_cast <CInfoGameEventProxy *>(pProxy);
+
+	if( !pProxyPtr )
+		return false;
+
+	return !pProxyPtr->m_bDisabled;
+}
+
 
 LINK_ENTITY_TO_CLASS( info_game_event_proxy, CInfoGameEventProxy );
 
 BEGIN_DATADESC( CInfoGameEventProxy )
 	DEFINE_KEYFIELD( m_iszEventName, FIELD_STRING, "event_name" ),
 	DEFINE_KEYFIELD( m_flRange, FIELD_FLOAT, "range" ),
-	DEFINE_INPUTFUNC( FIELD_STRING, "GenerateGameEvent", InputGenerateGameEvent ),
+	DEFINE_KEYFIELD( m_bDisabled, FIELD_BOOLEAN, "StartDisabled" ),
+	DEFINE_INPUTFUNC( FIELD_VOID, "GenerateGameEvent", InputGenerateGameEvent ),
+	DEFINE_INPUTFUNC( FIELD_VOID, "Enable", InputEnable ),
+	DEFINE_INPUTFUNC( FIELD_VOID, "Disable", InputDisable ),
 END_DATADESC()
 #endif
 
@@ -517,11 +536,10 @@ BEGIN_DATADESC( CWorld )
 	DEFINE_KEYFIELD( m_bDisplayTitle,	FIELD_BOOLEAN, "gametitle" ),
 	DEFINE_FIELD( m_WorldMins, FIELD_VECTOR ),
 	DEFINE_FIELD( m_WorldMaxs, FIELD_VECTOR ),
-	DEFINE_FIELD( m_bHasPaintMap, FIELD_BOOLEAN ),
 
 	// DEFINE_FIELD( m_flMaxOccludeeArea,	FIELD_CLASSCHECK_IGNORE ) // do this or else we get a warning about multiply-defined fields	
 	// DEFINE_FIELD( m_flMinOccluderArea,	FIELD_CLASSCHECK_IGNORE ) // do this or else we get a warning about multiply-defined fields	
-#ifdef _X360
+#ifdef _GAMECONSOLE
 	DEFINE_KEYFIELD( m_flMaxOccludeeArea, FIELD_FLOAT, "maxoccludeearea_x360" ),
 	DEFINE_KEYFIELD( m_flMinOccluderArea, FIELD_FLOAT, "minoccluderarea_x360" ),
 #else
@@ -532,7 +550,7 @@ BEGIN_DATADESC( CWorld )
 	DEFINE_KEYFIELD( m_flMinPropScreenSpaceWidth, FIELD_FLOAT, "minpropscreenwidth" ),
 	DEFINE_KEYFIELD( m_iszDetailSpriteMaterial, FIELD_STRING, "detailmaterial" ),
 	DEFINE_KEYFIELD( m_bColdWorld,		FIELD_BOOLEAN, "coldworld" ),
-	
+
 #ifdef PORTAL2
 	DEFINE_KEYFIELD( m_nMaxBlobCount,	FIELD_INTEGER, "maxblobcount" ),
 #endif
@@ -552,12 +570,10 @@ IMPLEMENT_SERVERCLASS_ST(CWorld, DT_WORLD)
 	SendPropFloat	(SENDINFO(m_flMinPropScreenSpaceWidth), 0, SPROP_NOSCALE ),
 	SendPropStringT (SENDINFO(m_iszDetailSpriteMaterial) ),
 	SendPropInt		(SENDINFO(m_bColdWorld), 1, SPROP_UNSIGNED ),
-	
+
 #ifdef PORTAL2
 	SendPropInt		(SENDINFO(m_nMaxBlobCount), 0, SPROP_UNSIGNED),
 #endif
-	
-	SendPropBool	(SENDINFO(m_bHasPaintMap) ),
 
 END_SEND_TABLE()
 
@@ -610,6 +626,7 @@ bool CWorld::KeyValue( const char *szKeyName, const char *szValue )
 	return true;
 }
 
+
 #ifdef PORTAL2
 int CWorld::Restore( IRestore &restore )
 {
@@ -621,6 +638,7 @@ int CWorld::Restore( IRestore &restore )
 	return 1;
 }
 #endif
+
 
 extern bool		g_fGameOver;
 CWorld *g_WorldEntity = NULL;
@@ -643,7 +661,7 @@ CWorld::CWorld( )
 	m_bColdWorld = false;
 
 	// Set this in the constructor for legacy maps (sjb)
-	m_iTimeOfDay = TIME_MIDNIGHT;
+	m_iTimeOfDay.Set( TIME_MIDNIGHT );
 }
 
 
@@ -710,11 +728,8 @@ void CWorld::Spawn( void )
 
 	g_EventQueue.Init();
 	Precache( );
-	GlobalEntity_Add( "is_console", STRING(gpGlobals->mapname), ( IsConsole() ) ? GLOBAL_ON : GLOBAL_OFF );
-	GlobalEntity_Add( "is_pc", STRING(gpGlobals->mapname), ( !IsConsole() ) ? GLOBAL_ON : GLOBAL_OFF );
-
-	m_bHasPaintMap = engine->HasPaintmap();
-
+	GlobalEntity_Add( "is_console", STRING(gpGlobals->mapname), ( IsGameConsole() ) ? GLOBAL_ON : GLOBAL_OFF );
+	GlobalEntity_Add( "is_pc", STRING(gpGlobals->mapname), ( !IsGameConsole() ) ? GLOBAL_ON : GLOBAL_OFF );
 }
 
 static const char *g_DefaultLightstyles[] =
@@ -792,7 +807,9 @@ void CWorld::Precache( void )
 	Assert( g_pGameRules );
 	g_pGameRules->Init();
 
+#ifndef DOTA_DLL
 	CSoundEnt::InitSoundEnt();
+#endif
 
 	// UNDONE: Make most of these things server systems or precache_registers
 	// =================================================

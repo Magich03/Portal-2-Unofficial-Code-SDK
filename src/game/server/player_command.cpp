@@ -317,8 +317,12 @@ void CPlayerMove::RunCommand ( CBasePlayer *player, CUserCmd *ucmd, IMoveHelper 
 	StartCommand( player, ucmd );
 
 	// Set globals appropriately
-	gpGlobals->curtime		=  player->m_nTickBase * TICK_INTERVAL;
-	gpGlobals->frametime	=  player->m_bGamePaused ? 0 : TICK_INTERVAL;
+	const float serverCurTime = gpGlobals->curtime;
+	const float serverFrameTime = gpGlobals->frametime;
+	const float playerCurTime = player->m_nTickBase * TICK_INTERVAL; 
+	const float playerFrameTime = player->m_bGamePaused ? 0 : TICK_INTERVAL;
+	gpGlobals->curtime		=  playerCurTime;
+	gpGlobals->frametime	=  playerFrameTime;
 
 	// Add and subtract buttons we're forcing on the player
 	ucmd->buttons |= player->m_afButtonForced;
@@ -422,10 +426,16 @@ void CPlayerMove::RunCommand ( CBasePlayer *player, CUserCmd *ucmd, IMoveHelper 
 	// Copy output
 	FinishMove( player, ucmd, g_pMoveData );
 
+	// Restore server time temporarily before processing impacts,
+	// so timestamps are all in the same time space
+	gpGlobals->curtime = serverCurTime;
+	gpGlobals->frametime = serverFrameTime;
 	// Let server invoke any needed impact functions
 	VPROF_SCOPE_BEGIN( "moveHelper->ProcessImpacts" );
 	moveHelper->ProcessImpacts();
 	VPROF_SCOPE_END();
+	gpGlobals->curtime = playerCurTime;
+	gpGlobals->frametime = playerFrameTime;
 
 	RunPostThink( player );
 

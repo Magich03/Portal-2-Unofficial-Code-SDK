@@ -1,4 +1,4 @@
-//========= Copyright Â© 1996-2005, Valve Corporation, All rights reserved. ============//
+//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: 
 //
@@ -63,9 +63,8 @@ public:
 
 	// by default, triggers don't deal with TraceAttack
 	void TraceAttack(CBaseEntity *pAttacker, float flDamage, const Vector &vecDir, trace_t *ptr, int bitsDamageType) {}
-	
-	CNetworkVarForDerived( bool, m_bDisabled );
 
+	CNetworkVarForDerived( bool, m_bDisabled );
 	string_t	m_iFilterName;
 	CHandle<class CBaseFilter>	m_hFilter;
 
@@ -127,9 +126,10 @@ extern CUtlVector< CHandle<CTriggerMultiple> >	g_hWeaponFireTriggers;
 class CBaseVPhysicsTrigger : public CBaseEntity
 {
 	DECLARE_CLASS( CBaseVPhysicsTrigger , CBaseEntity );
+	DECLARE_SERVERCLASS();
+
 public:
 	DECLARE_DATADESC();
-	DECLARE_SERVERCLASS();
 
 	virtual void Spawn();
 	virtual void UpdateOnRemove();
@@ -149,7 +149,7 @@ public:
 	
 
 protected:
-	bool						m_bDisabled;
+	CNetworkVarForDerived( bool, m_bDisabled );
 	string_t					m_iFilterName;
 	CHandle<class CBaseFilter>	m_hFilter;
 };
@@ -239,6 +239,7 @@ private:
 	void (CBaseEntity::*m_pfnCallback)(CBaseEntity *);
 };
 
+
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
@@ -261,7 +262,7 @@ public:
 	void FollowTarget( void );
 	void ReturnToEyes( void );
 	void MoveViewTo( QAngle vecGoalView );
-	void Move(void);
+	void Move( void );
 	void StartCameraShot( const char *pszShotType, CBaseEntity *pSceneEntity, CBaseEntity *pActor1, CBaseEntity *pActor2, float duration );
 	int ScriptGetFov( void );
 	void ScriptSetFov( int iFOV, float rate );
@@ -275,16 +276,16 @@ public:
 	void InputEnable( inputdata_t &inputdata );
 	void InputDisable( inputdata_t &inputdata );
 
-	void InputSetTarget( inputdata_t& inputdata );
-	void InputSetTargetAttachment( inputdata_t& inputdata );
+	void InputSetTarget( inputdata_t &inputdata );
+	void InputSetTargetAttachment( inputdata_t &inputdata );
 
-	void InputReturnToEyes( inputdata_t& inputdata );
-	void InputTeleportToView( inputdata_t& inputdata );
+	void InputReturnToEyes( inputdata_t &inputdata );
+	void InputTeleportToView( inputdata_t &inputdata );
+	
 
+	void InputSetTrackSpeed( inputdata_t &inputdata );
 
-	void InputSetTrackSpeed( inputdata_t& inputdata );
-
-	void InputSetPath(inputdata_t& inputdata);
+	void InputSetPath( inputdata_t &inputdata );
 
 private:
 	EHANDLE m_hPlayer;

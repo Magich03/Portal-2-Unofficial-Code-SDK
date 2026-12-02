@@ -273,7 +273,7 @@ bool FASTCALL IsBoxIntersectingRay( const Vector& boxMin, const Vector& boxMax,
 									const Vector& origin, const Vector& delta, float flTolerance = 0.0f );
 
 bool FASTCALL IsBoxIntersectingRay( const Vector& boxMin, const Vector& boxMax, 
-									const Ray_t& ray, float flTolerance = 0.0f );
+									const Ray_t& ray, float flTolerance );
 
 bool FASTCALL IsBoxIntersectingRay( const Vector& boxMin, const Vector& boxMax, 
 									const Vector& origin, const Vector& delta,
@@ -282,7 +282,7 @@ bool FASTCALL IsBoxIntersectingRay( const Vector& boxMin, const Vector& boxMax,
 
 // On the PC, we can't pass fltx4's in registers like this. On the x360, it is 
 // much better if we do.
-#ifdef _X360
+#if defined( _X360 ) || defined( _PS3 )
 bool FASTCALL IsBoxIntersectingRay( fltx4 boxMin, fltx4 boxMax, 
 								   fltx4 origin, fltx4 delta, fltx4 invDelta, // ray parameters
 								   fltx4 vTolerance = LoadZeroSIMD() ///< eg from ReplicateX4(flTolerance)
@@ -301,9 +301,18 @@ bool inline FASTCALL IsBoxIntersectingRay( const fltx4& boxMin, const fltx4& box
 }
 
 
+#if defined( _X360 ) || defined( _PS3 )
+bool FASTCALL IsBoxIntersectingRay( fltx4 boxMin, fltx4 boxMax, 
+								   const Ray_t& ray, fltx4 fl4Tolerance = LoadZeroSIMD() );
+#else
 bool FASTCALL IsBoxIntersectingRay( const fltx4& boxMin, const fltx4& boxMax, 
-								   const Ray_t& ray, float flTolerance = 0.0f );
+								   const Ray_t& ray, const fltx4 &fl4Tolerance = LoadZeroSIMD() );
+#endif
 
+FORCEINLINE bool IsBoxIntersectingRay( const Vector& boxMin, const Vector& boxMax, const Ray_t& ray )
+{
+	return IsBoxIntersectingRay( LoadUnaligned3SIMD(boxMin.Base()), LoadUnaligned3SIMD(boxMax.Base()), ray, LoadZeroSIMD() );
+}
 
 
 //-----------------------------------------------------------------------------
@@ -319,8 +328,8 @@ bool IsPointInBox( const Vector& pt, const Vector& boxMin, const Vector& boxMax 
 // SIMD version
 FORCEINLINE bool IsPointInBox( const fltx4& pt, const fltx4& boxMin, const fltx4& boxMax )
 {
-	fltx4 greater = CmpGtSIMD( pt,boxMax );
-	fltx4 less = CmpLtSIMD( pt, boxMin );
+	bi32x4 greater = CmpGtSIMD( pt,boxMax );
+	bi32x4 less = CmpLtSIMD( pt, boxMin );
 	return (IsAllZeros(SetWToZeroSIMD(OrSIMD(greater,less))));
 }
 

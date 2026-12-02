@@ -6,17 +6,18 @@
 
 #include "cbase.h"
 #include "ifpspanel.h"
-#include <vgui_controls/Panel.h>
+#include <vgui_controls/panel.h>
 #include "view.h"
-#include <vgui/IVGui.h>
+#include <vgui/ivgui.h>
 #include "vguimatsurface/imatsystemsurface.h"
-#include <vgui_controls/Controls.h>
-#include <vgui/ISurface.h>
-#include <vgui/IScheme.h>
-#include <vgui/IPanel.h>
+#include <vgui_controls/controls.h>
+#include <vgui/isurface.h>
+#include <vgui/ischeme.h>
+#include <vgui/ipanel.h>
 #include "materialsystem/imaterialsystemhardwareconfig.h"
 #include "filesystem.h"
 #include "../common/xbox/xboxstubs.h"
+
 #ifdef PORTAL
 #include "c_prop_portal.h"
 #include "iextpropportallocator.h"
@@ -26,8 +27,48 @@
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
-static ConVar cl_showfps( "cl_showfps", "0", FCVAR_RELEASE, "Draw fps meter at top of screen (1 = fps, 2 = smooth fps, 3 = server MS, 4 = Show FPS and Log to file )" );
+static ConVar cl_showfps( "cl_showfps", "0", FCVAR_RELEASE, "Draw fps meter (1 = fps, 2 = smooth, 3 = server, 4 = Show+LogToFile, +10 = detailed )" );
 static ConVar cl_showpos( "cl_showpos", "0", FCVAR_RELEASE, "Draw current position at top of screen" );
+#ifdef _GAMECONSOLE
+static ConVar cl_showlowmemory( "cl_showlowmemory", "0", FCVAR_CHEAT, "Set to N to display a warning message if we have less than N MB of free memory (0 disables)." );
+#endif
+
+template < int kNumSamples >
+class FpsSpikesTracker_t
+{
+public:
+	ApplicationPerformanceCountersInfo_t m_Samples[kNumSamples];
+	ApplicationPerformanceCountersInfo_t m_min, m_max, m_avg, m_cur;
+	int m_nSampleIdx;
+
+	void AddSample( const ApplicationPerformanceCountersInfo_t& x )
+	{
+		m_Samples[ m_nSampleIdx ] = m_cur = x;
+		m_nSampleIdx = ( m_nSampleIdx + 1 ) % kNumSamples;
+		RecomputeData();
+	}
+
+	void RecomputeField( float ApplicationPerformanceCountersInfo_t::*pfl, ApplicationPerformanceCountersInfo_t const &x )
+	{
+		m_min.*pfl = MIN( m_min.*pfl, x.*pfl );
+		m_max.*pfl = MAX( m_max.*pfl, x.*pfl );
+		m_avg.*pfl += x.*pfl / kNumSamples;
+	}
+
+	void RecomputeData()
+	{
+		V_memset( &m_avg, 0, sizeof( m_avg ) );
+		m_min = m_max = m_Samples[0];
+		for ( int k = 0; k < kNumSamples; ++ k )
+		{
+			RecomputeField( &ApplicationPerformanceCountersInfo_t::msMain, m_Samples[k] );
+			RecomputeField( &ApplicationPerformanceCountersInfo_t::msMST, m_Samples[k] );
+			RecomputeField( &ApplicationPerformanceCountersInfo_t::msGPU, m_Samples[k] );
+			RecomputeField( &ApplicationPerformanceCountersInfo_t::msFlip, m_Samples[k] );
+			RecomputeField( &ApplicationPerformanceCountersInfo_t::msTotal, m_Samples[k] );
+		}
+	}
+};
 
 extern bool g_bDisplayParticlePerformance;
 int GetParticlePerformance();
@@ -87,8 +128,6 @@ private:
 	int				m_nNumFramesBucket[PERF_HISTOGRAM_BUCKET_SIZE];
 };
 
-#define FPS_PANEL_WIDTH 300
-
 //-----------------------------------------------------------------------------
 // Purpose: 
 // Input  : *parent - 
@@ -144,20 +183,20 @@ void CFPSPanel::ComputeSize( void )
 
 	int x = 0;;
 	int y = 0;
-	if ( IsX360() )
+	if ( IsGameConsole() )
 	{
 		x += XBOX_MINBORDERSAFE * wide;
 		y += XBOX_MINBORDERSAFE * tall;
 	}
 	SetPos( x, y );
-	SetSize( FPS_PANEL_WIDTH, ( m_nLinesNeeded + 2 ) * vgui::surface()->GetFontTall( m_hFont ) + 4 );
+	SetSize( wide, ( m_nLinesNeeded + 2 ) * vgui::surface()->GetFontTall( m_hFont ) + 4 );
 }
 
 void CFPSPanel::ApplySchemeSettings(vgui::IScheme *pScheme)
 {
 	BaseClass::ApplySchemeSettings(pScheme);
 
-	m_hFont = pScheme->GetFont( "DefaultFixedOutline" );
+	m_hFont = pScheme->GetFont( IsGameConsole() ? "DebugFixed" : "DefaultFixedOutline" );
 	Assert( m_hFont );
 
 	ComputeSize();
@@ -180,8 +219,11 @@ bool CFPSPanel::ShouldDraw( void )
 {
 	if ( g_bDisplayParticlePerformance )
 		return true;
-	if ( ( !cl_showfps.GetInt() || ( gpGlobals->absoluteframetime <= 0 ) ) &&
-		 ( !cl_showpos.GetInt() ) )
+	if ( ( !cl_showfps.GetInt() || ( gpGlobals->absoluteframetime <= 0 ) ) && !cl_showpos.GetInt()
+#ifdef _GAMECONSOLE
+		&& !cl_showlowmemory.GetInt()
+#endif
+	)
 	{
 		m_bLastDraw = false;
 		return false;
@@ -204,11 +246,11 @@ void GetFPSColor( int nFps, unsigned char ucColor[3] )
 
 	int nFPSThreshold1 = 20;
 	int nFPSThreshold2 = 15;
-	
-	if ( IsPC() && g_pMaterialSystemHardwareConfig->GetDXSupportLevel() >= 95 )
+
+	if ( IsPC() )
 	{
 		nFPSThreshold1 = 60;
-		nFPSThreshold2 = 50;
+		nFPSThreshold2 = 30;
 	}
 	else
 	{
@@ -260,7 +302,15 @@ void CFPSPanel::Paint()
 	}
 	float realFrameTime = gpGlobals->realtime - m_lastRealTime;
 
-	int nFPSMode = cl_showfps.GetInt();
+	int nFPSMode = cl_showfps.GetInt()%10;
+
+	ApplicationPerformanceCountersInfo_t apci = { 0, 0, 0, 0, 0 };
+	ApplicationInstantCountersInfo_t aici = { 0, 0 };
+	uint32 uiAPCI = 0;
+	if ( cl_showfps.GetInt() >= 10 )
+	{
+		uiAPCI = g_pMaterialSystem->GetFrameTimestamps( apci, aici );
+	}
 
 	if ( nFPSMode == 3 )
 	{
@@ -379,6 +429,11 @@ void CFPSPanel::Paint()
 		}
 
 	}
+	else if ( nFPSMode == 2 && uiAPCI )
+	{
+		// Do not render old cl_showfps 2 if there's detailed perf information
+		-- i;
+	}
 	else if ( nFPSMode && realFrameTime > 0.0 )
 	{
 		if ( m_lastRealTime != -1.0f )
@@ -441,6 +496,59 @@ void CFPSPanel::Paint()
 
 	m_lastRealTime = gpGlobals->realtime;
 
+	if ( uiAPCI )
+	{
+		static FpsSpikesTracker_t<100> s_tracker;
+		s_tracker.AddSample( apci );
+
+		struct FpsDetail_t { char *sz; float fl; };
+		static ConVarRef mat_queue_mode( "mat_queue_mode" );
+		static ConVarRef mat_vsync( "mat_vsync" );
+		int nMSTmode = mat_queue_mode.GetInt();
+		char *szMSTname = ( char * )( (nMSTmode == 2) ? "QMS2" : ( (nMSTmode == 1) ? "QMS1" : ( ( nMSTmode == -1 ) ? "QMS-" : "QMS0" ) ) );
+		char *szFlipName = ( char * ) ( mat_vsync.GetBool() ? "VSYNC" : "FLIP" );
+		FpsDetail_t arrGrid[6][5] = {
+			{ { "PERF/ms",0 },		{ "MAX",0 },					{ "AVG",0 },					{ "MIN",0 },					{ "CUR",0 } },
+			{ { "MAIN",0 },			{ 0,s_tracker.m_max.msMain },	{ 0,s_tracker.m_avg.msMain },	{ 0,s_tracker.m_min.msMain },	{ 0,s_tracker.m_cur.msMain } },
+			{ { szMSTname,0 },		{ 0,s_tracker.m_max.msMST },	{ 0,s_tracker.m_avg.msMST },	{ 0,s_tracker.m_min.msMST },	{ 0,s_tracker.m_cur.msMST } },
+			{ { "GPU",0 },			{ 0,s_tracker.m_max.msGPU },	{ 0,s_tracker.m_avg.msGPU },	{ 0,s_tracker.m_min.msGPU },	{ 0,s_tracker.m_cur.msGPU } },
+			{ { szFlipName,0 },		{ 0,s_tracker.m_max.msFlip },	{ 0,s_tracker.m_avg.msFlip },	{ 0,s_tracker.m_min.msFlip },	{ 0,s_tracker.m_cur.msFlip } },
+			{ { "TOTAL",0 },		{ 0,s_tracker.m_max.msTotal },	{ 0,s_tracker.m_avg.msTotal },	{ 0,s_tracker.m_min.msTotal },	{ 0,s_tracker.m_cur.msTotal } }
+		};
+		int numRowsToDisplay = ( cl_showfps.GetInt() >= 20 ? 6 : 5 );
+		for ( int iRow = 0; iRow < numRowsToDisplay; ++ iRow )
+		{
+			if ( iRow == 2 && !nMSTmode )
+				continue;
+			i++;
+			for ( int iCol = 0; iCol < 5; ++ iCol )
+			{
+				unsigned char ucColor[3] = { 255, 255, 255 };
+				if ( !arrGrid[iRow][iCol].sz ) GetFPSColor( ( arrGrid[iRow][iCol].fl > 0.1 ) ? ( 1000.0f / arrGrid[iRow][iCol].fl ) : 1000, ucColor );
+				g_pMatSystemSurface->DrawColoredText( m_hFont, x + iCol*lineHeight*6, 2 + i * lineHeight, 
+					ucColor[0], ucColor[1], ucColor[2], 255, 
+					arrGrid[iRow][iCol].sz ? arrGrid[iRow][iCol].sz : (char*)"%0.2f", 
+					arrGrid[iRow][iCol].fl );
+			}
+			if ( iRow == 0 )
+			{
+				g_pMatSystemSurface->DrawColoredText( m_hFont, x + 5*lineHeight*6, 2 + i * lineHeight, 
+					255, 255, 255, 255, 
+					"%s @ %dfps", 
+					engine->GetLevelNameShort(),
+					( s_tracker.m_avg.msFlip > 0.1 ) ? int( ( 1000.0f / s_tracker.m_avg.msFlip ) + 0.2 ) : 1000 );
+			}
+		}
+
+		i++;
+	}
+	if( aici.m_nDeferredWordsAllocated )
+	{
+		g_pMatSystemSurface->DrawColoredText( m_hFont, x + 6*lineHeight*6, 2 + 2 * lineHeight, 255, 255, 255, 255,
+			"defer %u kB", ( aici.m_nDeferredWordsAllocated + 255 ) / 256 );
+	}
+	
+
 	int nShowPosMode = cl_showpos.GetInt();
 	if ( nShowPosMode > 0 )
 	{
@@ -465,66 +573,99 @@ void CFPSPanel::Paint()
 				angles = pPlayer->GetAbsAngles();
 			}
 
-			i++;
-
-			g_pMatSystemSurface->DrawColoredText( m_hFont, x, 2 + i * lineHeight, 
-													255, 255, 255, 255, 
-													"name: %s", szName );
-
-			i++;
-
-			g_pMatSystemSurface->DrawColoredText( m_hFont, x, 2+ i * lineHeight, 
-												  255, 255, 255, 255, 
-												  "pos:  %.02f %.02f %.02f", 
-												  vecOrigin.x, vecOrigin.y, vecOrigin.z );
-			i++;
-
-			g_pMatSystemSurface->DrawColoredText( m_hFont, x, 2 + i * lineHeight, 
-												  255, 255, 255, 255, 
-												  "ang:  %.02f %.02f %.02f", 
-												  angles.x, angles.y, angles.z );
-			i++;
-
-			g_pMatSystemSurface->DrawColoredText( m_hFont, x, 2 + i * lineHeight, 
-												  255, 255, 255, 255, 
-												  "vel:  %.2f", 
-												  vel.Length() );
-		}
-	}
-	#if defined ( PORTAL ) && 0
-	if ( uiAPCI )
-	{
-		static IPortalServerDllPropPortalLocator *s_pPortalLocator;
-		if ( !s_pPortalLocator )
-		{
-			if ( g_pMatchFramework )
+			if ( uiAPCI )
 			{
-				s_pPortalLocator = ( IPortalServerDllPropPortalLocator * )
-					g_pMatchFramework->GetMatchExtensions()->GetRegisteredExtensionInterface( IEXTPROPPORTALLOCATOR_INTERFACE_NAME );
-			}
-		}
-		if ( s_pPortalLocator )
-		{
-			CUtlVector < IPortalServerDllPropPortalLocator::PortalInfo_t > arrPortals;
-			arrPortals.EnsureCapacity( 4 );
-			s_pPortalLocator->LocateAllPortals( arrPortals );
-
-			i++;
-			for ( int j = 0; j < arrPortals.Count(); ++ j )
-			{
-				IPortalServerDllPropPortalLocator::PortalInfo_t const &pi = arrPortals[j];
 				i++;
+
+				g_pMatSystemSurface->DrawColoredText( m_hFont, x, 2+ i * lineHeight, 
+					255, 255, 255, 255, 
+					"pos:  %.02f %.02f %.02f   (%s)", 
+					vecOrigin.x, vecOrigin.y, vecOrigin.z, szName );
+				i++;
+
 				g_pMatSystemSurface->DrawColoredText( m_hFont, x, 2 + i * lineHeight, 
 					255, 255, 255, 255, 
-					"P %d %d %.02f %.02f %.02f %.02f %.02f %.02f", 
-					pi.iLinkageGroupId, pi.nPortal,
-					pi.vecOrigin.x, pi.vecOrigin.y, pi.vecOrigin.z,
-					pi.vecAngle.x, pi.vecAngle.y, pi.vecAngle.z
-					);
+					"ang:  %.02f %.02f %.02f   (vel:  %.2f)", 
+					angles.x, angles.y, angles.z, vel.Length() );
+			}
+			else
+			{
+				i++;
+
+				g_pMatSystemSurface->DrawColoredText( m_hFont, x, 2 + i * lineHeight, 
+														255, 255, 255, 255, 
+														"name: %s", szName );
+
+				i++;
+
+				g_pMatSystemSurface->DrawColoredText( m_hFont, x, 2+ i * lineHeight, 
+													  255, 255, 255, 255, 
+													  "pos:  %.02f %.02f %.02f", 
+													  vecOrigin.x, vecOrigin.y, vecOrigin.z );
+				i++;
+
+				g_pMatSystemSurface->DrawColoredText( m_hFont, x, 2 + i * lineHeight, 
+													  255, 255, 255, 255, 
+													  "ang:  %.02f %.02f %.02f", 
+													  angles.x, angles.y, angles.z );
+				i++;
+
+				g_pMatSystemSurface->DrawColoredText( m_hFont, x, 2 + i * lineHeight, 
+													  255, 255, 255, 255, 
+													  "vel:  %.2f", 
+													  vel.Length() );
 			}
 		}
+		#ifdef PORTAL
+		if ( uiAPCI )
+		{
+			static IPortalServerDllPropPortalLocator *s_pPortalLocator;
+			if ( !s_pPortalLocator )
+			{
+				if ( g_pMatchFramework )
+				{
+					s_pPortalLocator = ( IPortalServerDllPropPortalLocator * )
+						g_pMatchFramework->GetMatchExtensions()->GetRegisteredExtensionInterface( IEXTPROPPORTALLOCATOR_INTERFACE_NAME );
+				}
+			}
+			if ( s_pPortalLocator )
+			{
+				CUtlVector < IPortalServerDllPropPortalLocator::PortalInfo_t > arrPortals;
+				arrPortals.EnsureCapacity( 4 );
+				s_pPortalLocator->LocateAllPortals( arrPortals );
+
+				i++;
+				for ( int j = 0; j < arrPortals.Count(); ++ j )
+				{
+					IPortalServerDllPropPortalLocator::PortalInfo_t const &pi = arrPortals[j];
+					i++;
+					g_pMatSystemSurface->DrawColoredText( m_hFont, x, 2 + i * lineHeight, 
+						255, 255, 255, 255, 
+						"P %d %d %.02f %.02f %.02f %.02f %.02f %.02f", 
+						pi.iLinkageGroupId, pi.nPortal,
+						pi.vecOrigin.x, pi.vecOrigin.y, pi.vecOrigin.z,
+						pi.vecAngle.x, pi.vecAngle.y, pi.vecAngle.z
+						);
+				}
+			}
+		}
+		#endif
 	}
-	#endif
+
+#ifdef _GAMECONSOLE
+	// Display a warning message if free memory dips below a certain threshold
+	size_t nUsedMem = 0, nFreeMem = 0, nMemoryThreshold = 1024*1024*cl_showlowmemory.GetInt();
+	if ( nMemoryThreshold )
+	{
+		g_pMemAlloc->GlobalMemoryStatus( &nUsedMem, &nFreeMem );
+		if ( nFreeMem < nMemoryThreshold )
+		{
+			i += 2;
+			g_pMatSystemSurface->DrawColoredText(	m_hFont, x, 2 + i * lineHeight, 255, 150, 40, 255,
+													"WARNING: low memory! (%3.1fMB)  Report if seen at a test station...\n", nFreeMem/(float)(1024*1024) );
+		}
+	}
+#endif // _GAMECONSOLE
 
 	if ( m_nLinesNeeded != i )
 	{
@@ -662,7 +803,7 @@ CBlockingFileIOPanel::CBlockingFileIOPanel( vgui::VPANEL parent ) : BaseClass( N
 
 	int x = 2;
 	int y = 100;
-	if ( IsX360() )
+	if ( IsGameConsole() )
 	{
 		x += XBOX_MAXBORDERSAFE * wide;
 		y += XBOX_MAXBORDERSAFE * tall;

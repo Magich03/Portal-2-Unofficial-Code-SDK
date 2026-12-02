@@ -12,6 +12,7 @@
 #include "engine/ivdebugoverlay.h"
 #include "raytrace.h"
 #include "animation.h"
+#include "activitylist.h"
 
 #if defined( CLIENT_DLL )
 #include "c_pixel_visibility.h"
@@ -23,8 +24,11 @@
 #endif
 
 
+#ifdef TF_CLIENT_DLL
+#include "tf_shareddefs.h"
+#endif
 
-#ifdef INFESTED_DLL
+#ifdef SWARM_DLL
 #include "asw_shareddefs.h"
 #endif
 
@@ -70,6 +74,8 @@ public:
 							const IHandleEntity *ignore,
 							int collisionGroup, CBaseTrace *ptr );
 
+	virtual bool IsPointInSolid( const Vector& vecPos, const int nContentsMask );
+
 	virtual bool MovePointInsideControllingObject( CParticleCollection *pParticles,
 												   void *pObject,
 												   Vector *pPnt );
@@ -83,8 +89,19 @@ public:
 		Vector vecDirectionalBias,
 		Vector *pHitBoxRelativeCoordOut,
 		int *pHitBoxIndexOut,
-		int nDesiredHitbox
-		);
+		int nDesiredHitbox, 
+		const char *pszHitboxSetName );
+
+	void GetClosestControllingObjectHitBox( 
+		CParticleCollection *pParticles,
+		int nControlPointNumber, 
+		int nNumPtsIn,
+		float flBBoxScale,
+		Vector *pPntsIn,
+		Vector *pHitBoxRelativeCoordOut,
+		int *pHitBoxIndexOut,
+		int nDesiredHitbox, 
+		const char *pszHitboxSetName );
 
 	virtual int GetRayTraceEnvironmentFromName( const char *pszRtEnvName );
 
@@ -95,13 +112,15 @@ public:
 		CParticleCollection *pParticles,
 		int nControlPointNumber,
 		int nBufSize,										// # of output slots available
-		ModelHitBoxInfo_t *pHitBoxOutputBuffer );
+		ModelHitBoxInfo_t *pHitBoxOutputBuffer, 
+		const char *pszHitboxSetName );
 
 	virtual	bool IsPointInControllingObjectHitBox( 
 		CParticleCollection *pParticles,
-		int nControlPointNumber, Vector vecPos, bool bBBoxOnly );
+		int nControlPointNumber, Vector vecPos, bool bBBoxOnly, 
+		const char *pszHitboxSetName  );
 
-	virtual	void CParticleSystemQuery::GetControllingObjectOBBox( 
+	virtual	void GetControllingObjectOBBox( 
 		CParticleCollection *pParticles,
 		int nControlPointNumber, Vector vecMin, Vector vecMax );
 	
@@ -116,6 +135,7 @@ public:
 
 	virtual int GetActivityCount();
 	virtual const char *GetActivityNameFromIndex( int nActivityIndex );
+	virtual int GetActivityNumber( void *pModel, const char *m_pszActivityName );
 
 	virtual float GetPixelVisibility( int *pQueryHandle, const Vector &vecOrigin, float flScale );
 	virtual void SetUpLightingEnvironment( const Vector& pos );
@@ -131,7 +151,7 @@ public:
 	}
 
 	virtual void DrawModel( void *pModel, const matrix3x4_t &DrawMatrix, CParticleCollection *pParticles, int nParticleNumber, int nBodyPart, int nSubModel,
-							int nAnimationSequence = 0, float flAnimationRate = 30.0f, float r = 1.0f, float g = 1.0f, float b = 1.0f, float a = 1.0f );
+							int nSkin, int nAnimationSequence = 0, float flAnimationRate = 30.0f, float r = 1.0f, float g = 1.0f, float b = 1.0f, float a = 1.0f );
 
 
 	virtual void FinishDrawModels( CParticleCollection *pParticles )
@@ -233,6 +253,21 @@ void CParticleSystemQuery::TraceLine( const Vector& vecAbsStart,
 
 }
 
+
+bool CParticleSystemQuery::IsPointInSolid( const Vector& vecPos, const int nContentsMask )
+{
+	bool bDoTrace = false;
+#ifndef GAME_DLL
+	bDoTrace = engine->IsInGame();
+#endif
+	if ( bDoTrace )
+	{
+		return ( UTIL_PointContents(vecPos, nContentsMask) & nContentsMask ) != 0;
+	}
+
+	return false;
+}
+
 bool CParticleSystemQuery::MovePointInsideControllingObject( 
 	CParticleCollection *pParticles, void *pObject, Vector *pPnt )
 {
@@ -268,8 +303,8 @@ void CParticleSystemQuery::GetRandomPointsOnControllingObjectHitBox(
 	Vector vecDirectionalBias,
 	Vector *pHitBoxRelativeCoordOut,
 	int *pHitBoxIndexOut,
-	int nDesiredHitbox
-	)
+	int nDesiredHitbox, 
+	const char *pszHitboxSetName )
 {
 
 	bool bSucesss = false;
@@ -304,8 +339,8 @@ void CParticleSystemQuery::GetRandomPointsOnControllingObjectHitBox(
 				
 				if ( pStudioHdr )
 				{
-					// Try to get the "effects" set first, otherwise use their current set
-					int nEffectsHitboxSet = FindHitboxSetByName( pAnimating->GetModelPtr(), "effects" );
+					// Try to get the desired set first, otherwise use their current set
+					int nEffectsHitboxSet = FindHitboxSetByName( pAnimating->GetModelPtr(), pszHitboxSetName );
 					mstudiohitboxset_t *set = pStudioHdr->pHitboxSet( nEffectsHitboxSet != -1 ? nEffectsHitboxSet : pAnimating->GetHitboxSet() );
 					
 					if ( set )
@@ -346,9 +381,9 @@ void CParticleSystemQuery::GetRandomPointsOnControllingObjectHitBox(
 								float flTryW = pParticles->RandomFloat( flRandMin, flRandMax );
 
 								Vector vecLocalPosition;
-								vecLocalPosition.x = GetSurfaceCoord( flTryU, pBox->bbmin.x*pAnimating->GetModelScale(), pBox->bbmax.x*pAnimating->GetModelScale() );
-								vecLocalPosition.y = GetSurfaceCoord( flTryV, pBox->bbmin.y*pAnimating->GetModelScale(), pBox->bbmax.y*pAnimating->GetModelScale() );
-								vecLocalPosition.z = GetSurfaceCoord( flTryW, pBox->bbmin.z*pAnimating->GetModelScale(), pBox->bbmax.z*pAnimating->GetModelScale() );
+								vecLocalPosition.x = GetSurfaceCoord( flTryU, pBox->bbmin.x*pAnimating->GetModelHierarchyScale(), pBox->bbmax.x*pAnimating->GetModelHierarchyScale() );
+								vecLocalPosition.y = GetSurfaceCoord( flTryV, pBox->bbmin.y*pAnimating->GetModelHierarchyScale(), pBox->bbmax.y*pAnimating->GetModelHierarchyScale() );
+								vecLocalPosition.z = GetSurfaceCoord( flTryW, pBox->bbmin.z*pAnimating->GetModelHierarchyScale(), pBox->bbmax.z*pAnimating->GetModelHierarchyScale() );
 
 								Vector vecTryWorldPosition;
 
@@ -479,11 +514,141 @@ void CParticleSystemQuery::GetRandomPointsOnControllingObjectHitBox(
 }
 
 
+
+
+void CParticleSystemQuery::GetClosestControllingObjectHitBox( 
+	CParticleCollection *pParticles,
+	int nControlPointNumber, 
+	int nNumPtsIn,
+	float flBBoxScale,
+	Vector *pPntsIn,
+	Vector *pHitBoxRelativeCoordOut,
+	int *pHitBoxIndexOut,
+	int nDesiredHitbox, 
+	const char *pszHitboxSetName )
+{
+	bool bSucesss = false;
+
+#ifndef GAME_DLL
+
+	EHANDLE *phMoveParent = reinterpret_cast<EHANDLE *> ( pParticles->ControlPoint( nControlPointNumber ).m_pObject );
+	CBaseEntity *pMoveParent = NULL;
+	if ( phMoveParent )
+	{
+		pMoveParent = *( phMoveParent );
+	}
+	if ( pMoveParent )
+	{
+		float flRandMax = flBBoxScale;
+		float flRandMin = 1.0 - flBBoxScale;
+		Vector vecBasePos;
+		pParticles->GetControlPointAtTime( nControlPointNumber, pParticles->m_flCurTime, &vecBasePos );
+
+		s_BoneMutex.Lock();
+		C_BaseAnimating *pAnimating = pMoveParent->GetBaseAnimating();
+		if ( pAnimating )
+		{
+
+			matrix3x4_t	*hitboxbones[MAXSTUDIOBONES];
+
+			if ( pAnimating->HitboxToWorldTransforms( hitboxbones ) )
+			{
+
+				studiohdr_t *pStudioHdr = modelinfo->GetStudiomodel( pAnimating->GetModel() );
+
+				if ( pStudioHdr )
+				{
+					// Try to get the desired set first, otherwise use their current set
+					int nEffectsHitboxSet = FindHitboxSetByName( pAnimating->GetModelPtr(), pszHitboxSetName );
+					mstudiohitboxset_t *set = pStudioHdr->pHitboxSet( nEffectsHitboxSet != -1 ? nEffectsHitboxSet : pAnimating->GetHitboxSet() );
+
+					if ( set )
+					{
+						bSucesss = true;
+
+						Vector vecWorldPosition;
+						float u = 0, v = 0, w = 0;
+						int nHitbox = 0;
+
+						int nHitboxMin = 0;
+						int nHitboxMax = set->numhitboxes - 1;
+						if ( nDesiredHitbox >= 0 )
+						{
+							nHitboxMin = MIN( set->numhitboxes - 1, nDesiredHitbox );
+							nHitboxMax = MIN( set->numhitboxes - 1, nDesiredHitbox );
+						}
+
+						for( int i=0 ; i < nNumPtsIn; i++)
+						{
+							float flBestPointGoodness = FLT_MAX;
+							Vector vecCurrentPoint = *( pPntsIn++ );
+							for ( int j = nHitboxMin; j < nHitboxMax; j++ )
+							{
+								int nTryHitbox = j;
+								mstudiobbox_t *pBox = set->pHitbox(nTryHitbox);
+
+								float flTryU = pParticles->RandomFloat( flRandMin, flRandMax );
+								float flTryV = pParticles->RandomFloat( flRandMin, flRandMax );
+								float flTryW = pParticles->RandomFloat( flRandMin, flRandMax );
+
+								Vector vecLocalPosition;
+								vecLocalPosition.x = GetSurfaceCoord( flTryU, pBox->bbmin.x*pAnimating->GetModelScale(), pBox->bbmax.x*pAnimating->GetModelScale() );
+								vecLocalPosition.y = GetSurfaceCoord( flTryV, pBox->bbmin.y*pAnimating->GetModelScale(), pBox->bbmax.y*pAnimating->GetModelScale() );
+								vecLocalPosition.z = GetSurfaceCoord( flTryW, pBox->bbmin.z*pAnimating->GetModelScale(), pBox->bbmax.z*pAnimating->GetModelScale() );
+
+								Vector vecTryWorldPosition;
+
+								VectorTransform( vecLocalPosition, *hitboxbones[pBox->bone], vecTryWorldPosition );
+
+
+								Vector vecBoxDistance;
+								VectorTransform( ( ( pBox->bbmin + pBox->bbmax ) / 2 ), *hitboxbones[pBox->bone], vecBoxDistance );
+								vecBoxDistance -= vecCurrentPoint;
+								float flPointGoodness = vecBoxDistance.Length();
+
+								if ( flPointGoodness < flBestPointGoodness )
+								{
+									u = flTryU;
+									v = flTryV;
+									w = flTryW;
+									nHitbox = nTryHitbox;
+									flBestPointGoodness = flPointGoodness;
+								}
+							}
+							if ( pHitBoxRelativeCoordOut )
+								( pHitBoxRelativeCoordOut++ )->Init( u, v, w );
+							if ( pHitBoxIndexOut )
+								*( pHitBoxIndexOut++ ) = nHitbox;
+						}
+					}
+				}
+			}
+		}
+		s_BoneMutex.Unlock();
+	}
+#endif
+	if (! bSucesss )
+	{
+		// don't have a model or am in editor or something - fill return with control point
+		for( int i=0 ; i < nNumPtsIn; i++)
+		{
+			if ( pHitBoxIndexOut )
+				pHitBoxIndexOut[i] = 0;
+
+			if ( pHitBoxRelativeCoordOut )
+				pHitBoxRelativeCoordOut[i].Init();
+		}
+	}
+}
+
+
+
 int CParticleSystemQuery::GetControllingObjectHitBoxInfo(
 	CParticleCollection *pParticles,
 	int nControlPointNumber,
 	int nBufSize,										// # of output slots available
-	ModelHitBoxInfo_t *pHitBoxOutputBuffer )
+	ModelHitBoxInfo_t *pHitBoxOutputBuffer, 
+	const char *pszHitboxSetName )
 {
 	int nRet = 0;
 
@@ -511,8 +676,8 @@ int CParticleSystemQuery::GetControllingObjectHitBoxInfo(
 				
 				if ( pStudioHdr )
 				{
-					// Try to get the "effects" set first, otherwise use their current set
-					int nEffectsHitboxSet = FindHitboxSetByName( pAnimating->GetModelPtr(), "effects" );
+					// Try to get the desired set first, otherwise use their current set
+					int nEffectsHitboxSet = FindHitboxSetByName( pAnimating->GetModelPtr(), pszHitboxSetName );
 					mstudiohitboxset_t *set = pStudioHdr->pHitboxSet( nEffectsHitboxSet != -1 ? nEffectsHitboxSet : pAnimating->GetHitboxSet() );
 					
 					if ( set )
@@ -570,7 +735,8 @@ int CParticleSystemQuery::GetControllingObjectHitBoxInfo(
 
 bool CParticleSystemQuery::IsPointInControllingObjectHitBox( 
 	CParticleCollection *pParticles,
-	int nControlPointNumber, Vector vecPos, bool bBBoxOnly )
+	int nControlPointNumber, Vector vecPos, bool bBBoxOnly, 
+	const char *pszHitboxSetName )
 {
 	bool bSuccess = false;
 #ifndef GAME_DLL
@@ -618,7 +784,7 @@ bool CParticleSystemQuery::IsPointInControllingObjectHitBox(
 				if ( pStudioHdr )
 				{
 					// Try to get the "effects" set first, otherwise use their current set
-					int nEffectsHitboxSet = FindHitboxSetByName( pAnimating->GetModelPtr(), "effects" );
+					int nEffectsHitboxSet = FindHitboxSetByName( pAnimating->GetModelPtr(), pszHitboxSetName );
 					mstudiohitboxset_t *set = pStudioHdr->pHitboxSet( nEffectsHitboxSet != -1 ? nEffectsHitboxSet : pAnimating->GetHitboxSet() );
 
 					if ( set )
@@ -727,8 +893,10 @@ static CollisionGroupNameRecord_t s_NameMap[]={
 	{ "NPC", COLLISION_GROUP_NPC },
 	{ "ACTOR", COLLISION_GROUP_NPC_ACTOR },
 	{ "PASSABLE", COLLISION_GROUP_PASSABLE_DOOR },	
-
-#if defined( INFESTED_DLL )
+#if defined( TF_CLIENT_DLL )
+	{ "ROCKETS", TFCOLLISION_GROUP_ROCKETS },
+#endif
+#if defined( SWARM_DLL )
 	{ "SENTRYPROJ", ASW_COLLISION_GROUP_SENTRY_PROJECTILE },
 #endif
 };
@@ -854,8 +1022,8 @@ static void SetBodygroup( studiohdr_t *pstudiohdr, int &body, int iGroup, int iV
 #endif
 
 // callback to draw models given abstract ptr
-void CParticleSystemQuery::DrawModel( void *pModel, const matrix3x4_t &DrawMatrix, CParticleCollection *pParticles, int nParticleNumber, int nBodyPart, int nSubModel,
-									  int nAnimationSequence, float flAnimationRate, float r, float g, float b, float a )
+void CParticleSystemQuery::DrawModel( void *pModel, const matrix3x4_t &DrawMatrix, CParticleCollection *pParticles, int nParticleNumber, int nBodyPart, int nSubModel, 
+									  int nSkin, int nAnimationSequence, float flAnimationRate, float r, float g, float b, float a )
 {
 #ifdef CLIENT_DLL
 	model_t *pMDL = ( model_t * ) pModel;
@@ -869,7 +1037,8 @@ void CParticleSystemQuery::DrawModel( void *pModel, const matrix3x4_t &DrawMatri
 
 		SetBodygroup( pStudioHdr, MDL.m_nBody, nBodyPart, nSubModel );
 		MDL.m_Color = Color( r * 255, g * 255, b * 255, a * 255 );
-
+	
+		MDL.m_nSkin = nSkin;
 		MDL.m_nSequence = nAnimationSequence;
 		MDL.m_flPlaybackRate = flAnimationRate;
 		MDL.m_flTime = pParticles->m_flCurTime;
@@ -931,7 +1100,7 @@ void CParticleSystemQuery::PreSimulate( )
 void CParticleSystemQuery::PostSimulate( ) 
 {
 #if defined( CLIENT_DLL )
-	TProjectedTextureInfo *pInfo;
+	TProjectedTextureInfo *pInfo = NULL;
 
 	while( m_ProjectedInfoAdds.PopItem( &pInfo ) == true )
 	{
@@ -998,5 +1167,24 @@ const char* CParticleSystemQuery::GetActivityNameFromIndex( int nActivityIndex )
 	return 0;
 }
 
+int CParticleSystemQuery::GetActivityNumber( void *pModel, const char *m_pszActivityName )
+{
+	model_t *pMDL = ( model_t * ) pModel;
 
+	if ( pMDL )
+	{
+		studiohdr_t *pStudioHdr = modelinfo->GetStudiomodel( pMDL );
+
+		if ( !pStudioHdr )
+			return -1;
+
+		CStudioHdr studioHdr( pStudioHdr, mdlcache );
+
+		int nActivityNum = LookupActivity( &studioHdr, m_pszActivityName );
+
+		return SelectWeightedSequence( &studioHdr, nActivityNum );
+	}
+
+	return -1;
+}
 

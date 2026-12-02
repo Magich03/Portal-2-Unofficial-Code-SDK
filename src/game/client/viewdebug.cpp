@@ -19,7 +19,7 @@
 #ifdef PORTAL
 //#include "C_Portal_Player.h"
 #include "portal_render_targets.h"
-#include "PortalRender.h"
+#include "portalrender.h"
 #endif
 
 // NOTE: This has to be the last file included!
@@ -41,7 +41,7 @@ static ConVar mat_yuv( "mat_yuv", "0", FCVAR_CHEAT );
 static ConVar cl_overdraw_test( "cl_overdraw_test", "0", FCVAR_CHEAT | FCVAR_NEVER_AS_STRING );
 static ConVar mat_drawTexture( "mat_drawTexture", "", 0, "Enable debug view texture" );
 static ConVar mat_drawTextureScale( "mat_drawTextureScale", "1.0", 0, "Debug view texture scale" );
-#ifdef _X360
+#ifdef _GAMECONSOLE
 static ConVar mat_drawColorRamp( "mat_drawColorRamp", "0", 0, "Draw color test pattern (0=Off, 1=[0..255], 2=[0..127]" );
 #endif
 
@@ -318,7 +318,7 @@ static void OverlayShowTexture( const char* textureName, float scale )
 //-----------------------------------------------------------------------------
 // Debugging aid to display a color ramp
 //-----------------------------------------------------------------------------
-#if defined( _X360 )
+#if defined( _GAMECONSOLE )
 static void OverlayColorRamp( bool bHalfSpace )
 {
 	IMaterial		*pMaterial;
@@ -533,7 +533,7 @@ void CDebugViewRender::Draw3DDebuggingInfo( const CViewSetup &view )
 
 	// Draw anything Foundry wants to.
 	FoundryHelpers_DrawAll();
-	
+
 	// Draw 3d overlays
 #if defined( PORTAL )
 	if( (g_pPortalRender->GetViewRecursionLevel() == 0) || cl_debugoverlaysthroughportals.GetBool() )
@@ -605,9 +605,9 @@ void CDebugViewRender::Draw2DDebuggingInfo( const CViewSetup &view )
 		float w = mat_wateroverlaysize.GetFloat();
 		float h = mat_wateroverlaysize.GetFloat();
 #ifdef PORTAL
-		g_pPortalRender->OverlayPortalRenderTargets(w, h);
+		g_pPortalRender->OverlayPortalRenderTargets( w, h );
 #else
-		OverlayCameraRenderTarget("debug/debugcamerarendertarget", 0, 0, w, h);
+		OverlayCameraRenderTarget( "debug/debugcamerarendertarget", 0, 0, w, h );
 #endif
 	}
 
@@ -627,7 +627,7 @@ void CDebugViewRender::Draw2DDebuggingInfo( const CViewSetup &view )
 		OverlayShowTexture( pDrawTexture, mat_drawTextureScale.GetFloat() );
 	}
 
-#ifdef _X360
+#ifdef _GAMECONSOLE
 	if ( mat_drawColorRamp.GetBool() )
 	{
 		OverlayColorRamp( mat_drawColorRamp.GetInt() == 2 );
@@ -666,7 +666,8 @@ CON_COMMAND_F( r_screenoverlay, "Draw specified material as an overlay", FCVAR_C
 	}
 	else
 	{
-		IMaterial *pMaterial = view->GetScreenOverlayMaterial();
+		IMaterial *pMaterial;
+		pMaterial = view->GetScreenOverlayMaterial();
 		Warning( "r_screenoverlay: %s\n", pMaterial ? pMaterial->GetName() : "off" );
 	}
 }
@@ -674,7 +675,7 @@ CON_COMMAND_F( r_screenoverlay, "Draw specified material as an overlay", FCVAR_C
 // Used to verify frame syncing.
 void CDebugViewRender::GenerateOverdrawForTesting()
 {
-	if ( IsX360() )
+	if ( IsGameConsole() )
 		return;
 
 	if ( !cl_overdraw_test.GetInt() )

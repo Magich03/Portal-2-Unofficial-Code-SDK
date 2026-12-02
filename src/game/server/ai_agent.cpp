@@ -13,7 +13,7 @@
 #include "env_debughistory.h"
 #include "checksum_crc.h"
 
-#include "IEffects.h"
+#include "ieffects.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -964,7 +964,7 @@ CAI_Agent::~CAI_Agent(void)
 
 
 //-----------------------------------------------------------------------------
-
+#ifndef DBGFLAG_STRINGS_STRIP
 static void AIMsgGuts( CAI_Agent *pAI, unsigned flags, const char *pszMsg )
 {
 // 	int			len		= strlen( pszMsg );
@@ -990,12 +990,7 @@ void DevMsg( CAI_Agent *pAI, unsigned flags, const char *pszFormat, ... )
 {
 	if ( (flags & AIMF_IGNORE_SELECTED) || (pAI->GetDebugOverlayFlags() & OVERLAY_NPC_SELECTED_BIT) )
 	{
-		va_list args;
-		va_start( args, pszFormat );
-		CFmtStr message;
-		message.VSprintf( pszFormat, args );
-		va_end( args );
-		AIMsgGuts( pAI, flags, message );
+		AIMsgGuts( pAI, flags, CFmtStr( &pszFormat ) );
 	}
 }
 
@@ -1005,14 +1000,10 @@ void DevMsg( CAI_Agent *pAI, const char *pszFormat, ... )
 {
 	if ( (pAI->GetDebugOverlayFlags() & OVERLAY_NPC_SELECTED_BIT) )
 	{
-		va_list args;
-		va_start( args, pszFormat );
-		CFmtStr message;
-		message.VSprintf( pszFormat, args );
-		va_end( args );
-		AIMsgGuts( pAI, 0, message );
+		AIMsgGuts( pAI, 0, CFmtStr( &pszFormat ) );
 	}
 }
+#endif
 
 
 //=========================================================

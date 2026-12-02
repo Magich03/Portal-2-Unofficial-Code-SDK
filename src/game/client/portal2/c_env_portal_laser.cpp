@@ -1,107 +1,117 @@
+//========= Copyright © 1996-2009, Valve Corporation, All rights reserved. ============//
+//
+//=============================================================================//
 #include "cbase.h"
+#include "particles_new.h"
 #include "portalsimulation.h"
 #include "c_portal_beam_helper.h"
-#include "portal_util_shared.h"
-#include "util_shared.h"
-#include "c_prop_weightedcube.h"
 
-#define	MASK_PORTAL_LASER (CONTENTS_SOLID|CONTENTS_MOVEABLE|CONTENTS_MONSTER|CONTENTS_DEBRIS|CONTENTS_HITBOX)
-const char *LASER_SPARK_EFFECT_NAME = "discouragement_beam_sparks";
+// memdbgon must be the last include file in a .cpp file!!!
+#include "tier0/memdbgon.h"
+
+// max number of split beams per portal laser
+#define MAX_PORTAL_LASER_SPLIT 10
+
+const char* LASER_SPARK_EFFECT_NAME = "discouragement_beam_sparks";
 
 class C_PortalLaser : public C_BaseAnimating
 {
-public:
-	DECLARE_CLASS( C_PortalLaser, C_BaseAnimating );	
+	DECLARE_CLASS( C_PortalLaser, C_BaseAnimating );
 	DECLARE_CLIENTCLASS();
-    
-    C_PortalLaser();
-    void Precache();
-    void Spawn();
-    void UpdateOnRemove();
-    void OnDataChanged( DataUpdateType_t updateType );
-    void ClientThink();
-    ~C_PortalLaser();
-	
-private:
-	
-    void CreateSparkEffect( void );
-    void UpdateSparkEffect( const Vector &vSparkPosition, const Vector &vSparkNormal );
-    C_PortalBeamHelper m_beamHelper;
-    
-	CHandle<C_PropWeightedCube> m_hReflector;
 
-    CUtlReference<CNewParticleEffect> m_pSparkEffect;
-    Vector m_vStartPoint;
-    Vector m_vEndPoint;
-    bool m_bLaserOn;
-    bool m_bIsLethal;
-    bool m_bIsAutoAiming;
-    bool m_bShouldSpark;
-    bool m_bUseParentDir;
-    QAngle m_angParentAngles;
+public:
+	C_PortalLaser();
 	
+	virtual void Precache( void );
+	virtual void Spawn( void );
+	virtual void UpdateOnRemove( void );
+
+	virtual void OnDataChanged( DataUpdateType_t updateType );
+
+	virtual void ClientThink();
+
+private:
+	void CreateSparkEffect();
+	void UpdateSparkEffect( const Vector& vSparkPosition, const Vector& vSparkNormal );
+
+	// laser beam
+	C_PortalBeamHelper m_beamHelper;
+
+	EHANDLE m_hReflector;
+
+	CUtlReference<CNewParticleEffect> m_pSparkEffect;
+
+	Vector m_vStartPoint;
+	Vector m_vEndPoint;
+
+	bool m_bLaserOn;
+	bool m_bIsLethal;
+	bool m_bIsAutoAiming;
+	bool m_bShouldSpark;
+	bool m_bUseParentDir;
+	QAngle m_angParentAngles;
 };
 
+
 IMPLEMENT_CLIENTCLASS_DT( C_PortalLaser, DT_PortalLaser, CPortalLaser )
-
-RecvPropBool( RECVINFO( m_bLaserOn ) ),
-RecvPropBool( RECVINFO( m_bShouldSpark ) ),
-RecvPropBool( RECVINFO( m_bIsAutoAiming ) ),
-RecvPropBool( RECVINFO( m_bIsLethal ) ),
-RecvPropBool( RECVINFO( m_bUseParentDir ) ),
-RecvPropEHandle( RECVINFO( m_hReflector ) ),
-RecvPropVector( RECVINFO( m_vStartPoint ) ),
-RecvPropVector( RECVINFO( m_vEndPoint ) ),
-RecvPropQAngles( RECVINFO( m_angParentAngles ) ),
-
-END_RECV_TABLE();
+	RecvPropEHandle( RECVINFO( m_hReflector ) ),
+	RecvPropVector( RECVINFO( m_vStartPoint ) ),
+	RecvPropVector( RECVINFO( m_vEndPoint ) ),
+	RecvPropBool( RECVINFO( m_bLaserOn ) ),
+	RecvPropBool( RECVINFO( m_bIsLethal ) ),
+	RecvPropBool( RECVINFO( m_bIsAutoAiming ) ),
+	RecvPropBool( RECVINFO( m_bShouldSpark ) ),
+	RecvPropBool( RECVINFO( m_bUseParentDir ) ),
+	RecvPropQAngles( RECVINFO( m_angParentAngles ) ),
+END_RECV_TABLE()
 
 LINK_ENTITY_TO_CLASS( env_portal_laser, C_PortalLaser );
 
-C_PortalLaser::C_PortalLaser( void )
+
+C_PortalLaser::C_PortalLaser()
+			: m_pSparkEffect( NULL ),
+			  m_hReflector( NULL ),
+			  m_bLaserOn( false ),
+			  m_bShouldSpark( false ),
+			  m_vStartPoint( vec3_origin ),
+			  m_vEndPoint( vec3_origin )
 {
-	m_bLaserOn = false;
-
-	m_pSparkEffect = NULL;
-
-	m_vStartPoint = vec3_origin;
-	m_vEndPoint = vec3_origin;
-
-	m_bShouldSpark = false;
 }
 
-C_PortalLaser::~C_PortalLaser( void )
-{
-	m_pSparkEffect = NULL;
-}
+
 void C_PortalLaser::Precache( void )
 {
-	 PrecacheParticleSystem( LASER_SPARK_EFFECT_NAME );
-	 BaseClass::Precache();
+	PrecacheParticleSystem( LASER_SPARK_EFFECT_NAME );
+
+	BaseClass::Precache();
 }
+
 
 void C_PortalLaser::Spawn( void )
 {
-	C_Beam *pNewBeam;
-
 	Precache();
+
+	// init beam helper
+	CBeam* pBeamTemplate = NULL;
 	if ( m_bIsLethal )
 	{
-		pNewBeam = C_Beam::BeamCreate("sprites/laserbeam.vmt", 2.0);
-		pNewBeam->SetRenderColor( 100, 255, 100 );
+		pBeamTemplate = CBeam::BeamCreate( "sprites/laserbeam.vmt", 2.f );
+		pBeamTemplate->SetColor( 100, 255, 100 );
 	}
 	else
 	{
-		pNewBeam = C_Beam::BeamCreate("sprites/purplelaser1.vmt", 32.0);
+		pBeamTemplate = CBeam::BeamCreate( "sprites/purplelaser1.vmt", 32.f );
 	}
-	
-	m_beamHelper.Init( pNewBeam );
+	m_beamHelper.Init( pBeamTemplate );
+
 	BaseClass::Spawn();
+
 }
+
 
 void C_PortalLaser::UpdateOnRemove( void )
 {
-	if (m_pSparkEffect)
+	if ( m_pSparkEffect )
 	{
 		ParticleProp()->StopEmission( m_pSparkEffect );
 		m_pSparkEffect = NULL;
@@ -110,107 +120,127 @@ void C_PortalLaser::UpdateOnRemove( void )
 	BaseClass::UpdateOnRemove();
 }
 
-void C_PortalLaser::OnDataChanged( DataUpdateType_t updateType )
-{
-	if ( m_bShouldSpark )
-	{
-		if ( !m_pSparkEffect )
-			CreateSparkEffect();
-	}
-	else if ( m_pSparkEffect )
-	{
-		ParticleProp()->StopEmission( m_pSparkEffect.m_pObject );
-		m_pSparkEffect = NULL;
-	}
 
-	if (m_bLaserOn)
+CEG_NOINLINE void C_PortalLaser::OnDataChanged( DataUpdateType_t updateType )
+{
+	if( m_bShouldSpark )
 	{
-		SetNextClientThink(CLIENT_THINK_ALWAYS);
-		m_beamHelper.TurnOn();
+		if( !m_pSparkEffect.IsValid() )
+			CreateSparkEffect();
 	}
 	else
 	{
-		SetNextClientThink(CLIENT_THINK_NEVER);
+		if ( m_pSparkEffect.IsValid() )
+		{
+			ParticleProp()->StopEmission( m_pSparkEffect );
+			m_pSparkEffect = NULL;
+		}
+	}
+
+	if ( m_bLaserOn )
+	{
+		m_beamHelper.TurnOn();
+		SetNextClientThink( CLIENT_THINK_ALWAYS );
+	}
+	else
+	{
+		// FIXME: This test appears to be dragging down performance when CEG is enabled. For the moment we're removing it
+		// CEG_PROTECT_MEMBER_FUNCTION( C_PortalLaser_OnDataChanged );
+
 		m_beamHelper.TurnOff();
+
+		SetNextClientThink( CLIENT_THINK_NEVER );
 	}
 
 	BaseClass::OnDataChanged( updateType );
 }
 
-void C_PortalLaser::CreateSparkEffect( void )
+
+void C_PortalLaser::CreateSparkEffect()
 {
 	m_pSparkEffect = ParticleProp()->Create( LASER_SPARK_EFFECT_NAME, PATTACH_CUSTOMORIGIN );
 }
 
-void C_PortalLaser::UpdateSparkEffect( const Vector &vSparkPosition, const Vector &vSparkNormal )
-{
-	Vector vecRight;
-	Vector vecUp;
 
-	if ( m_pSparkEffect )
+void C_PortalLaser::UpdateSparkEffect( const Vector& vSparkPosition, const Vector& vSparkNormal )
+{
+	if( m_pSparkEffect.IsValid() )
 	{
-		m_pSparkEffect->SetControlPoint( 0, vSparkPosition);		
-		VectorVectors( vSparkNormal, vecRight, vecUp );				
+		//Set the position of the particles
+		m_pSparkEffect->SetControlPoint( 0, vSparkPosition );
+
+		//Set the orientation of the particles
+		Vector vecRight, vecUp;
+		VectorVectors( vSparkNormal, vecRight, vecUp );
+
+		RANDOM_CEG_TEST_SECRET()
+
 		m_pSparkEffect->SetControlPointOrientation( 0, vSparkNormal, vecRight, vecUp );
 	}
 }
 
-void C_PortalLaser::ClientThink( void )
+
+void C_PortalLaser::ClientThink()
 {
-	trace_t tr;
-	Vector vDir; 
-	Vector vStart;
-	
-	CTraceFilterSimpleClassnameList traceFilter( m_hReflector.Get(), COLLISION_GROUP_NONE );
+	CBaseEntity *pReflector = m_hReflector.Get();
+
+	unsigned int fMask = (MASK_SHOT & ~(CONTENTS_WINDOW|CONTENTS_GRATE));
+
+	CTraceFilterSimpleClassnameList traceFilter( pReflector, COLLISION_GROUP_NONE );
 	traceFilter.AddClassnameToIgnore( "projected_wall_entity" );
 	traceFilter.AddClassnameToIgnore( "player" );
 	traceFilter.AddClassnameToIgnore( "point_laser_target" );
 
-	C_BaseEntity *pReflector = m_hReflector.Get();
-
+	trace_t tr;
 	if ( pReflector )
 	{
-		if (m_bUseParentDir)
+		Vector vDir;
+
+		if ( m_bUseParentDir )
 		{
-			AngleVectors( m_angParentAngles, &vDir);
+			AngleVectors( m_angParentAngles, &vDir );
 		}
 		else
 		{
 			AngleVectors( pReflector->GetAbsAngles(), &vDir );
 		}
-		
-		vStart = (vDir * 22.0) + pReflector->WorldSpaceCenter();
 
-		CPortalSimulator *pSimulator = CPortalSimulator::GetSimulatorThatOwnsEntity( pReflector );
-		if (pSimulator)
+		Vector vStart = pReflector->WorldSpaceCenter() + ( vDir * 22.0f );
+
+		//Detect and handle the case where our attachment is behind a portal
 		{
-			if (pSimulator->EntityIsInPortalHole( pReflector )
-				&& (DotProduct( vStart, pSimulator->GetInternalData().Placement.PortalPlane.m_Normal ) -
-				pSimulator->GetInternalData().Placement.PortalPlane.m_Dist) < 0.0)
+			CPortalSimulator *pSimulator = CPortalSimulator::GetSimulatorThatOwnsEntity( pReflector );
+			if( pSimulator && pSimulator->EntityIsInPortalHole( pReflector ) )
 			{
-				UTIL_Portal_PointTransform( pSimulator->GetInternalData().Placement.matThisToLinked, vStart, vStart );
-				vDir = pSimulator->GetInternalData().Placement.matThisToLinked * vDir;
+				if( (pSimulator->GetInternalData().Placement.PortalPlane.DistTo( vStart ) < 0.0f) && 
+					(pSimulator->GetInternalData().Placement.PortalPlane.DistTo( pReflector->WorldSpaceCenter() ) > 0.0f) )
+				{
+					vStart = pSimulator->GetInternalData().Placement.matThisToLinked * vStart;
+					vDir = pSimulator->GetInternalData().Placement.matThisToLinked.ApplyRotation( vDir );
+				}
 			}
 		}
 
-		if (m_bIsAutoAiming)
+		if ( m_bIsAutoAiming )
 		{
-			vDir = (m_vEndPoint - vStart);
-			
-			VectorNormalize( vDir );
+			vDir = ( m_vEndPoint - vStart ).Normalized();
 		}
 		else
 		{
-			UTIL_Portal_Laser_Prevent_Tilting(vDir);
+			UTIL_Portal_Laser_Prevent_Tilting( vDir );
 		}
 
-		m_beamHelper.UpdatePointDirection( vStart, vDir, MASK_PORTAL_LASER, &traceFilter, &tr );
+		m_beamHelper.UpdatePointDirection( vStart, vDir, fMask, &traceFilter, &tr );
 	}
 	else
 	{
-		m_beamHelper.UpdatePoints( m_vStartPoint, m_vEndPoint, MASK_PORTAL_LASER, &traceFilter, &tr );
+		m_beamHelper.UpdatePoints( m_vStartPoint, m_vEndPoint, fMask, &traceFilter, &tr );
 	}
 
-	if (m_bShouldSpark)
+	if ( m_bShouldSpark )
+	{
 		UpdateSparkEffect( tr.endpos, tr.plane.normal );
+	}
+
+	SetNextClientThink( CLIENT_THINK_ALWAYS );
 }

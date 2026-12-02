@@ -8,13 +8,13 @@
 #include "cbase.h"
 #include "portalrenderable_flatbasic.h"
 #include "precache_register.h"
-#include "Portal_DynamicMeshRenderingUtils.h"
+#include "portal_dynamicmeshrenderingutils.h"
 #include "portal_shareddefs.h"
 #include "view.h"
 #include "c_pixel_visibility.h"
 #include "glow_overlay.h"
 #include "portal_render_targets.h"
-#include "materialsystem/ITexture.h"
+#include "materialsystem/itexture.h"
 #include "toolframework/itoolframework.h"
 #include "toolframework_client.h"
 #include "tier1/keyvalues.h"
@@ -39,9 +39,9 @@ CPortalRenderable_FlatBasic::CPortalRenderable_FlatBasic( void )
 {
 	m_InternallyMaintainedData.m_VisData.m_fDistToAreaPortalTolerance = 64.0f;
 	m_InternallyMaintainedData.m_VisData.m_vecVisOrigin = Vector(0,0,0);
-	//m_InternallyMaintainedData.m_VisData.m_bTrimFrustumToPortalCorners = false;
-	//m_InternallyMaintainedData.m_VisData.m_vPortalOrigin = m_InternallyMaintainedData.m_VisData.m_vPortalForward = vec3_origin;
-	//m_InternallyMaintainedData.m_VisData.m_flPortalRadius = 0.0f;
+	m_InternallyMaintainedData.m_VisData.m_bTrimFrustumToPortalCorners = false;
+	m_InternallyMaintainedData.m_VisData.m_vPortalOrigin = m_InternallyMaintainedData.m_VisData.m_vPortalForward = vec3_origin;
+	m_InternallyMaintainedData.m_VisData.m_flPortalRadius = 0.0f;
 	m_InternallyMaintainedData.m_iViewLeaf = -1;
 
 	for( int i = 0; i != ARRAYSIZE( m_InternallyMaintainedData.m_DepthDoublerTextureView ); ++i )
@@ -80,13 +80,10 @@ void CPortalRenderable_FlatBasic::PortalMoved( void )
 		m_InternallyMaintainedData.m_VisData.m_fDistToAreaPortalTolerance = 64.0f;				
 		m_InternallyMaintainedData.m_VisData.m_bTrimFrustumToPortalCorners = true;
 		memcpy( m_InternallyMaintainedData.m_VisData.m_vPortalCorners, m_InternallyMaintainedData.m_ptCorners, sizeof( m_InternallyMaintainedData.m_VisData.m_vPortalCorners ) );
+
 		m_InternallyMaintainedData.m_VisData.m_vPortalOrigin = m_ptOrigin;
 		m_InternallyMaintainedData.m_VisData.m_vPortalForward = m_vForward;
 		m_InternallyMaintainedData.m_VisData.m_flPortalRadius = sqrtf( m_fHalfWidth * m_fHalfWidth + m_fHalfHeight * m_fHalfHeight );
-
-		//m_InternallyMaintainedData.m_VisData.m_vPortalOrigin = m_ptOrigin;
-		//m_InternallyMaintainedData.m_VisData.m_vPortalForward = m_vForward;
-		//m_InternallyMaintainedData.m_VisData.m_flPortalRadius = sqrtf( m_fHalfWidth * m_fHalfWidth + m_fHalfHeight * m_fHalfHeight );
 
 		m_InternallyMaintainedData.m_iViewLeaf = enginetrace->GetLeafContainingPoint( m_InternallyMaintainedData.m_ptForwardOrigin );
 	}
@@ -457,7 +454,7 @@ void CPortalRenderable_FlatBasic::RenderPortalViewToBackBuffer( CViewRender *pVi
 		ms_clipPlaneStack.Push( Vector4D( vCustomClipPlane ) );
 	}
 
-	//shadowmgr->PushFlashlightScissorBounds();
+	shadowmgr->PushFlashlightScissorBounds();
 
 
 	{
@@ -501,7 +498,7 @@ void CPortalRenderable_FlatBasic::RenderPortalViewToBackBuffer( CViewRender *pVi
 		render->OverrideViewFrustum( FrustumBackup );
 	}
 
-	//shadowmgr->PopFlashlightScissorBounds();
+	shadowmgr->PopFlashlightScissorBounds();
 
 	pRenderContext->PopCustomClipPlane();
 	ms_clipPlaneStack.Pop();	// This pops my own clip plane
@@ -1456,9 +1453,9 @@ void CPortalRenderable_FlatBasic::Internal_DrawRenderFixMesh( IMatRenderContext 
 	}
 
 	ProjectPortalPolyToPlane( clippedVerts, nClippedVertCount, nearPlaneFrustum[ FRUSTUM_NEARZ ].m_Normal, nearPlaneFrustum[ FRUSTUM_NEARZ ].m_Dist - PROJECT_NEARPLANE_OFFSET, vCameraPos );
-	pRenderContext->OverrideDepthEnable( true, true );
+	pRenderContext->OverrideDepthEnable( true, true, false );
 	RenderPortalMeshConvexPolygon( clippedVerts, nClippedVertCount, pMaterial, this );
-	pRenderContext->OverrideDepthEnable( false, true );
+	pRenderContext->OverrideDepthEnable( false, true, true );
 
 	pRenderContext->MatrixMode( MATERIAL_MODEL );
 	pRenderContext->PopMatrix();

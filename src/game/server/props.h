@@ -1,4 +1,4 @@
-//========= Copyright Â© 1996-2005, Valve Corporation, All rights reserved. ============//
+//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: 
 //
@@ -309,7 +309,7 @@ public:
 	void InputEnableCollision( inputdata_t &inputdata );
 	void InputSetPlaybackRate( inputdata_t &inputdata );
 	void InputBecomeRagdoll( inputdata_t &inputdata );
-	void InputFadeAndKill( inputdata_t& inputdata );
+	void InputFadeAndKill( inputdata_t &inputdata );
 
 	void UpdateBoneFollowers( void );
 
@@ -333,7 +333,6 @@ public:
 
 	bool				m_bStartDisabled;
 	bool				m_bAnimateEveryFrame;
-	//bool				m_bUpdateAttachedChildren;	// For props with children on attachment points, update their child touches as we animate (Also this isn't on Portal 2's codebase)
 
 	CNetworkVar( bool, m_bUseHitboxesForRenderBox );
 
@@ -436,11 +435,10 @@ private:
 
 protected:
 	CNetworkVar( bool, m_bAwake );
-	
+
 #ifdef PORTAL2
 	bool		m_bAllowPortalFunnel;
 #endif // PORTAL2
-
 };
 
 

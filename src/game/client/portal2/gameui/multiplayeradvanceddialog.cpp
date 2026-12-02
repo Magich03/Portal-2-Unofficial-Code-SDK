@@ -7,22 +7,22 @@
 
 #include <time.h>
 
-#include "MultiplayerAdvancedDialog.h"
+#include "multiplayeradvanceddialog.h"
 
-#include <vgui/ILocalize.h>
-#include <vgui/ISurface.h>
-#include <vgui_controls/ListPanel.h>
-#include <KeyValues.h>
-#include <vgui_controls/Label.h>
-#include <vgui_controls/Button.h>
-#include <vgui_controls/MessageBox.h>
-#include <vgui_controls/CheckButton.h>
-#include <vgui_controls/ComboBox.h>
-#include <vgui_controls/TextEntry.h>
-#include "PanelListPanel.h"
-#include <vgui/IInput.h>
+#include <vgui/ilocalize.h>
+#include <vgui/isurface.h>
+#include <vgui_controls/listpanel.h>
+#include <keyvalues.h>
+#include <vgui_controls/label.h>
+#include <vgui_controls/button.h>
+#include <vgui_controls/messagebox.h>
+#include <vgui_controls/checkbutton.h>
+#include <vgui_controls/combobox.h>
+#include <vgui_controls/textentry.h>
+#include "panellistpanel.h"
+#include <vgui/iinput.h>
 
-#include "FileSystem.h"
+#include "filesystem.h"
 
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -114,7 +114,7 @@ void CMultiplayerAdvancedDialog::OnCommand( const char *command )
 void CMultiplayerAdvancedDialog::OnKeyCodeTyped(KeyCode code)
 {
 	// force ourselves to be closed if the escape key it pressed
-	if (code == KEY_ESCAPE)
+	if (code == KEY_ESCAPE || code == STEAMCONTROLLER_B || code == STEAMCONTROLLER_START )
 	{
 		Close();
 	}

@@ -7,7 +7,7 @@
 #ifndef __UIAVATARIMAGE_H__
 #define __UIAVATARIMAGE_H__
 
-#include "vgui/IImage.h"
+#include "vgui/iimage.h"
 
 #ifndef NO_STEAM
 #include "steam/steam_api.h"

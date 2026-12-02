@@ -121,6 +121,7 @@ private:
 	};
 	void			DrawButtonAndText( int &x, int &y, const char *pButton, const char *pText, bool bNeedsUniqueLine, DrawButtonParams_t *pParams = NULL );
 	void			DetermineFooterFont();
+	void			DetermineButtonFont( void );
 	int				CalculateButtonWidth( const char *pButton, const char *pText );
 	void			FixLayout();
 	void			GetButtonOrder( FooterFormat_t format, Button_t buttonOrder[MAX_FOOTER_BUTTONS] );
@@ -133,6 +134,8 @@ private:
 	CFooterBitmapButton	*m_pButtons[MAX_FOOTER_BUTTONS];
 
 	vgui::HFont		m_hButtonFont;
+	vgui::HFont		m_hButtonControllerFont;
+	vgui::HFont		m_hButtonSCControllerFont;
 	vgui::HFont		m_hButtonTextFont;
 	vgui::HFont		m_hButtonTextLargeFont;
 	vgui::HFont		m_hButtonTextSmallFont;
@@ -147,6 +150,8 @@ private:
 	Color			m_InGameTextColor;
 	Color			m_InGameTextColorAlt;
 	bool			m_bInitialized;
+	bool			m_bWasSteamController;
+	bool			m_bWasControllerActive;
 
 	Vector2D		m_LastDrawnButtonBounds;
 

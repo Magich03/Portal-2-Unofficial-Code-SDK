@@ -13,16 +13,15 @@
 #include "engine/ivmodelinfo.h"
 #include "tier0/vprof.h"
 #include "hltvcamera.h"
-#include "tier1/KeyValues.h"
+#include "tier1/keyvalues.h"
 #include "toolframework/itoolframework.h"
 #include "toolframework_client.h"
 #include "c_combatweaponworldclone.h"
-#include "clientalphaproperty.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
-ConVar cl_viewmodelsclonedasworld( "cl_viewmodelsclonedasworld", "1", FCVAR_NONE );
+ConVar cl_viewmodelsclonedasworld( "cl_viewmodelsclonedasworld", "1", 0 );
 
 //-----------------------------------------------------------------------------
 // Purpose: 
@@ -66,7 +65,9 @@ void C_BaseCombatWeapon::NotifyShouldTransmit( ShouldTransmitState_t state )
 }
 
 
-
+//-----------------------------------------------------------------------------
+// Purpose: To wrap PORTAL mod specific functionality into one place
+//-----------------------------------------------------------------------------
 static inline bool ShouldDrawLocalPlayer( C_BasePlayer *pl )
 {
 #if defined( PORTAL )
@@ -97,12 +98,28 @@ int C_BaseCombatWeapon::GetWorldModelIndex( void )
 	return m_iWorldModelIndex;
 }
 
+void C_BaseCombatWeapon::UpdateOnRemove( void )
+{
+	if( m_pWorldModelClone )
+	{
+		m_pWorldModelClone->Release();
+	}
+	m_pWorldModelClone = NULL;
+
+	BaseClass::UpdateOnRemove();
+}
+
+
 //-----------------------------------------------------------------------------
 // Purpose: 
 // Input  : bnewentity - 
 //-----------------------------------------------------------------------------
 void C_BaseCombatWeapon::OnDataChanged( DataUpdateType_t updateType )
 {
+	// Must update visibility prior to calling OnDataChanged so that
+	// shadows are dealt with correctly.
+	UpdateVisibility();
+
 	BaseClass::OnDataChanged( updateType );
 
 	// If it's being carried by the *local* player, on the first update,
@@ -141,32 +158,31 @@ void C_BaseCombatWeapon::OnDataChanged( DataUpdateType_t updateType )
 
 	m_bJustRestored = false;
 
-	if (!cl_viewmodelsclonedasworld.GetInt()
-		|| ( GetWorldModelIndex() == GetModelIndex() )
-		|| GetClientAlphaProperty())
+	//if we're cloning view models to draw their world model representions, then we create the clone if the model isn't the world model
+	if( cl_viewmodelsclonedasworld.GetBool() && (GetModelIndex() != GetWorldModelIndex()) && !IsDormant() )
 	{
-		if (!m_pWorldModelClone)
-			return;
-		
-		//(*((void(__cdecl **)(C_CombatWeaponClone *))m_pWorldModelClone->_vptr_IHandleEntity + 11))(this->m_pWorldModelClone);
-		m_pWorldModelClone = NULL;
-		UpdateVisibility();
+		if( m_pWorldModelClone == NULL )
+		{
+			//create the world model clone
+			m_pWorldModelClone = new C_CombatWeaponClone( this );
+			UpdateVisibility();
+		}
+	}
+	else
+	{
+		if( m_pWorldModelClone != NULL )
+		{
+			m_pWorldModelClone->Release();
+			m_pWorldModelClone = NULL;
+			UpdateVisibility();
+		}
+	}
 
-		if (!m_pWorldModelClone)
-			return;
-		goto LABEL_10;
-	}
-	if (!m_pWorldModelClone)
+	if( m_pWorldModelClone )
 	{
-		m_pWorldModelClone = new C_CombatWeaponClone( this );
-		UpdateVisibility();
-		
-		if (!m_pWorldModelClone)
-			return;
+		m_pWorldModelClone->UpdateClone();
+		m_pWorldModelClone->UpdateVisibility();
 	}
-LABEL_10:
-	m_pWorldModelClone->UpdateClone();
-	m_pWorldModelClone->UpdateVisibility();
 }
 
 //-----------------------------------------------------------------------------
@@ -386,35 +402,15 @@ bool C_BaseCombatWeapon::GetShootPosition( Vector &vOrigin, QAngle &vAngles )
 bool C_BaseCombatWeapon::ShouldSuppressForSplitScreenPlayer( int nSlot )
 {
 	if ( BaseClass::ShouldSuppressForSplitScreenPlayer( nSlot ) )
-	{
 		return true;
-	}
-	
-	C_BaseCombatCharacter *pOwner = GetOwner();
-	
-	// If the owner of this weapon is not allowed to draw in this split screen slot, then don't draw the weapon either.
-	if ( pOwner && pOwner->ShouldSuppressForSplitScreenPlayer( nSlot ) )
-	{
-		return true;
-	}
-	
-	C_BasePlayer *pLocalPlayer = C_BasePlayer::GetLocalPlayer( nSlot );
 
-	// Carried by local player?
-	// Only draw the weapon if we're in some kind of 3rd person mode because the viewmodel will do that otherwise.
-	if ( pLocalPlayer && pOwner == pLocalPlayer && !pLocalPlayer->ShouldDrawLocalPlayer() )
-	{
-		return true;
-	}
-	
+	if ( GetOwner() )
+		return GetOwner()->ShouldSuppressForSplitScreenPlayer( nSlot );
+
 	return false;
 }
 
-//-----------------------------------------------------------------------------
-// Purpose: 
-// Output : Returns true on success, false on failure.
-//-----------------------------------------------------------------------------
-bool C_BaseCombatWeapon::ShouldDraw( void )
+bool C_BaseCombatWeapon::ShouldDrawThisOrWorldModelClone( void )
 {
 	if ( m_iWorldModelIndex == 0 )
 		return false;
@@ -432,22 +428,6 @@ bool C_BaseCombatWeapon::ShouldDraw( void )
 		return true;
 
 	bool bIsActive = ( m_iState == WEAPON_IS_ACTIVE );
-	C_BasePlayer *pLocalPlayer = C_BasePlayer::GetLocalPlayer();
-
-	 // carried by local player?
-	if ( pOwner == pLocalPlayer )
-	{
-		// Only ever show the active weapon
-		if ( !bIsActive )
-			return false;
-
-		// 3rd person mode
-		if ( pLocalPlayer->ShouldDrawLocalPlayer() )
-			return true;
-
-		// don't draw active weapon if not in some kind of 3rd person mode, the viewmodel will do that
-		return false;
-	}
 
 	// If it's a player, then only show active weapons
 	if ( pOwner->IsPlayer() )
@@ -459,6 +439,22 @@ bool C_BaseCombatWeapon::ShouldDraw( void )
 	// FIXME: We may want to only show active weapons on NPCs
 	// These are carried by AIs; always show them
 	return true;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: 
+// Output : Returns true on success, false on failure.
+//-----------------------------------------------------------------------------
+bool C_BaseCombatWeapon::ShouldDraw( void )
+{
+	if( m_pWorldModelClone )
+	{
+		return false;
+	}
+	else
+	{
+		return ShouldDrawThisOrWorldModelClone();
+	}
 }
 
 //-----------------------------------------------------------------------------
@@ -475,6 +471,24 @@ bool C_BaseCombatWeapon::ShouldDrawPickup( void )
 	return true;
 }
 
+bool C_BaseCombatWeapon::IsFirstPersonSpectated( void )
+{
+	// check if local player chases owner of this weapon in first person
+	C_BasePlayer *localplayer = C_BasePlayer::GetLocalPlayer();
+	if ( localplayer && localplayer->IsObserver() && GetOwner() )
+	{
+		// don't draw weapon if chasing this guy as spectator
+		// we don't check that in ShouldDraw() since this may change
+		// without notification 
+		if ( localplayer->GetObserverMode() == OBS_MODE_IN_EYE &&
+			localplayer->GetObserverTarget() == GetOwner() ) 
+			return true;
+	}
+
+	return false;
+}
+		   
+
 //----------------------------------------------------------------------------
 // Hooks into the fast path render system
 //----------------------------------------------------------------------------
@@ -483,7 +497,7 @@ IClientModelRenderable*	C_BaseCombatWeapon::GetClientModelRenderable()
 	if ( !m_bReadyToDraw )
 		return 0;
 
-	if ( IsFirstPersonSpectated() )
+	if( IsFirstPersonSpectated() )
 		return NULL;
 
 	if ( !BaseClass::GetClientModelRenderable() )
@@ -491,15 +505,6 @@ IClientModelRenderable*	C_BaseCombatWeapon::GetClientModelRenderable()
 
 	EnsureCorrectRenderingModel();
 	return this;
-}
-
-void C_BaseCombatWeapon::UpdateOnRemove( void )
-{
-	if ( m_pWorldModelClone )
-		m_pWorldModelClone->Release();
-
-	m_pWorldModelClone = NULL;
-	BaseClass::UpdateOnRemove();
 }
 
 
@@ -515,7 +520,7 @@ int C_BaseCombatWeapon::DrawModel( int flags, const RenderableInstance_t &instan
 
 	if ( !IsVisible() )
 		return 0;
-	
+
 	if( IsFirstPersonSpectated() )
 		return 0;
 
@@ -525,31 +530,14 @@ int C_BaseCombatWeapon::DrawModel( int flags, const RenderableInstance_t &instan
 	return BaseClass::DrawModel( flags, instance );
 }
 
-void C_BaseCombatWeapon::NotifyWorldModelCloneReleased( void )
-{
-	m_pWorldModelClone = NULL;
-}
-
-bool C_BaseCombatWeapon::ShouldDrawThisOrWorldModelClone( void )
-{	
-	if (!m_iWorldModelIndex|| (GetEffects() & 0x20) != 0)
-		return false;
-
-	C_BaseCombatCharacter *pOwner = GetOwner();
-	if ( !pOwner )
-		return true;
-
-	if ( !pOwner->IsPlayer() )
-		return true;
-
-	return m_iState == 2;
-}
-
 // If the local player is visible (thirdperson mode, tf2 taunts, etc., then make sure that we are using the 
 //  w_ (world) model not the v_ (view) model or else the model can flicker, etc.
 // Otherwise, if we're not the local player, always use the world model
 void C_BaseCombatWeapon::EnsureCorrectRenderingModel()
 {
+	if( cl_viewmodelsclonedasworld.GetBool() )
+		return;
+
 	C_BasePlayer *localplayer = C_BasePlayer::GetLocalPlayer();
 	if ( localplayer && 
 		localplayer == GetOwner() &&
@@ -571,6 +559,87 @@ void C_BaseCombatWeapon::EnsureCorrectRenderingModel()
 	{
 		SetSequence( 0 );
 	}
+}
+
+//-----------------------------------------------------------------------------
+//Weapon attachments are always looked up in the world model, 
+//always use the world model for applying them as well
+//-----------------------------------------------------------------------------
+bool C_BaseCombatWeapon::GetAttachment( int number, Vector &origin )
+{
+	if( m_pWorldModelClone )
+	{
+		m_pWorldModelClone->UpdateClone();
+		return m_pWorldModelClone->GetAttachment( number, origin );
+	}
+
+	return BaseClass::GetAttachment( number, origin );
+}
+
+bool C_BaseCombatWeapon::GetAttachment( int number, Vector &origin, QAngle &angles )
+{
+	if( m_pWorldModelClone )
+	{
+		m_pWorldModelClone->UpdateClone();
+		return m_pWorldModelClone->GetAttachment( number, origin, angles );
+	}
+
+	return BaseClass::GetAttachment( number, origin, angles );
+}
+
+bool C_BaseCombatWeapon::GetAttachment( int number, matrix3x4_t &matrix )
+{
+	if( m_pWorldModelClone )
+	{
+		m_pWorldModelClone->UpdateClone();
+		return m_pWorldModelClone->GetAttachment( number, matrix );
+	}
+
+	return BaseClass::GetAttachment( number, matrix );
+}
+
+bool C_BaseCombatWeapon::GetAttachmentVelocity( int number, Vector &originVel, Quaternion &angleVel )
+{
+	if( m_pWorldModelClone )
+	{
+		m_pWorldModelClone->UpdateClone();
+		return m_pWorldModelClone->GetAttachmentVelocity( number, originVel, angleVel );
+	}
+
+	return BaseClass::GetAttachmentVelocity( number, originVel, angleVel );
+}
+
+void C_BaseCombatWeapon::InvalidateAttachments()
+{
+	if( m_pWorldModelClone )
+	{
+		m_pWorldModelClone->UpdateClone();
+		m_pWorldModelClone->InvalidateAttachments();
+	}
+
+	BaseClass::InvalidateAttachments();
+}
+
+const Vector& C_BaseCombatWeapon::GetRenderOrigin( void )
+{
+	if( m_pWorldModelClone )
+	{
+		m_pWorldModelClone->UpdateClone();
+		return m_pWorldModelClone->GetRenderOrigin();
+	}
+
+	return BaseClass::GetRenderOrigin();
+}
+
+const QAngle& C_BaseCombatWeapon::GetRenderAngles( void )
+{
+	if( m_pWorldModelClone )
+	{
+		m_pWorldModelClone->UpdateClone();
+		return m_pWorldModelClone->GetRenderAngles();
+	}
+
+	return BaseClass::GetRenderAngles();
 }
 
 //-----------------------------------------------------------------------------
@@ -611,229 +680,7 @@ void C_BaseCombatWeapon::GetToolRecordingState( KeyValues *msg )
 	}
 }
 
-bool C_BaseCombatWeapon::GetAttachment( int number, Vector &origin )
+void C_BaseCombatWeapon::NotifyWorldModelCloneReleased( void )
 {
-	if (!m_pWorldModelClone)
-		return BaseClass::GetAttachment( number, origin );
-	m_pWorldModelClone->UpdateClone();
-	return m_pWorldModelClone->GetAttachment( number, origin );
-}
-
-bool C_BaseCombatWeapon::GetAttachment( int number, Vector &origin, QAngle &angles )
-{
-	if (!m_pWorldModelClone)
-		return BaseClass::GetAttachment( number, origin, angles );
-	m_pWorldModelClone->UpdateClone();
-	return m_pWorldModelClone->GetAttachment( number, origin, angles );
-}
-
-bool C_BaseCombatWeapon::GetAttachment( int number, matrix3x4_t &matrix )
-{
-	if (!m_pWorldModelClone)
-		return BaseClass::GetAttachment( number, matrix );
-	m_pWorldModelClone->UpdateClone();
-	return m_pWorldModelClone->GetAttachment( number, matrix );
-}
-
-bool C_BaseCombatWeapon::GetAttachmentVelocity( int number, Vector &originVel, Quaternion &angleVel )
-{
-	if (!m_pWorldModelClone)
-		return BaseClass::GetAttachmentVelocity( number, originVel, angleVel );
-	m_pWorldModelClone->UpdateClone();
-	return m_pWorldModelClone->GetAttachmentVelocity( number, originVel, angleVel );
-}
-
-void C_BaseCombatWeapon::InvalidateAttachments( void )
-{
-	if (m_pWorldModelClone)
-	{
-		m_pWorldModelClone->UpdateClone();
-		m_pWorldModelClone->InvalidateAttachments();
-	}
-	BaseClass::InvalidateAttachments();
-}
-
-const Vector &C_BaseCombatWeapon::GetRenderOrigin()
-{
-	if (!m_pWorldModelClone)
-		return BaseClass::GetRenderOrigin();
-	m_pWorldModelClone->UpdateClone();
-	return m_pWorldModelClone->GetRenderOrigin();
-}
-
-const QAngle &C_BaseCombatWeapon::GetRenderAngles()
-{
-	if (!m_pWorldModelClone)
-		return BaseClass::GetRenderAngles();
-	m_pWorldModelClone->UpdateClone();
-	return m_pWorldModelClone->GetRenderAngles();
-}
-
-bool C_BaseCombatWeapon::ComputeStencilState( ShaderStencilState_t *pStencilState )
-{
-	return BaseClass::ComputeStencilState( pStencilState );
-}
-
-
-bool C_BaseCombatWeapon::IsFirstPersonSpectated( void )
-{
-	// check if local player chases owner of this weapon in first person
-	C_BasePlayer *localplayer = C_BasePlayer::GetLocalPlayer();
-	if ( localplayer && localplayer->IsObserver() && GetOwner() )
-	{
-		// don't draw weapon if chasing this guy as spectator
-		// we don't check that in ShouldDraw() since this may change
-		// without notification 
-		if ( localplayer->GetObserverMode() == OBS_MODE_IN_EYE &&
-			localplayer->GetObserverTarget() == GetOwner() )
-			return true;
-	}
-
-	return false;
-}
-
-C_CombatWeaponClone::C_CombatWeaponClone( C_BaseCombatWeapon *pWeaponParent )
-{
-	InitializeAsClientEntity( pWeaponParent->GetWorldModel(), false );
-}
-C_CombatWeaponClone::~C_CombatWeaponClone()
-{
-	m_pWeaponParent->NotifyWorldModelCloneReleased();
-}
-
-bool C_CombatWeaponClone::ShouldDraw( void )
-{
-	C_BaseCombatCharacter *pOwner = m_pWeaponParent->GetOwner();
-	return (!pOwner
-		|| !pOwner->IsPlayer()
-		|| !C_BasePlayer::IsLocalPlayer( pOwner )
-		|| pOwner->ShouldDraw()
-		&& m_pWeaponParent->ShouldDrawThisOrWorldModelClone()
-		&& m_pWeaponParent->GetOwner()
-		&& !m_pWeaponParent->ShouldDraw() // Best guess, probably inaccurate
-		&& C_BaseEntity::ShouldDraw() );
-}
-
-bool C_CombatWeaponClone::ShouldSuppressForSplitScreenPlayer( int nSlot )
-{
-	C_BaseCombatCharacter *pOwner = m_pWeaponParent->GetOwner();
-	return pOwner
-		&& pOwner->IsPlayer()
-		&& C_BasePlayer::IsLocalPlayer( pOwner )
-		&& pOwner->ShouldSuppressForSplitScreenPlayer( nSlot );
-}
-
-int C_CombatWeaponClone::DrawModel( int flags, const RenderableInstance_t &instance )
-{
-	UpdateClone();
-	return BaseClass::DrawModel( flags, instance );
-}
-
-C_BaseCombatWeapon *C_CombatWeaponClone::MyCombatWeaponPointer( void )
-{
-	return m_pWeaponParent;
-}
-
-bool C_CombatWeaponClone::SetupBones( matrix3x4a_t *pBoneToWorldOut, int nMaxBones, int boneMask, float currentTime )
-{
-	UpdateClone();
-	int nBoneIndex = m_nWeaponBoneIndex;
-	m_nWeaponBoneIndex = -1;
-	bool result = BaseClass::SetupBones( pBoneToWorldOut, nMaxBones, boneMask, currentTime );
-	m_nWeaponBoneIndex = nBoneIndex;
-	return result;
-}
-
-IClientModelRenderable *C_CombatWeaponClone::GetClientModelRenderable( void )
-{
-	if (!m_bReadyToDraw
-		|| m_pWeaponParent->IsFirstPersonSpectated()
-		|| !m_pWeaponParent->GetClientModelRenderable() )
-	{
-		return NULL;
-	}
-	UpdateClone();
-	return BaseClass::GetClientModelRenderable();
-}
-
-const Vector &C_CombatWeaponClone::GetRenderOrigin( void )
-{
-	if ( m_nWeaponBoneIndex < 0 )
-		return BaseClass::GetRenderOrigin();
-	else
-		return m_vWeaponBonePosition;
-}
-
-const QAngle &C_CombatWeaponClone::GetRenderAngles( void )
-{
-	if ( m_nWeaponBoneIndex < 0 )
-		return BaseClass::GetRenderAngles();
-	else
-		return m_qWeaponBoneAngle;
-}
-
-bool C_CombatWeaponClone::ComputeStencilState( ShaderStencilState_t *pStencilState )
-{
-	return m_pWeaponParent->ComputeStencilState( pStencilState );
-}
-
-void C_CombatWeaponClone::UpdateClone( void )
-{
-	int iTickCount = gpGlobals->tickcount;
-	if (m_nLastUpdatedWorldModelClone != iTickCount)
-	{
-		m_nLastUpdatedWorldModelClone = iTickCount;
-		m_pWeaponParent = m_pWeaponParent;
-
-		SetParent( GetMoveParent(), m_pWeaponParent->GetParentAttachment() );
-		SetLocalOrigin( m_pWeaponParent->GetLocalOrigin() );
-		SetLocalAngles( m_pWeaponParent->GetLocalAngles() );
-		SetCycle( m_pWeaponParent->GetCycle() );
-		SetEffects( m_pWeaponParent->GetEffects() );
-		m_flAnimTime = m_pWeaponParent->m_flAnimTime;
-		
-		SetBody( m_pWeaponParent->GetBody() );
-		SetSkin( m_pWeaponParent->GetSkin() );
-		float flFrozen = 1.0 - m_pWeaponParent->GetFrozenAmount();
-		if (flFrozen >= 0.0)
-		{
-			if (flFrozen > 1.0)
-				flFrozen = 1.0;
-		}
-		else
-		{
-			flFrozen = 0.0;
-		}
-		SetPlaybackRate( m_pWeaponParent->GetPlaybackRate() * flFrozen );
-		if ( GetModelIndex() != m_pWeaponParent->GetWorldModelIndex() )
-		{
-			SetModelIndex( m_pWeaponParent->GetWorldModelIndex() );
-			m_nWeaponBoneIndex = LookupBone( "weapon_bone" );
-		}
-#if 0
-		if ( GetModelPtr()
-			&& GetModelPtr()->GetRenderHdr()
-			&& ((m_nSequence = this->m_pWeaponParent->m_nSequence, !m_pStudioHdr->m_pVModel)
-			? (numlocalseq = m_pStudioHdr->m_pStudioHdr->numlocalseq)
-			: (numlocalseq = CStudioHdr::GetNumSeq_Internal(this->m_pStudioHdr)),
-			m_nSequence >= numlocalseq) )
-#else
-		if ( false )
-#endif
-		{
-			SetSequence( 0 );
-		}
-		else
-		{
-			SetSequence( m_pWeaponParent->GetSequence() );
-		}
-
-		AlphaProp()->SetAlphaModulation( m_pWeaponParent->AlphaProp()->GetAlphaModulation() );
-		AlphaProp()->SetFade( 
-			m_pWeaponParent->AlphaProp()->GetGlobalFadeScale(),
-			m_pWeaponParent->AlphaProp()->GetMinFadeDist(),
-			m_pWeaponParent->AlphaProp()->GetMaxFadeDist() );
-		if ( m_nWeaponBoneIndex >= 0 )
-			GetBonePosition( m_nWeaponBoneIndex, m_vWeaponBonePosition, m_qWeaponBoneAngle );
-	}
+	m_pWorldModelClone = NULL;
 }

@@ -7,7 +7,7 @@
 #include "cbase.h"
 #include "baseanimating.h"
 #include "portal_player.h"
-#include "EnvMessage.h"
+#include "envmessage.h"
 #include "fmtstr.h"
 #include "vguiscreen.h"
 #include "point_bonusmaps_accessor.h"

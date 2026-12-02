@@ -10,10 +10,10 @@
 
 #if !defined(_STATIC_LINKED) || defined(SOUNDEMITTERSYSTEM_DLL)
 
-#include "SoundEmitterSystem/isoundemittersystembase.h"
+#include "soundemittersystem/isoundemittersystembase.h"
 #include "tier2/interval.h"
 #include "soundchars.h"
-#include "KeyValues.h"
+#include "keyvalues.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -340,20 +340,23 @@ CSoundParametersInternal::CSoundParametersInternal()
 	had_missing_wave_files = false;
 	uses_gender_token = false;
 
+	m_nSoundEntryVersion = 1;
+
+	m_pOperatorsKV = NULL;
+
 	// TERROR:
 	m_pGameData = NULL;
-
 }
 
 CSoundParametersInternal::CSoundParametersInternal( const CSoundParametersInternal& src )
 {
 	m_pSoundNames = NULL;
 	m_pConvertedNames = NULL;
+
+	m_pOperatorsKV = NULL;
 	// TERROR:
 	m_pGameData = NULL;
-		// TERROR:
-	m_pGameData = NULL;
-
+	
 	CopyFrom( src );
 }
 
@@ -364,10 +367,28 @@ CSoundParametersInternal::~CSoundParametersInternal()
 	if ( m_nConvertedNames > 1 )
 		free( m_pConvertedNames);
 
+	if ( m_pOperatorsKV )
+	{
+		m_pOperatorsKV->deleteThis();
+		m_pOperatorsKV = NULL;
+	}
+
 	m_pConvertedNames = NULL;
 	m_pSoundNames = NULL;
 	m_nSoundNames = 0;
 	m_nConvertedNames = 0;
+}
+
+void CSoundParametersInternal::SetOperatorsKV( KeyValues *src )
+{
+	if ( m_pOperatorsKV )
+	{
+		m_pOperatorsKV->deleteThis();
+	}
+	m_pOperatorsKV = NULL;
+
+	m_pOperatorsKV = new KeyValues( "Operators" );
+	src->CopySubkeys( m_pOperatorsKV );
 }
 
 void CSoundParametersInternal::CopyFrom( const CSoundParametersInternal& src )
@@ -418,6 +439,11 @@ void CSoundParametersInternal::CopyFrom( const CSoundParametersInternal& src )
 	else
 	{
 		m_pConvertedNames = NULL;
+	}
+
+	if ( src.m_pOperatorsKV )
+	{
+		SetOperatorsKV( src.m_pOperatorsKV );
 	}
 
 	had_missing_wave_files = src.had_missing_wave_files;

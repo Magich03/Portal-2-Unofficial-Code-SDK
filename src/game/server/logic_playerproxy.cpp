@@ -12,9 +12,9 @@
 #include "hl2_player.h"
 #endif // HL2_EPISODIC
 
-#ifdef PORTAL2
-#include "portal/portal_player.h"
-#include "weapon_portalgun_shared.h"
+#if defined ( PORTAL2 )
+#include "portal_player.h"
+#include "weapon_portalgun.h"
 #endif
 
 LINK_ENTITY_TO_CLASS( logic_playerproxy, CLogicPlayerProxy);
@@ -30,8 +30,16 @@ DEFINE_OUTPUT( m_OnJump,					"OnJump" ),
 DEFINE_OUTPUT( m_OnDuck,					"OnDuck" ),
 DEFINE_OUTPUT( m_OnUnDuck,					"OnUnDuck" ),
 
-
+// Portal 2
 #ifdef PORTAL2
+DEFINE_OUTPUT( m_OnStartSlowingTime,		"OnStartSlowingTime" ),
+DEFINE_OUTPUT( m_OnStopSlowingTime,			"OnStopSlowingTime" ),
+
+DEFINE_OUTPUT( m_OnPrimaryPortalPlaced,		"OnPrimaryPortalPlaced" ),
+DEFINE_OUTPUT( m_OnSecondaryPortalPlaced,	"OnSecondaryPortalPlaced" ),
+
+DEFINE_OUTPUT( m_OnCoopPing,				"OnCoopPing" ),
+
 DEFINE_INPUTFUNC( FIELD_VOID,				"AddPotatosToPortalgun", InputAddPotatosToPortalgun ),
 DEFINE_INPUTFUNC( FIELD_VOID,				"RemovePotatosFromPortalgun", InputRemovePotatosFromPortalgun ),
 
@@ -199,8 +207,7 @@ void CLogicPlayerProxy::InputDisableCappedPhysicsDamage( inputdata_t &inputdata 
 
 #endif // HL2_EPISODIC
 
-
-#ifdef PORTAL2
+#if defined ( PORTAL2 )
 
 CPortal_Player* GetPortalPlayerFromProxy()
 {
@@ -214,7 +221,7 @@ CPortal_Player* GetPortalPlayerFromProxy()
 	return (CPortal_Player*)UTIL_PlayerByIndex( 1 );
 }
 
-void CLogicPlayerProxy::InputAddPotatosToPortalgun(inputdata_t& inputdata)
+void CLogicPlayerProxy::InputAddPotatosToPortalgun( inputdata_t &inputdata )
 {
 	CPortal_Player* pPlayer = GetPortalPlayerFromProxy();
 	if ( pPlayer == NULL )
@@ -229,7 +236,7 @@ void CLogicPlayerProxy::InputAddPotatosToPortalgun(inputdata_t& inputdata)
 	pPortalgun->SetPotatosOnPortalgun( true );
 }
 
-void CLogicPlayerProxy::InputRemovePotatosFromPortalgun(inputdata_t& inputdata)
+void CLogicPlayerProxy::InputRemovePotatosFromPortalgun( inputdata_t &inputdata )
 {
 	CPortal_Player* pPlayer = GetPortalPlayerFromProxy();
 	if ( pPlayer == NULL )
@@ -299,5 +306,4 @@ void CLogicPlayerProxy::InputSetMotionBlurAmount( inputdata_t &inputdata )
 		}
 	}
 }
-
 #endif

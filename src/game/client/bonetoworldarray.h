@@ -68,4 +68,6 @@ private:
 	matrix3x4_t *m_pBase;
 };
 
+#include "tier0/memdbgoff.h" // for _aligned_malloc usage below
+
 #endif // BONETOWORLDARRAY_H

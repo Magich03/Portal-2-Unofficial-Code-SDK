@@ -1,128 +1,127 @@
-ï»¿//===== Copyright ï¿½ 1996-2005, Valve Corporation, All rights reserved. ======//
+//===== Copyright © Valve Corporation, All rights reserved. =================//
 //
-//  Purpose: (IDA Pro + 2014 dev leak PDB = this file made from scratch)
+// Purpose: Level transition simplifications for Portal 2
 //
-//============================================================================//
+//===========================================================================//
 
 #include "cbase.h"
-#include "baseentity.h"
-#include "eventqueue.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
-#include "tier0/memdbgon.h"
+//#include "tier0/memdbgon.h"
+#include "memdbgoff.h"
 
-#define PORTAL2_LANDMARK_NAME "__p2_landmark" // Custom define name
+#include "eventqueue.h"
 
-//-----------------------------------------------------------------------------
-// Purpose: Sets the exact location in the world for transitioning maps and is referenced via targetname
-//-----------------------------------------------------------------------------
-class CInfoLandmark : public CPointEntity
-{
-public:
-    DECLARE_CLASS( CInfoLandmark, CPointEntity );
+#define LANDMARK_NAME	"__p2_landmark"
 
-    virtual void Activate();
-};
-
-//-----------------------------------------------------------------------------
-// Purpose: Completely restored
-//-----------------------------------------------------------------------------
-void CInfoLandmark::Activate()
-{
-    BaseClass::Activate();
-    SetName( AllocPooledString( PORTAL2_LANDMARK_NAME ) ); // Line 33
-}
-
-//-----------------------------------------------------------------------------
-// Purpose: A simple class to prepare maps to change to new levels in Portal 2
-//-----------------------------------------------------------------------------
-class CPointChangelevel : public CPointEntity
-{
-public:
-    DECLARE_CLASS( CPointChangelevel, CPointEntity );
-    DECLARE_DATADESC();
-private:
-    void InputChangeLevel( inputdata_t &inputdata );
-    void InputChangeLevelPostFade( inputdata_t &inputdata );
-
-    COutputEvent m_OnChangeLevel;
-};
-
-static char st_szOriginMap[ 32 ]; // cchMapNameMost?
-static char st_szDestinationMap[ 32 ]; // cchMapNameMost?
+// Held while transition happens
+static char st_szOriginMap[32] = "";
+static char st_szDestinationMap[32] = "";
 
 ConVar sv_transition_fade_time( "sv_transition_fade_time", "0.5", FCVAR_DEVELOPMENTONLY );
 
-LINK_ENTITY_TO_CLASS( info_landmark_entry, CInfoLandmark ); // Valve goes by classname to differentiate between the two possible landmark types
-LINK_ENTITY_TO_CLASS( info_landmark_exit, CInfoLandmark );  // See CChangeLevel::BuildChangeLevelList for the implementation
+// =======================================================================
+//
+// =======================================================================
+class CInfoLandmark : public CPointEntity
+{
+public:
+	DECLARE_CLASS( CInfoLandmark, CPointEntity );
+	virtual void Activate ( void )
+	{
+		BaseClass::Activate();
+		SetName( AllocPooledString( LANDMARK_NAME ) );
+	}
+};
 
-BEGIN_DATADESC( CPointChangelevel ) // Line 59
+// Here we're just squatting on these entity names to make map editing simpler
+LINK_ENTITY_TO_CLASS( info_landmark_entry, CInfoLandmark );
+LINK_ENTITY_TO_CLASS( info_landmark_exit, CInfoLandmark );
 
-    DEFINE_INPUTFUNC( FIELD_STRING, "ChangeLevel", InputChangeLevel ),
-    DEFINE_INPUTFUNC( FIELD_STRING, "ChangeLevelPostFade", InputChangeLevelPostFade ),
+// =======================================================================
+//
+// =======================================================================
+class CPointChangelevel : public CPointEntity
+{
+public:
+	DECLARE_CLASS( CPointChangelevel, CPointEntity );
+	DECLARE_DATADESC()
 
-    DEFINE_OUTPUT( m_OnChangeLevel, "OnChangeLevel" )
+private:
+	void InputChangeLevel( inputdata_t &inputdata );
+	void InputChangeLevelPostFade( inputdata_t &inputdata );
+
+	// Outputs
+	COutputEvent	m_OnChangeLevel;
+};
+
+// Global Savedata for base trigger
+BEGIN_DATADESC( CPointChangelevel )
+
+	DEFINE_INPUTFUNC( FIELD_STRING, "ChangeLevel", InputChangeLevel ),
+	DEFINE_INPUTFUNC( FIELD_STRING, "ChangeLevelPostFade", InputChangeLevelPostFade ),
+
+	DEFINE_OUTPUT( m_OnChangeLevel, "OnChangeLevel"),
 
 END_DATADESC()
 
 LINK_ENTITY_TO_CLASS( point_changelevel, CPointChangelevel );
 
-//-----------------------------------------------------------------------------
-// Purpose: Completely restored
-//-----------------------------------------------------------------------------
+//------------------------------------------------------------------------------
+// Purpose: Deal with changing the level
+//------------------------------------------------------------------------------
 void CPointChangelevel::InputChangeLevel( inputdata_t &inputdata )
-{ // Line 74
+{
+#ifdef PORTAL2
+	// For Portal2, we want to fade the screen and sound before starting the transition
+	float flFadeTime = sv_transition_fade_time.GetFloat();
 
+	// Client handles the fade out
+	CReliableBroadcastRecipientFilter allplayers;
+	UserMessageBegin( allplayers, "TransitionFade" );
+		WRITE_FLOAT( flFadeTime );
+	MessageEnd();
 
-    float flFadeTime = sv_transition_fade_time.GetFloat(); // Line 77
-
-    CReliableBroadcastRecipientFilter allplayers;
-
-    UserMessageBegin( allplayers, "TransitionFade" ); // Line 81
-        WRITE_FLOAT( flFadeTime );
-    MessageEnd(); // Line 83
-
-    // Add the event to queue
-    g_EventQueue.AddEvent( this, "ChangeLevelPostFade", inputdata.value, flFadeTime, inputdata.pActivator, inputdata.pCaller, inputdata.nOutputID ); // Line 86
+	// Start the real transition after the fade is finished
+	variant_t val;
+	val.SetFloat( flFadeTime );
+	g_EventQueue.AddEvent( this, "ChangeLevelPostFade", inputdata.value, flFadeTime, inputdata.pActivator, inputdata.pCaller, inputdata.nOutputID );
+#else
+	InputChangeLevelPostFade( inputdata );
+#endif
 }
 
-
-//-----------------------------------------------------------------------------
-// Purpose: Completely restored
-// Input  : *pActivator - 
-//			*pCaller - 
-//			useType - 
-//			value - 
-//-----------------------------------------------------------------------------
+//------------------------------------------------------------------------------
+// Purpose: Deal with changing the level
+//------------------------------------------------------------------------------
 void CPointChangelevel::InputChangeLevelPostFade( inputdata_t &inputdata )
-{ // Line 98
-    // Fire entity output
-    m_OnChangeLevel.FireOutput( inputdata.pActivator, this ); // Line 100
+{
+	// Mark that we are changing levels
+	m_OnChangeLevel.FireOutput( inputdata.pActivator, this );
 
-    // Update our map info
-    Q_strncpy( st_szOriginMap, STRING( gpGlobals->mapname ), sizeof( st_szOriginMap ) ); // Line 103
-    Q_strncpy( st_szDestinationMap, inputdata.value.String(), sizeof( st_szDestinationMap ) );
+	// Store the destination map and the origin map away so we can refer to them before and after the transition
+	Q_strncpy( st_szOriginMap, STRING( gpGlobals->mapname ), sizeof(st_szOriginMap) );
+	Q_strncpy( st_szDestinationMap, inputdata.value.String(), sizeof(st_szDestinationMap) );
 
-    // Fire the base game logic now
-    GameRules()->OnBeginChangeLevel( st_szDestinationMap, NULL ); // Line 107
-    engine->ChangeLevel( st_szDestinationMap, PORTAL2_LANDMARK_NAME ); // Line 108
+	// Kick off the loading process
+	g_pGameRules->OnBeginChangeLevel( st_szDestinationMap, NULL );
+	engine->ChangeLevel( st_szDestinationMap, LANDMARK_NAME );
+
+	// FIXME: Currently entities will not have an opportunity to know they're outside the transition space
+	// NotifyEntitiesOutOfTransition();
 }
 
-
-//-----------------------------------------------------------------------------
-// Purpose: Funcs for triggers.cpp
-//-----------------------------------------------------------------------------
-const char *ChangeLevel_DestinationMapName( void ) // Purpose: Completely restored
-{ // Line 116
-    return st_szDestinationMap; // Line 117
+const char *ChangeLevel_DestinationMapName( void )
+{
+	return st_szDestinationMap;
 }
 
-const char *ChangeLevel_OriginMapName( void ) // Purpose: Completely restored
-{ // Line 121
-    return st_szOriginMap; // Line 122
+const char *ChangeLevel_OriginMapName( void )
+{
+	return st_szOriginMap;
 }
 
-const char *ChangeLevel_GetLandmarkName( void ) // Purpose: Completely restored
-{ // Line 126
-    return PORTAL2_LANDMARK_NAME; // Line 127
+const char *ChangeLevel_GetLandmarkName( void )
+{
+	return LANDMARK_NAME;
 }

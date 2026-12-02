@@ -13,7 +13,7 @@
 
 #include "convar.h"
 #include "mathlib/vector.h"
-#include "materialsystem/MaterialSystemUtil.h"
+#include "materialsystem/materialsystemutil.h"
 
 
 //-----------------------------------------------------------------------------
@@ -46,8 +46,6 @@ public:
 	CViewSetup()
 	{
 		m_flAspectRatio = 0.0f;
-		m_nUnscaledX = m_nUnscaledY = 0;
-		m_nUnscaledWidth = m_nUnscaledHeight = 0;
 
 		// These match mat_dof convars
 		m_flNearBlurDepth = 20.0;
@@ -69,23 +67,22 @@ public:
 		m_bCullFrontFaces = false;
 		m_bCustomViewMatrix = false;
 //		m_bUseExplicitViewVector = false;
-		m_bRenderFlashlightDepthTranslucents = false;
 	}
 
 // shared by 2D & 3D views
 
 	// left side of view window
-	int			x;					
-	int			m_nUnscaledX; // Matched 2014 Windows CViewSetup layout.
+	int			x;	
+	int			m_nUnscaledX;
 	// top side of view window
-	int			y;					
-	int			m_nUnscaledY; // Matched 2014 Windows CViewSetup layout.
+	int			y;		
+	int			m_nUnscaledY;
 	// width of view window
-	int			width;				
-	int			m_nUnscaledWidth; // Matched 2014 Windows CViewSetup layout.
+	int			width;			
+	int			m_nUnscaledWidth;
 	// height of view window
 	int			height;				
-	int			m_nUnscaledHeight; // Matched 2014 Windows CViewSetup layout.
+	int			m_nUnscaledHeight;
 
 // the rest are only used by 3D views
 
@@ -161,8 +158,6 @@ public:
 
 	// Cached mode for certain full-scene per-frame varying state such as sun entity coverage
 	bool		m_bCacheFullSceneState:1;
-
-	bool		m_bRenderFlashlightDepthTranslucents:1;
 };
 
 

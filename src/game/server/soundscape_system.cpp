@@ -8,7 +8,7 @@
 #include "cbase.h"
 #include "soundscape_system.h"
 #include "soundscape.h"
-#include "KeyValues.h"
+#include "keyvalues.h"
 #include "filesystem.h"
 #include "game.h"
 
@@ -79,7 +79,7 @@ void CSoundscapeSystem::AddSoundscapeFile( const char *filename )
 				}
 				m_soundscapes.AddString( pKeys->GetName(), m_soundscapeCount );
 
-				if ( IsX360() )
+				if ( IsGameConsole() )
 				{
 					AddSoundscapeSounds( pKeys, m_soundscapeCount );
 				}
@@ -183,7 +183,7 @@ void CSoundscapeSystem::Shutdown()
 	m_soundscapeEntities.RemoveAll();
 	m_activeIndex = 0;
 
-	if ( IsX360() )
+	if ( IsGameConsole() )
 	{
 		m_soundscapeSounds.Purge();
 	}
@@ -197,7 +197,7 @@ void CSoundscapeSystem::LevelInitPreEntity()
 
 void CSoundscapeSystem::LevelInitPostEntity()
 {
-	if ( IsX360() )
+	if ( IsGameConsole() )
 	{
 		m_soundscapeSounds.Purge();
 	}
@@ -362,7 +362,7 @@ void CSoundscapeSystem::FrameUpdatePostEntityThink()
 
 void CSoundscapeSystem::AddSoundscapeSounds( KeyValues *pSoundscape, int soundscapeIndex )
 {
-	if ( !IsX360() )
+	if ( !IsGameConsole() )
 	{
 		return;
 	}
@@ -426,7 +426,7 @@ void CSoundscapeSystem::AddSoundscapeSounds( KeyValues *pSoundscape, int soundsc
 
 void CSoundscapeSystem::PrecacheSounds( int soundscapeIndex )
 {
-	if ( !IsX360() )
+	if ( !IsGameConsole() )
 	{
 		return;
 	}

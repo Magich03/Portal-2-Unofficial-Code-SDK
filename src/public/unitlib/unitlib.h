@@ -14,8 +14,6 @@
 #endif
  
 #include "tier0/platform.h"
-#include "tier1/interface.h"
-#include "appframework/IAppSystem.h"
 
 
 //-----------------------------------------------------------------------------
@@ -81,6 +79,10 @@
 //-----------------------------------------------------------------------------
 // dll export stuff
 //-----------------------------------------------------------------------------
+#ifdef TIER0_DLL_EXPORT
+#define UNITLIB_DLL_EXPORT
+#endif
+
 
 #ifdef UNITLIB_DLL_EXPORT
 #define UNITLIB_INTERFACE DLL_EXPORT

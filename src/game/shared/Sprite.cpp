@@ -5,7 +5,7 @@
 // $NoKeywords: $
 //=============================================================================//
 #include "cbase.h"
-#include "Sprite.h"
+#include "sprite.h"
 #include "model_types.h"
 #include "engine/ivmodelinfo.h"
 #include "tier0/vprof.h"
@@ -45,7 +45,6 @@ BEGIN_DATADESC( CSprite )
 	DEFINE_KEYFIELD( m_flSpriteScale, FIELD_FLOAT, "scale" ),
 	DEFINE_KEYFIELD( m_flSpriteFramerate, FIELD_FLOAT, "framerate" ),
 	DEFINE_KEYFIELD( m_flFrame, FIELD_FLOAT, "frame" ),
-
 	DEFINE_KEYFIELD( m_flHDRColorScale, FIELD_FLOAT, "HDRColorScale" ),
 
 	DEFINE_KEYFIELD( m_flGlowProxySize,	FIELD_FLOAT, "GlowProxySize" ),
@@ -163,6 +162,9 @@ extern CUtlVector< CSprite * > g_ClientsideSprites;
 
 CSprite::CSprite()
 {
+#ifdef CLIENT_DLL
+	m_bClientOnly = false;
+#endif // CLIENT_DLL
 	m_flGlowProxySize = 2.0f;
 	m_flHDRColorScale = 1.0f;
 }
@@ -228,9 +230,9 @@ void CSprite::Spawn( void )
 	if ( scale < 0 || scale > MAX_SPRITE_SCALE )
 	{
 #if !defined( CLIENT_DLL ) 
-		DevMsg( "LEVEL DESIGN ERROR: Sprite %s with bad scale %f [0..%f]\n", GetDebugName(), m_flSpriteScale, MAX_SPRITE_SCALE );
+		DevMsg( "LEVEL DESIGN ERROR: Sprite %s with bad scale %f [0..%f]\n", GetDebugName(), m_flSpriteScale.Get(), MAX_SPRITE_SCALE );
 #endif
-		scale = clamp( m_flSpriteScale, 0, MAX_SPRITE_SCALE );
+		scale = clamp( m_flSpriteScale.Get(), 0, MAX_SPRITE_SCALE );
 	}
 
 	//Set our state
@@ -241,7 +243,7 @@ void CSprite::Spawn( void )
 	m_flStartScale = m_flDestScale = m_flSpriteScale;
 	m_nStartBrightness = m_nDestBrightness = m_nBrightness;
 #endif
-	
+
 #ifndef CLIENT_DLL
 	// Server has no use for client-only entities.
 	// Seems like a waste to create the entity, only to UTIL_Remove it on Spawn, but this pattern works safely...
@@ -658,12 +660,26 @@ float CSprite::GetRenderScale( void )
 	return ( m_flStartScale + ( ( m_flDestScale - m_flStartScale  ) * timeDelta ) );
 }
 
+float CSprite::GetMaxRenderScale( void )
+{
+	//See if we're done scaling
+	if ( m_flScaleTime == 0 )
+		return m_flSpriteScale;
+
+	// return the max scale over the interval
+	return MAX(m_flStartScale, m_flDestScale);
+}
+
 //-----------------------------------------------------------------------------
 // Purpose: Get the rendered extents of the sprite
 //-----------------------------------------------------------------------------
 void CSprite::GetRenderBounds( Vector &vecMins, Vector &vecMaxs )
 {
-	float flScale = GetRenderScale() * 0.5f;
+	// NOTE: Don't call GetRenderScale here because the bounds will get cached
+	// if we don't blow away that cache every time the interpolant (curtime) changes
+	// then it will be wrong as long as this is animating.
+	// instead while animating just use the 
+	float flScale = GetMaxRenderScale() * 0.5f;
 
 	// If our scale is normalized we need to convert that to actual world units
 	if ( m_bWorldSpaceScale == false )
@@ -749,6 +765,8 @@ void CSprite::ClientThink( void )
 		bDisableThink = false;
 	}
 
+	// changed bounds
+	InvalidatePhysicsRecursive(BOUNDS_CHANGED);
 	if ( bDisableThink )
 	{
 		SetNextClientThink(CLIENT_THINK_NEVER);

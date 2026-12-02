@@ -49,11 +49,17 @@ public:
 	void InputLowerWeapon( inputdata_t &inputdata );
 	void InputSetLocatorTargetEntity( inputdata_t &inputdata );
 #endif // HL2_EPISODIC
-	
-#ifdef PORTAL2
-	void InputAddPotatosToPortalgun( inputdata_t& inputdata );
-	void InputRemovePotatosFromPortalgun( inputdata_t& inputdata );
-	
+
+	void InputRequestPlayerHealth( inputdata_t &inputdata );
+	void InputSetPlayerHealth( inputdata_t &inputdata );
+	void InputRequestAmmoState( inputdata_t &inputdata );
+	void InputEnableCappedPhysicsDamage( inputdata_t &inputdata );
+	void InputDisableCappedPhysicsDamage( inputdata_t &inputdata );
+
+#if defined ( PORTAL2 )
+	void InputAddPotatosToPortalgun( inputdata_t &inputdata );
+	void InputRemovePotatosFromPortalgun( inputdata_t &inputdata );
+
 	void InputSetDropEnabled( inputdata_t &inputdata );
 	void InputForceVMGrabController( inputdata_t &inputdata );
 	void InputForcePhysicsGrabController( inputdata_t &inputdata );
@@ -61,12 +67,6 @@ public:
 	void InputPaintPlayerWithPortalPaint( inputdata_t &inputdata );
 	void InputSetMotionBlurAmount( inputdata_t &inputdata );
 #endif
-
-	void InputRequestPlayerHealth( inputdata_t &inputdata );
-	void InputSetPlayerHealth( inputdata_t &inputdata );
-	void InputRequestAmmoState( inputdata_t &inputdata );
-	void InputEnableCappedPhysicsDamage( inputdata_t &inputdata );
-	void InputDisableCappedPhysicsDamage( inputdata_t &inputdata );
 
 	void Activate( void );
 

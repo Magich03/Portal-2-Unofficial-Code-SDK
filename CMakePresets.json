@@ -1,19 +1,27 @@
 {
   "version": 6,
-  "cmakeMinimumRequired": { "major": 3, "minor": 25, "patch": 0 },
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 25,
+    "patch": 0
+  },
   "configurePresets": [
     {
       "name": "base",
       "hidden": true,
-      "architecture": { "value": "Win32", "strategy": "set" },
+      "architecture": {
+        "value": "Win32",
+        "strategy": "set"
+      },
       "binaryDir": "${sourceDir}/build/${presetName}",
       "cacheVariables": {
-        "BUILD_TESTING": true,
-        "PORTAL2_EXPERIMENTAL_SOURCE_MATHLIB": true,
-        "PORTAL2_EXPERIMENTAL_SOURCE_BITMAP": true,
-        "PORTAL2_EXPERIMENTAL_SOURCE_DMX": true
+        "CMAKE_CONFIGURATION_TYPES": "Release;RelWithDebInfo"
       },
-      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" }
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      }
     },
     {
       "name": "vs2026",
@@ -35,16 +43,38 @@
       "displayName": "Development (Visual Studio 2022, unoptimized game DLLs)",
       "description": "Build directory used by the development tools in tools/.",
       "binaryDir": "${sourceDir}/build/cmake/windows-x86",
-      "cacheVariables": { "PORTAL2_FAST_DEV": true }
+      "cacheVariables": {
+        "PORTAL2_FAST_DEV": true
+      }
     }
   ],
   "buildPresets": [
-    { "name": "vs2026-release", "displayName": "Release", "configurePreset": "vs2026", "configuration": "Release" },
-    { "name": "vs2026-relwithdebinfo", "displayName": "RelWithDebInfo", "configurePreset": "vs2026", "configuration": "RelWithDebInfo" },
-    { "name": "vs2026-debug", "displayName": "Debug", "configurePreset": "vs2026", "configuration": "Debug" },
-    { "name": "vs2022-release", "displayName": "Release", "configurePreset": "vs2022", "configuration": "Release" },
-    { "name": "vs2022-relwithdebinfo", "displayName": "RelWithDebInfo", "configurePreset": "vs2022", "configuration": "RelWithDebInfo" },
-    { "name": "vs2022-debug", "displayName": "Debug", "configurePreset": "vs2022", "configuration": "Debug" },
+    {
+      "name": "vs2026-release",
+      "displayName": "Release",
+      "configurePreset": "vs2026",
+      "configuration": "Release",
+      "jobs": 2
+    },
+    {
+      "name": "vs2026-relwithdebinfo",
+      "displayName": "RelWithDebInfo",
+      "configurePreset": "vs2026",
+      "configuration": "RelWithDebInfo"
+    },
+    {
+      "name": "vs2022-release",
+      "displayName": "Release",
+      "configurePreset": "vs2022",
+      "configuration": "Release",
+      "jobs": 2
+    },
+    {
+      "name": "vs2022-relwithdebinfo",
+      "displayName": "RelWithDebInfo",
+      "configurePreset": "vs2022",
+      "configuration": "RelWithDebInfo"
+    },
     {
       "name": "windows-x86",
       "displayName": "Development - everything",
@@ -57,26 +87,11 @@
       "displayName": "Development - game DLLs",
       "configurePreset": "windows-x86",
       "configuration": "RelWithDebInfo",
-      "targets": [ "client", "server" ],
-      "jobs": 2
-    },
-    {
-      "name": "native-shaderlib",
-      "configurePreset": "windows-x86",
-      "configuration": "RelWithDebInfo",
-      "targets": [ "portal2_shaderlib_native" ],
-      "jobs": 2
-    },
-    {
-      "name": "native-shaders",
-      "configurePreset": "windows-x86",
-      "configuration": "RelWithDebInfo",
-      "targets": [ "portal2_game_shader" ],
+      "targets": [
+        "client",
+        "server"
+      ],
       "jobs": 2
     }
-  ],
-  "testPresets": [
-    { "name": "vs2022-release", "configurePreset": "vs2022", "configuration": "Release", "output": { "outputOnFailure": true } },
-    { "name": "vs2026-release", "configurePreset": "vs2026", "configuration": "Release", "output": { "outputOnFailure": true } }
   ]
 }

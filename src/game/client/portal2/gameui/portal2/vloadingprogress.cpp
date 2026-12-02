@@ -1,4 +1,4 @@
-//========= Copyright ï¿½ 1996-2008, Valve Corporation, All rights reserved. ============//
+//========= Copyright © 1996-2008, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: 
 //
@@ -6,18 +6,18 @@
 
 #include "cbase.h"
 
-#include "VLoadingProgress.h"
-#include "EngineInterface.h"
-#include "vgui_controls/Label.h"
-#include "vgui_controls/ProgressBar.h"
-#include "vgui/ISurface.h"
-#include "vgui/ILocalize.h"
-#include "vgui_controls/Image.h"
-#include "vgui_controls/ImagePanel.h"
+#include "vloadingprogress.h"
+#include "engineinterface.h"
+#include "vgui_controls/label.h"
+#include "vgui_controls/progressbar.h"
+#include "vgui/isurface.h"
+#include "vgui/ilocalize.h"
+#include "vgui_controls/image.h"
+#include "vgui_controls/imagepanel.h"
 #include "gameui_util.h"
-#include "KeyValues.h"
+#include "keyvalues.h"
 #include "fmtstr.h"
-#include "FileSystem.h"
+#include "filesystem.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -25,10 +25,10 @@
 using namespace vgui;
 using namespace BaseModUI;
 
-ConVar ui_loadingscreen_transition_time( "ui_loadingscreen_transition_time", "1.0", FCVAR_NONE, "" );
-ConVar ui_loadingscreen_fadein_time( "ui_loadingscreen_fadein_time", "1.0", FCVAR_NONE, "" );
-ConVar ui_loadingscreen_mintransition_time( "ui_loadingscreen_mintransition_time", "0.5", FCVAR_NONE, "" );
-ConVar ui_loadingscreen_autotransition_time( "ui_loadingscreen_autotransition_time", "5.0", FCVAR_NONE, "" );
+ConVar ui_loadingscreen_transition_time( "ui_loadingscreen_transition_time", "1.0", FCVAR_DEVELOPMENTONLY, "" );
+ConVar ui_loadingscreen_fadein_time( "ui_loadingscreen_fadein_time", "1.0", FCVAR_DEVELOPMENTONLY, "" );
+ConVar ui_loadingscreen_mintransition_time( "ui_loadingscreen_mintransition_time", "0.5", FCVAR_DEVELOPMENTONLY, "" );
+ConVar ui_loadingscreen_autotransition_time( "ui_loadingscreen_autotransition_time", "5.0", FCVAR_DEVELOPMENTONLY, "" );
 
 LoadingProgress::LoadingProgress(Panel *parent, const char *panelName ):
 	BaseClass( parent, panelName, false, false, false )
@@ -429,15 +429,6 @@ void LoadingProgress::SetupControlStates()
 
 	if ( m_bDrawBackground )
 	{
-		//const AspectRatioInfo_t &aspectRatioInfo = materials->GetAspectRatioInfo();
-
-		int screenWide, screenTall;
-		surface()->GetScreenSize( screenWide, screenTall );
-
-		bool bIsWidescreen;
-		float aspectRatio = (float)screenWide/(float)screenTall;
-		bIsWidescreen = aspectRatio >= 1.5999f;
-
 		CUtlVector< CUtlString > imageNames;
 		if ( filenamePrefix.IsEmpty() )
 		{
@@ -448,12 +439,13 @@ void LoadingProgress::SetupControlStates()
 		}
 		else
 		{
+			const AspectRatioInfo_t &aspectRatioInfo = materials->GetAspectRatioInfo();
 			// determine image sequence
 			CUtlString filename;
 			while ( 1 )
 			{
 				int nImageIndex = imageNames.Count();
-				filename = CFmtStr( "%s_%d%s", filenamePrefix.Get(), nImageIndex + 1, ( bIsWidescreen ? "_widescreen" : "" ) );
+				filename = CFmtStr( "%s_%d%s", filenamePrefix.Get(), nImageIndex + 1, ( aspectRatioInfo.m_bIsWidescreen ? "_widescreen" : "" ) );
 				if ( !g_pFullFileSystem->FileExists( CFmtStr( "materials/%s.vmt", filename.Get() ), "GAME" ) )
 				{
 					// end of list

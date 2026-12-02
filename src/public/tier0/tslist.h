@@ -18,7 +18,7 @@
 #define USE_NATIVE_SLIST
 #endif
 
-#if defined( USE_NATIVE_SLIST ) && !defined( _X360 )
+#if defined( USE_NATIVE_SLIST ) && !defined( _X360 ) && !defined( _PS3 )
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #endif
@@ -31,15 +31,27 @@
 //-----------------------------------------------------------------------------
 
 #if defined(PLATFORM_WINDOWS_PC64)
+
 #define TSLIST_HEAD_ALIGNMENT 16 //MEMORY_ALLOCATION_ALIGNMENT
 #define TSLIST_NODE_ALIGNMENT 16 //MEMORY_ALLOCATION_ALIGNMENT
+
+#define TSLIST_HEAD_ALIGN ALIGN16
+#define TSLIST_NODE_ALIGN ALIGN16
+#define TSLIST_HEAD_ALIGN_POST ALIGN16_POST
+#define TSLIST_NODE_ALIGN_POST ALIGN16_POST
+
 #else
+
 #define TSLIST_HEAD_ALIGNMENT 8
 #define TSLIST_NODE_ALIGNMENT 8
+
+#define TSLIST_HEAD_ALIGN ALIGN8
+#define TSLIST_NODE_ALIGN ALIGN8
+#define TSLIST_HEAD_ALIGN_POST ALIGN8_POST
+#define TSLIST_NODE_ALIGN_POST ALIGN8_POST
+
 #endif
 
-#define TSLIST_HEAD_ALIGN DECL_ALIGN(TSLIST_HEAD_ALIGNMENT)
-#define TSLIST_NODE_ALIGN DECL_ALIGN(TSLIST_NODE_ALIGNMENT)
 
 //-----------------------------------------------------------------------------
 
@@ -58,16 +70,33 @@ typedef SLIST_HEADER TSLHead_t;
 struct TSLIST_NODE_ALIGN TSLNodeBase_t
 {
 	TSLNodeBase_t *Next; // name to match Windows
-};
+}
+TSLIST_NODE_ALIGN_POST;
 
 union TSLHead_t
 {
 	struct Value_t
 	{
 		TSLNodeBase_t *Next;
+		// <sergiy> Depth must be in the least significant halfword when atomically loading into register,
+		//          to avoid carrying digits from Sequence. Carrying digits from Depth to Sequence is ok,
+		//          because Sequence can be pretty much random. We could operate on both of them separately,
+		//          but it could perhaps (?) lead to problems with store forwarding. I don't know 'cause I didn't 
+		//          performance-test or design original code, I'm just making it work on PowerPC.
+		#ifdef PLAT_BIG_ENDIAN
+		int16	Sequence;
+		int16   Depth;
+		#else
 		int16   Depth;
 		int16	Sequence;
+		#endif
 	} value;
+
+	struct Value32_t
+	{
+		TSLNodeBase_t *Next_do_not_use_me;
+		int32   DepthAndSequence;
+	} value32;
 
 	int64 value64;
 };
@@ -119,13 +148,19 @@ public:
 		TSLHead_t oldHead;
 		TSLHead_t newHead;
 
+		#if defined( PLATFORM_PS3 ) || defined( PLATFORM_X360 )
+		__lwsync(); // write-release barrier
+		#endif
+
 		for (;;)
 		{
 			oldHead.value64 = m_Head.value64;
 			pNode->Next = oldHead.value.Next;
 			newHead.value.Next = pNode;
-			*((uint32 *)&newHead.value.Depth) = *((uint32 *)&oldHead.value.Depth) + 0x10001;
-
+			
+			newHead.value32.DepthAndSequence = oldHead.value32.DepthAndSequence + 0x10001;
+			
+			
 			if ( ThreadInterlockedAssignIf64( &m_Head.value64, newHead.value64, oldHead.value64 ) )
 			{
 				break;
@@ -158,10 +193,14 @@ public:
 				return NULL;
 
 			newHead.value.Next = oldHead.value.Next->Next;
-			*((uint32 *)&newHead.value.Depth) = *((uint32 *)&oldHead.value.Depth) - 1;
+			newHead.value32.DepthAndSequence = oldHead.value32.DepthAndSequence	- 1;
+
 
 			if ( ThreadInterlockedAssignIf64( &m_Head.value64, newHead.value64, oldHead.value64 ) )
 			{
+				#if defined( PLATFORM_PS3 ) || defined( PLATFORM_X360 )
+					__lwsync(); // read-acquire barrier
+				#endif
 				break;
 			}
 			ThreadPause();
@@ -175,7 +214,7 @@ public:
 	{
 #ifdef USE_NATIVE_SLIST
 		TSLNodeBase_t *pBase = (TSLNodeBase_t *)InterlockedFlushSList( &m_Head );
-#ifdef _X360
+#if defined( _X360 ) || defined( _PS3 )
 		__lwsync(); // read-acquire barrier
 #endif
 		return pBase;
@@ -192,7 +231,10 @@ public:
 				return NULL;
 
 			newHead.value.Next = NULL;
-			*((uint32 *)&newHead.value.Depth) = *((uint32 *)&oldHead.value.Depth) & 0xffff0000;
+			// <sergiy> the reason for AND'ing it instead of poking a short into memory 
+			//          is probably to avoid store forward issues, but I'm not sure because
+			//          I didn't construct this code. In any case, leaving it as is on big-endian
+			newHead.value32.DepthAndSequence = oldHead.value32.DepthAndSequence & 0xffff0000;
 
 		} while( !ThreadInterlockedAssignIf64( &m_Head.value64, newHead.value64, oldHead.value64 ) );
 
@@ -216,7 +258,8 @@ public:
 
 private:
 	TSLHead_t m_Head;
-};
+}
+TSLIST_HEAD_ALIGN_POST;
 
 //-------------------------------------
 
@@ -234,7 +277,8 @@ public:
 	{
 		return (T *)CTSListBase::Pop();
 	}
-};
+}
+TSLIST_HEAD_ALIGN_POST;
 
 //-------------------------------------
 // this is a replacement for CTSList<> and CObjectPool<> that does not
@@ -249,7 +293,7 @@ class TSLIST_HEAD_ALIGN CTSPool : public CTSListBase
 	struct TSLIST_NODE_ALIGN simpleTSPoolStruct_t : public TSLNodeBase_t
 	{
 		T elem;
-	};
+	} TSLIST_NODE_ALIGN_POST;
 
 public:
 
@@ -290,7 +334,7 @@ public:
 		return GetObject();
 	}
 
-};
+} TSLIST_HEAD_ALIGN_POST;
 //-------------------------------------
 
 template <typename T>
@@ -304,7 +348,7 @@ public:
 
 		T elem;
 
-	};
+	} TSLIST_NODE_ALIGN_POST;
 
 	~CTSList()
 	{
@@ -358,7 +402,7 @@ public:
 		return (Node_t *)CTSListBase::Detach();
 	}
 
-};
+} TSLIST_HEAD_ALIGN_POST;
 
 //-------------------------------------
 
@@ -372,7 +416,7 @@ public:
 		Node_t( const T &init ) : elem( init ) {}
 
 		T elem;
-	};
+	} TSLIST_NODE_ALIGN_POST;
 
 	~CTSListWithFreeList()
 	{
@@ -453,7 +497,7 @@ public:
 
 private:
 	CTSListBase m_FreeList;
-};
+} TSLIST_HEAD_ALIGN_POST;
 
 //-----------------------------------------------------------------------------
 // Lock free queue
@@ -469,7 +513,7 @@ private:
 // and are expected to have been allocated with operator new.
 //-----------------------------------------------------------------------------
 
-template <typename T, bool bTestOptimizer = false>
+template <typename T, bool bTestOptimizer = false, bool bFreeList = true>
 class TSLIST_HEAD_ALIGN CTSQueue
 {
 public:
@@ -480,7 +524,7 @@ public:
 
 		Node_t *pNext;
 		T elem;
-	};
+	} TSLIST_NODE_ALIGN_POST;
 
 	union TSLIST_HEAD_ALIGN NodeLink_t
 	{
@@ -491,7 +535,7 @@ public:
 		} value;
 
 		int64 value64;
-	};
+	} TSLIST_HEAD_ALIGN_POST;
 
 	CTSQueue()
 	{
@@ -535,7 +579,7 @@ public:
 			delete pNode;
 		}
 
-		while ( ( pNode = (Node_t *)m_FreeNodes.Pop() ) != NULL )
+		while ( bFreeList && ( pNode = (Node_t *)m_FreeNodes.Pop() ) != NULL )
 		{
 			delete pNode;
 		}
@@ -555,7 +599,7 @@ public:
 		}
 
 		Node_t *pNode;
-		while ( ( pNode = Pop() ) != NULL )
+		while ( bFreeList && ( pNode = Pop() ) != NULL )
 		{
 			m_FreeNodes.Push( (TSLNodeBase_t *)pNode );
 		}
@@ -565,11 +609,6 @@ public:
 	{
 		bool bResult = true;
 		int nNodes = 0;
-		if ( m_Tail.value.pNode->pNext != End() )
-		{
-			DebuggerBreakIfDebugging();
-			bResult = false;
-		}
 
 		if ( m_Count == 0 )
 		{
@@ -610,9 +649,8 @@ public:
 		newTail.value.pNode = pNode;
 		newTail.value.sequence = oldTail.value.sequence + 1;
 
-#ifdef _X360
-		__lwsync(); // write-release barrier
-#endif
+		ThreadMemoryBarrier();
+
 		InterlockedCompareExchangeNodeLink( &m_Tail, newTail, oldTail );
 	}
 
@@ -632,7 +670,8 @@ public:
 
 		for (;;)
 		{
-			oldTail = m_Tail;
+			oldTail.value.sequence = m_Tail.value.sequence;
+			oldTail.value.pNode = m_Tail.value.pNode;
 			if ( InterlockedCompareExchangeNode( &(oldTail.value.pNode->pNext), pNode, End() ) == End() )
 			{
 				break;
@@ -644,7 +683,7 @@ public:
 			}
 		}
 
-		FinishPush( pNode, oldTail );
+		FinishPush( pNode, oldTail ); // This can fail if another thread pushed between the sequence and node grabs above. Later pushes or pops corrects
 
 		m_Count++;
 
@@ -653,7 +692,7 @@ public:
 
 	Node_t *Pop()
 	{
-		#define TSQUEUE_BAD_NODE_LINK ((Node_t *)0xdeadbeefULL)
+		#define TSQUEUE_BAD_NODE_LINK ( (Node_t *)INT_TO_POINTER( 0xdeadbeef ) )
 		NodeLink_t * volatile		pHead = &m_Head;
 		NodeLink_t * volatile		pTail = &m_Tail;
 		Node_t * volatile *			pHeadNode = &m_Head.value.pNode;
@@ -669,9 +708,7 @@ public:
 		for (;;)
 		{
 			head.value.sequence = *pHeadSequence; // must grab sequence first, which allows condition below to ensure pNext is valid
-#ifdef _X360
-			__lwsync(); // 360 needs a barrier to prevent reordering of these assignments
-#endif
+			ThreadMemoryBarrier(); // need a barrier to prevent reordering of these assignments
 			head.value.pNode	= *pHeadNode;
 			tailSequence		= pTail->value.sequence;
          	pNext				= head.value.pNode->pNext;
@@ -705,9 +742,8 @@ public:
 					newHead.value.sequence = head.value.sequence + 1;
 					if ( InterlockedCompareExchangeNodeLink( pHead, newHead, head ) )
 					{
-#ifdef _X360
-						__lwsync(); // read-acquire barrier 
-#endif
+						ThreadMemoryBarrier();
+
 						if ( bTestOptimizer )
 						{
 							head.value.pNode->pNext = TSQUEUE_BAD_NODE_LINK;
@@ -725,13 +761,20 @@ public:
 
 	void FreeNode( Node_t *pNode )
 	{
-		m_FreeNodes.Push( (TSLNodeBase_t *)pNode );
+		if ( bFreeList )
+		{
+			m_FreeNodes.Push( (TSLNodeBase_t *)pNode );
+		}
+		else
+		{
+			delete pNode;
+		}
 	}
 
 	void PushItem( const T &init )
 	{
-		Node_t *pNode = (Node_t *)m_FreeNodes.Pop();
-		if ( pNode )
+		Node_t *pNode;
+		if ( bFreeList && ( pNode = (Node_t *)m_FreeNodes.Pop() ) != NULL )
 		{
 			pNode->elem = init;
 		}
@@ -748,7 +791,14 @@ public:
 		if ( !pNode )
 			return false;
 		*pResult = pNode->elem;
-		m_FreeNodes.Push( (TSLNodeBase_t *)pNode );
+		if ( bFreeList )
+		{
+			m_FreeNodes.Push( (TSLNodeBase_t *)pNode );
+		}
+		else
+		{
+			delete pNode;
+		}
 		return true;
 	}
 
@@ -801,7 +851,7 @@ private:
 	CInterlockedInt m_Count;
 	
 	CTSListBase m_FreeNodes;
-};
+} TSLIST_HEAD_ALIGN_POST;
 
 #include "tier0/memdbgoff.h"
 

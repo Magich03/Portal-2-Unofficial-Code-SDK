@@ -17,6 +17,5 @@
 
 #define GAME_EVENT_PLAYER_DEATH		"player_death"
 #define GAME_EVENT_SAY_TEXT			"say_text"
-#define EVENT_PORTAL_PLAYER_TOUCHEDGROUND "portal_player_touchedground"
 
 #endif // GAMEEVENTDEFS_H

@@ -9,7 +9,7 @@
 #pragma once
 #endif
 
-#include <vgui_controls/EditablePanel.h>
+#include <vgui_controls/editablepanel.h>
 
 
 class CPortalChallengeStatsPanel : public vgui::EditablePanel

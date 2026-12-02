@@ -46,12 +46,6 @@ enum MaterialVarType_t
 
 typedef unsigned short MaterialVarSym_t;
 
-// The data members read by the inline accessors below belong to the engine's
-// material var; ours may be a forward adapter. Returns the object to read.
-class IMaterialVar;
-const IMaterialVar *NativeMaterialVarData( const IMaterialVar *pVar );
-#define NATIVE_MATVAR_DATA ( NativeMaterialVarData( this ) )
-
 class IMaterialVar
 {
 public:
@@ -85,6 +79,7 @@ public:
 	static void DeleteUnreferencedTextures( bool enable );
 
 	virtual ITexture		*GetTextureValue( void ) = 0;
+	virtual bool			IsTextureValueInternalEnvCubemap( void ) const = 0;
 
 	virtual char const *	GetName( void ) const = 0;
 	virtual MaterialVarSym_t	GetNameAsSymbol() const = 0;
@@ -143,12 +138,12 @@ protected:
 public:
 	FORCEINLINE MaterialVarType_t GetType( void ) const
 	{
-		return ( MaterialVarType_t )NATIVE_MATVAR_DATA->m_Type;
+		return ( MaterialVarType_t )m_Type;
 	}
 
 	FORCEINLINE bool IsTexture() const
 	{
-		return NATIVE_MATVAR_DATA->m_Type == MATERIAL_VAR_TYPE_TEXTURE;
+		return m_Type == MATERIAL_VAR_TYPE_TEXTURE;
 	}
 
 	FORCEINLINE operator ITexture*()
@@ -160,17 +155,17 @@ public:
 	FORCEINLINE int GetIntValueFast( void ) const
 	{
 		// Set methods for float and vector update this
-		return NATIVE_MATVAR_DATA->m_intVal;
+		return m_intVal;
 	}
 
 	FORCEINLINE float GetFloatValueFast( void ) const
 	{
-		return NATIVE_MATVAR_DATA->m_VecVal[0];
+		return m_VecVal[0];
 	}
 
 	FORCEINLINE float const* GetVecValueFast( ) const
 	{
-		return NATIVE_MATVAR_DATA->m_VecVal.Base();
+		return m_VecVal.Base();
 	}
 
 	FORCEINLINE void GetVecValueFast( float *val, int numcomps ) const 
@@ -178,13 +173,13 @@ public:
 		Assert( ( numcomps >0 ) && ( numcomps <= 4 ) );
 		for( int i=0 ; i < numcomps; i++ )
 		{
-			val[i] = NATIVE_MATVAR_DATA->m_VecVal[ i ];
+			val[i] = m_VecVal[ i ];
 		}
 	}
 
 	FORCEINLINE int VectorSizeFast() const
 	{
-		return NATIVE_MATVAR_DATA->m_nNumVectorComps;
+		return m_nNumVectorComps;
 	}
 
 #ifdef FAST_MATERIALVAR_ACCESS

@@ -15,7 +15,7 @@
 
 
 // Mothballing this entity to get rid of it. info_hint does its job better (sjb)
-//LINK_ENTITY_TO_CLASS( ai_looktarget, CAI_LookTarget );
+LINK_ENTITY_TO_CLASS( ai_looktarget, CAI_LookTarget );
 
 BEGIN_DATADESC( CAI_LookTarget )
 

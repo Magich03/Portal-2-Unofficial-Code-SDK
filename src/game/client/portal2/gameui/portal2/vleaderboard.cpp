@@ -5,24 +5,24 @@
 //=====================================================================================//
 
 #include "vleaderboard.h"
-#include "VGenericPanelList.h"
-#include "EngineInterface.h"
-#include "VFooterPanel.h"
-#include "UIGameData.h"
+#include "vgenericpanellist.h"
+#include "engineinterface.h"
+#include "vfooterpanel.h"
+#include "uigamedata.h"
 #include "gameui_util.h"
 
-#include "vgui/ISurface.h"
-#include "vgui/IBorder.h"
-#include "vgui_controls/Label.h"
-#include "vgui_controls/Button.h"
-#include "vgui_controls/ImagePanel.h"
-#include "vgui/ILocalize.h"
+#include "vgui/isurface.h"
+#include "vgui/iborder.h"
+#include "vgui_controls/label.h"
+#include "vgui_controls/button.h"
+#include "vgui_controls/imagepanel.h"
+#include "vgui/ilocalize.h"
 #include "vstdlib/random.h"	// remove once we have real data in the leaderboard
-#include "VFlyoutMenu.h"
-#include "VHybridButton.h"
-#include "VDropDownMenu.h"
-#include "VGameSettings.h"
-#include "FileSystem.h"
+#include "vflyoutmenu.h"
+#include "vhybridbutton.h"
+#include "vdropdownmenu.h"
+#include "vgamesettings.h"
+#include "filesystem.h"
 
 #include "fmtstr.h"
 #include "checksum_crc.h"
@@ -2172,34 +2172,45 @@ void Leaderboard::OnKeyCodePressed( KeyCode code )
 	switch( GetBaseButtonCode( code ) )
 	{
 	case KEY_XBUTTON_A:
+	case STEAMCONTROLLER_A:
 		CmdViewGamercard();
 		break;
 
 	case KEY_XBUTTON_X:
+	case STEAMCONTROLLER_X:
 		CmdToggleLeaderboardType();
 		break;
 
 	case KEY_XBUTTON_Y:
+	case STEAMCONTROLLER_Y:
 		OnCommand( "FindGameForThisChapter" );
 		break;
 
 	case KEY_XBUTTON_LTRIGGER:
+	case STEAMCONTROLLER_LEFT_TRIGGER:
 		CmdJumpToTop();
 		break;
 
 	case KEY_XBUTTON_RTRIGGER:
+	case STEAMCONTROLLER_RIGHT_TRIGGER:
 		CmdJumpToMe();
 		break;
 
 	case KEY_XSTICK1_RIGHT:
 	case KEY_XBUTTON_RIGHT:
 	case KEY_XBUTTON_RIGHT_SHOULDER:
+	case STEAMCONTROLLER_DPAD_RIGHT:
+	case STEAMCONTROLLER_LEFT_PAD_RIGHT:
+	case STEAMCONTROLLER_RIGHT_BUMPER:
 		CmdNextLeaderboard();
 		break;
 
 	case KEY_XSTICK1_LEFT:
 	case KEY_XBUTTON_LEFT:
 	case KEY_XBUTTON_LEFT_SHOULDER:
+	case STEAMCONTROLLER_DPAD_LEFT:
+	case STEAMCONTROLLER_LEFT_PAD_LEFT:
+	case STEAMCONTROLLER_LEFT_BUMPER:
 		CmdPrevLeaderboard();
 		break;
 

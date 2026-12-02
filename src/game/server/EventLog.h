@@ -13,7 +13,7 @@
 #pragma once
 #endif
 
-#include "GameEventListener.h"
+#include "gameeventlistener.h"
 #include <igamesystem.h>
 
 class CEventLog : public CGameEventListener, public CBaseGameSystem

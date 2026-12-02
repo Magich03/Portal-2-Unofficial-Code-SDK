@@ -47,7 +47,7 @@
 #include "ai_tacticalservices.h"
 #include "ai_behavior.h"
 #include "ai_dynamiclink.h"
-#include "AI_Criteria.h"
+#include "ai_criteria.h"
 #include "basegrenade_shared.h"
 #include "ammodef.h"
 #include "player.h"
@@ -55,12 +55,12 @@
 #include "ndebugoverlay.h"
 #include "mathlib/mathlib.h"
 #include "bone_setup.h"
-#include "IEffects.h"
+#include "ieffects.h"
 #include "vstdlib/random.h"
-#include "engine/IEngineSound.h"
+#include "engine/ienginesound.h"
 #include "tier1/strtools.h"
 #include "doors.h"
-#include "BasePropDoor.h"
+#include "basepropdoor.h"
 #include "saverestore_utlvector.h"
 #include "npcevent.h"
 #include "movevars_shared.h"
@@ -80,7 +80,7 @@
 #include "eventlist.h"
 #include "globalstate.h"
 #include "physics_prop_ragdoll.h"
-#if defined( INFESTED_DLL )
+#if defined( HL2_EP3 ) || defined( INFESTED_DLL )
 #include "physics_prop_statue.h"
 #endif
 #include "vphysics/friction.h"
@@ -94,7 +94,9 @@
 #include "npc_alyx_episodic.h"
 #endif
 
-
+#ifdef PORTAL
+	#include "portal_base2d_shared.h"
+#endif
 
 #include "env_debughistory.h"
 #include "collisionutils.h"
@@ -106,7 +108,7 @@ extern ConVar sk_healthkit;
 #include "ai_waypoint.h"
 
 #include "utlbuffer.h"
-#include "GameStats.h"
+#include "gamestats.h"
 #include "physics_prop_statue.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -138,7 +140,7 @@ ConVar  ai_debug_enemies( "ai_debug_enemies", "0" );
 ConVar	ai_rebalance_thinks( "ai_rebalance_thinks", "1" );
 ConVar	ai_use_efficiency( "ai_use_efficiency", "1" );
 ConVar	ai_use_frame_think_limits( "ai_use_frame_think_limits", "1" );
-ConVar	ai_default_efficient( "ai_default_efficient", ( IsX360() ) ? "1" : "0" );
+ConVar	ai_default_efficient( "ai_default_efficient", ( IsGameConsole() ) ? "1" : "0" );
 ConVar	ai_efficiency_override( "ai_efficiency_override", "0" );
 ConVar	ai_debug_efficiency( "ai_debug_efficiency", "0" );
 ConVar	ai_debug_dyninteractions( "ai_debug_dyninteractions", "0", FCVAR_NONE, "Debug the NPC dynamic interaction system." );
@@ -201,7 +203,7 @@ ConVar	ai_spread_pattern_focus_time( "ai_spread_pattern_focus_time","0.8" );
 ConVar	ai_reaction_delay_idle( "ai_reaction_delay_idle","0.3" );
 ConVar	ai_reaction_delay_alert( "ai_reaction_delay_alert", "0.1" );
 
-ConVar ai_strong_optimizations( "ai_strong_optimizations", ( IsX360() ) ? "1" : "0" );
+ConVar ai_strong_optimizations( "ai_strong_optimizations", ( IsGameConsole() ) ? "1" : "0" );
 bool AIStrongOpt( void )
 {
 	return ai_strong_optimizations.GetBool();
@@ -642,8 +644,8 @@ void CAI_BaseNPC::CleanupOnDeath( CBaseEntity *pCulprit, bool bFireDeathOutput )
 
 		RemoveActorFromScriptedScenes( this, false /*all scenes*/ );
 	}
-	//else
-		//DevMsg( "Unexpected double-death-cleanup\n" );
+	else
+		DevMsg( "Unexpected double-death-cleanup\n" );
 }
 
 void CAI_BaseNPC::SelectDeathPose( const CTakeDamageInfo &info )
@@ -740,6 +742,7 @@ void CAI_BaseNPC::Event_Killed( const CTakeDamageInfo &info )
 void CAI_BaseNPC::Ignite( float flFlameLifetime, bool bNPCOnly, float flSize, bool bCalledByLevelDesigner )
 {
 	BaseClass::Ignite( flFlameLifetime, bNPCOnly, flSize, bCalledByLevelDesigner );
+
 #ifdef HL2_EPISODIC
 	CBasePlayer *pPlayer = AI_GetSinglePlayer();
 	if ( pPlayer && pPlayer->IRelationType( this ) != D_LI )
@@ -3801,7 +3804,7 @@ bool CAI_BaseNPC::PreNPCThink()
 #ifdef _DEBUG
 	const float NPC_THINK_LIMIT = 30.0 / 1000.0;
 #else
-	const float NPC_THINK_LIMIT = ( !IsXbox() ) ? (10.0 / 1000.0) : (12.5 / 1000.0);
+	const float NPC_THINK_LIMIT = (10.0 / 1000.0);
 #endif
 
 	g_StartTimeCurThink = 0;
@@ -4564,7 +4567,7 @@ void CAI_BaseNPC::Sleep()
 
 	if( GetState() == NPC_STATE_SCRIPT )
 	{
-		Warning( "%s put to sleep while in Scripted state!\n");
+		Warning( "%s put to sleep while in Scripted state!\n", STRING( GetEntityName() ) );
 	}
 
 	VacateStrategySlot();
@@ -6834,7 +6837,7 @@ void CAI_BaseNPC::SetHullSizeNormal( bool force )
 	if ( m_fIsUsingSmallHull || force )
 	{
 		// Find out what the height difference will be between the versions and adjust our bbox accordingly to keep us level
-		const float flScale = MIN( 1.0f, GetModelScale() );			// NOTE: Cannot scale NPC bounding box up, as pathfinding will fail (hull needs to match the traces used for the node network)
+		const float flScale = MIN( 1.0f, GetModelHierarchyScale() );			// NOTE: Cannot scale NPC bounding box up, as pathfinding will fail (hull needs to match the traces used for the node network)
 		Vector vecMins = ( GetHullMins() * flScale );
 		Vector vecMaxs = ( GetHullMaxs() * flScale );
 		
@@ -8257,7 +8260,7 @@ Vector CAI_BaseNPC::EyeOffset( Activity nActivity )
 	if ( IsCrouching() )
 		return GetCrouchEyeOffset();
 
-	return m_vDefaultEyeOffset * GetModelScale();
+	return m_vDefaultEyeOffset * GetModelHierarchyScale();
 }
 
 //-----------------------------------------------------------------------------
@@ -8440,7 +8443,7 @@ void CAI_BaseNPC::HandleAnimEvent( animevent_t *pEvent )
 				break;
 			}
 
-			CBaseCombatWeapon *pWeapon = dynamic_cast<CBaseCombatWeapon *>( pPickup );
+			CBaseCombatWeapon *pWeapon = ToBaseCombatWeapon( pPickup );
 			if ( pWeapon )
 			{
 				// Picking up a weapon.
@@ -8711,7 +8714,7 @@ void CAI_BaseNPC::HandleAnimEvent( animevent_t *pEvent )
 					if (act == ACT_INVALID)
 					{
 						// Try and translate it
-						act = Weapon_TranslateActivity( (Activity)CAI_BaseNPC::GetActivityID(pEvent->options), false );
+						act = Weapon_TranslateActivity( (Activity)CAI_BaseNPC::GetActivityID(pEvent->options), NULL );
 					}
 
 					if (act != ACT_INVALID)
@@ -8897,16 +8900,10 @@ void CAI_BaseNPC::DrawDebugGeometryOverlays(void)
 		vRightDir.y			= vEyeDir.x * fSin + vEyeDir.y * fCos;
 		vRightDir.z			=  vEyeDir.z;
 
-#ifdef INFESTED_DLL	// Swarm wants to see sight range as well as angle
-		const float flDistLook = GetSenses() ? GetSenses()->GetDistLook() : 200.0f;
-#else
-		const float flDistLook = 200.0f;
-#endif
-
 		// Visualize it
-		NDebugOverlay::VertArrow( EyePosition(), EyePosition() + ( vLeftDir * flDistLook ), 64, 255, 0, 0, 50, false, 0 );
-		NDebugOverlay::VertArrow( EyePosition(), EyePosition() + ( vRightDir * flDistLook ), 64, 255, 0, 0, 50, false, 0 );
-		NDebugOverlay::VertArrow( EyePosition(), EyePosition() + ( vEyeDir * flDistLook ), 8, 0, 255, 0, 50, false, 0 );
+		NDebugOverlay::VertArrow( EyePosition(), EyePosition() + ( vLeftDir * 200 ), 64, 255, 0, 0, 50, false, 0 );
+		NDebugOverlay::VertArrow( EyePosition(), EyePosition() + ( vRightDir * 200 ), 64, 255, 0, 0, 50, false, 0 );
+		NDebugOverlay::VertArrow( EyePosition(), EyePosition() + ( vEyeDir * 100 ), 8, 0, 255, 0, 50, false, 0 );
 		NDebugOverlay::Box(EyePosition(), -Vector(2,2,2), Vector(2,2,2), 0, 255, 0, 128, 0 );
 	}
 
@@ -9096,7 +9093,7 @@ int CAI_BaseNPC::DrawDebugTextOverlays(void)
 	{
 		// Print health
 		char tempstr[512];
-		Q_snprintf(tempstr,sizeof(tempstr),"Health: %i",m_iHealth);
+		Q_snprintf(tempstr,sizeof(tempstr),"Health: %i",m_iHealth.Get());
 		EntityText(text_offset,tempstr,0);
 		text_offset++;
 
@@ -9160,7 +9157,7 @@ int CAI_BaseNPC::DrawDebugTextOverlays(void)
 		// --------------
 		// Print Health
 		// --------------
-		Q_snprintf(tempstr,sizeof(tempstr),"Health: %i  (DACC:%1.2f)",m_iHealth, GetDamageAccumulator() );
+		Q_snprintf(tempstr,sizeof(tempstr),"Health: %i  (DACC:%1.2f)",m_iHealth.Get(), GetDamageAccumulator() );
 		EntityText(text_offset,tempstr,0,r,g,b);
 		text_offset++;
 
@@ -9306,7 +9303,7 @@ int CAI_BaseNPC::DrawDebugTextOverlays(void)
 			}
 			if (!bHasConditions)
 			{
-				Q_snprintf(tempstr,sizeof(tempstr),"(no conditions)",m_iHealth);
+				Q_snprintf(tempstr,sizeof(tempstr),"(no conditions)");
 				EntityText(text_offset,tempstr,0,r,g,b);
 				text_offset++;
 			}
@@ -9493,7 +9490,7 @@ void CAI_BaseNPC::ReportAIState( void )
 	DevMsg( "Leader." );
 
 	DevMsg( "\n" );
-	DevMsg( "Yaw speed:%3.1f,Health: %3d\n", GetMotor()->GetYawSpeed(), m_iHealth );
+	DevMsg( "Yaw speed:%3.1f,Health: %3d\n", GetMotor()->GetYawSpeed(), m_iHealth.Get() );
 
 	if ( GetGroundEntity() )
 	{
@@ -9653,7 +9650,18 @@ Vector CAI_BaseNPC::GetShootEnemyDir( const Vector &shootOrigin, bool bNoisy )
 
 		Vector vecEnemyOffset = pEnemy->BodyTarget( shootOrigin, bNoisy ) - pEnemy->GetAbsOrigin();
 
-
+#ifdef PORTAL
+		// Translate the enemy's position across the portals if it's only seen in the portal view cone
+		if ( !FInViewCone( vecEnemyLKP ) || !FVisible( vecEnemyLKP ) )
+		{
+			CPortal_Base2D *pPortal = FInViewConeThroughPortal( vecEnemyLKP );
+			if ( pPortal )
+			{
+				UTIL_Portal_VectorTransform( pPortal->m_hLinkedPortal->MatrixThisToLinked(), vecEnemyOffset, vecEnemyOffset );
+				UTIL_Portal_PointTransform( pPortal->m_hLinkedPortal->MatrixThisToLinked(), vecEnemyLKP, vecEnemyLKP );
+			}
+		}
+#endif
 
 		Vector retval = vecEnemyOffset + vecEnemyLKP - shootOrigin;
 		VectorNormalize( retval );
@@ -9724,7 +9732,30 @@ Vector CAI_BaseNPC::GetActualShootPosition( const Vector &shootOrigin )
 	Vector vecEnemyOffset = GetEnemy()->BodyTarget( shootOrigin ) - GetEnemy()->GetAbsOrigin();
 	Vector vecTargetPosition = vecEnemyOffset + vecEnemyLKP;
 
+#ifdef PORTAL
+	// Check if it's also visible through portals
+	CPortal_Base2D *pPortal = FInViewConeThroughPortal( vecEnemyLKP );
+	// BUG 69142: Only run this if the target is on the other side of a portal
+	if ( pPortal && FVisibleThroughPortal( pPortal, GetEnemy() ) )
+	{
+		// Get the target's position through portals
+		Vector vecEnemyOffsetTransformed;
+		Vector vecEnemyLKPTransformed;
+		UTIL_Portal_VectorTransform( pPortal->m_hLinkedPortal->MatrixThisToLinked(), vecEnemyOffset, vecEnemyOffsetTransformed );
+		UTIL_Portal_PointTransform( pPortal->m_hLinkedPortal->MatrixThisToLinked(), vecEnemyLKP, vecEnemyLKPTransformed );
+		Vector vecTargetPositionTransformed = vecEnemyOffsetTransformed + vecEnemyLKPTransformed;
 
+		// Get the distance to the target with and without portals
+		float fDistanceToEnemyThroughPortalSqr = GetAbsOrigin().DistToSqr( vecTargetPositionTransformed );
+		float fDistanceToEnemySqr = GetAbsOrigin().DistToSqr( vecTargetPosition );
+
+		if ( fDistanceToEnemyThroughPortalSqr < fDistanceToEnemySqr || !FInViewCone( vecEnemyLKP ) || !FVisible( vecEnemyLKP ) )
+		{
+			// We're better off shooting through the portals
+			vecTargetPosition = vecTargetPositionTransformed;
+		}
+	}
+#endif
 
 	// lead for some fraction of a second.
 	return (vecTargetPosition + ( GetEnemy()->GetSmoothedVelocity() * ai_lead_time.GetFloat() ));
@@ -12684,7 +12715,7 @@ int CAI_BaseNPC::WalkMove( const Vector& vecPosition, unsigned int mask )
 }
 
 //-----------------------------------------------------------------------------
-
+#ifndef DBGFLAG_STRINGS_STRIP
 static void AIMsgGuts( CAI_BaseNPC *pAI, unsigned flags, const char *pszMsg )
 {
 	int			len		= strlen( pszMsg );
@@ -12710,12 +12741,7 @@ void DevMsg( CAI_BaseNPC *pAI, unsigned flags, const char *pszFormat, ... )
 {
 	if ( (flags & AIMF_IGNORE_SELECTED) || (pAI->m_debugOverlays & OVERLAY_NPC_SELECTED_BIT) )
 	{
-		va_list args;
-		va_start( args, pszFormat );
-		CFmtStr message;
-		message.VSprintf( pszFormat, args );
-		va_end( args );
-		AIMsgGuts( pAI, flags, message );
+		AIMsgGuts( pAI, flags, CFmtStr( &pszFormat ) );
 	}
 }
 
@@ -12725,14 +12751,10 @@ void DevMsg( CAI_BaseNPC *pAI, const char *pszFormat, ... )
 {
 	if ( (pAI->m_debugOverlays & OVERLAY_NPC_SELECTED_BIT) )
 	{
-		va_list args;
-		va_start( args, pszFormat );
-		CFmtStr message;
-		message.VSprintf( pszFormat, args );
-		va_end( args );
-		AIMsgGuts( pAI, 0, message );
+		AIMsgGuts( pAI, 0, CFmtStr( &pszFormat ) );
 	}
 }
+#endif
 
 //-----------------------------------------------------------------------------
 

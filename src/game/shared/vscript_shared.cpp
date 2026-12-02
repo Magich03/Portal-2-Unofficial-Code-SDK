@@ -23,7 +23,7 @@ DEFINE_LOGGING_CHANNEL_NO_TAGS( LOG_VScript, "VScript", LCF_CONSOLE_ONLY, LS_WAR
 
 #ifdef VMPROFILE
 
-#define VMPROF_START float debugStartTime = Plat_FloatTime();
+#define VMPROF_START double debugStartTime = Plat_FloatTime();
 #define VMPROF_SHOW( funcname, funcdesc  ) DevMsg("***VSCRIPT PROFILE***: %s %s: %6.4f milliseconds\n", (##funcname), (##funcdesc), (Plat_FloatTime() - debugStartTime)*1000.0 );
 
 #else // !VMPROFILE
@@ -214,7 +214,12 @@ CON_COMMAND( script, "Run the text as a script" )
 }
 
 
-CON_COMMAND_SHARED( script_execute, "Run a vscript file" )
+
+#ifdef CLIENT_DLL
+CON_COMMAND( script_execute_client, "Run a vscript file" )
+#else
+CON_COMMAND( script_execute, "Run a vscript file" )
+#endif
 {
 	if ( !*args[1] )
 	{
@@ -231,7 +236,11 @@ CON_COMMAND_SHARED( script_execute, "Run a vscript file" )
 	VScriptRunScript( args[1], true );
 }
 
-CON_COMMAND_SHARED( script_debug, "Connect the vscript VM to the script debugger" )
+#ifdef CLIENT_DLL
+CON_COMMAND( script_debug_client, "Connect the vscript VM to the script debugger" )
+#else
+CON_COMMAND( script_debug, "Connect the vscript VM to the script debugger" )
+#endif
 {
 	if ( !g_pScriptVM )
 	{
@@ -241,7 +250,11 @@ CON_COMMAND_SHARED( script_debug, "Connect the vscript VM to the script debugger
 	g_pScriptVM->ConnectDebugger();
 }
 
-CON_COMMAND_SHARED( script_help, "Output help for script functions, optionally with a search string" )
+#ifdef CLIENT_DLL
+CON_COMMAND( script_help_client, "Output help for script functions, optionally with a search string" )
+#else
+CON_COMMAND( script_help, "Output help for script functions, optionally with a search string" )
+#endif
 {
 	if ( !g_pScriptVM )
 	{
@@ -257,7 +270,11 @@ CON_COMMAND_SHARED( script_help, "Output help for script functions, optionally w
 	g_pScriptVM->Run( CFmtStr( "PrintHelp( \"%s\" );", pszArg1 ) );
 }
 
-CON_COMMAND_SHARED( script_dump_all, "Dump the state of the VM to the console" )
+#ifdef CLIENT_DLL
+CON_COMMAND( script_dump_all_client, "Dump the state of the VM to the console" )
+#else
+CON_COMMAND( script_dump_all, "Dump the state of the VM to the console" )
+#endif
 {
 	if ( !g_pScriptVM )
 	{

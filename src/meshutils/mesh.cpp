@@ -3,7 +3,8 @@
 // Purpose: Mesh class operations.
 //
 //===========================================================================//
-#include "meshutils/mesh.h"
+
+#include "mesh.h"
 #include "tier1/utlbuffer.h"
 #include "tier1/utlhash.h"
 
@@ -22,15 +23,6 @@ CMesh::~CMesh()
 	FreeAllMemory();
 }
 
-//-----------------------------------------------------------------------------
-// Transpose
-//-----------------------------------------------------------------------------
-void Swap( int& a, int& b )
-{
-	float tmp = a;
-	a = b;
-	b = tmp;
-}
 
 // free anything we allocated
 void CMesh::FreeAllMemory()
@@ -183,6 +175,14 @@ struct EdgeHash_t
 	int m_nTri0;
 	int m_nTri1;
 };
+
+template <typename T>
+void Swap( T &a, T &b )
+{
+	T temp = a;
+	a = b;
+	b = temp;
+}
 
 // Fills in an adjacency array with the 3 edge adjacent triangles for each triangle in the array.
 // The input pAdjacencyOut must be at least 3 * nFaces => ( 3 * m_nIndexCount / 3 ) => m_nIndexCount in size.
@@ -1448,104 +1448,5 @@ void SplitMesh( CUtlVector<CMesh> &list, const CMesh &input, int nMaxVertex )
 			list[nMesh].m_pIndices[j] = indexMap[nV0];
 			nIndex++;
 		}
-	}
-}
-
-
-bool CMesh::HasSkinningData()const
-{
-	return GetSkinningDataFields().HasSkinningData();
-}
-
-
-// Find and return joint weight and joint indices attributes in a convenient struct
-CMesh::SkinningDataFields_t CMesh::GetSkinningDataFields()const
-{
-	SkinningDataFields_t dataFields;
-
-	for ( int a = 0; a < m_nAttributeCount; ++a )
-	{
-		if ( m_pAttributes[ a ].IsJointWeight() )
-		{
-			if ( dataFields.m_nBoneWeights < 0 /*|| m_pAttributes[ a ].m_nSemanticIndex < m_pAttributes[ dataFields.m_nBoneWeights ].m_nSemanticIndex*/ )
-			{
-				dataFields.m_nBoneWeights = a;
-			}
-		}
-		if ( m_pAttributes[ a ].IsJointIndices() )
-		{
-			if ( dataFields.m_nBoneIndices < 0 /*|| m_pAttributes[ a ].m_nSemanticIndex < m_pAttributes[ dataFields.m_nBoneIndices ].m_nSemanticIndex*/ )
-			{
-				dataFields.m_nBoneIndices = a;
-			}
-		}
-	}
-	// we must have either both or none or indices but not just weights by themselves
-	Assert( ( dataFields.m_nBoneWeights < 0 ) || ( dataFields.m_nBoneIndices >= 0 ) );
-	return dataFields;
-}
-
-
-CMesh::ClothDataFields_t CMesh::GetClothDataFields() const
-{
-	ClothDataFields_t dataFields;
-	for ( int a = 0; a < m_nAttributeCount; ++a )
-	{
-		if ( m_pAttributes[ a ].IsClothEnable() )
-		{
-			dataFields.m_nClothEnable = a;
-		}
-		if ( m_pAttributes[ a ].IsPositionRemap() )
-		{
-			dataFields.m_nPositionRemap = a;
-		}
-	}
-
-	return dataFields;
-}
-
-
-int CMesh::GetAttrSizeFloats( int nAttribute )
-{
-	if ( nAttribute < 0 || nAttribute >= m_nAttributeCount )
-		return 0;
-	if ( nAttribute + 1 >= m_nAttributeCount )
-		return m_nVertexStrideFloats - m_pAttributes[ nAttribute ].m_nOffsetFloats;
-	
-	return m_pAttributes[ nAttribute + 1 ].m_nOffsetFloats - m_pAttributes[ nAttribute ].m_nOffsetFloats;
-}
-
-float CMesh::GetVertexJointSumWeight( const SkinningDataFields_t &skinData, int nVertex, const CVarBitVec &jointSet )
-{
-	if ( skinData.m_nBoneIndices < 0 )
-	{
-		return 0.0f; // this isn't a skinned mesh
-	}
-	const CMeshVertexAttribute &attrIndices = m_pAttributes[ skinData.m_nBoneIndices ];
-	int nWeightAttrSize= MIN( GetAttrSizeFloats( skinData.m_nBoneIndices ), GetAttrSizeFloats( skinData.m_nBoneWeights ) );
-	if ( nWeightAttrSize > 1 )
-	{
-		Assert( uint( skinData.m_nBoneWeights ) < uint( m_nAttributeCount ) );
-		const CMeshVertexAttribute &attrWeights = m_pAttributes[ skinData.m_nBoneWeights ];
-		//Assert( attrIndices.m_nSizeFloats == attrWeights.m_nSizeFloats );
-
-		float flSumWeight = 0.0f;
-		for ( int nWeightIndex = 0; nWeightIndex < nWeightAttrSize; ++nWeightIndex )
-		{
-			const float *pVertex = GetVertex( nVertex );
-			int nAssignedJoint = *( int* )( pVertex + attrIndices.m_nOffsetFloats + nWeightIndex );
-			if ( jointSet.IsBitSet( nAssignedJoint ) )
-			{
-				float flAssignedWeight = pVertex[ attrWeights.m_nOffsetFloats + nWeightIndex ];
-				flSumWeight += flAssignedWeight;
-			}
-		}
-		return flSumWeight; // didn't find the joint
-	}
-	else
-	{
-		// there's just one weight
-		int nAssignedJoint = *( int* )( GetVertex( nVertex ) + attrIndices.m_nOffsetFloats );
-		return jointSet.IsBitSet( nAssignedJoint ) ? 1.0f : 0.0f;
 	}
 }

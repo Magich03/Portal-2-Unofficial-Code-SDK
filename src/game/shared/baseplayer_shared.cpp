@@ -1,4 +1,4 @@
-//========= Copyright � 1996-2005, Valve Corporation, All rights reserved. ============//
+//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: Implements shared baseplayer class functionality
 //
@@ -12,6 +12,11 @@
 #include "collisionutils.h"
 #include "vphysics/player_controller.h"
 
+#if defined CLIENT_DLL
+#define CPhysicsProp C_PhysicsProp
+#define CPhysBox C_PhysBox
+#endif
+
 #if defined( CLIENT_DLL )
 
 	#include "iclientvehicle.h"
@@ -19,11 +24,8 @@
 	#include "c_basedoor.h"
 	#include "c_world.h"
 	#include "view.h"
-
-#ifdef PORTAL2
-	#include "c_physbox.h"
 	#include "c_physicsprop.h"
-#endif
+	#include "c_physbox.h"
 
 	#define CRecipientFilter C_RecipientFilter
 
@@ -36,6 +38,7 @@
 	#include "ai_basenpc.h"
 	#include "env_zoom.h"
 	#include "ammodef.h"
+	#include "props.h"
 	#include "physobj.h"
 
 	#if defined( PORTAL )
@@ -47,23 +50,18 @@
 	
 #endif
 
-#ifdef PORTAL2
-#include "portal_grabcontroller_shared.h"
-
-#ifdef CLIENT_DLL
-#define CPhysicsProp C_PhysicsProp
-#define CPhysBox C_PhysBox
-#endif
-
-#endif
-
 #include "in_buttons.h"
-#include "engine/IEngineSound.h"
+#include "engine/ienginesound.h"
 #include "tier0/vprof.h"
-#include "SoundEmitterSystem/isoundemittersystembase.h"
+#include "soundemittersystem/isoundemittersystembase.h"
 #include "decals.h"
 #include "obstacle_pushaway.h"
 #include "igamemovement.h"
+
+
+#if defined( PORTAL2 ) || !defined( CLIENT_DLL )
+#include "portal2/portal_grabcontroller_shared.h"
+#endif
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -76,13 +74,67 @@
 #define VPHYS_MAX_DISTSQR		(VPHYS_MAX_DISTANCE*VPHYS_MAX_DISTANCE)
 #define VPHYS_MAX_VELSQR		(VPHYS_MAX_VEL*VPHYS_MAX_VEL)
 
-ConVar sv_infinite_ammo( "sv_infinite_ammo", "0", FCVAR_CHEAT, "Player's active weapon will never run out of ammo" );
+#if defined( DEBUG_MOTION_CONTROLLERS )
+#if defined( GAME_DLL )
+unsigned char g_uColorValue = 255;
+#else
+unsigned char g_uColorValue = 128;
+#endif
+Vector g_vLastPos = vec3_origin;
+Vector g_vShift = vec3_origin;
+ConVar dbg_motionlinetime( "dbg_motionlinetime", "30.0", FCVAR_REPLICATED );
+
+void DebugVelocity( const char *szString, const Vector &vStart, const Vector &vEnd, uint8 iRed, uint8 iGreen, uint8 iBlue )
+{
+	if( dbg_motionlinetime.GetFloat() < 0.0f )
+		return;
+
+	Vector vShift = g_vShift;
+#if defined( CLIENT_DLL )
+#	if defined( KEEP_COMMAND_REPREDICTION_COUNT )
+		vShift *= (1.0f + (float)prediction->GetRepredictionCount());
+#	else
+		vShift *= prediction->IsFirstTimePredicted() ? 1.0f : 2.0f;
+#	endif
+
+
+	iRed >>= 1;
+	iGreen >>= 1;
+	iBlue >>= 1;
+#endif
+	NDebugOverlay::Line( vStart + vShift, vEnd + vShift, iRed, iGreen, iBlue, true, dbg_motionlinetime.GetFloat() );
+}
+
+
+
+void DebugBox( const char *szString, const Vector &vPos, const Vector &vSize, uint8 iRed, uint8 iGreen, uint8 iBlue, uint8 iAlpha )
+{
+	if( dbg_motionlinetime.GetFloat() < 0.0f )
+		return;
+
+	Vector vShift = g_vShift;
+#if defined( CLIENT_DLL )
+#	if defined( KEEP_COMMAND_REPREDICTION_COUNT )
+		vShift *= (1.0f + (float)prediction->GetRepredictionCount());
+#	else
+		vShift *= prediction->IsFirstTimePredicted() ? 1.0f : 2.0f;
+#	endif
+
+	iRed >>= 1;
+	iGreen >>= 1;
+	iBlue >>= 1;
+#endif
+	NDebugOverlay::Box( vPos + vShift, -vSize, vSize, iRed, iGreen, iBlue, iAlpha, dbg_motionlinetime.GetFloat() );
+}
+#endif
 
 #if defined(GAME_DLL) 
 	static ConVar physicsshadowupdate_render( "physicsshadowupdate_render", "0" );
-#if !defined(_XBOX)
+	ConVar sv_infinite_ammo( "sv_infinite_ammo", "0", FCVAR_CHEAT, "Player's active weapon will never run out of ammo" );
+
 	extern ConVar sv_pushaway_max_force;
 	extern ConVar sv_pushaway_force;
+	extern ConVar sv_turbophysics;
 
 	class CUsePushFilter : public CTraceFilterEntitiesOnly
 	{
@@ -102,9 +154,9 @@ ConVar sv_infinite_ammo( "sv_infinite_ammo", "0", FCVAR_CHEAT, "Player's active 
 			return g_pGameRules->CanEntityBeUsePushed( pEntity );
 		}
 	};
-#endif
 #else
 	static ConVar physicsshadowupdate_render( "cl_physicsshadowupdate_render", "0" );
+	ConVar cl_shadowupdatespacing( "cl_shadowupdatespacing", "10.0" );
 	ConVar cl_predict_motioncontrol( "cl_predict_motioncontrol", "0" );
 #endif
 
@@ -709,15 +761,8 @@ void CBasePlayer::PlayStepSound( Vector &vecOrigin, surfacedata_t *psurface, flo
 	}
 
 	CRecipientFilter filter;
+	filter.UsePredictionRules();
 	filter.AddRecipientsByPAS( vecOrigin );
-
-#ifndef CLIENT_DLL
-	// in MP, server removes all players in the vecOrigin's PVS, these players generate the footsteps client side
-	if ( gpGlobals->maxClients > 1 )
-	{
-		filter.RemoveRecipientsByPVS( vecOrigin );
-	}
-#endif
 
 	EmitSound_t ep;
 	ep.m_nChannel = CHAN_BODY;
@@ -727,6 +772,8 @@ void CBasePlayer::PlayStepSound( Vector &vecOrigin, surfacedata_t *psurface, flo
 	ep.m_nFlags = 0;
 	ep.m_nPitch = params.pitch;
 	ep.m_pOrigin = &vecOrigin;
+	ep.m_hSoundScriptHash = params.m_hSoundScriptHash;
+	ep.m_nSoundEntryVersion = params.m_nSoundEntryVersion;
 
 	EmitSound( filter, entindex(), ep );
 }
@@ -1051,7 +1098,9 @@ CBaseEntity *CBasePlayer::FindUseEntity()
 	// A button, etc. can be made out of clip brushes, make sure it's +useable via a traceline, too.
 	int useableContents = MASK_SOLID | CONTENTS_DEBRIS | CONTENTS_PLAYERCLIP;
 
-
+#ifdef CSTRIKE_DLL
+	useableContents = MASK_NPCSOLID_BRUSHONLY | MASK_OPAQUE_AND_NPCS;
+#endif
 
 #ifndef CLIENT_DLL
 	CBaseEntity *pFoundByTrace = NULL;
@@ -1258,7 +1307,6 @@ void CBasePlayer::PlayerUse ( void )
 		return;
 	}
 
-#if !defined(_XBOX)
 	// push objects in turbo physics mode
 	if ( (m_nButtons & IN_USE) && sv_turbophysics.GetBool() )
 	{
@@ -1295,7 +1343,6 @@ void CBasePlayer::PlayerUse ( void )
 			}
 		}
 	}
-#endif
 
 	if ( m_afButtonPressed & IN_USE )
 	{
@@ -1363,6 +1410,8 @@ void CBasePlayer::PlayerUse ( void )
 	{
 		PlayUseDenySound();
 	}
+#else
+	STEAMWORKS_TESTSECRET(); 
 #endif
 }
 
@@ -1493,7 +1542,6 @@ static bool IsWaterContents( int contents )
 
 void CBasePlayer::ResetObserverMode()
 {
-
 	m_hObserverTarget.Set( 0 );
 	m_iObserverMode = (int)OBS_MODE_NONE;
 
@@ -1501,6 +1549,8 @@ void CBasePlayer::ResetObserverMode()
 	m_iObserverLastMode = OBS_MODE_ROAMING;
 	m_bForcedObserverMode = false;
 	m_afPhysicsFlags &= ~PFLAG_OBSERVER;
+#else
+	UpdateVisibility();
 #endif
 }
 
@@ -1853,7 +1903,12 @@ void CBasePlayer::SharedSpawn()
 	m_flMaxspeed		= 0.0f;
 
 	MDLCACHE_CRITICAL_SECTION();
-	SetSequence( SelectWeightedSequence( ACT_IDLE ) );
+	int iIdleSequence = SelectWeightedSequence( ACT_IDLE );
+	if( iIdleSequence < 0 )
+	{
+		iIdleSequence = 0;
+	}
+	SetSequence( iIdleSequence );
 
 	if ( GetFlags() & FL_DUCKING ) 
 		SetCollisionBounds( VEC_DUCK_HULL_MIN, VEC_DUCK_HULL_MAX );
@@ -1862,10 +1917,10 @@ void CBasePlayer::SharedSpawn()
 
 	// dont let uninitialized value here hurt the player
 	m_Local.m_flFallVelocity = 0;
-	
-	m_hUseEntity = NULL;
 
 	SetBloodColor( BLOOD_COLOR_RED );
+
+	m_hUseEntity = NULL;
 }
 
 
@@ -1894,7 +1949,6 @@ int CBasePlayer::GetDefaultFOV( void ) const
 
 void CBasePlayer::AvoidPhysicsProps( CUserCmd *pCmd )
 {
-#ifndef _XBOX
 	// Don't avoid if noclipping or in movetype none
 	switch ( GetMoveType() )
 	{
@@ -1910,7 +1964,6 @@ void CBasePlayer::AvoidPhysicsProps( CUserCmd *pCmd )
 		return;
 
 	AvoidPushawayProps( this, pCmd );
-#endif
 }
 
 //-----------------------------------------------------------------------------
@@ -2108,7 +2161,7 @@ void CBasePlayer::AddSplitScreenPlayer( CBasePlayer *pOther )
 	{
 		m_hSplitScreenPlayers.AddToTail( h );
 	}
-	
+
 	UpdateSplitScreenAndPictureInPicturePlayerList();
 }
 
@@ -2220,7 +2273,6 @@ bool CBasePlayer::ClearUseEntity()
 
 		// Stop controlling the train/object
 		// TODO: Send HUD Update
-#if defined ( PORTAL2 )
 		CPlayerPickupController *pPickup = (CPlayerPickupController*)GetUseEntity();
 		Assert( pPickup );
 		if ( pPickup )
@@ -2231,9 +2283,6 @@ bool CBasePlayer::ClearUseEntity()
 				return true;
 			}
 		}
-#else
-		GetUseEntity()->Use( this, this, USE_OFF, 0 );
-#endif // PORTAL2
 	}
 
 	return false;
@@ -2371,8 +2420,8 @@ void CBasePlayer::VPhysicsShadowUpdate( IPhysicsObject *pPhysics )
 		bCheckStuck = true;
 		m_afPhysicsFlags &= ~PFLAG_GAMEPHYSICS_ROTPUSH;
 	}
-	//uint32 nContactState = m_pPhysicsController->GetContactState( FVPHYSICS_PUSH_PLAYER );
-	if ( m_pPhysicsController->IsInContact() || (m_afPhysicsFlags & PFLAG_VPHYSICS_MOTIONCONTROLLER) )
+	uint32 nContactState = m_pPhysicsController->GetContactState( FVPHYSICS_PUSH_PLAYER );
+	if ( (nContactState & PLAYER_CONTACT_PHYSICS) || (m_afPhysicsFlags & PFLAG_VPHYSICS_MOTIONCONTROLLER) )
 	{
 		m_bTouchedPhysObject = true;
 	}
@@ -2452,12 +2501,12 @@ void CBasePlayer::VPhysicsShadowUpdate( IPhysicsObject *pPhysics )
 		// check my position (physics object could have simulated into my position
 		// physics is not very far away, check my position
 		trace_t trace;
-		UTIL_TraceEntity( this, GetAbsOrigin(), GetAbsOrigin(), PhysicsSolidMaskForEntity(), this, COLLISION_GROUP_PLAYER_MOVEMENT, &trace );
+		UTIL_TraceEntity( this, GetAbsOrigin(), GetAbsOrigin(), MASK_PLAYERSOLID, this, COLLISION_GROUP_PLAYER_MOVEMENT, &trace );
 		if ( !trace.startsolid )
 			return;
 
 		// The physics shadow position is probably not in solid, try to move from there to the desired position
-		UTIL_TraceEntity( this, newPosition, GetAbsOrigin(), PhysicsSolidMaskForEntity(), this, COLLISION_GROUP_PLAYER_MOVEMENT, &trace );
+		UTIL_TraceEntity( this, newPosition, GetAbsOrigin(), MASK_PLAYERSOLID, this, COLLISION_GROUP_PLAYER_MOVEMENT, &trace );
 		if ( !trace.startsolid )
 		{
 			// found a valid position between the two?  take it.
@@ -2546,7 +2595,7 @@ void CBasePlayer::VPhysicsShadowUpdate( IPhysicsObject *pPhysics )
 			}
 
 			trace_t trace;
-			UTIL_TraceEntity( this, newPosition, newPosition, PhysicsSolidMaskForEntity(), this, COLLISION_GROUP_PLAYER_MOVEMENT, &trace );
+			UTIL_TraceEntity( this, newPosition, newPosition, MASK_PLAYERSOLID, this, COLLISION_GROUP_PLAYER_MOVEMENT, &trace );
 			if ( !trace.allsolid && !trace.startsolid )
 			{
 				SetAbsOrigin( newPosition );
@@ -2622,7 +2671,6 @@ void CBasePlayer::VPhysicsShadowUpdate( IPhysicsObject *pPhysics )
 					}
 				}
 			}
-
 			else
 #endif
 			{
@@ -2632,13 +2680,13 @@ void CBasePlayer::VPhysicsShadowUpdate( IPhysicsObject *pPhysics )
 	}
 	else
 	{
-		if ( m_bTouchedPhysObject )
+		if ( m_bTouchedPhysObject || (nContactState & PLAYER_CONTACT_GAMEOBJECT) )
 		{
 			// check my position (physics object could have simulated into my position
 			// physics is not very far away, check my position
 			trace_t trace;
 			UTIL_TraceEntity( this, GetAbsOrigin(), GetAbsOrigin(),
-				PhysicsSolidMaskForEntity(), this, COLLISION_GROUP_PLAYER_MOVEMENT, &trace );
+				MASK_PLAYERSOLID, this, COLLISION_GROUP_PLAYER_MOVEMENT, &trace );
 
 			// is current position ok?
 			if ( trace.allsolid || trace.startsolid )
@@ -2654,7 +2702,7 @@ void CBasePlayer::VPhysicsShadowUpdate( IPhysicsObject *pPhysics )
 	if ( bCheckStuck )
 	{
 		trace_t trace;
-		UTIL_TraceEntity( this, GetAbsOrigin(), GetAbsOrigin(), PhysicsSolidMaskForEntity(), this, COLLISION_GROUP_PLAYER_MOVEMENT, &trace );
+		UTIL_TraceEntity( this, GetAbsOrigin(), GetAbsOrigin(), MASK_PLAYERSOLID, this, COLLISION_GROUP_PLAYER_MOVEMENT, &trace );
 
 		// current position is not ok, fixup
 		if ( trace.allsolid || trace.startsolid )
@@ -2682,12 +2730,7 @@ void CBasePlayer::PostThinkVPhysics( void )
 	if ( !m_pPhysicsController )
 	{
 #if defined( CLIENT_DLL )
-
-#if 0 // IsPredicted is not available
 		if( !physenv->IsPredicted() )
-#else
-		if( true )
-#endif
 		{
 			if ( GetMoveType() == MOVETYPE_NOCLIP || GetMoveType() == MOVETYPE_OBSERVER )
 			{
@@ -2755,7 +2798,7 @@ void CBasePlayer::PostThinkVPhysics( void )
 			end = position;
 			end.z += g_pMoveData->m_outStepHeight;
 			trace_t trace;
-			UTIL_TraceEntity( this, position, end, PhysicsSolidMaskForEntity(), this, COLLISION_GROUP_PLAYER_MOVEMENT, &trace );
+			UTIL_TraceEntity( this, position, end, MASK_PLAYERSOLID, this, COLLISION_GROUP_PLAYER_MOVEMENT, &trace );
 			if ( trace.DidHit() )
 			{
 				g_pMoveData->m_outStepHeight = trace.endpos.z - position.z;
@@ -2891,7 +2934,13 @@ void CBasePlayer::UpdatePhysicsShadowToPosition( const Vector &vecAbsOrigin )
 	UpdateVPhysicsPosition( vecAbsOrigin, vec3_origin, gpGlobals->frametime );
 }
 
+const char *CBasePlayer::GetPlayerModelName( void )
+{
+	return "models/player.mdl";
+}
+
 float CBasePlayer::GetAirTime( void )
 {
 	return m_flTimeLastTouchedGround == 0.0f ? 0.0f : gpGlobals->curtime - m_flTimeLastTouchedGround;
 }
+

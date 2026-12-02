@@ -11,7 +11,7 @@
 #include <stdio.h>
 #include "voice_status.h"
 #include "r_efx.h"
-#include <vgui_controls/TextImage.h>
+#include <vgui_controls/textimage.h>
 #include <vgui/mousecode.h>
 #include "cdll_client_int.h"
 #include "hud_macros.h"
@@ -21,19 +21,16 @@
 #include "materialsystem/imesh.h"
 #include "view.h"
 #include "convar.h"
-#include <vgui_controls/Controls.h>
-#include <vgui/IScheme.h>
-#include <vgui/ISurface.h>
-#include "vgui_BitmapImage.h"
+#include <vgui_controls/controls.h>
+#include <vgui/ischeme.h>
+#include <vgui/isurface.h>
+#include "vgui_bitmapimage.h"
 #include "materialsystem/imaterial.h"
 #include "tier0/dbg.h"
 #include "cdll_int.h"
-#include <vgui/IPanel.h>
+#include <vgui/ipanel.h>
 #include "con_nprint.h"
-
-#if defined(PORTAL2)
 #include "c_portal_gamestats.h"
-#endif
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -53,6 +50,7 @@ ConVar voice_head_icon_size( "voice_head_icon_size", "6", FCVAR_NONE, "Size of v
 ConVar voice_head_icon_height( "voice_head_icon_height", "20", FCVAR_NONE, "Voice icons are this many inches over player eye positions" );
 ConVar voice_local_icon( "voice_local_icon", "0", FCVAR_NONE, "Draw local player's voice icon" );
 ConVar voice_all_icons( "voice_all_icons", "0", FCVAR_NONE, "Draw all players' voice icons" );
+ConVar voice_icons_use_particles( "voice_icons_use_particles", "0", FCVAR_NONE, "Draw voice icons using particles" );
 
 // ---------------------------------------------------------------------- //
 // The voice manager for the client.
@@ -216,6 +214,8 @@ void CVoiceStatus::LevelInit( void )
 		m_bTalking[k] = false;
 		m_bAboveThreshold[k] = false;
 		m_bAboveThresholdTimer[k].Invalidate();
+		m_flTalkTime[k] = 0.0f;
+		m_flTimeLastUpdate[k] = 0.0f;
 	}
 }
 
@@ -227,6 +227,8 @@ void CVoiceStatus::LevelShutdown( void )
 		m_bTalking[k] = false;
 		m_bAboveThreshold[k] = false;
 		m_bAboveThresholdTimer[k].Invalidate();
+		m_flTalkTime[k] = 0.0f;
+		m_flTimeLastUpdate[k] = 0.0f;
 	}
 }
 
@@ -240,18 +242,9 @@ void CVoiceStatus::Frame(double frametime)
 	}
 }
 
-
-float g_flHeadOffset = 35;
-
-
-void CVoiceStatus::SetHeadLabelOffset( float offset )
-{
-	g_flHeadOffset = offset;
-}
-
 float CVoiceStatus::GetHeadLabelOffset( void ) const
 {
-	return g_flHeadOffset;
+	return voice_head_icon_height.GetFloat();
 }
 
 
@@ -284,29 +277,55 @@ void CVoiceStatus::DrawHeadLabels()
 
 	CMatRenderContextPtr pRenderContext( materials );
 
-	for(int i=0; i < VOICE_MAX_PLAYERS; i++)
+	for ( int i=0; i < VOICE_MAX_PLAYERS; i++)
 	{
-		if ( !m_VoicePlayers[i] )
-			continue;
-		
 		IClientNetworkable *pClient = cl_entitylist->GetClientEntity( i+1 );
-		
-		// Don't show an icon if the player is not in our PVS.
-		if ( !pClient || pClient->IsDormant() )
-			continue;
 
-		C_BasePlayer *pPlayer = dynamic_cast<C_BasePlayer*>(pClient);
+		C_BasePlayer *pPlayer = dynamic_cast< C_BasePlayer* >( pClient );
 		if( !pPlayer )
 			continue;
 
+		if ( !m_VoicePlayers[i] )
+		{
+			if ( voice_icons_use_particles.GetBool() )
+			{
+				pPlayer->UpdateSpeechVOIP( false );
+			}
+
+			continue;
+		}
+
+		// Don't show an icon if the player is not in our PVS.
+		if ( !pClient || pClient->IsDormant() )
+		{
+			if ( voice_icons_use_particles.GetBool() )
+			{
+				pPlayer->UpdateSpeechVOIP( false );
+			}
+
+			continue;
+		}
+		
 		// Don't show an icon for dead or spectating players (ie: invisible entities).
 		if( pPlayer->IsPlayerDead() )
+		{
+			if ( voice_icons_use_particles.GetBool() )
+			{
+				pPlayer->UpdateSpeechVOIP( false );
+			}
+
 			continue;
+		}
+
+		if ( voice_icons_use_particles.GetBool() )
+		{
+			pPlayer->UpdateSpeechVOIP( true );
+			return;
+		}
 
 		// Place it a fixed height above his head.
 		Vector vOrigin = pPlayer->EyePosition( );
 		vOrigin.z += voice_head_icon_height.GetFloat();
-
 		
 		// Align it so it never points up or down.
 		Vector vUp( 0, 0, 1 );
@@ -465,7 +484,24 @@ void CVoiceStatus::UpdateSpeakerStatus(int entindex, int iSsSlot, bool bTalking)
 		{
 			m_VoicePlayers[iClient] = false;
 		}
+
+		if ( bTalking && m_bAboveThresholdTimer[ iClient ].IsElapsed() )
+		{
+			m_flTalkTime[ iClient ] +=  (gpGlobals->curtime - m_flTimeLastUpdate[ iClient ]);
+		}
+		else 
+		{
+#if !defined( _GAMECONSOLE ) && !defined( NO_STEAM )
+			if ( m_flTalkTime[ iClient ] > 0.0f )
+			{
+				g_PortalGameStats.Event_MicUsage( entindex, m_flTalkTime[ iClient ], gpGlobals->curtime - m_flTalkTime[ iClient ] );
+			}
+#endif //!defined( _GAMECONSOLE )
+			m_flTalkTime[ iClient ] = 0.0f;
+		}
+		m_flTimeLastUpdate[ iClient ] = gpGlobals->curtime;
 	}
+
 }
 
 

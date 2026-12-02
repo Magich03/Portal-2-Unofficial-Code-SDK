@@ -11,7 +11,7 @@
 #include "beam_shared.h"
 #include "decals.h"
 #include "func_break.h"
-#include "EntityFlame.h"
+#include "entityflame.h"
 #include "entitylist.h"
 #include "basecombatweapon.h"
 #include "model_types.h"
@@ -19,18 +19,18 @@
 #include "physics.h"
 #include "baseparticleentity.h"
 #include "ndebugoverlay.h"
-#include "IEffects.h"
+#include "ieffects.h"
 #include "vstdlib/random.h"
 #include "env_wind_shared.h"
 #include "filesystem.h"
-#include "engine/IEngineSound.h"
+#include "engine/ienginesound.h"
 #ifdef INFESTED_DLL
 #include "asw_fire.h"
 #else
 #include "fire.h"
 #endif
 #include "te_effect_dispatch.h"
-#include "Sprite.h"
+#include "sprite.h"
 #include "precipitation_shared.h"
 #include "shot_manipulator.h"
 #include "modelentities.h"
@@ -1467,7 +1467,6 @@ void CItemSoda::CanTouch ( CBaseEntity *pOther )
 	SetNextThink( gpGlobals->curtime );
 }
 
-#ifndef _XBOX
 //=========================================================
 // func_precipitation - temporary snow solution for first HL2
 // technology demo
@@ -1601,7 +1600,6 @@ void CPrecipitationBlocker::Spawn( void )
 
 	m_nRenderMode = kRenderEnvironmental;
 }
-#endif
 
 //--------------------------------------------------------------------------------------------------------
 class CDetailBlocker : public CServerOnlyEntity
@@ -2404,12 +2402,14 @@ CEnvQuadraticBeam *CreateQuadraticBeam( const char *pSpriteName, const Vector &s
 }
 
 PRECACHE_REGISTER_BEGIN( GLOBAL, EffectsPrecache )
+#ifndef DOTA_DLL
 	PRECACHE( GAMESOUND, "Underwater.BulletImpact" )
 	PRECACHE( GAMESOUND, "FX_RicochetSound.Ricochet" )
 	PRECACHE( GAMESOUND, "Physics.WaterSplash" )
 	PRECACHE( GAMESOUND, "BaseExplosionEffect.Sound" )
 	PRECACHE( GAMESOUND, "Splash.SplashSound" )
 	PRECACHE_CONDITIONAL( GAMESOUND, "HudChat.Message", gpGlobals->maxClients > 1 )
+#endif
 PRECACHE_REGISTER_END()
 
 class CEnvViewPunch : public CPointEntity

@@ -47,9 +47,11 @@ private:
 	bool		m_bNoOffscreen;
 	bool		m_bForceCaption;
 	string_t	m_iszBinding;
+	string_t	m_iszGamepadBinding;
 	bool		m_bAllowNoDrawTarget;
 	bool		m_bLocalPlayerOnly;
 };
+
 
 LINK_ENTITY_TO_CLASS( env_instructor_hint, CEnvInstructorHint );
 
@@ -72,6 +74,7 @@ BEGIN_DATADESC( CEnvInstructorHint )
 	DEFINE_KEYFIELD( m_bNoOffscreen, FIELD_BOOLEAN, "hint_nooffscreen" ),
 	DEFINE_KEYFIELD( m_bForceCaption, FIELD_BOOLEAN, "hint_forcecaption" ),
 	DEFINE_KEYFIELD( m_iszBinding, FIELD_STRING, "hint_binding" ),
+	DEFINE_KEYFIELD( m_iszGamepadBinding, FIELD_STRING, "hint_gamepad_binding" ),
 	DEFINE_KEYFIELD( m_bAllowNoDrawTarget, FIELD_BOOLEAN, "hint_allow_nodraw_target" ),	
 	DEFINE_KEYFIELD( m_bLocalPlayerOnly, FIELD_BOOLEAN, "hint_local_player_only" ),
 	
@@ -96,7 +99,7 @@ void CEnvInstructorHint::InputShowHint( inputdata_t &inputdata )
 	if ( event )
 	{
 		CBaseEntity *pTargetEntity = gEntList.FindEntityByName( NULL, m_iszHintTargetEntity );
-		if( pTargetEntity == NULL && !m_bStatic )
+		if( pTargetEntity == NULL )
 			pTargetEntity = inputdata.pActivator;
 
 		if( pTargetEntity == NULL )
@@ -114,6 +117,8 @@ void CEnvInstructorHint::InputShowHint( inputdata_t &inputdata )
 
 		CBasePlayer *pActivator = NULL;
 		bool bFilterByActivator = m_bLocalPlayerOnly;
+		if ( bFilterByActivator )
+			pActivator = dynamic_cast<CBasePlayer*>( inputdata.pActivator );
 
 #ifdef INFESTED_DLL
 		CASW_Marine *pMarine = dynamic_cast<CASW_Marine*>( inputdata.pActivator );
@@ -139,8 +144,11 @@ void CEnvInstructorHint::InputShowHint( inputdata_t &inputdata )
 			}
 			else
 			{
-				Warning( "Failed to play server side instructor hint: no player specified for hint\n" );
-				Assert( 0 );
+				if ( !pTargetEntity )
+				{
+					Warning( "Failed to play server side instructor hint: no player specified for hint\n" );
+					Assert( 0 );
+				}
 			}
 		}
 #endif
@@ -165,6 +173,7 @@ void CEnvInstructorHint::InputShowHint( inputdata_t &inputdata )
 		event->SetFloat( "hint_range", m_fRange );
 		event->SetInt( "hint_flags", iFlags );
 		event->SetString( "hint_binding", m_iszBinding.ToCStr() );
+		event->SetString( "hint_gamepad_binding", m_iszGamepadBinding.ToCStr() );
 		event->SetBool( "hint_allow_nodraw_target", m_bAllowNoDrawTarget );
 		event->SetBool( "hint_nooffscreen", m_bNoOffscreen );
 		event->SetBool( "hint_forcecaption", m_bForceCaption );

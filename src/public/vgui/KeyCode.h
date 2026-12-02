@@ -14,7 +14,7 @@
 #pragma once
 #endif
 
-#include "inputsystem/ButtonCode.h"
+#include "inputsystem/buttoncode.h"
 
 namespace vgui
 {

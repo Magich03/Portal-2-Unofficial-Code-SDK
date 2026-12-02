@@ -1,4 +1,4 @@
-//========= Copyright Â© 1996-2005, Valve Corporation, All rights reserved. ============//
+//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: 
 //
@@ -261,7 +261,7 @@ public:
 	virtual void			StartEngineRumble();
 	virtual void			StopEngineRumble();
 
-	void SetPassengerWeapon(bool bUseWeapon, CBaseCombatCharacter* pPassenger);
+	void SetPassengerWeapon( bool bUseWeapon, CBaseCombatCharacter *pPassenger );
 
 public:
 	CBaseEntity			*m_pVehicle;

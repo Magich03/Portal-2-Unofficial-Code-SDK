@@ -60,6 +60,9 @@ typedef unsigned long HPanel;
 const HPanel INVALID_PANEL = 0xffffffff;
 typedef unsigned long HFont;
 const HFont INVALID_FONT = 0; // the value of an invalid font handle
+
+const float STEREO_NOOP = 1.0f;
+const float STEREO_INVALID = 0.0f;
 }
 
 #include "tier1/strtools.h"

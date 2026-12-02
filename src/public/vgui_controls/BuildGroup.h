@@ -15,11 +15,11 @@
 #include "tier1/utlvector.h"
 #include "tier1/utlsymbol.h"
 #include <vgui/vgui.h>
-#include <vgui/Dar.h>
-#include <vgui/Cursor.h>
-#include <vgui/IScheme.h>
-#include <vgui_controls/Controls.h>
-#include <vgui_controls/PHandle.h>
+#include <vgui/dar.h>
+#include <vgui/cursor.h>
+#include <vgui/ischeme.h>
+#include <vgui_controls/controls.h>
+#include <vgui_controls/phandle.h>
 #include "tier1/utlhandletable.h"
 
 class KeyValues;

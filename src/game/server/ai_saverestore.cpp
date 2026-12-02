@@ -154,7 +154,7 @@ public:
 			
 			pRestore->EndBlock();
 		}
-
+		
 #ifndef PORTAL2
 		if ( g_AI_Manager.NumAIs() && g_pBigAINet->NumNodes() == 0 && !g_pAINetworkManager->NetworksLoaded() )
 		{

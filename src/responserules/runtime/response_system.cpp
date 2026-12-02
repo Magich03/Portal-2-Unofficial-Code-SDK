@@ -18,8 +18,10 @@
 // #pragma optimize( "", off )
 
 using namespace ResponseRules;
+#if RESPONSE_RULES_DEBUG_ENABLED // this is an exploit to crash game servers, it is now disabled
 static void CC_RR_Debug_ResponseConcept_Exclude( const CCommand &args );
 static ConCommand rr_debug_responseconcept_exclude( "rr_debugresponseconcept_exclude", CC_RR_Debug_ResponseConcept_Exclude, "Set a list of concepts to exclude from rr_debugresponseconcept. Separate multiple concepts with spaces. Call with no arguments to see current list. Call 'rr_debug_responseconcept_exclude !' to reset.");
+#endif
 static void CC_RR_DumpHashInfo( const CCommand &args );
 
 namespace ResponseRules
@@ -2574,6 +2576,7 @@ const Criteria *Rule::RecursiveGetPointerForRuleCriterionByName( CResponseSystem
 }
 
 
+#if RESPONSE_RULES_DEBUG_ENABLED
 static void CC_RR_Debug_ResponseConcept_Exclude( const CCommand &args )
 {
 	// shouldn't use this extern elsewhere -- it's meant to be a hidden
@@ -2639,6 +2642,7 @@ static void CC_RR_Debug_ResponseConcept_Exclude( const CCommand &args )
 		}
 	}
 }
+#endif
 #if RR_DUMPHASHINFO_ENABLED
 static void CC_RR_DumpHashInfo( const CCommand &args )
 {

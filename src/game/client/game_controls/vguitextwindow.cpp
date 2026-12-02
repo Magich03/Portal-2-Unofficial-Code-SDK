@@ -1,4 +1,4 @@
-//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
+//========= Copyright ï¿½ 1996-2005, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: 
 //
@@ -10,16 +10,16 @@
 #include <networkstringtabledefs.h>
 #include <cdll_client_int.h>
 
-#include <vgui/IScheme.h>
-#include <vgui/ILocalize.h>
-#include <vgui/ISurface.h>
-#include <FileSystem.h>
-#include <KeyValues.h>
+#include <vgui/ischeme.h>
+#include <vgui/ilocalize.h>
+#include <vgui/isurface.h>
+#include <filesystem.h>
+#include <keyvalues.h>
 #include <convar.h>
-#include <vgui_controls/ImageList.h>
+#include <vgui_controls/imagelist.h>
 
-#include <vgui_controls/TextEntry.h>
-#include <vgui_controls/Button.h>
+#include <vgui_controls/textentry.h>
+#include <vgui_controls/button.h>
 
 #include <game/client/iviewport.h>
 
@@ -91,6 +91,8 @@ CTextWindow::CTextWindow(IViewPort *pViewPort) : BaseClass(NULL, PANEL_INFO	)
 	m_pTextMessage = new TextEntry(this, "TextMessage");
 #if defined( ENABLE_HTMLWINDOW )
 	m_pHTMLMessage = new HTML(this,"HTMLMessage");;
+#else
+	m_pHTMLMessage = NULL;
 #endif
 	m_pTitleLabel  = new Label( this, "MessageTitle", "Message Title" );
 	m_pOK		   = new Button(this, "ok", "#PropertyDialog_OK");
@@ -162,7 +164,7 @@ void CTextWindow::ShowURL( const char *URL)
 {
 #if defined( ENABLE_HTMLWINDOW )
 	m_pHTMLMessage->SetVisible( true );
-	m_pHTMLMessage->OpenURL( URL );
+	m_pHTMLMessage->OpenURL( URL, "", false );
 #endif
 }
 
@@ -293,9 +295,11 @@ void CTextWindow::Update( void )
 	}
 }
 
-void CTextWindow::OnCommand( const char *command)
+CEG_NOINLINE void CTextWindow::OnCommand( const char *command)
 {
-    if (!Q_strcmp(command, "okay"))
+	CEG_PROTECT_VIRTUAL_FUNCTION( CTextWindow_OnCommand );
+
+	if (!Q_strcmp(command, "okay"))
     {
 		if ( m_szExitCommand[0] )
 		{
@@ -383,7 +387,7 @@ void CTextWindow::UpdateContents( void )
 
 void CTextWindow::ShowPanel( bool bShow )
 {
-	if ( IsX360() )
+	if ( IsGameConsole() )
 	{
 		// Say no to MOTD from Xbox 360 clients!
 		bShow = false;

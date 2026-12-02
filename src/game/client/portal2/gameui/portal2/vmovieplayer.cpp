@@ -6,7 +6,7 @@
 
 #include "vmovieplayer.h"
 #include "vfooterpanel.h"
-#include "vgui/ISurface.h"
+#include "vgui/isurface.h"
 #include "filesystem.h"
 #include "characterset.h"
 

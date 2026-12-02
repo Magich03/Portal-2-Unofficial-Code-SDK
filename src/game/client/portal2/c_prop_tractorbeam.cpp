@@ -1,387 +1,365 @@
+//========= Copyright © Valve Corporation, All rights reserved. ============//
+//
+// Purpose: Handle particles and effects for the tractor beam projector
+//
+//==========================================================================//
+
 #include "cbase.h"
 #include "c_baseprojector.h"
+#include "particle_property.h"
 
-const Vector g_vTractorBeamColorForward = Vector(32.0, 70.0, 255.0);
-const Vector g_vTractorBeamColorReverse = Vector(255.0, 60.0, 10.0);
+// memdbgon must be the last include file in a .cpp file!!!
+#include "tier0/memdbgon.h"
 
-class ClientProjectedEntityAmbientSoundProxy : public C_BaseEntity
-{
-	DECLARE_CLASS( ClientProjectedEntityAmbientSoundProxy, C_BaseEntity );
-	DECLARE_CLIENTCLASS();
-public:
-
-	ClientProjectedEntityAmbientSoundProxy();
-	~ClientProjectedEntityAmbientSoundProxy();
-
-	virtual bool	GetSoundSpatialization( SpatializationInfo_t& info );
-};
-
-ClientProjectedEntityAmbientSoundProxy::ClientProjectedEntityAmbientSoundProxy()
-{
-
-}
-
-ClientProjectedEntityAmbientSoundProxy::~ClientProjectedEntityAmbientSoundProxy()
-{
-
-}
-
-//NOTE: This is inaccurate!
-bool ClientProjectedEntityAmbientSoundProxy::GetSoundSpatialization( SpatializationInfo_t& info )
-{
-	Assert( GetMoveParent() );
-	return GetMoveParent()->GetSoundSpatialization( info );
-}
-
-IMPLEMENT_CLIENTCLASS_DT( ClientProjectedEntityAmbientSoundProxy, DT_ProjectedEntityAmbientSoundProxy, ProjectedEntityAmbientSoundProxy )
-END_RECV_TABLE()
-
-#define NUM_EMITTER_PARTICLES 3
+const int NUM_EMITTER_POINTS = 3;
+static Vector g_vTractorBeamColorForward( 32, 70, 255 );
+static Vector g_vTractorBeamColorReverse( 255, 60, 10 );
 
 class C_PropTractorBeamProjector : public C_BaseProjector
 {
 public:
-	
 	DECLARE_CLASS( C_PropTractorBeamProjector, C_BaseProjector );
 	DECLARE_CLIENTCLASS();
 	DECLARE_PREDICTABLE();
 
-	C_PropTractorBeamProjector::C_PropTractorBeamProjector();
-	C_PropTractorBeamProjector::~C_PropTractorBeamProjector();
-	
-	virtual void Spawn();
-	virtual void ClientThink();
-	virtual void UpdateOnRemove();
-	virtual void OnToolStartRecording();
-	
+	virtual void	Spawn( void );
+	virtual void	ClientThink( void );
+	virtual void	UpdateOnRemove( void );
+
 	static void RecvProxy_LinearForce( const CRecvProxyData *pData, void *pStruct, void *pOut );
 	static void RecvProxy_Enabled( const CRecvProxyData *pData, void *pStruct, void *pOut );
-	
-    float CalculateRotationPose();
-    float CalculateArmaturePose();
-	
+
+	float CalculateRotationPose( void );
+	float CalculateArmaturePose( void );
+
+	virtual void OnToolStartRecording( void );
+
 protected:
 	
-    void CreateEffect();
-    void UpdateEffect();
-    void StopEffect();
-	
-    float m_flLinearForce;
-	
-    bool m_bEffectsActive;
-    bool m_bActivated;
-    bool m_bNoEmitterParticles;
-	
-    float m_flArmatureStart;
-    float m_flArmatureTarget;
-    float m_flArmatureDuration;
-    float m_flArmatureStartTime;
-    float m_flRotationStart;
-    float m_flRotationTarget;
-    float m_flRotationDuration;
-    float m_flRotationStartTime;
-	
-    Vector m_vEndPos;
-	
-	CUtlReference<CNewParticleEffect> m_hEmitterEffect[NUM_EMITTER_PARTICLES];
-	
+	void	CreateEffect( void );
+	void	UpdateEffect( void );
+	void	StopEffect( void );
+
+	float	m_flLinearForce;
+	Vector	m_vEndPos;
+	bool	m_bEffectsActive;
+	bool	m_bActivated;
+	bool	m_bNoEmitterParticles;
+
+	// Armature info
+	float	m_flArmatureStart;
+	float	m_flArmatureTarget;
+	float	m_flArmatureDuration;
+	float	m_flArmatureStartTime;
+
+	// Rotation info
+	float	m_flRotationStart;
+	float	m_flRotationTarget;
+	float	m_flRotationDuration;
+	float	m_flRotationStartTime;
+
+	CUtlReference<CNewParticleEffect> m_hEmitterEffect[NUM_EMITTER_POINTS];
 };
 
+#define BASE_ROT_UNITS	120.0f
+void C_PropTractorBeamProjector::RecvProxy_LinearForce( const CRecvProxyData *pData, void *pStruct, void *pOut )
+{
+	C_PropTractorBeamProjector *pBeam = (C_PropTractorBeamProjector *) pStruct;
+	Assert( pBeam );
+
+	// See if we've changed
+	float flLinearForce = pData->m_Value.m_Float;
+	if( pBeam->m_flLinearForce != flLinearForce )
+	{
+		pBeam->m_flLinearForce = flLinearForce;
+
+		if( pBeam->m_bEnabled )
+		{
+			// Setup our rotation values
+			pBeam->m_flRotationStart = pBeam->CalculateRotationPose();
+			pBeam->m_flRotationStartTime = gpGlobals->curtime;
+			pBeam->m_flRotationDuration = 0.25f;
+			pBeam->m_flRotationTarget = ( pBeam->m_flLinearForce / BASE_ROT_UNITS );
+
+			// Setup our armature values
+			pBeam->m_flArmatureStart = pBeam->CalculateArmaturePose();
+			pBeam->m_flArmatureTarget = ( pBeam->m_flLinearForce > 0.0f ) ? 1.0f : 0.0f;
+			pBeam->m_flArmatureDuration = 0.75f;
+			pBeam->m_flArmatureStartTime = gpGlobals->curtime;
+
+			// Update our effect parameters
+			pBeam->UpdateEffect();
+		}
+	}
+}
+
+void C_PropTractorBeamProjector::RecvProxy_Enabled( const CRecvProxyData *pData, void *pStruct, void *pOut )
+{
+	C_PropTractorBeamProjector *pBeam = (C_PropTractorBeamProjector *) pStruct;
+	Assert( pBeam );
+
+	// See if we've changed
+	bool bEnabled = (bool) ( pData->m_Value.m_Int == 1 );
+	if( pBeam->m_bEnabled != bEnabled )
+	{
+		pBeam->m_bEnabled= bEnabled;
+
+		// Handle turning off
+		if ( bEnabled )
+		{
+			// Setup our rotation values
+			pBeam->m_flRotationStart = pBeam->CalculateRotationPose();
+			pBeam->m_flRotationStartTime = gpGlobals->curtime;
+			pBeam->m_flRotationDuration = 0.25f;
+			pBeam->m_flRotationTarget = ( pBeam->m_flLinearForce / BASE_ROT_UNITS );
+
+			// Setup our armature values
+			pBeam->m_flArmatureStart = pBeam->CalculateArmaturePose();
+			pBeam->m_flArmatureTarget = ( pBeam->m_flLinearForce > 0.0f ) ? 1.0f : 0.0f;
+			pBeam->m_flArmatureDuration = 0.75f;
+			pBeam->m_flArmatureStartTime = gpGlobals->curtime;
+
+			// Start our particles back up
+			if ( pBeam->m_bEffectsActive == false && pBeam->m_bActivated )
+			{
+				pBeam->CreateEffect();
+			}
+		}
+		else
+		{
+			// Setup our rotation values
+			pBeam->m_flRotationStart = pBeam->CalculateRotationPose();
+			pBeam->m_flRotationStartTime = gpGlobals->curtime;
+			pBeam->m_flRotationDuration = 1.5f;
+			pBeam->m_flRotationTarget = 0.0f;
+
+			// Setup our armature values
+			pBeam->m_flArmatureStart = pBeam->CalculateArmaturePose();
+			pBeam->m_flArmatureTarget = 0.5f;
+			pBeam->m_flArmatureDuration = 1.5f;
+			pBeam->m_flArmatureStartTime = gpGlobals->curtime;
+
+			// Stop our particles
+			pBeam->StopEffect();
+		}
+	}
+
+	// Starting disabled. Make sure we don't animate
+	if( !pBeam->m_bActivated && !pBeam->m_bEnabled )
+	{
+		// Setup our rotation values
+		pBeam->m_flRotationStart = pBeam->CalculateRotationPose();
+		pBeam->m_flRotationStartTime = gpGlobals->curtime;
+		pBeam->m_flRotationDuration = 0.0f;
+		pBeam->m_flRotationTarget = 0.0f;
+
+		// Setup our armature values
+		pBeam->m_flArmatureStart = pBeam->CalculateArmaturePose();
+		pBeam->m_flArmatureTarget = 0.5f;
+		pBeam->m_flArmatureDuration = 0.0f;
+		pBeam->m_flArmatureStartTime = gpGlobals->curtime;		
+	}
+}
+
+
 IMPLEMENT_CLIENTCLASS_DT( C_PropTractorBeamProjector, DT_PropTractorBeamProjector, CPropTractorBeamProjector )
-
-	RecvPropFloat( RECVINFO( m_flLinearForce ), 0, &C_PropTractorBeamProjector::RecvProxy_LinearForce ),
+	RecvPropFloat( RECVINFO( m_flLinearForce ), 0, C_PropTractorBeamProjector::RecvProxy_LinearForce ),
+	RecvPropVector(	RECVINFO( m_vEndPos ) ),
+	RecvPropInt( RECVINFO( m_bEnabled ), 0, C_PropTractorBeamProjector::RecvProxy_Enabled ),
 	RecvPropBool( RECVINFO( m_bNoEmitterParticles ) ),
-	RecvPropInt( RECVINFO( m_bEnabled ), 0, &C_PropTractorBeamProjector::RecvProxy_Enabled ),
-	
-	//RecvPropBool( RECVINFO( bDisableAutoReprojection ) ),
-
-	RecvPropVector( RECVINFO( m_vEndPos ) ),
-
 END_RECV_TABLE()
 
-BEGIN_PREDICTION_DATA( C_PropTractorBeamProjector )
+// We're going to predict all direction changes on the client-side
+BEGIN_PREDICTION_DATA( C_PropTractorBeamProjector ) 
+	DEFINE_PRED_FIELD( m_flPlaybackRate, FIELD_FLOAT, FTYPEDESC_OVERRIDE | FTYPEDESC_PRIVATE | FTYPEDESC_NOERRORCHECK ),
+	DEFINE_PRED_FIELD( m_flCycle, FIELD_FLOAT, FTYPEDESC_OVERRIDE | FTYPEDESC_PRIVATE | FTYPEDESC_NOERRORCHECK ),
 END_PREDICTION_DATA()
 
-C_PropTractorBeamProjector::C_PropTractorBeamProjector( void )
-{
-	m_hFirstChild = NULL;
-	m_hEmitterEffect[0] = NULL;
-	m_hEmitterEffect[1] = NULL;
-	m_hEmitterEffect[2] = NULL;
-}
-
-C_PropTractorBeamProjector::~C_PropTractorBeamProjector( void )
-{
-
-}
-
+//-----------------------------------------------------------------------------
+// Purpose: Spawn the entity and setup particles
+//-----------------------------------------------------------------------------
 void C_PropTractorBeamProjector::Spawn( void )
 {
 	BaseClass::Spawn();
+
 	SetNextClientThink( CLIENT_THINK_ALWAYS );
+
 	m_bEffectsActive = false;
 	m_bActivated = false;
 	m_bNoEmitterParticles = true;
 }
 
+//-----------------------------------------------------------------------------
+// Purpose: Clean up
+//-----------------------------------------------------------------------------
 void C_PropTractorBeamProjector::UpdateOnRemove( void )
 {
 	StopEffect();
+
 	BaseClass::UpdateOnRemove();
 }
 
-void C_PropTractorBeamProjector::ClientThink( void )
-{
-	if ( m_bEnabled && !m_bEffectsActive && m_flLinearForce != 0.0 && gpGlobals->curtime > 0.5)
-	{
-		CreateEffect();
-		m_bActivated = true;
-	}
-	
-	SetPoseParameter( GetModelPtr(), LookupPoseParameter( GetModelPtr(), "reversal" ), CalculateArmaturePose() );
-	m_flPlaybackRate = CalculateRotationPose();
-	UpdateClientSideAnimation();
-}
-
-float C_PropTractorBeamProjector::CalculateArmaturePose( void )
-{
-
-	if (gpGlobals->curtime > (m_flArmatureStartTime + m_flArmatureDuration))
-		return m_flArmatureTarget;
-
-	float v5 = m_flArmatureStartTime + m_flArmatureDuration;
-
-	float flArmatureGoal = m_flArmatureStart;
-
-	if (m_flArmatureStartTime == (m_flArmatureStartTime + m_flArmatureDuration))
-	{
-		if (gpGlobals->curtime < v5)
-			flArmatureGoal = m_flArmatureStart;
-		else
-			flArmatureGoal = m_flArmatureTarget;
-	}
-	else
-	{
-		float v7 = (gpGlobals->curtime - m_flArmatureStartTime) / (v5 - m_flArmatureStartTime);
-		flArmatureGoal = ((((v7 * v7) * 3.0) - (((v7 * v7) * 2.0) * v7))
-			* (m_flArmatureTarget - flArmatureGoal))
-			+ flArmatureGoal;
-	}
-	if (flArmatureGoal < 0.0)
-		return 0.0;
-	if (flArmatureGoal > 1.0)
-		return 1.0;
-	else
-		return flArmatureGoal;
-}
-
-float C_PropTractorBeamProjector::CalculateRotationPose(void)
-{		
-	if (gpGlobals->curtime > (m_flRotationStartTime + m_flRotationDuration))
-		return m_flRotationTarget;
-
-	float flRotationGoal = m_flRotationStart;
-	float v5 = m_flRotationStartTime + m_flRotationDuration;
-	if (m_flRotationStartTime == (m_flRotationStartTime + m_flRotationDuration))
-	{
-		if (gpGlobals->curtime < v5)
-			flRotationGoal = m_flRotationStart;
-		else
-			flRotationGoal = m_flRotationTarget;
-	}
-	else
-	{
-		flRotationGoal = ((((((gpGlobals->curtime - m_flRotationStartTime)
-			/ (v5 - m_flRotationStartTime))
-			* ((gpGlobals->curtime - m_flRotationStartTime)
-			/ (v5 - m_flRotationStartTime)))
-			* 3.0)
-			- (((((gpGlobals->curtime - m_flRotationStartTime)
-			/ (v5 - m_flRotationStartTime))
-			* ((gpGlobals->curtime - m_flRotationStartTime)
-			/ (v5 - m_flRotationStartTime)))
-			* 2.0)
-			* ((gpGlobals->curtime - m_flRotationStartTime)
-			/ (v5 - m_flRotationStartTime))))
-			* (m_flRotationTarget - flRotationGoal))
-			+ flRotationGoal;
-	}
-	float v7 = m_flLinearForce * 0.0083333338;
-
-	if (v7 != 0.0)
-	{
-		bool v8;
-		if (v7 >= 0.0)
-			v8 = flRotationGoal <= v7;
-		else
-			v8 = v7 <= flRotationGoal;
-		if (!v8)
-			return (m_flLinearForce * 0.0083333338);
-	}
-	return flRotationGoal;
-}
-
+//-----------------------------------------------------------------------------
+// Purpose: Setup our effect on spawn
+//-----------------------------------------------------------------------------
 void C_PropTractorBeamProjector::CreateEffect( void )
 {
+	// Kill any old effects
 	StopEffect();
-	if (!m_bNoEmitterParticles)
-	{
-		char *pAttachmentNames[3];
-		pAttachmentNames[0] = "emitter1";
-		pAttachmentNames[1] = "emitter2";
-		pAttachmentNames[2] = "emitter3";
 
-		for (int i = 0; i < NUM_EMITTER_PARTICLES; ++i)
+	if( !m_bNoEmitterParticles )
+	{
+		char *pAttachmentNames[NUM_EMITTER_POINTS] = { "emitter1", "emitter2", "emitter3" };
+
+		for ( int i = 0; i < NUM_EMITTER_POINTS; i++ )
 		{
-			if (m_hEmitterEffect[i])
+			if ( m_hEmitterEffect[i] )
 			{
-				ParticleProp()->StopEmission( m_hEmitterEffect[i], 0, 0, 0, 1 );
+				ParticleProp()->StopEmission( m_hEmitterEffect[i], false, false, false, true );
 				m_hEmitterEffect[i] = NULL;
 			}
 
+			// For each attachment point, add a particle system
 			m_hEmitterEffect[i] = ParticleProp()->Create( "tractor_beam_arm", PATTACH_POINT_FOLLOW, pAttachmentNames[i] );
-			
-			if (m_hEmitterEffect[i])
+			if ( m_hEmitterEffect[i] )
 			{
-				ParticleProp()->AddControlPoint( m_hEmitterEffect[i], 1, this, PATTACH_ABSORIGIN, 0, vec3_origin, 0 );
-				ParticleProp()->AddControlPoint( m_hEmitterEffect[i], 2, this, PATTACH_ABSORIGIN, 0, vec3_origin, 0 );
-				
-				Vector color = g_vTractorBeamColorReverse;
-				if ( m_flLinearForce >= 0.0 )
-					color = g_vTractorBeamColorForward;
+				ParticleProp()->AddControlPoint( m_hEmitterEffect[i], 1, this, PATTACH_ABSORIGIN );
+				ParticleProp()->AddControlPoint( m_hEmitterEffect[i], 2, this, PATTACH_ABSORIGIN );
+			
+				Vector color = ( m_flLinearForce < 0.0f ) ? g_vTractorBeamColorReverse : g_vTractorBeamColorForward;
 
+				// Set the color based on our direction
 				m_hEmitterEffect[i]->SetControlPoint( 1, color );
-				
-				matrix3x4_t matWorldTransform = EntityToWorldTransform();
-
-				Vector vVelocity;
-				vVelocity.x = matWorldTransform.m_flMatVal[0][0] * m_flLinearForce;
-				vVelocity.y = matWorldTransform.m_flMatVal[1][0] * m_flLinearForce;
-				vVelocity.z = matWorldTransform.m_flMatVal[2][0] * m_flLinearForce;
+			
+				Vector vVelocity = Forward() * m_flLinearForce;
 				m_hEmitterEffect[i]->SetControlPoint( 2, vVelocity );
 			}
 		}
 	}
+
+	// Always succeed here
 	m_bEffectsActive = true;
 }
 
+//-----------------------------------------------------------------------------
+// Purpose: Update direction and color of the effect
+//-----------------------------------------------------------------------------
 void C_PropTractorBeamProjector::UpdateEffect( void )
 {
-	for ( int i = 0; i < NUM_EMITTER_PARTICLES; ++i)
+	for ( int i = 0; i < NUM_EMITTER_POINTS; i++ )
 	{
-		if (m_hEmitterEffect[i])
+		if ( m_hEmitterEffect[i] )
 		{
-			Vector color;
-			color = g_vTractorBeamColorForward;
-			if ( m_flLinearForce < 0.0 )
-				color = g_vTractorBeamColorReverse;
+			Vector color = ( m_flLinearForce < 0.0f ) ? g_vTractorBeamColorReverse : g_vTractorBeamColorForward;
 
+			// Set the color based on our direction
 			m_hEmitterEffect[i]->SetControlPoint( 1, color );
-			
-			matrix3x4_t matWorldSpace = EntityToWorldTransform();
-			
-			Vector vVelocity;
-			vVelocity.x = matWorldSpace.m_flMatVal[0][0] * m_flLinearForce;
-			vVelocity.y = matWorldSpace.m_flMatVal[1][0] * m_flLinearForce;
-			vVelocity.z = matWorldSpace.m_flMatVal[2][0] * m_flLinearForce;
+
+			Vector vVelocity = Forward() * m_flLinearForce;
 			m_hEmitterEffect[i]->SetControlPoint( 2, vVelocity );
 		}
 	}
 }
 
+//-----------------------------------------------------------------------------
+// Purpose: Stop our particle effects
+//-----------------------------------------------------------------------------
 void C_PropTractorBeamProjector::StopEffect( void )
 {
-	for (int i = 0; i < NUM_EMITTER_PARTICLES; ++i)
+	for ( int i = 0; i < NUM_EMITTER_POINTS; i++ )
 	{
-		if (m_hEmitterEffect[i])
+		if ( m_hEmitterEffect[i] )
 		{
-			ParticleProp()->StopEmission(m_hEmitterEffect[i], 0, 0, 0, 1);
+			ParticleProp()->StopEmission( m_hEmitterEffect[i], false, false, false, true );
+			m_hEmitterEffect[i] = NULL;
 		}
 	}
 
+	// Mark us as inactive
 	m_bEffectsActive = false;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Figure out where the armatures are at any point
+//-----------------------------------------------------------------------------
+void C_PropTractorBeamProjector::ClientThink( void )
+{
+	// Start up our effects
+	if ( m_bEnabled && m_bEffectsActive == false && m_flLinearForce != 0.0f && gpGlobals->curtime > 0.5f )
+	{
+		CreateEffect();
+		m_bActivated = true;
+	}
+
+	// Update the pose params for the armature
+	float flArmPose = CalculateArmaturePose();
+	int nPoseParam = LookupPoseParameter( "reversal" ); // FIXME: Cache this!
+	SetPoseParameter( nPoseParam, flArmPose );
+
+	// Update the rotation direction
+	float flAnimSpeed = CalculateRotationPose();
+	SetPlaybackRate( flAnimSpeed );
+
+	UpdateClientSideAnimation();
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Figure out where the armatures are at any point
+//-----------------------------------------------------------------------------
+float C_PropTractorBeamProjector::CalculateRotationPose( void )
+{
+	// Early out if we're already through our transition period
+	if ( gpGlobals->curtime > ( m_flRotationStartTime + m_flRotationDuration ) )
+		return m_flRotationTarget;
+
+	// Calculate where we are in the rotation
+	float flRotationPose = SimpleSplineRemapVal( gpGlobals->curtime, 
+		m_flRotationStartTime, m_flRotationStartTime + m_flRotationDuration,
+		m_flRotationStart, m_flRotationTarget );
+
+	// Now clamp it after the fact
+	float flForcePerc = ( m_flLinearForce / BASE_ROT_UNITS );
+	bool bNegativeForce = ( flForcePerc < 0.0f );
+
+	if ( flForcePerc == 0.0f )
+		return flRotationPose;
+
+	if ( bNegativeForce )
+	{
+		if ( flRotationPose < flForcePerc )
+			flRotationPose = flForcePerc;
+	}
+	else
+	{
+		if ( flRotationPose > flForcePerc )
+			flRotationPose = flForcePerc;
+	}
+
+	return flRotationPose;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Figure out where the armatures are at any point
+//-----------------------------------------------------------------------------
+float C_PropTractorBeamProjector::CalculateArmaturePose( void )
+{
+	// Early out if we're already through our transition period
+	if ( gpGlobals->curtime > ( m_flArmatureStartTime + m_flArmatureDuration) )
+		return m_flArmatureTarget;
+
+	// Calculate where we are in the rotation
+	float flArmPose = SimpleSplineRemapVal( gpGlobals->curtime, 
+		m_flArmatureStartTime, m_flArmatureStartTime + m_flArmatureDuration,
+		m_flArmatureStart, m_flArmatureTarget);
+
+	return clamp( flArmPose, 0.0f, 1.0f );
 }
 
 void C_PropTractorBeamProjector::OnToolStartRecording( void )
 {
-	if (m_bEffectsActive)
-		CreateEffect();
-}
-
-void C_PropTractorBeamProjector::RecvProxy_Enabled( const CRecvProxyData *pData, void *pStruct, void *pOut )
-{
-	C_PropTractorBeamProjector *pTractorBeam = static_cast<C_PropTractorBeamProjector*>( pStruct );
-
-	bool bEnabled = pData->m_Value.m_Int == 1;
-	if (pTractorBeam->m_bEnabled == bEnabled)
-		goto LABEL_10;
-	pTractorBeam->m_bEnabled = pData->m_Value.m_Int == 1;
-	if (!bEnabled)
+	BaseClass::OnToolStartRecording();
+	if( m_bEffectsActive )
 	{
-		pTractorBeam->m_flRotationStart = pTractorBeam->CalculateRotationPose();
-		pTractorBeam->m_flRotationStartTime = gpGlobals->curtime;
-		pTractorBeam->m_flRotationDuration = 1.5;
-		pTractorBeam->m_flRotationTarget = 0.0;
-		pTractorBeam->m_flArmatureStart = pTractorBeam->CalculateArmaturePose();
-		pTractorBeam->m_flArmatureTarget = 0.5;
-		pTractorBeam->m_flArmatureDuration = 1.5;
-		pTractorBeam->m_flArmatureStartTime = gpGlobals->curtime;
-		pTractorBeam->StopEffect();
-		goto LABEL_10;
-	}
-	pTractorBeam->m_flRotationStart = pTractorBeam->CalculateRotationPose();
-	pTractorBeam->m_flRotationStartTime = gpGlobals->curtime;
-	pTractorBeam->m_flRotationDuration = 0.25;
-	pTractorBeam->m_flRotationTarget = pTractorBeam->m_flLinearForce * 0.0083333338;
-	pTractorBeam->m_flArmatureStart = pTractorBeam->CalculateArmaturePose();
-	pTractorBeam->m_flArmatureTarget = pTractorBeam->m_flLinearForce <= 0.0 ? 0 : 1.0;
-	pTractorBeam->m_flArmatureDuration = 0.75;
-	pTractorBeam->m_flArmatureStartTime = gpGlobals->curtime;
-	if ( !pTractorBeam->m_bEffectsActive )
-	{
-	LABEL_10:
-		if (pTractorBeam->m_bActivated)
-			return;
-		goto LABEL_11;
-	}
-	if (pTractorBeam->m_bActivated)
-	{
-		pTractorBeam->CreateEffect();
-		goto LABEL_10;
-	}
-LABEL_11:
-	if (!pTractorBeam->m_bEnabled)
-	{
-		pTractorBeam->m_flRotationStart = pTractorBeam->CalculateRotationPose();
-		pTractorBeam->m_flRotationStartTime = (gpGlobals->curtime);
-		pTractorBeam->m_flRotationDuration = 0.0;
-		pTractorBeam->m_flRotationTarget = 0.0;
-		pTractorBeam->m_flArmatureStart = pTractorBeam->CalculateArmaturePose();
-		pTractorBeam->m_flArmatureTarget = 0.5;
-		pTractorBeam->m_flArmatureDuration = 0.0;
-		pTractorBeam->m_flArmatureStartTime = (gpGlobals->curtime);
-	}
-}
-
-void C_PropTractorBeamProjector::RecvProxy_LinearForce( const CRecvProxyData *pData, void *pStruct, void *pOut )
-{	
-	C_PropTractorBeamProjector *pTractorBeam = static_cast<C_PropTractorBeamProjector*>( pStruct );
-
-	float flNewLinearForce = pData->m_Value.m_Float;
-	if (pTractorBeam->m_flLinearForce != flNewLinearForce)
-	{
-		pTractorBeam->m_flLinearForce = flNewLinearForce;
-		if ( pTractorBeam->m_bActivated )
-		{
-			pTractorBeam->m_flRotationStart = pTractorBeam->CalculateRotationPose();
-			pTractorBeam->m_flRotationStartTime = gpGlobals->curtime;
-			pTractorBeam->m_flRotationDuration = 0.25;
-			pTractorBeam->m_flRotationTarget = flNewLinearForce * 0.0083333338;
-			pTractorBeam->m_flArmatureStart = pTractorBeam->CalculateArmaturePose();
-			pTractorBeam->m_flArmatureTarget = pTractorBeam->m_flLinearForce <= 0.0 ? 0 : 1.0;
-			pTractorBeam->m_flArmatureDuration = 0.75;
-			pTractorBeam->m_flArmatureStartTime = gpGlobals->curtime;
-			pTractorBeam->UpdateEffect();
-		}
+		CreateEffect(); //recreate the effect to catch the particle systems
 	}
 }

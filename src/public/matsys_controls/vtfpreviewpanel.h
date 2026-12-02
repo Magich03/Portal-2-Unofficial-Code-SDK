@@ -35,6 +35,8 @@ class CVTFPreviewPanel : public vgui::Panel
 public:
 	// constructor
 	CVTFPreviewPanel( vgui::Panel *pParent, const char *pName );
+	virtual ~CVTFPreviewPanel();
+
 	void SetVTF( const char *pFullPath, bool bLoadImmediately = true );
 	const char *GetVTF() const;
 

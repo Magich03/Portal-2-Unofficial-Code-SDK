@@ -9,12 +9,11 @@
 #include "trains.h"
 #include "ndebugoverlay.h"
 #include "entitylist.h"
-#include "engine/IEngineSound.h"
+#include "engine/ienginesound.h"
 #include "soundenvelope.h"
 #include "physics_npc_solver.h"
 #include "vphysics/friction.h"
 #include "hierarchy.h"
-#include "vscript_shared.h"
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
@@ -176,7 +175,6 @@ BEGIN_DATADESC( CFuncPlat )
 	DEFINE_INPUTFUNC( FIELD_VOID, "GoDown", InputGoDown ),
 
 END_DATADESC()
-
 
 LINK_ENTITY_TO_CLASS( func_plat, CFuncPlat );
 
@@ -692,6 +690,7 @@ BEGIN_DATADESC( CFuncTrain )
 
 END_DATADESC()
 
+
 //-----------------------------------------------------------------------------
 // Purpose: Handles a train being blocked by an entity.
 // Input  : pOther - What was hit.
@@ -1141,11 +1140,8 @@ BEGIN_DATADESC( CFuncTrackTrain )
 
 END_DATADESC()
 
-BEGIN_ENT_SCRIPTDESC( CFuncTrackTrain, CBaseEntity, "func_train" )
-DEFINE_SCRIPTFUNC_NAMED( ScriptGetFuturePosition, "GetFuturePosition", "Get a position on the track x seconds in the future" )
-END_SCRIPTDESC()
-
 LINK_ENTITY_TO_CLASS( func_tracktrain, CFuncTrackTrain );
+
 
 //-----------------------------------------------------------------------------
 // Datatable
@@ -1745,11 +1741,6 @@ void CFuncTrackTrain::SoundStop( void )
 			StopSound( entindex(), CHAN_STATIC, STRING( m_iszSoundMove ) );
 		}
 
- 		if ( m_iszSoundStart != NULL_STRING )
- 		{
- 			StopSound( entindex(), CHAN_STATIC, STRING( m_iszSoundStart ) );
- 		}
-
 		if ( m_iszSoundStop != NULL_STRING )
 		{
 			CPASAttenuationFilter filter( this );
@@ -1892,7 +1883,7 @@ void CFuncTrackTrain::ArriveAtNode( CPathTrack *pNode )
 	}
 
 	// Do we have a node move target?
-	if (m_strPathTarget != NULL_STRING) 
+	if (m_strPathTarget != NULL_STRING)
 	{
 		CBaseEntity *pEntity = gEntList.FindEntityByName( NULL, STRING(m_strPathTarget) );
 		if (pEntity && pNode == pEntity)
@@ -2435,31 +2426,6 @@ void CFuncTrackTrain::Next( void )
 	}
 }
 
-Vector CFuncTrackTrain::ScriptGetFuturePosition( float flSeconds, float flMinSpeed )
-{
-	//
-	// Based on our current position and speed, look ahead along our path and see
-	// where we should be in flSeconds seconds.
-	//
-	Vector nextPos = GetLocalOrigin();
-	float flSpeed = flMinSpeed;
-
-	nextPos.z -= m_height;
-	CPathTrack *pNextNext = NULL; 
-	CPathTrack *pNext = m_ppath->LookAhead( nextPos, flSpeed * flSeconds, 1, &pNextNext );
-
-	// If we're moving towards a dead end, but our desired speed goes in the opposite direction
-	// this fixes us from stalling
-	if ( m_bManualSpeedChanges && ( ( flSpeed < 0 ) != ( m_flDesiredSpeed < 0 ) ) )
-	{
-		if ( !pNext )
-			pNext = m_ppath;
-	}
-
-//	NDebugOverlay::Box( nextPos, Vector( -8, -8, -8 ), Vector( 8, 8, 8 ), 0, 255, 0, 0, 0.1 );
-
-	return nextPos;
-}
 
 void CFuncTrackTrain::FirePassInputs( CPathTrack *pStart, CPathTrack *pEnd, bool forward )
 {

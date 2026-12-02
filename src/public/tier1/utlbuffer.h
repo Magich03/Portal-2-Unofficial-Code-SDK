@@ -1,4 +1,4 @@
-//====== Copyright © 1996-2005, Valve Corporation, All rights reserved. =======//
+//====== Copyright (c) 1996-2005, Valve Corporation, All rights reserved. =======//
 //
 // Purpose: 
 //
@@ -68,8 +68,8 @@ protected:
 	int m_nDelimiterLength;
 	int m_nCount;
 	int m_nMaxConversionLength;
-	char m_pList[255];
-	ConversionInfo_t m_pReplacements[255];
+	char m_pList[256];
+	ConversionInfo_t m_pReplacements[256];
 };
 
 #define BEGIN_CHAR_CONVERSION( _name, _delimiter, _escapeChar )	\
@@ -110,13 +110,18 @@ typedef unsigned short ushort;
 template < class A >
 static const char *GetFmtStr( int nRadix = 10, bool bPrint = true ) { Assert( 0 ); return ""; }
 
-template <> static const char *GetFmtStr< short >	( int nRadix, bool bPrint ) { Assert( nRadix == 10 ); return "%hd"; }
-template <> static const char *GetFmtStr< ushort >	( int nRadix, bool bPrint ) { Assert( nRadix == 10 ); return "%hu"; }
-template <> static const char *GetFmtStr< int >		( int nRadix, bool bPrint ) { Assert( nRadix == 10 ); return "%d"; }
-template <> static const char *GetFmtStr< uint >	( int nRadix, bool bPrint ) { Assert( nRadix == 10 || nRadix == 16 ); return nRadix == 16 ? "%x" : "%u"; }
-template <> static const char *GetFmtStr< int64 >	( int nRadix, bool bPrint ) { Assert( nRadix == 10 ); return "%I64d"; }
-template <> static const char *GetFmtStr< float >	( int nRadix, bool bPrint ) { Assert( nRadix == 10 ); return "%f"; }
-template <> static const char *GetFmtStr< double >	( int nRadix, bool bPrint ) { Assert( nRadix == 10 ); return bPrint ? "%.15lf" : "%lf"; } // force Printf to print DBL_DIG=15 digits of precision for doubles - defaults to FLT_DIG=6
+#if defined(__clang__) || ( defined(__GNUC__) && __GNUC_MINOR__ >= 4 )
+#define STATIC_ARG
+#else
+#define STATIC_ARG static
+#endif
+template <> STATIC_ARG const char *GetFmtStr< short >	( int nRadix, bool bPrint ) { Assert( nRadix == 10 ); return "%hd"; }
+template <> STATIC_ARG const char *GetFmtStr< ushort >	( int nRadix, bool bPrint ) { Assert( nRadix == 10 ); return "%hu"; }
+template <> STATIC_ARG const char *GetFmtStr< int >		( int nRadix, bool bPrint ) { Assert( nRadix == 10 ); return "%d"; }
+template <> STATIC_ARG const char *GetFmtStr< uint >	( int nRadix, bool bPrint ) { Assert( nRadix == 10 || nRadix == 16 ); return nRadix == 16 ? "%x" : "%u"; }
+template <> STATIC_ARG const char *GetFmtStr< int64 >	( int nRadix, bool bPrint ) { Assert( nRadix == 10 ); return "%lld"; }
+template <> STATIC_ARG const char *GetFmtStr< float >	( int nRadix, bool bPrint ) { Assert( nRadix == 10 ); return "%f"; }
+template <> STATIC_ARG const char *GetFmtStr< double >	( int nRadix, bool bPrint ) { Assert( nRadix == 10 ); return bPrint ? "%.15lf" : "%lf"; } // force Printf to print DBL_DIG=15 digits of precision for doubles - defaults to FLT_DIG=6
 
 
 //-----------------------------------------------------------------------------
@@ -187,7 +192,7 @@ public:
 
 	FORCEINLINE void ActivateByteSwappingIfBigEndian( void )
 	{
-		if ( IsX360() )
+		if ( ( IsX360() || IsPS3() ) )
 			ActivateByteSwapping( true );
 	}
 
@@ -366,6 +371,12 @@ public:
 	// Temporarily disables pretty print
 	void EnableTabs( bool bEnable );
 
+#if !defined( _GAMECONSOLE )
+	// Swap my internal memory with another buffer,
+	// and copy all of its other members
+	void SwapCopy( CUtlBuffer &other ) ;
+#endif
+
 protected:
 	// error flags
 	enum
@@ -385,7 +396,9 @@ protected:
 	bool CheckPut( int size );
 	bool CheckGet( int size );
 
-	void AddNullTermination( );
+	// NOTE: Pass in nPut here even though it is just a copy of m_Put.  This is almost always called immediately 
+	// after modifying m_Put and this lets it stay in a register
+	void AddNullTermination( int nPut );
 
 	// Methods to help with pretty-printing
 	bool WasLastCharacterCR();
@@ -424,6 +437,8 @@ protected:
 	template <typename T> void PutTypeBin( T src );
 	template <typename T> void PutObject( T *src );
 
+	// be sure to also update the copy constructor
+	// and SwapCopy() when adding members.
 	CUtlMemory<unsigned char> m_Memory;
 	int m_Get;
 	int m_Put;
@@ -431,7 +446,7 @@ protected:
 	unsigned char m_Error;
 	unsigned char m_Flags;
 	unsigned char m_Reserved;
-#if defined( _X360 )
+#if defined( _GAMECONSOLE )
 	unsigned char pad;
 #endif
 
@@ -671,7 +686,7 @@ inline void CUtlBuffer::GetTypeBin< float >( float &dest )
 	if ( CheckGet( sizeof( float ) ) )
 	{
 		uintp pData = (uintp)PeekGet();
-		if ( IsX360() && ( pData & 0x03 ) )
+		if ( ( IsX360() || IsPS3() ) && ( pData & 0x03 ) )
 		{
 			// handle unaligned read
 			((unsigned char*)&dest)[0] = ((unsigned char*)pData)[0];
@@ -702,7 +717,7 @@ inline void CUtlBuffer::GetTypeBin< double >( double &dest )
 	if ( CheckGet( sizeof( double ) ) )
 	{
 		uintp pData = (uintp)PeekGet();
-		if ( IsX360() && ( pData & 0x07 ) )
+		if ( ( IsX360() || IsPS3() ) && ( pData & 0x07 ) )
 		{
 			// handle unaligned read
 			((unsigned char*)&dest)[0] = ((unsigned char*)pData)[0];
@@ -778,20 +793,24 @@ inline uint32 StringToNumber( char *pString, char **ppEnd, int nRadix )
 template <>
 inline int64 StringToNumber( char *pString, char **ppEnd, int nRadix )
 {
+#if defined(_PS3) || defined(POSIX)
+	return ( int64 )strtoll( pString, ppEnd, nRadix );
+#else // !_PS3
 	return ( int64 )_strtoi64( pString, ppEnd, nRadix );
+#endif // _PS3
 }
 
 template <>
 inline float StringToNumber( char *pString, char **ppEnd, int nRadix )
 {
-	/*UNUSED*/( nRadix );
+	NOTE_UNUSED( nRadix );
 	return ( float )strtod( pString, ppEnd );
 }
 
 template <>
 inline double StringToNumber( char *pString, char **ppEnd, int nRadix )
 {
-	/*UNUSED*/( nRadix );
+	NOTE_UNUSED( nRadix );
 	return ( double )strtod( pString, ppEnd );
 }
 
@@ -992,7 +1011,7 @@ inline void CUtlBuffer::PutObject( T *src )
 			m_Byteswap.SwapFieldsToTargetEndian<T>( (T*)PeekPut(), src );
 		}
 		m_Put += sizeof(T);
-		AddNullTermination();
+		AddNullTermination( m_Put );
 	}
 }
 
@@ -1021,11 +1040,11 @@ inline void CUtlBuffer::PutTypeBin( T src )
 			m_Byteswap.SwapBufferToTargetEndian<T>( (T*)PeekPut(), &src );
 		}
 		m_Put += sizeof(T);
-		AddNullTermination();
+		AddNullTermination( m_Put );
 	}
 }
 
-#if defined( _X360 )
+#if defined( _GAMECONSOLE )
 template <>
 inline void CUtlBuffer::PutTypeBin< float >( float src )
 {
@@ -1056,7 +1075,7 @@ inline void CUtlBuffer::PutTypeBin< float >( float src )
 		}
 
 		m_Put += sizeof(float);
-		AddNullTermination();
+		AddNullTermination( m_Put );
 	}
 }
 
@@ -1094,7 +1113,7 @@ inline void CUtlBuffer::PutTypeBin< double >( double src )
 		}
 
 		m_Put += sizeof(double);
-		AddNullTermination();
+		AddNullTermination( m_Put );
 	}
 }
 #endif
@@ -1308,7 +1327,7 @@ inline void CUtlBuffer::Clear()
 	m_Error = 0;
 	m_nOffset = 0;
 	m_nMaxPut = -1;
-	AddNullTermination();
+	AddNullTermination( m_Put );
 }
 
 inline void CUtlBuffer::Purge()
@@ -1349,11 +1368,29 @@ inline void CUtlBuffer::Spew( )
 	while( IsValid() && GetBytesRemaining() )
 	{
 		V_memset( pTmpLine, 0, sizeof(pTmpLine) );
-		Get( pTmpLine, MIN( GetBytesRemaining(), sizeof(pTmpLine-1) ) );
+		Get( pTmpLine, MIN( ( size_t )GetBytesRemaining(), sizeof(pTmpLine)-1 ) );
 		Msg( _T( "%s" ), pTmpLine );
 	}
 }
 
+#if !defined(_GAMECONSOLE)
+inline void CUtlBuffer::SwapCopy(  CUtlBuffer &other  )
+{
+	m_Get = other.m_Get;
+	m_Put = other.m_Put;
+	m_Error = other.m_Error;
+	m_Flags = other.m_Flags;
+	m_Reserved = other.m_Reserved;
+	m_nTab = other.m_nTab;
+	m_nMaxPut = other.m_nMaxPut;
+	m_nOffset = other.m_nOffset;
+	m_GetOverflowFunc = other.m_GetOverflowFunc;
+	m_PutOverflowFunc = other.m_PutOverflowFunc;
+	m_Byteswap = other.m_Byteswap;
+
+	m_Memory.Swap( other.m_Memory );
+}
+#endif
 
 #endif // UTLBUFFER_H
 

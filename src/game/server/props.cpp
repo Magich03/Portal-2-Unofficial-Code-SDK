@@ -7,10 +7,10 @@
 
 
 #include "cbase.h"
-#include "BasePropDoor.h"
+#include "basepropdoor.h"
 #include "ai_basenpc.h"
 #include "npcevent.h"
-#include "engine/IEngineSound.h"
+#include "engine/ienginesound.h"
 #include "locksounds.h"
 #include "filters.h"
 #include "physics.h"
@@ -23,12 +23,12 @@
 #include "utlrbtree.h"
 #include "tier1/strtools.h"
 #include "physics_impact_damage.h"
-#include "KeyValues.h"
+#include "keyvalues.h"
 #include "filesystem.h"
 #include "scriptevent.h"
 #include "entityblocker.h"
 #include "soundent.h"
-#include "EntityFlame.h"
+#include "entityflame.h"
 #include "game.h"
 #include "physics_prop_ragdoll.h"
 #include "decals.h"
@@ -36,13 +36,14 @@
 #include "shareddefs.h"
 #include "physobj.h"
 #include "physics_npc_solver.h"
-#include "SoundEmitterSystem/isoundemittersystembase.h"
+#include "soundemittersystem/isoundemittersystembase.h"
 #include "datacache/imdlcache.h"
 #include "doors.h"
 #include "physics_collisionevent.h"
-#include "GameStats.h"
+#include "gamestats.h"
 #include "vehicle_base.h"
 #include "tier0/icommandline.h"
+#include "pushentity.h"
 
 #ifdef PORTAL2
 	#include "portal_base2d_shared.h"
@@ -73,11 +74,10 @@ int g_interactionHitByPlayerThrownPhysObj = 0;
 int	g_interactionPlayerPuntedHeavyObject = 0;
 
 int g_ActiveGibCount = 0;
-ConVar prop_active_gib_limit( "prop_active_gib_limit", "999999" );
-ConVar prop_active_gib_max_fade_time( "prop_active_gib_max_fade_time", "999999" );
+ConVar prop_active_gib_limit( "prop_active_gib_limit", IsGameConsole() ? "32" : "64" );
+ConVar prop_active_gib_max_fade_time( "prop_active_gib_max_fade_time", "12" );
 #define ACTIVE_GIB_LIMIT prop_active_gib_limit.GetInt()
 #define ACTIVE_GIB_FADE prop_active_gib_max_fade_time.GetInt()
-
 
 // Damage type modifiers for breakable objects.
 ConVar func_breakdmg_bullet( "func_breakdmg_bullet", "0.5" );
@@ -100,19 +100,6 @@ ConVar sv_turbophysics( "sv_turbophysics", "0", FCVAR_REPLICATED, "Turns on turb
 	CBaseEntity *CreateFlare( Vector vOrigin, QAngle Angles, CBaseEntity *pOwner, float flDuration );
 	void KillFlare( CBaseEntity *pOwnerEntity, CBaseEntity *pEntity, float flKillTime );
 #endif
-
-//--------------------------------------------------------------------------------------------------------
-// Scale damage force by mass to get a velocity the damage should impart to the physics object
-Vector GetVelocityFromDamageForce( const CTakeDamageInfo &info, const CBaseEntity *pEntity )
-{
-	if ( !pEntity || pEntity->VPhysicsGetNonShadowMass() <= 0.0f )
-		return vec3_origin;
-
-	Vector force = info.GetDamageForce();
-	float invMass = 1 / pEntity->VPhysicsGetNonShadowMass();
-	return force * invMass;
-}
-
 
 //-----------------------------------------------------------------------------
 // Purpose: Breakable objects take different levels of damage based upon the damage type.
@@ -362,25 +349,19 @@ void CBaseProp::CalculateBlockLOS( void )
 //-----------------------------------------------------------------------------
 int CBaseProp::ParsePropData( void )
 {
-	KeyValues *modelKeyValues = new KeyValues("");
-	if ( !modelKeyValues->LoadFromBuffer( modelinfo->GetModelName( GetModel() ), modelinfo->GetModelKeyValueText( GetModel() ) ) )
-	{
-		modelKeyValues->deleteThis();
+	KeyValues *pModelKV = modelinfo->GetModelKeyValues( GetModel() );
+
+	if ( !pModelKV )
 		return PARSE_FAILED_NO_DATA;
-	}
 
 	static int keyPropData = KeyValuesSystem()->GetSymbolForString( "prop_data" );
 
 	// Do we have a props section?
-	KeyValues *pkvPropData = modelKeyValues->FindKey( keyPropData );
+	KeyValues *pkvPropData = pModelKV->FindKey( keyPropData );
 	if ( !pkvPropData )
-	{
-		modelKeyValues->deleteThis();
 		return PARSE_FAILED_NO_DATA;
-	}
 
-	int iResult = g_PropDataSystem.ParsePropFromKV( this, pkvPropData, modelKeyValues );
-	modelKeyValues->deleteThis();
+	int iResult = g_PropDataSystem.ParsePropFromKV( this, dynamic_cast<IBreakableWithPropData *>(this), pkvPropData, pModelKV );
 	return iResult;
 }
 
@@ -861,7 +842,9 @@ CBreakableProp::CBreakableProp()
 	SetGlobalFadeScale( 1.0f );
 	m_flDefaultFadeScale = 1;
 	m_mpBreakMode = MULTIPLAYER_BREAK_DEFAULT;
-	
+	// this is the default unless we are a prop_physics_multiplayer
+	SetPhysicsMode( PHYSICS_MULTIPLAYER_SOLID );
+
 	// This defaults to on. Most times mapmakers won't specify a punt sound to play.
 	m_bUsePuntSound = true;
 	m_qPreferredPlayerCarryAngles.GetForModify().Init( FLT_MAX, FLT_MAX, FLT_MAX );
@@ -1518,7 +1501,7 @@ void CBreakableProp::OnPhysGunPickup( CBasePlayer *pPhysGunUser, PhysGunPickup_t
 	{
 		SetContextThink( &CBreakableProp::RampToDefaultFadeScale, gpGlobals->curtime + 2.0f, s_pFadeScaleThink );
 	}
-	
+
 #ifdef PORTAL
 	if ( reason == PICKED_UP_BY_CANNON || reason == PICKED_UP_BY_PLAYER )
 	{
@@ -1536,7 +1519,7 @@ void CBreakableProp::OnPhysGunPickup( CBasePlayer *pPhysGunUser, PhysGunPickup_t
 		PlayPuntSound(); 
 	}
 
-	if ( IsX360() )
+	if ( IsGameConsole() )
 	{
 		if( reason != PUNTED_BY_CANNON && (pPhysGunUser->m_nNumCrateHudHints < NUM_SUPPLY_CRATE_HUD_HINTS) )
 		{
@@ -1714,7 +1697,9 @@ void CBreakableProp::Break( CBaseEntity *pBreaker, const CTakeDamageInfo &info )
 		}
 		if ( bSmashed )
 		{
+			#if !defined( _GAMECONSOLE ) && !defined( NO_STEAM )
 			gamestats->Event_CrateSmashed();
+			#endif
 		}
 	}
 
@@ -1804,7 +1789,6 @@ void CBreakableProp::Break( CBaseEntity *pBreaker, const CTakeDamageInfo &info )
 #else
 			float flScale = 1.0f;
 #endif // PORTAL2
-
 			ExplosionCreate( WorldSpaceCenter(), angles, pAttacker, m_explodeDamage * flScale, m_explodeRadius * flScale,
 				SF_ENVEXPLOSION_NOSPARKS | SF_ENVEXPLOSION_NODLIGHTS | SF_ENVEXPLOSION_NOSMOKE | SF_ENVEXPLOSION_SURFACEONLY,
 				0.0f, this );
@@ -1927,38 +1911,37 @@ LINK_ENTITY_TO_CLASS( prop_dynamic, CDynamicProp );
 LINK_ENTITY_TO_CLASS( prop_dynamic_override, CDynamicProp );	
 #endif
 
-BEGIN_DATADESC(CDynamicProp)
+BEGIN_DATADESC( CDynamicProp )
 
 	// Fields
-	DEFINE_KEYFIELD(m_iszDefaultAnim, FIELD_STRING, "DefaultAnim"),
-	DEFINE_FIELD(m_iGoalSequence, FIELD_INTEGER),
-	DEFINE_FIELD(m_iTransitionDirection, FIELD_INTEGER),
-	DEFINE_KEYFIELD(m_bRandomAnimator, FIELD_BOOLEAN, "RandomAnimation"),
-	DEFINE_FIELD(m_flNextRandAnim, FIELD_TIME),
-	DEFINE_KEYFIELD(m_flMinRandAnimTime, FIELD_FLOAT, "MinAnimTime"),
-	DEFINE_KEYFIELD(m_flMaxRandAnimTime, FIELD_FLOAT, "MaxAnimTime"),
-	DEFINE_KEYFIELD(m_bStartDisabled, FIELD_BOOLEAN, "StartDisabled"),
-	DEFINE_FIELD(m_bUseHitboxesForRenderBox, FIELD_BOOLEAN),
-	DEFINE_FIELD(m_nPendingSequence, FIELD_SHORT),
-	DEFINE_KEYFIELD( m_bAnimateEveryFrame, FIELD_BOOLEAN, "AnimateEveryFrame" ), 
-	//DEFINE_KEYFIELD( m_bUpdateAttachedChildren, FIELD_BOOLEAN, "updatechildren" ),
+	DEFINE_KEYFIELD( m_iszDefaultAnim, FIELD_STRING, "DefaultAnim"),	
+	DEFINE_FIELD(	 m_iGoalSequence, FIELD_INTEGER ),
+	DEFINE_FIELD(	 m_iTransitionDirection, FIELD_INTEGER ),
+	DEFINE_KEYFIELD( m_bRandomAnimator, FIELD_BOOLEAN, "RandomAnimation"),	
+	DEFINE_FIELD(	 m_flNextRandAnim, FIELD_TIME ),
+	DEFINE_KEYFIELD( m_flMinRandAnimTime, FIELD_FLOAT, "MinAnimTime"),
+	DEFINE_KEYFIELD( m_flMaxRandAnimTime, FIELD_FLOAT, "MaxAnimTime"),
+	DEFINE_KEYFIELD( m_bStartDisabled, FIELD_BOOLEAN, "StartDisabled" ),
+	DEFINE_FIELD(	 m_bUseHitboxesForRenderBox, FIELD_BOOLEAN ),
+	DEFINE_FIELD(	m_nPendingSequence, FIELD_SHORT ),
 	DEFINE_KEYFIELD( m_bDisableBoneFollowers, FIELD_BOOLEAN, "DisableBoneFollowers" ),
 	DEFINE_FIELD(	m_bAnimationDone, FIELD_BOOLEAN ),
 	DEFINE_KEYFIELD( m_bHoldAnimation, FIELD_BOOLEAN, "HoldAnimation" ),
+	DEFINE_KEYFIELD( m_bAnimateEveryFrame, FIELD_BOOLEAN, "AnimateEveryFrame" ),
 	
 	// Inputs
 	DEFINE_INPUTFUNC( FIELD_STRING,	"SetAnimation",	InputSetAnimation ),
 	DEFINE_INPUTFUNC( FIELD_STRING,	"SetAnimationNoReset",	InputSetAnimationNoReset ),
 	DEFINE_INPUTFUNC( FIELD_STRING,	"SetDefaultAnimation",	InputSetDefaultAnimation ),
-	DEFINE_INPUTFUNC( FIELD_VOID,		"TurnOn",		InputTurnOn ),
-	DEFINE_INPUTFUNC( FIELD_VOID,		"TurnOff",		InputTurnOff ),
-	DEFINE_INPUTFUNC( FIELD_VOID,		"Enable",		InputTurnOn ),
-	DEFINE_INPUTFUNC( FIELD_VOID,		"Disable",		InputTurnOff ),
-	DEFINE_INPUTFUNC( FIELD_VOID,		"EnableCollision",	InputEnableCollision ),
-	DEFINE_INPUTFUNC( FIELD_VOID,		"DisableCollision",	InputDisableCollision ),
-	DEFINE_INPUTFUNC( FIELD_FLOAT,		"SetPlaybackRate",	InputSetPlaybackRate ),
-	DEFINE_INPUTFUNC( FIELD_VOID,		"BecomeRagdoll",	InputBecomeRagdoll ),
-	DEFINE_INPUTFUNC( FIELD_VOID,		"FadeAndKill",	InputFadeAndKill ),
+	DEFINE_INPUTFUNC( FIELD_VOID,	"TurnOn",		InputTurnOn ),
+	DEFINE_INPUTFUNC( FIELD_VOID,	"TurnOff",		InputTurnOff ),
+	DEFINE_INPUTFUNC( FIELD_VOID,	"Enable",		InputTurnOn ),
+	DEFINE_INPUTFUNC( FIELD_VOID,	"Disable",		InputTurnOff ),
+	DEFINE_INPUTFUNC( FIELD_VOID,	"EnableCollision",	InputEnableCollision ),
+	DEFINE_INPUTFUNC( FIELD_VOID,	"DisableCollision",	InputDisableCollision ),
+	DEFINE_INPUTFUNC( FIELD_FLOAT,	"SetPlaybackRate",	InputSetPlaybackRate ),
+	DEFINE_INPUTFUNC( FIELD_VOID,	"BecomeRagdoll", InputBecomeRagdoll ),
+	DEFINE_INPUTFUNC( FIELD_VOID,	"FadeAndKill", InputFadeAndKill ),
 
 	// Outputs
 	DEFINE_OUTPUT( m_pOutputAnimBegun, "OnAnimationBegun" ),
@@ -2010,10 +1993,8 @@ void CDynamicProp::Spawn( )
 	}
 
 	BaseClass::Spawn();
-	
-#ifdef PORTAL2
+
 	AddFlag( FL_UNPAINTABLE );
-#endif
 
 	if ( IsMarkedForDeletion() )
 		return;
@@ -2063,11 +2044,11 @@ void CDynamicProp::Spawn( )
 		AddSolidFlags( FSOLID_NOT_SOLID );
 	}
 
-	if (m_bAnimateEveryFrame)
+	if( m_bAnimateEveryFrame )
 	{
-		SetAnimatedEveryTick(true);
+		SetAnimatedEveryTick( true );
 	}
-	
+
 	//m_debugOverlays |= OVERLAY_ABSBOX_BIT;
 }
 
@@ -2154,11 +2135,11 @@ void CDynamicProp::CreateBoneFollowers()
 	if ( m_BoneFollowerManager.GetNumBoneFollowers() )
 		return;
 
-	KeyValues *modelKeyValues = new KeyValues("");
-	if ( modelKeyValues->LoadFromBuffer( modelinfo->GetModelName( GetModel() ), modelinfo->GetModelKeyValueText( GetModel() ) ) )
+	KeyValues *pModelKV = modelinfo->GetModelKeyValues( GetModel() );
+	if ( pModelKV )
 	{
 		// Do we have a bone follower section?
-		KeyValues *pkvBoneFollowers = modelKeyValues->FindKey("bone_followers");
+		KeyValues *pkvBoneFollowers = pModelKV->FindKey("bone_followers");
 		if ( pkvBoneFollowers )
 		{
 			// Loop through the list and create the bone followers
@@ -2173,7 +2154,6 @@ void CDynamicProp::CreateBoneFollowers()
 			}
 		}
 	}
-	modelKeyValues->deleteThis();
 
 	// if we got here, we don't have a bone follower section, but if we have a ragdoll
 	// go ahead and create default bone followers for it
@@ -2275,14 +2255,6 @@ void CDynamicProp::NotifyPositionChanged( CBaseEntity *pEntity )
 //------------------------------------------------------------------------------
 // Purpose:
 //------------------------------------------------------------------------------
-static void NativeUpdateAttachedShadows( CBaseEntity *pEntity, float flDt )
-{
-	if ( pEntity->GetMoveType() != MOVETYPE_VPHYSICS )
-		pEntity->UpdatePhysicsShadowToCurrentPosition( flDt );
-	for ( CBaseEntity *pChild = pEntity->FirstMoveChild(); pChild; pChild = pChild->NextMovePeer() )
-		NativeUpdateAttachedShadows( pChild, flDt );
-}
-
 void CDynamicProp::AnimThink( void )
 {
 	if ( m_nPendingSequence != -1 )
@@ -2302,12 +2274,21 @@ void CDynamicProp::AnimThink( void )
 		m_flNextRandAnim = gpGlobals->curtime + random->RandomFloat( m_flMinRandAnimTime, m_flMaxRandAnimTime );
 	}
 
-	if ( ((m_iTransitionDirection > 0 && GetCycle() >= 0.999f) || (m_iTransitionDirection < 0 && GetCycle() <= 0.0f)) && !SequenceLoops() )
+	float flPlaybackRate = GetPlaybackRate();
+	bool bPlayingForward = (flPlaybackRate >= 0.0f);
+	
+	// if transition is negative, assert that playbackrate is also negative
+	Assert( (m_iTransitionDirection > 0) || (flPlaybackRate < 0) );
+
+	bool bPropFinished = ((bPlayingForward && GetCycle() >= 0.999f) || (!bPlayingForward && GetCycle() <= 0.0f)) && !SequenceLoops();
+
+	if ( bPropFinished )
 	{
 		Assert( m_iGoalSequence >= 0 );
 		if (GetSequence() != m_iGoalSequence)
 		{
 			PropSetSequence( m_iGoalSequence );
+			bPropFinished = false;
 		}
 		else
 		{
@@ -2328,6 +2309,7 @@ void CDynamicProp::AnimThink( void )
 				if ( m_iszDefaultAnim != NULL_STRING && m_bHoldAnimation == false )
 				{
 					PropSetAnim( STRING( m_iszDefaultAnim ) );
+					bPropFinished = false;
 				}
 
 				// We need to wait for an animation change to come in
@@ -2344,9 +2326,16 @@ void CDynamicProp::AnimThink( void )
 		SetNextThink( gpGlobals->curtime + 0.1f );
 	}
 
-	if (m_bAnimateEveryFrame)
+	if( m_bAnimateEveryFrame )
 	{
-		SetNextThink(gpGlobals->curtime);
+		SetNextThink( gpGlobals->curtime );
+	}
+
+	// if we've already stopped animating and have nothing left to do, skip the rest
+	if ( bPropFinished && m_nPendingSequence == -1 && IsSequenceFinished() )
+	{
+		// DevMsg("%6.2f (%d) : paused\n", gpGlobals->curtime, entindex() );
+		return;
 	}
 
 	StudioFrameAdvance();
@@ -2356,12 +2345,7 @@ void CDynamicProp::AnimThink( void )
 	// Queue any SetParentAttached children to update at the end of the frame
 	for ( CBaseEntity *pChild = FirstMoveChild(); pChild; pChild = pChild->NextMovePeer() )
 	{
-		pChild->PhysicsTouchTriggers();
-		// Children on attachments (robot-arm panels) move with our bones, but
-		// nothing else moves their physics shadows: physics objects such as
-		// cubes would collide with where the panel was at spawn. Neither
-		// MOVETYPE_NONE props nor idle MOVETYPE_PUSH brushes are simulated.
-		NativeUpdateAttachedShadows( pChild, m_bAnimateEveryFrame ? gpGlobals->frametime : 0.1f );
+		g_pPushedEntities->QueueChildUpdate( pChild );
 	}		
 }
 
@@ -2381,7 +2365,12 @@ void CDynamicProp::PropSetAnim( const char *szAnim )
 	if ( !szAnim )
 		return;
 
-	int nSequence = LookupSequence( szAnim );
+	// short circuit looking up sequence name
+	int nSequence = GetSequence();
+	if ( V_stricmp( szAnim, GetSequenceName( nSequence ) ) )
+	{
+		nSequence = LookupSequence( szAnim );
+	}
 
 	// Set to the desired anim, or default anim if the desired is not present
 	if ( nSequence > ACTIVITY_NOT_AVAILABLE )
@@ -2432,7 +2421,17 @@ void CDynamicProp::InputSetDefaultAnimation( inputdata_t &inputdata )
 //-----------------------------------------------------------------------------
 void CDynamicProp::InputSetPlaybackRate( inputdata_t &inputdata )
 {
-	SetPlaybackRate( inputdata.value.Float() );
+	float flPlaybackRate = inputdata.value.Float();
+	if ( GetPlaybackRate() != flPlaybackRate )
+	{
+		SetPlaybackRate( flPlaybackRate );
+
+		if ( GetNextThink() <= gpGlobals->curtime )
+		{
+			SetThink( &CDynamicProp::AnimThink );
+			SetNextThink( gpGlobals->curtime );
+		}
+	}
 }
 
 //-----------------------------------------------------------------------------
@@ -2500,12 +2499,12 @@ void CDynamicProp::InputEnableCollision( inputdata_t &inputdata )
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
-void CDynamicProp::InputBecomeRagdoll( inputdata_t& inputdata )
+void CDynamicProp::InputBecomeRagdoll( inputdata_t &inputdata )
 {
 	BecomeRagdollOnClient( vec3_origin );
 }
 
-void CDynamicProp::InputFadeAndKill(inputdata_t& inputdata)
+void CDynamicProp::InputFadeAndKill( inputdata_t &inputdata )
 {
 	SUB_StartFadeOutInstant();
 }
@@ -2612,7 +2611,7 @@ BEGIN_DATADESC( CPhysicsProp )
 	DEFINE_KEYFIELD( m_inertiaScale, FIELD_FLOAT, "inertiascale" ),
 	DEFINE_KEYFIELD( m_damageType, FIELD_INTEGER, "Damagetype" ),
 	DEFINE_KEYFIELD( m_iszOverrideScript, FIELD_STRING, "overridescript" ),
-	
+
 #ifdef PORTAL2
 	DEFINE_KEYFIELD( m_bAllowPortalFunnel, FIELD_BOOLEAN, "allowfunnel" ),
 #endif // PORTAL2
@@ -2656,7 +2655,9 @@ IMPLEMENT_SERVERCLASS_ST( CPhysicsProp, DT_PhysicsProp )
 	//SendPropExclude( "DT_CollisionProperty", "m_vecMaxs" ),
 
 	//SendPropExclude( "DT_ServerAnimationData" , "m_flCycle" ),
-
+#ifdef TERROR
+	SendPropExclude( "DT_AnimTimeMustBeFirst" , "m_flAnimTime" ),
+#endif
 	//--------------------------------------------------------------------------------------------------------
 
 	SendPropBool( SENDINFO( m_bAwake ) ),
@@ -2754,14 +2755,13 @@ void CPhysicsProp::Spawn( )
 	}
 	
 	// Set the AI AddOn from the QC key values
-	KeyValues *modelKeyValues = new KeyValues("");
-	if ( modelKeyValues->LoadFromBuffer( modelinfo->GetModelName( GetModel() ), modelinfo->GetModelKeyValueText( GetModel() ) ) )
+	KeyValues *pModelKV = modelinfo->GetModelKeyValues( GetModel() );
+	if ( pModelKV )
 	{
-		KeyValues *pkvPropData = modelKeyValues->FindKey( "ai_addon" );
+		KeyValues *pkvPropData = pModelKV->FindKey( "ai_addon" );
 		if ( pkvPropData )
 		{
 			SetAIAddOn( AllocPooledString( pkvPropData->GetString() ) );
-			modelKeyValues->deleteThis();
 			return;
 		}
 		else
@@ -2774,16 +2774,54 @@ void CPhysicsProp::Spawn( )
 		}
 	}
 
-	modelKeyValues->deleteThis();
+	// Do prop_physics_multiplayer stuff here
+	// if no physicsmode was defined by .QC or propdata.txt, 
+	// use auto detect based on size & mass
+	if ( m_iPhysicsMode == PHYSICS_MULTIPLAYER_AUTODETECT )
+	{
+		if ( VPhysicsGetObject() )
+		{
+			m_iPhysicsMode = GetAutoMultiplayerPhysicsMode( 
+				CollisionProp()->OBBSize(), VPhysicsGetObject()->GetMass() );
+		}
+		else
+		{
+			UTIL_Remove( this );
+			return;
+		}
+	}
+ 
+	// check if map maker overrides physics mode to force a server-side entity
+	if ( GetSpawnFlags() & SF_PHYSPROP_FORCE_SERVER_SIDE )
+	{
+		SetPhysicsMode( PHYSICS_MULTIPLAYER_NON_SOLID );
+	}
 
-// Ordinary Portal 2 props must remain server entities, including small story props.
-// CPhysicsPropMultiplayer applies its own clientside policy in its Spawn override.
+	if ( m_iPhysicsMode == PHYSICS_MULTIPLAYER_CLIENTSIDE )
+	{
+		if ( engine->IsInEditMode() )
+		{
+			// in map edit mode always spawn as server phys prop
+			SetPhysicsMode( PHYSICS_MULTIPLAYER_NON_SOLID );
+		}
+		else if ( CommandLine()->FindParm( "-makereslists" ) )
+		{
+			// when building reslists always spawn as server phys prop
+			SetPhysicsMode( PHYSICS_MULTIPLAYER_NON_SOLID );
+		}
+		else
+		{
+			// don't spawn clientside props on server
+			UTIL_Remove( this );
+			return;
+		}
+	}
 
 	if ( IsPotentiallyAbleToObstructNavAreas() )
 	{
 		TheNavMesh->RegisterAvoidanceObstacle( this );
 	}
-	
+
 	QAngle qPreffered;
 	if( GetPropDataAngles( "preferred_carryangles", qPreffered ) )
 	{
@@ -2855,12 +2893,10 @@ bool CPhysicsProp::CreateVPhysics()
 	if ( HasSpawnFlags( SF_PHYSPROP_MOTIONDISABLED ) || m_damageToEnableMotion > 0 || m_flForceToEnableMotion > 0 )
 	{
 		pPhysicsObject->EnableMotion( false );
-#ifndef INFESTED_DLL // - this breaks props that get their motion enabled via a trigger! if a prop wants to be permanently static, it should be a prop_static?
 		if ( m_damageToEnableMotion <= 0 && m_flForceToEnableMotion <= 0 )
 		{
 			AddSolidFlags(FSOLID_NOT_MOVEABLE);
 		}
-#endif
 	}
 
 	// fix up any noncompliant blades.
@@ -3070,6 +3106,14 @@ void CPhysicsProp::OnPhysGunDrop( CBasePlayer *pPhysGunUser, PhysGunDrop_t Reaso
 	}
 
 	m_OnPhysGunDrop.FireOutput( pPhysGunUser, this );
+
+	IGameEvent *event = gameeventmanager->CreateEvent( "player_drop" );
+	if ( event )
+	{
+		event->SetInt( "userid", pPhysGunUser ? pPhysGunUser->GetUserID() : 0 );
+		event->SetInt( "entity", entindex() );
+		gameeventmanager->FireEvent( event );
+	}
 	
 	if ( HasInteraction( PROPINTER_PHYSGUN_NOTIFY_CHILDREN ) )
 	{
@@ -3086,52 +3130,6 @@ void CPhysicsProp::OnPhysGunDrop( CBasePlayer *pPhysGunUser, PhysGunDrop_t Reaso
 			}
 		}
 	}
-}
-
-//-----------------------------------------------------------------------------
-// Purpose: Get the specified key's angles for this prop from the QC's physgun_interactions
-//-----------------------------------------------------------------------------
-bool CPhysicsProp::GetPropDataAngles( const char *pKeyName, QAngle &vecAngles )
-{
-	KeyValues *modelKeyValues = new KeyValues("");
-	if ( modelKeyValues->LoadFromBuffer( modelinfo->GetModelName( GetModel() ), modelinfo->GetModelKeyValueText( GetModel() ) ) )
-	{
-		KeyValues *pkvPropData = modelKeyValues->FindKey( "physgun_interactions" );
-		if ( pkvPropData )
-		{
-			char const *pszBase = pkvPropData->GetString( pKeyName );
-			if ( pszBase && pszBase[0] )
-			{
-				UTIL_StringToVector( vecAngles.Base(), pszBase );
-				modelKeyValues->deleteThis();
-				return true;
-			}
-		}
-	}
-
-	modelKeyValues->deleteThis();
-	return false;
-}
-
-//-----------------------------------------------------------------------------
-// Purpose: 
-//-----------------------------------------------------------------------------
-float CPhysicsProp::GetCarryDistanceOffset( void )
-{
-	KeyValues *modelKeyValues = new KeyValues("");
-	if ( modelKeyValues->LoadFromBuffer( modelinfo->GetModelName( GetModel() ), modelinfo->GetModelKeyValueText( GetModel() ) ) )
-	{
-		KeyValues *pkvPropData = modelKeyValues->FindKey( "physgun_interactions" );
-		if ( pkvPropData )
-		{
-			float flDistance = pkvPropData->GetFloat( "carry_distance_offset", 0 );
-			modelKeyValues->deleteThis();
-			return flDistance;
-		}
-	}
-
-	modelKeyValues->deleteThis();
-	return 0;
 }
 
 //-----------------------------------------------------------------------------
@@ -3264,7 +3262,6 @@ void CPhysicsProp::VPhysicsUpdate( IPhysicsObject *pPhysics )
 		}
 	}
 
-	
 #ifdef PORTAL2
 
 	const float	FUNNEL_MIN_VELOCITY_THRESHOLD = 64.0f;
@@ -3404,7 +3401,6 @@ void CPhysicsProp::VPhysicsUpdate( IPhysicsObject *pPhysics )
 		}
 	}
 #endif // PORTAL2
-
 }
 
 //-----------------------------------------------------------------------------
@@ -3845,9 +3841,14 @@ static CBreakableProp *BreakModelCreate_Prop( CBaseEntity *pOwner, breakmodel_t 
 			pEntity->AddSpawnFlags( SF_PHYSPROP_IS_GIB );
 		}
 		pEntity->Spawn();
+		
+		if ( prop_break_disable_float.GetBool() )
+		{
+			PhysEnableFloating( pEntity->VPhysicsGetObject(), false );
+		}
 
 		// If we're burning, break into burning pieces
-		CBaseAnimating *pAnimating = dynamic_cast<CBreakableProp *>(pOwner);
+		CBaseAnimating *pAnimating = pOwner ? pOwner->GetBaseAnimating() : NULL;
 		if ( pAnimating && pAnimating->IsOnFire() )
 		{
 			CEntityFlame *pOwnerFlame = dynamic_cast<CEntityFlame*>( pAnimating->GetEffectEntity() );
@@ -4019,14 +4020,12 @@ int PropBreakablePrecacheAll( string_t modelName )
 	return iBreakables;
 }
 
-bool PropBreakableCapEdictsOnCreateAll(int modelindex, IPhysicsObject *pPhysics, const breakablepropparams_t &params, CBaseEntity *pEntity, int iPrecomputedBreakableCount = -1 )
+bool PropBreakableCapEdictsOnCreateAll( CUtlVector<breakmodel_t> &list, IPhysicsObject *pPhysics, const breakablepropparams_t &params, CBaseEntity *pEntity, int iPrecomputedBreakableCount = -1 )
 {
 	// @Note (toml 10-07-03): this is stop-gap to prevent this function from crashing the engine
 	const int BREATHING_ROOM = 64;
+	int nCurrentEntityCount = engine->GetEntityCount();
 
-	CUtlVector<breakmodel_t> list;
-	BreakModelList( list, modelindex, params.defBurstScale, params.defCollisionGroup );
-	
 	int numToCreate = 0;
 
 	if ( iPrecomputedBreakableCount != -1 )
@@ -4037,12 +4036,21 @@ bool PropBreakableCapEdictsOnCreateAll(int modelindex, IPhysicsObject *pPhysics,
 	{
 		if ( list.Count() ) 
 		{
-			for ( int i = 0; i < list.Count(); i++ )
+			// if there are enough don't bother checking each piece
+			int nCurrentAvailable = MAX_EDICTS - (nCurrentEntityCount + BREATHING_ROOM);
+			if ( nCurrentAvailable > list.Count() )
 			{
-				int modelIndex = modelinfo->GetModelIndex( list[i].modelName );
-				if ( modelIndex <= 0 )
-					continue;
-				numToCreate++;
+				numToCreate = list.Count();
+			}
+			else
+			{
+				for ( int i = 0; i < list.Count(); i++ )
+				{
+					int modelIndex = modelinfo->GetModelIndex( list[i].modelName );
+					if ( modelIndex <= 0 )
+						continue;
+					numToCreate++;
+				}
 			}
 		}
 		// Then see if the propdata specifies any breakable pieces
@@ -4056,7 +4064,7 @@ bool PropBreakableCapEdictsOnCreateAll(int modelindex, IPhysicsObject *pPhysics,
 		}
 	}
 
-	return ( !numToCreate || ( engine->GetEntityCount() + numToCreate + BREATHING_ROOM < MAX_EDICTS ) );
+	return ( !numToCreate || ( nCurrentEntityCount + numToCreate + BREATHING_ROOM < MAX_EDICTS ) );
 }
 
 
@@ -4161,7 +4169,9 @@ IMPLEMENT_SERVERCLASS_ST(CBasePropDoor, DT_BasePropDoor)
 
 	//SendPropExclude( "DT_ServerAnimationData" , "m_flCycle" ),	
 
-
+#ifdef TERROR
+	SendPropExclude( "DT_AnimTimeMustBeFirst" , "m_flAnimTime" ),
+#endif
 	//--------------------------------------------------------------------------------------------------------
 
 //	SendPropInt( SENDINFO(m_spawnflags), 16, SPROP_UNSIGNED ),
@@ -4342,10 +4352,10 @@ void CBasePropDoor::CalcDoorSounds()
 
 	// Otherwise, use the sounds specified by the model keyvalues. These are looked up
 	// based on skin and hardware.
-	KeyValues *modelKeyValues = new KeyValues("");
-	if ( modelKeyValues->LoadFromBuffer( modelinfo->GetModelName( GetModel() ), modelinfo->GetModelKeyValueText( GetModel() ) ) )
+	KeyValues *pModelKV = modelinfo->GetModelKeyValues( GetModel() );
+	if ( pModelKV )
 	{
-		KeyValues *pkvDoorSounds = modelKeyValues->FindKey("door_options");
+		KeyValues *pkvDoorSounds = pModelKV->FindKey("door_options");
 		if ( pkvDoorSounds )
 		{
 			// Open / close / move sounds are looked up by skin index.
@@ -4396,8 +4406,6 @@ void CBasePropDoor::CalcDoorSounds()
 			}
 		}
 	}
-	modelKeyValues->deleteThis();
-	modelKeyValues = NULL;
 	if ( VPhysicsGetObject() )
 	{
 		if ( m_nPhysicsMaterial == -1 )
@@ -5361,6 +5369,7 @@ private:
 	doorCheck_e	GetOpenState( void );
 
 	void	InputSetRotationDistance ( inputdata_t &inputdata );			// Set the degree difference between open and closed
+	void	InputMoveToRotationDistance ( inputdata_t &inputdata );			// Set the degree difference between open and closed and move to open
 
 	void	CalcOpenAngles ( void );		// Subroutine to setup the m_angRotation QAngles based on the m_flDistance variable
 
@@ -5382,6 +5391,8 @@ private:
 	Vector	m_vecBackBoundsMin;
 	Vector	m_vecBackBoundsMax;
 
+	COutputEvent m_OnRotationDone;		// Triggered when we finish rotating.
+
 	CHandle<CEntityBlocker>	m_hDoorBlocker;
 };
 
@@ -5398,7 +5409,9 @@ BEGIN_DATADESC(CPropDoorRotating)
 	DEFINE_FIELD( m_angGoal, FIELD_VECTOR ),
 	DEFINE_FIELD( m_hDoorBlocker, FIELD_EHANDLE ),
 	DEFINE_INPUTFUNC( FIELD_FLOAT, "SetRotationDistance", InputSetRotationDistance ),
+	DEFINE_INPUTFUNC( FIELD_FLOAT, "MoveToRotationDistance", InputMoveToRotationDistance ),
 	DEFINE_INPUTFUNC( FIELD_FLOAT, "SetSpeed", InputSetSpeed ),
+	DEFINE_OUTPUT( m_OnRotationDone, "OnRotationDone" ),
 	//m_vecForwardBoundsMin
 	//m_vecForwardBoundsMax
 	//m_vecBackBoundsMin
@@ -5805,6 +5818,8 @@ void CPropDoorRotating::MoveDone()
 	SetLocalAngularVelocity(vec3_angle);
 	SetMoveDoneTime(-1);
 	BaseClass::MoveDone();
+
+	m_OnRotationDone.FireOutput(this, this);
 }
 
 
@@ -6137,6 +6152,16 @@ void CPropDoorRotating::InputSetRotationDistance( inputdata_t &inputdata )
 	CalcOpenAngles();
 	CalculateDoorVolume( GetLocalAngles(), m_angRotationOpenForward, &m_vecForwardBoundsMin, &m_vecForwardBoundsMax );
 	CalculateDoorVolume( GetLocalAngles(), m_angRotationOpenBack, &m_vecBackBoundsMin, &m_vecBackBoundsMax );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Change this door's distance (in degrees) between open and closed and moves to the open position
+//-----------------------------------------------------------------------------
+void CPropDoorRotating::InputMoveToRotationDistance( inputdata_t &inputdata )
+{
+	InputSetRotationDistance( inputdata );
+
+	BeginOpening(NULL);
 }
 
 // Debug sphere

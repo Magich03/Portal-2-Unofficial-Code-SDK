@@ -6,11 +6,12 @@
 
 #include "cbase.h"
 
-#include "VOptions.h"
-#include "VFooterPanel.h"
-#include "VHybridButton.h"
-#include "VGenericConfirmation.h"
-#include "vgui_controls/Button.h"
+#include "voptions.h"
+#include "vfooterpanel.h"
+#include "vhybridbutton.h"
+#include "vgenericconfirmation.h"
+#include "vgui_controls/button.h"
+#include "inputsystem/iinputsystem.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -57,6 +58,15 @@ void Options::UpdateFooter()
 	}
 }
 
+bool OpenSteamControllerOptions()
+{
+	if ( steamapicontext && steamapicontext->SteamController() )
+	{
+		return steamapicontext->SteamController()->ShowBindingPanel( g_pInputSystem->GetSteamControllerIndexForSlot( CBaseModPanel::GetSingleton().GetLastActiveUserId() ) );
+	}
+	return false;
+}
+
 void Options::OnCommand( const char *pCommand )
 {
 	int iUserSlot = CBaseModPanel::GetSingleton().GetLastActiveUserId();
@@ -73,8 +83,15 @@ void Options::OnCommand( const char *pCommand )
 	}
 	else if ( !V_strcmp( pCommand, "Controller" ) )
 	{
-		CBaseModPanel::GetSingleton().OpenWindow( WT_CONTROLLER, this, true,
-			KeyValues::AutoDeleteInline( new KeyValues( "Settings", "slot", iUserSlot ) ) );
+		if ( g_pInputSystem->GetControllerTypeForSlot( iUserSlot ) == INPUT_TYPE_STEAMCONTROLLER && steamapicontext )
+		{
+			OpenSteamControllerOptions();
+		}
+		else
+		{
+			CBaseModPanel::GetSingleton().OpenWindow( WT_CONTROLLER, this, true,
+				KeyValues::AutoDeleteInline( new KeyValues( "Settings", "slot", iUserSlot ) ) );
+		}
 	}
 	else if ( !IsGameConsole() && !V_stricmp( pCommand, "Audio" ) )
 	{

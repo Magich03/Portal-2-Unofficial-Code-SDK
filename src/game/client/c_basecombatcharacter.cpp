@@ -68,9 +68,10 @@ IMPLEMENT_CLIENTCLASS(C_BaseCombatCharacter, DT_BaseCombatCharacter, CBaseCombat
 BEGIN_RECV_TABLE_NOBASE( C_BaseCombatCharacter, DT_BCCLocalPlayerExclusive )
 	RecvPropTime( RECVINFO( m_flNextAttack ) ),
 
-
+#if !defined( TF_CLIENT_DLL )
+	// TF doesn't want to send the myweapons array to just the owner
 	RecvPropArray3( RECVINFO_ARRAY(m_hMyWeapons), RecvPropEHandle( RECVINFO( m_hMyWeapons[0] ) ) ),
-
+#endif
 
 END_RECV_TABLE();
 
@@ -79,9 +80,14 @@ BEGIN_RECV_TABLE(C_BaseCombatCharacter, DT_BaseCombatCharacter)
 	RecvPropDataTable( "bcc_localdata", 0, 0, &REFERENCE_RECV_TABLE(DT_BCCLocalPlayerExclusive) ),
 	RecvPropEHandle( RECVINFO( m_hActiveWeapon ) ),
 
+#ifdef TF_CLIENT_DLL
+	// TF sends all of the myweapons array to all the other players
+	RecvPropArray3( RECVINFO_ARRAY(m_hMyWeapons), RecvPropEHandle( RECVINFO( m_hMyWeapons[0] ) ) ),
+#endif
 
-
-
+#ifdef INVASION_CLIENT_DLL
+	RecvPropInt( RECVINFO( m_iPowerups ) ),
+#endif
 
 END_RECV_TABLE()
 

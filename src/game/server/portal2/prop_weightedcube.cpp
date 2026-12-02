@@ -30,8 +30,7 @@ ConVar reflector_cube_disabled_use_touch_check( "reflector_cube_disabled_use_tou
 
 ConVar sv_portal2_pickup_hint_range( "sv_portal2_pickup_hint_range", "350.0", FCVAR_NONE );
 
-// FIXME: Bring this back for DLC2
-//extern ConVar sv_schrodinger_laser_world_aligned;
+extern ConVar sv_schrodinger_laser_world_aligned;
 
 //Standard cube skins
 enum StandardCubeSkinType_t
@@ -265,7 +264,7 @@ bool CCubeRotationController::Enabled( void )
 	return m_bEnabled;
 }
 
-CCubeRotationController * CCubeRotationController::CreateRotationController( CBaseEntity *pOwner )
+CEG_NOINLINE CCubeRotationController * CCubeRotationController::CreateRotationController( CBaseEntity *pOwner )
 {
 	if ( pOwner == NULL )
 		return NULL;
@@ -279,6 +278,8 @@ CCubeRotationController * CCubeRotationController::CreateRotationController( CBa
 
 	return pController;
 }
+
+CEG_PROTECT_STATIC_MEMBER_FUNCTION( CCubeRotationController_CreateRotationController, CCubeRotationController::CreateRotationController );
 
 LINK_ENTITY_TO_CLASS( prop_weighted_cube, CPropWeightedCube );
 
@@ -351,7 +352,7 @@ CPropWeightedCube::CPropWeightedCube()
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
-void CPropWeightedCube::Spawn( void )
+CEG_NOINLINE void CPropWeightedCube::Spawn( void )
 {
 	// Start out with nothing
 	m_vecCarryAngles.Init(0,0,0);
@@ -365,6 +366,8 @@ void CPropWeightedCube::Spawn( void )
 	m_bPickupDisabled = false;
 
 	SetCubeType();
+
+	CEG_PROTECT_VIRTUAL_FUNCTION( CPropWeightedCube_Spawn );
 
 	m_nBouncyMaterialIndex = physprops->GetSurfaceIndex( "WeightedCube_Bounce" );
 	SetInteraction( PROPINTER_PHYSGUN_ALLOW_OVERHEAD );
@@ -522,11 +525,6 @@ void CPropWeightedCube::ConvertOldSkins( void )
 //-----------------------------------------------------------------------------
 void CPropWeightedCube::SetCubeType( void )
 {
-	// FIXME: Remove for DLC2
-	if ( m_nCubeType == CUBE_SCHRODINGER )
-	{
-	 	m_nCubeType = CUBE_REFLECTIVE;
-	}
 	
 	switch( m_nCubeType )
 	{
@@ -1007,7 +1005,6 @@ void CPropWeightedCube::OnPhysGunPickup( CBasePlayer *pPhysGunUser, PhysGunPicku
 		}
 	}
 
-	/*
 	if ( pPhysGunUser )
 	{
 		if ( pPhysGunUser->GetTeamNumber() == TEAM_RED )
@@ -1019,7 +1016,6 @@ void CPropWeightedCube::OnPhysGunPickup( CBasePlayer *pPhysGunUser, PhysGunPicku
 			m_OnBluePickUp.FireOutput( pPhysGunUser, this );
 		}
 	}
-	*/
 }
 
 //-----------------------------------------------------------------------------
@@ -1073,7 +1069,7 @@ void CPropWeightedCube::OnPhysGunDrop( CBasePlayer *pPhysGunUser, PhysGunDrop_t 
 //-----------------------------------------------------------------------------
 bool CPropWeightedCube::HasPreferredCarryAnglesForPlayer( CBasePlayer *pPlayer )
 {
-	return ( m_nCubeType == CUBE_REFLECTIVE ) || ( /*FIXME: Bring back for DLC2 !sv_schrodinger_laser_world_aligned.GetBool() && */ m_nCubeType == CUBE_SCHRODINGER && m_hLaser.Get() );
+	return ( m_nCubeType == CUBE_REFLECTIVE ) || ( !sv_schrodinger_laser_world_aligned.GetBool() && m_nCubeType == CUBE_SCHRODINGER && m_hLaser.Get() );
 }
 
 //-----------------------------------------------------------------------------
@@ -1084,7 +1080,7 @@ void CPropWeightedCube::NotifySystemEvent(CBaseEntity *pNotify, notify_system_ev
 	// On teleport, we record a pointer to the portal we are arriving at
 	if ( eventType == NOTIFY_EVENT_TELEPORT )
 	{
-		CProp_Portal *pEnteredPortal = dynamic_cast<CProp_Portal*>( pNotify );
+		CPortal_Base2D *pEnteredPortal = dynamic_cast<CPortal_Base2D*>( pNotify );
 		if ( pEnteredPortal && m_pController )
 		{
 			Vector vecWorldAign = pEnteredPortal->m_matrixThisToLinked.ApplyRotation( m_pController->GetAlignmentVector() );
@@ -1330,7 +1326,7 @@ void CPropWeightedCube::ExitTractorBeamThink( void )
 
 void CPropWeightedCube::InputSetPaint( inputdata_t &in )
 {
-	Paint( static_cast< PaintPowerType >( in.value.Int() ), Vector( 0.0f, 0.0f, 0.0f ) );
+	Paint( PaintPowerTypeFromMapValue( in.value.Int() ), Vector( 0.0f, 0.0f, 0.0f ) );
 }
 
 
@@ -1377,7 +1373,7 @@ void CPropWeightedCube::SchrodingerThink( void )
 void CPropWeightedCube::DisabledThink( void )
 {
 	bool hasPaintPower = false;
-	if( HASPAINTMAP )
+	if( engine->HasPaintmap() )
 	{
 		if( GetPaintedPower() != NO_POWER )
 		{
@@ -1573,7 +1569,6 @@ static ConCommand ent_create_portal_companion_cube("ent_create_portal_companion_
 static ConCommand ent_create_portal_weighted_cube("ent_create_portal_weighted_cube", CC_Create_PortalWeightedCube, "Creates a standard cube where the player is looking.", FCVAR_GAMEDLL | FCVAR_CHEAT);
 static ConCommand ent_create_portal_weighted_sphere("ent_create_portal_weighted_sphere", CC_Create_PortalWeightedSphere, "Creates a weighted sphere where the player is looking.", FCVAR_GAMEDLL | FCVAR_CHEAT);
 static ConCommand ent_create_portal_weighted_antique("ent_create_portal_weighted_antique", CC_Create_PortalWeightedAntique, "Creates an antique cube where the player is looking.", FCVAR_GAMEDLL | FCVAR_CHEAT);
-// FIXME: Bring this back for DLC2
-//static ConCommand ent_create_portal_weighted_schrodinger("ent_create_portal_weighted_schrodinger", CC_Create_PortalWeightedSchrodinger, "Creates an Schrodinger cube where the player is looking.", FCVAR_GAMEDLL | FCVAR_CHEAT);
+static ConCommand ent_create_portal_weighted_schrodinger("ent_create_portal_weighted_schrodinger", CC_Create_PortalWeightedSchrodinger, "Creates an Schrodinger cube where the player is looking.", FCVAR_GAMEDLL | FCVAR_CHEAT);
 
 #endif // CLIENT_DLL

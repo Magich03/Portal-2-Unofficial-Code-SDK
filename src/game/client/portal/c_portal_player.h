@@ -1,4 +1,4 @@
-//===== Copyright 1996-2005, Valve Corporation, All rights reserved. ======//
+//===== Copyright � 1996-2005, Valve Corporation, All rights reserved. ======//
 //
 // Purpose: 
 //
@@ -9,11 +9,6 @@
 #define PORTAL_PLAYER_H
 #pragma once
 
-// WTF!? Including c_portal_player.h causes an error when compiling for release, but this fixes it!
-#ifndef DEBUG
-#undef _malloc_dbg
-#endif
-
 #include "portal_playeranimstate.h"
 #include "c_baseplayer.h"
 #include "portal_player_shared.h"
@@ -22,12 +17,12 @@
 #include "colorcorrectionmgr.h"
 #include "c_portal_playerlocaldata.h"
 #include "iinput.h"
-#include "paint/paint_power_user.h"
-#include "paint/paintable_entity.h"
+#include "paint_power_user.h"
+#include "paintable_entity.h"
 #include "portal2/portal_grabcontroller_shared.h"
 #include "portal_shareddefs.h"
 
-#if !defined( NO_STEAM ) && !defined( NO_STEAM_GAMECOORDINATOR ) && 0
+#if !defined( NO_STEAM ) && !defined( NO_STEAM_GAMECOORDINATOR )
 	#include "portal2_item_inventory.h"
 #endif
 
@@ -58,7 +53,7 @@ class CMoveData;
 // >> Portal_Player
 //=============================================================================
 class C_Portal_Player : public PaintPowerUser< CPaintableEntity< C_BasePlayer > >
-#if !defined( NO_STEAM ) && !defined( NO_STEAM_GAMECOORDINATOR ) && 0
+#if !defined( NO_STEAM ) && !defined( NO_STEAM_GAMECOORDINATOR )
 	, public IInventoryUpdateListener
 #endif
 {
@@ -267,11 +262,11 @@ public:
 	bool m_bSilentDropAndPickup;
 	void ForceDropOfCarriedPhysObjects( CBaseEntity *pOnlyIfHoldingThis );
 	void PickupObject(CBaseEntity *pObject, bool bLimitMassAndSize );
-#ifndef NO_TRACTOR_BEAM
-	void SetInTractorBeam( C_Trigger_TractorBeam *pTractorBeam );
-	void SetLeaveTractorBeam( C_Trigger_TractorBeam *pTractorBeam, bool bKeepFloating );
+
+	void SetInTractorBeam( CTrigger_TractorBeam *pTractorBeam );
+	void SetLeaveTractorBeam( CTrigger_TractorBeam *pTractorBeam, bool bKeepFloating );
 	C_Trigger_TractorBeam* GetTractorBeam( void ) const { return m_PortalLocal.m_hTractorBeam.Get(); }
-#endif
+
 	bool m_bForceFireNextPortal;
 
 	void PreventCrouchJump( CUserCmd* ucmd );
@@ -571,8 +566,6 @@ public: // PAINT SPECIFIC
 
 private: // PAINT SPECIFIC
 	void DecayEyeOffset();
-	
-	void DetermineTraceInfo( Vector &vStart, Vector &vEnd, Vector &vMins, Vector vMaxs, int iTraceType );
 
 	// Find all the contacts
 	void DeterminePaintContacts();
@@ -595,6 +588,13 @@ private: // PAINT SPECIFIC
 	virtual PaintPowerState ActivateBouncePower( PaintPowerInfo_t& powerInfo );
 	virtual PaintPowerState UseBouncePower( PaintPowerInfo_t& powerInfo );
 	virtual PaintPowerState DeactivateBouncePower( PaintPowerInfo_t& powerInfo );
+	virtual PaintPowerState ActivateStickPower( PaintPowerInfo_t& powerInfo );
+	virtual PaintPowerState UseStickPower( PaintPowerInfo_t& powerInfo );
+	virtual PaintPowerState DeactivateStickPower( PaintPowerInfo_t& powerInfo );
+	void StickToSurface( const Vector& vSurfaceNormal );
+	void ChooseStickSurface( PaintPowerChoiceResultArray& bestTouchedPowers, const PaintPowerConstRange& touchedPowerRange );
+	float m_flStickTransitionTime;
+	float m_flLastStickContactTime;
 
 	void PlayPaintSounds( const PaintPowerChoiceResultArray& touchedPowers );
 	void UpdatePaintedPower();
@@ -644,7 +644,7 @@ private: // PAINT SPECIFIC
 	bool m_bDoneCorrectPitch;
 	bool m_bJumpWasPressedWhenForced;	// The jump button was actually pressed when ForceDuckThisFrame() was called
 
-	float m_flTimeSinceLastTouchedPower[3];
+	float m_flTimeSinceLastTouchedPower[PAINT_POWER_TYPE_COUNT];
 
 	bool m_bDoneAirTauntHint;
 
@@ -668,7 +668,7 @@ public:
 	bool m_bFlingTrailActive;
 	bool m_bFlingTrailJustPortalled;
 	bool m_bFlingTrailPrePortalled;
-	
+
 	PortalPlayerStatistics_t m_StatsThisLevel;
 
 private:
@@ -682,7 +682,7 @@ private:
 	friend class CPortalPlayerShared;
 	friend class CMultiPlayerAnimState;
 
-#if !defined( NO_STEAM ) && !defined( NO_STEAM_GAMECOORDINATOR ) && 0
+#if !defined( NO_STEAM ) && !defined( NO_STEAM_GAMECOORDINATOR )
 
 	//----------------------------
 	// INVENTORY MANAGEMENT

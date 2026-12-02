@@ -28,7 +28,7 @@
 #include "utlvector.h"
 #include "utlbuffer.h"
 #include "utlhash.h"
-#include "tier0/vprof.h"
+#include <vstdlib/vstrtools.h>
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include <tier0/memdbgon.h>
@@ -48,7 +48,8 @@ int (*KeyValues::s_pfGetSymbolForString)( const char *name, bool bCreate ) = &Ke
 const char *(*KeyValues::s_pfGetStringForSymbol)( int symbol ) = &KeyValues::GetStringForSymbolClassic;
 CKeyValuesGrowableStringTable *KeyValues::s_pGrowableStringTable = NULL;
 
-#define KEYVALUES_TOKEN_SIZE	(1024 * 32)
+#define KEYVALUES_TOKEN_SIZE	1024
+static char s_pTokenBuf[KEYVALUES_TOKEN_SIZE];
 
 #define INTERNALWRITE( pData, len ) InternalWrite( filesystem, f, pBuf, pData, len )
 
@@ -57,13 +58,12 @@ CKeyValuesGrowableStringTable *KeyValues::s_pGrowableStringTable = NULL;
 
 CExpressionEvaluator g_ExpressionEvaluator;
 
-
 // a simple class to keep track of a stack of valid parsed symbols
 const int MAX_ERROR_STACK = 64;
 class CKeyValuesErrorStack
 {
 public:
-	CKeyValuesErrorStack() : m_pFilename("NULL"), m_errorIndex(0), m_maxErrorIndex(0), m_bEncounteredErrors(false) {}
+	CKeyValuesErrorStack() : m_pFilename("NULL"), m_errorIndex(0), m_maxErrorIndex(0) {}
 
 	void SetFilename( const char *pFilename )
 	{
@@ -95,8 +95,7 @@ public:
 	void Reset( int stackLevel, int symName )
 	{
 		Assert( stackLevel >= 0 && stackLevel < m_errorIndex );
-		if ( stackLevel < MAX_ERROR_STACK )
-			m_errorStack[stackLevel] = symName;
+		m_errorStack[stackLevel] = symName;
 	}
 
 	// Hit an error, report it and the parsing stack for context
@@ -105,7 +104,7 @@ public:
 		Warning( "KeyValues Error: %s in file %s\n", pError, m_pFilename );
 		for ( int i = 0; i < m_maxErrorIndex; i++ )
 		{
-			if ( i < MAX_ERROR_STACK && m_errorStack[i] != INVALID_KEY_SYMBOL )
+			if ( m_errorStack[i] != INVALID_KEY_SYMBOL )
 			{
 				if ( i < m_errorIndex )
 				{
@@ -118,17 +117,6 @@ public:
 			}
 		}
 		Warning( "\n" );
-		m_bEncounteredErrors = true;
-	}
-
-	bool EncounteredAnyErrors()
-	{
-		return m_bEncounteredErrors;
-	}
-
-	void ClearErrorFlag()
-	{
-		m_bEncounteredErrors = false;
 	}
 
 private:
@@ -136,159 +124,7 @@ private:
 	const char *m_pFilename;
 	int		m_errorIndex;
 	int		m_maxErrorIndex;
-	bool	m_bEncounteredErrors;
 } g_KeyValuesErrorStack;
-
-
-
-
-// This class gets the tokens out of a CUtlBuffer for KeyValues.
-// Since KeyValues likes to seek backwards and seeking won't work with a text-mode CUtlStreamBuffer 
-// (which is what dmserializers uses), this class allows you to seek back one token.
-class CKeyValuesTokenReader
-{
-public:
-	CKeyValuesTokenReader( KeyValues *pKeyValues, CUtlBuffer &buf );
-	
-	const char* ReadToken( bool &wasQuoted, bool &wasConditional );
-	void SeekBackOneToken();
-
-private:
-	KeyValues *m_pKeyValues;
-	CUtlBuffer &m_Buffer;
-
-	int m_nTokensRead;
-	bool m_bUsePriorToken;
-	bool m_bPriorTokenWasQuoted;
-	bool m_bPriorTokenWasConditional;
-	static char s_pTokenBuf[KEYVALUES_TOKEN_SIZE];
-};
-
-char CKeyValuesTokenReader::s_pTokenBuf[KEYVALUES_TOKEN_SIZE];
-
-CKeyValuesTokenReader::CKeyValuesTokenReader( KeyValues *pKeyValues, CUtlBuffer &buf ) : 
-	m_Buffer( buf )
-{
-	m_pKeyValues = pKeyValues;
-	m_nTokensRead = 0;
-	m_bUsePriorToken = false;
-}
-
-const char* CKeyValuesTokenReader::ReadToken( bool &wasQuoted, bool &wasConditional )
-{
-	if ( m_bUsePriorToken )
-	{
-		m_bUsePriorToken = false;
-		wasQuoted = m_bPriorTokenWasQuoted;
-		wasConditional = m_bPriorTokenWasConditional;
-		return s_pTokenBuf;
-	}
-
-	m_bPriorTokenWasQuoted = wasQuoted = false;
-	m_bPriorTokenWasConditional = wasConditional = false;
-
-	if ( !m_Buffer.IsValid() )
-		return NULL; 
-
-	// eating white spaces and remarks loop
-	while ( true )
-	{
-		m_Buffer.EatWhiteSpace();
-		if ( !m_Buffer.IsValid() )
-		{
-			return NULL;	// file ends after reading whitespaces
-		}
-
-		// stop if it's not a comment; a new token starts here
-		if ( !m_Buffer.EatCPPComment() )
-			break;
-	}
-
-	const char *c = (const char*)m_Buffer.PeekGet( sizeof(char), 0 );
-	if ( !c )
-	{
-		return NULL;
-	}
-
-	// read quoted strings specially
-	if ( *c == '\"' )
-	{
-		m_bPriorTokenWasQuoted = wasQuoted = true;
-		m_Buffer.GetDelimitedString( m_pKeyValues->m_bHasEscapeSequences ? GetCStringCharConversion() : GetNoEscCharConversion(), 
-			s_pTokenBuf, KEYVALUES_TOKEN_SIZE );
-
-		++m_nTokensRead;
-		return s_pTokenBuf;
-	}
-
-	if ( *c == '{' || *c == '}' || *c == '=' )
-	{
-		// it's a control char, just add this one char and stop reading
-		s_pTokenBuf[0] = *c;
-		s_pTokenBuf[1] = 0;
-		m_Buffer.GetChar();
-		++m_nTokensRead;
-		return s_pTokenBuf;
-	}
-
-	// read in the token until we hit a whitespace or a control character
-	bool bReportedError = false;
-	bool bConditionalStart = false;
-	int nCount = 0;
-	while ( 1 )
-	{
-		c = (const char*)m_Buffer.PeekGet( sizeof(char), 0 );
-
-		// end of file
-		if ( !c || *c == 0 )
-			break;
-
-		// break if any control character appears in non quoted tokens
-		if ( *c == '"' || *c == '{' || *c == '}' || *c == '=' )
-			break;
-
-		if ( *c == '[' )
-			bConditionalStart = true;
-
-		if ( *c == ']' && bConditionalStart )
-		{
-			m_bPriorTokenWasConditional = wasConditional = true;
-			bConditionalStart = false;
-		}
-
-		// break on whitespace
-		if ( V_isspace(*c) && !bConditionalStart )
-			break;
-
-		if (nCount < (KEYVALUES_TOKEN_SIZE-1) )
-		{
-			s_pTokenBuf[nCount++] = *c;	// add char to buffer
-		}
-		else if ( !bReportedError )
-		{
-			bReportedError = true;
-			g_KeyValuesErrorStack.ReportError(" ReadToken overflow" );
-		}
-
-		m_Buffer.GetChar();
-	}
-	s_pTokenBuf[ nCount ] = 0;
-	++m_nTokensRead;
-
-	return s_pTokenBuf;
-}
-
-void CKeyValuesTokenReader::SeekBackOneToken()
-{
-	if ( m_bUsePriorToken )
-		Error( "CKeyValuesTokenReader::SeekBackOneToken: It is only possible to seek back one token at a time" );
-	
-	if ( m_nTokensRead == 0 )
-		Error( "CkeyValuesTokenReader::SeekBackOneToken: No tokens read yet" );
-
-	m_bUsePriorToken = true;
-}
-
 
 
 // a simple helper that creates stack entries as it goes in & out of scope
@@ -306,10 +142,6 @@ public:
 	void Reset( int symName )
 	{
 		g_KeyValuesErrorStack.Reset( m_stackLevel, symName );
-	}
-	int GetStackLevel() const
-	{
-		return m_stackLevel;
 	}
 private:
 	void Init( int symName )
@@ -348,7 +180,7 @@ public:
 	void AddKv( KeyValues *kv, char const *name )
 	{
 		kve k;
-		V_strncpy( k.name, name ? name : "NULL", sizeof( k.name ) );
+		Q_strncpy( k.name, name ? name : "NULL", sizeof( k.name ) );
 		k.kv = kv;
 
 		keys.AddToTail( k );
@@ -398,45 +230,45 @@ public:
 		m_vecStrings.AddToTail( '\0' );
 	}
 
-	  // Translates a string to an index
-	  int GetSymbolForString( const char *name, bool bCreate = true )
-	  {
-		  AUTO_LOCK( m_mutex );
+	// Translates a string to an index
+	int GetSymbolForString( const char *name, bool bCreate = true )
+	{
+		AUTO_LOCK( m_mutex );
 
-		  // Put the current details into our hash functor
-		  m_Functor.SetCurString( name );
-		  m_Functor.SetCurStringBase( (const char *)m_vecStrings.Base() );
+		// Put the current details into our hash functor
+		m_Functor.SetCurString( name );
+		m_Functor.SetCurStringBase( (const char *)m_vecStrings.Base() );
 
-		  if ( bCreate )
-		  {
-			  bool bInserted = false;
-			  UtlHashHandle_t hElement = m_hashLookup.Insert( -1, &bInserted );
-			  if ( bInserted )
-			  {
-				  int iIndex = m_vecStrings.AddMultipleToTail( V_strlen( name ) + 1, name );
-				  m_hashLookup[ hElement ] = iIndex;
-			  }
+		if ( bCreate )
+		{
+			bool bInserted = false;
+			UtlHashHandle_t hElement = m_hashLookup.Insert( -1, &bInserted );
+			if ( bInserted )
+			{
+				int iIndex = m_vecStrings.AddMultipleToTail( V_strlen( name ) + 1, name );
+				m_hashLookup[ hElement ] = iIndex;
+			}
 
-			  return m_hashLookup[ hElement ];
-		  }
-		  else
-		  {
-			  UtlHashHandle_t hElement = m_hashLookup.Find( -1 );
-			  if ( m_hashLookup.IsValidHandle( hElement ) )
-				  return m_hashLookup[ hElement ];
-			  else
-				  return -1;
-		  }
-	  }
+			return m_hashLookup[ hElement ];
+		}
+		else
+		{
+			UtlHashHandle_t hElement = m_hashLookup.Find( -1 );
+			if ( m_hashLookup.IsValidHandle( hElement ) )
+				return m_hashLookup[ hElement ];
+			else
+				return -1;
+		}
+	}
 
-	  // Translates an index back to a string
-	  const char *GetStringForSymbol( int symbol )
-	  {
-		  return (const char *)m_vecStrings.Base() + symbol;
-	  }
+	// Translates an index back to a string
+	const char *GetStringForSymbol( int symbol )
+	{
+		return (const char *)m_vecStrings.Base() + symbol;
+	}
 
 private:
-
+	
 	// A class plugged into CUtlHash that allows us to change the behavior of the table
 	// and store only the index in the table.
 	class CLookupFunctor
@@ -453,7 +285,7 @@ private:
 		{
 			const char *pchLhs = nLhs > 0 ? m_pchCurBase + nLhs : m_pchCurString;
 			const char *pchRhs = nRhs > 0 ? m_pchCurBase + nRhs : m_pchCurString;
-
+			
 			return ( 0 == V_stricmp( pchLhs, pchRhs ) );
 		}
 
@@ -615,7 +447,7 @@ void KeyValues::Init()
 	m_sValue = NULL;
 	m_wsValue = NULL;
 	m_pValue = NULL;
-
+	
 	m_bHasEscapeSequences = 0;
 }
 
@@ -627,14 +459,6 @@ KeyValues::~KeyValues()
 	TRACK_KV_REMOVE( this );
 
 	RemoveEverything();
-}
-
-
-// for backwards compat - we used to need this to force the free to run from the same DLL
-// as the alloc
-void KeyValues::deleteThis()
-{ 
-	delete this; 
 }
 
 //-----------------------------------------------------------------------------
@@ -689,7 +513,6 @@ void KeyValues::ChainKeyValue( KeyValues* pChain )
 //-----------------------------------------------------------------------------
 const char *KeyValues::GetName( void ) const
 {
-	AssertMsg( this, "Member function called on NULL KeyValues" );
 	return this ? KeyValuesSystem()->GetStringForSymbol( MAKE_3_BYTES_FROM_1_AND_2( m_iKeyNameCaseSensitive1, m_iKeyNameCaseSensitive2 ) ) : "";
 }
 
@@ -698,16 +521,109 @@ const char *KeyValues::GetName( void ) const
 //-----------------------------------------------------------------------------
 int KeyValues::GetNameSymbol() const
 {
-	AssertMsg( this, "Member function called on NULL KeyValues" );
 	return this ? m_iKeyName : INVALID_KEY_SYMBOL;
 }
 
 int KeyValues::GetNameSymbolCaseSensitive() const
 {
-	AssertMsg( this, "Member function called on NULL KeyValues" );
 	return this ? MAKE_3_BYTES_FROM_1_AND_2( m_iKeyNameCaseSensitive1, m_iKeyNameCaseSensitive2 ) : INVALID_KEY_SYMBOL;
 }
 
+
+//-----------------------------------------------------------------------------
+// Purpose: Read a single token from buffer (0 terminated)
+//-----------------------------------------------------------------------------
+#pragma warning (disable:4706)
+const char *KeyValues::ReadToken( CUtlBuffer &buf, bool &wasQuoted, bool &wasConditional )
+{
+	wasQuoted = false;
+	wasConditional = false;
+
+	if ( !buf.IsValid() )
+		return NULL; 
+
+	// eating white spaces and remarks loop
+	while ( true )
+	{
+		buf.EatWhiteSpace();
+		if ( !buf.IsValid() )
+			return NULL;	// file ends after reading whitespaces
+
+		// stop if it's not a comment; a new token starts here
+		if ( !buf.EatCPPComment() )
+			break;
+	}
+
+	const char *c = (const char*)buf.PeekGet( sizeof(char), 0 );
+	if ( !c )
+		return NULL;
+
+	// read quoted strings specially
+	if ( *c == '\"' )
+	{
+		wasQuoted = true;
+		buf.GetDelimitedString( m_bHasEscapeSequences ? GetCStringCharConversion() : GetNoEscCharConversion(), 
+			s_pTokenBuf, KEYVALUES_TOKEN_SIZE );
+		return s_pTokenBuf;
+	}
+
+	if ( *c == '{' || *c == '}' )
+	{
+		// it's a control char, just add this one char and stop reading
+		s_pTokenBuf[0] = *c;
+		s_pTokenBuf[1] = 0;
+		buf.SeekGet( CUtlBuffer::SEEK_CURRENT, 1 );
+		return s_pTokenBuf;
+	}
+
+	// read in the token until we hit a whitespace or a control character
+	bool bReportedError = false;
+	bool bConditionalStart = false;
+	int nCount = 0;
+	while ( c = (const char*)buf.PeekGet( sizeof(char), 0 ) )
+	{
+		// end of file
+		if ( *c == 0 )
+			break;
+
+		// break if any control character appears in non quoted tokens
+		if ( *c == '"' || *c == '{' || *c == '}' )
+			break;
+
+		if ( *c == '[' )
+		{
+			bConditionalStart = true;
+		}
+
+		if ( *c == ']' && bConditionalStart )
+		{
+			bConditionalStart = false;
+			wasConditional = true;
+		}
+
+		// conditionals need to get tokenized as delimited by []
+		// othwerwise break on whitespace
+		if ( V_isspace(*c) && !bConditionalStart )
+			break;
+
+		if (nCount < (KEYVALUES_TOKEN_SIZE-1) )
+		{
+			s_pTokenBuf[nCount++] = *c;	// add char to buffer
+		}
+		else if ( !bReportedError )
+		{
+			bReportedError = true;
+			g_KeyValuesErrorStack.ReportError(" ReadToken overflow" );
+		}
+
+		buf.SeekGet( CUtlBuffer::SEEK_CURRENT, 1 );
+	}
+	s_pTokenBuf[ nCount ] = 0;
+	return s_pTokenBuf;
+}
+#pragma warning (default:4706)
+
+	
 
 //-----------------------------------------------------------------------------
 // Purpose: if parser should translate escape sequences ( /n, /t etc), set to true
@@ -723,8 +639,9 @@ void KeyValues::UsesEscapeSequences(bool state)
 //-----------------------------------------------------------------------------
 bool KeyValues::LoadFromFile( IBaseFileSystem *filesystem, const char *resourceName, const char *pathID, GetSymbolProc_t pfnEvaluateSymbolProc )
 {
-	//TM_ZONE_FILTERED( TELEMETRY_LEVEL0, 50, TMZF_NONE, "%s %s", __FUNCTION__, tmDynamicString( TELEMETRY_LEVEL0, resourceName ) );
-
+#if defined( _WIN32 )
+	Assert( IsGameConsole() || ( _heapchk() == _HEAPOK ) );
+#endif
 	FileHandle_t f = filesystem->Open(resourceName, "rb", pathID);
 	if ( !f )
 		return false;
@@ -737,7 +654,7 @@ bool KeyValues::LoadFromFile( IBaseFileSystem *filesystem, const char *resourceN
 
 	char *buffer = (char*)((IFileSystem *)filesystem)->AllocOptimalReadBuffer( f, bufSize );
 	Assert( buffer );
-
+	
 	// read into local buffer
 	bool bRetOK = ( ((IFileSystem *)filesystem)->ReadEx( buffer, bufSize, fileSize, f ) != 0 );
 
@@ -747,7 +664,21 @@ bool KeyValues::LoadFromFile( IBaseFileSystem *filesystem, const char *resourceN
 	{
 		buffer[fileSize] = 0; // null terminate file as EOF
 		buffer[fileSize+1] = 0; // double NULL terminating in case this is a unicode file
-		bRetOK = LoadFromBuffer( resourceName, buffer, filesystem, pathID, pfnEvaluateSymbolProc );
+
+		CUtlBuffer utlBuffer;
+		if ( IsGameConsole() && (unsigned int)((unsigned char *)buffer)[0] == KV_BINARY_POOLED_FORMAT )
+		{
+			// kv contents are compiled binary
+			utlBuffer.SetExternalBuffer( buffer, bufSize, fileSize, CUtlBuffer::READ_ONLY );
+		}
+		else
+		{
+			// kv contents are text
+			int nLen = Q_strlen( buffer );
+			utlBuffer.SetExternalBuffer( buffer, bufSize, nLen, CUtlBuffer::READ_ONLY | CUtlBuffer::TEXT_BUFFER );
+		}
+
+		bRetOK = LoadFromBuffer( resourceName, utlBuffer, filesystem, pathID, pfnEvaluateSymbolProc );
 	}
 
 	((IFileSystem *)filesystem)->FreeOptimalReadBuffer( buffer );
@@ -759,7 +690,7 @@ bool KeyValues::LoadFromFile( IBaseFileSystem *filesystem, const char *resourceN
 // Purpose: Save the keyvalues to disk
 //			Creates the path to the file if it doesn't exist 
 //-----------------------------------------------------------------------------
-bool KeyValues::SaveToFile( IBaseFileSystem *filesystem, const char *resourceName, const char *pathID, bool bWriteEmptySubkeys )
+bool KeyValues::SaveToFile( IBaseFileSystem *filesystem, const char *resourceName, const char *pathID )
 {
 	// create a write file
 	FileHandle_t f = filesystem->Open(resourceName, "wb", pathID);
@@ -771,7 +702,7 @@ bool KeyValues::SaveToFile( IBaseFileSystem *filesystem, const char *resourceNam
 		return false;
 	}
 
-	RecursiveSaveToFile(filesystem, f, NULL, 0, bWriteEmptySubkeys);
+	RecursiveSaveToFile(filesystem, f, NULL, 0);
 	filesystem->Close(f);
 
 	return true;
@@ -795,7 +726,7 @@ void KeyValues::WriteConvertedString( IBaseFileSystem *filesystem, FileHandle_t 
 {
 	// handle double quote chars within the string
 	// the worst possible case is that the whole string is quotes
-	int len = V_strlen(pszString);
+	int len = Q_strlen(pszString);
 	char *convertedString = (char *) alloca ((len + 1)  * sizeof(char) * 2);
 	int j=0;
 	for (int i=0; i <= len; i++)
@@ -814,7 +745,7 @@ void KeyValues::WriteConvertedString( IBaseFileSystem *filesystem, FileHandle_t 
 		j++;
 	}		
 
-	INTERNALWRITE(convertedString, V_strlen(convertedString));
+	INTERNALWRITE(convertedString, strlen(convertedString));
 }
 
 
@@ -836,7 +767,7 @@ void KeyValues::InternalWrite( IBaseFileSystem *filesystem, FileHandle_t f, CUtl
 // Purpose: Save keyvalues from disk, if subkey values are detected, calls
 //			itself to save those
 //-----------------------------------------------------------------------------
-void KeyValues::RecursiveSaveToFile( IBaseFileSystem *filesystem, FileHandle_t f, CUtlBuffer *pBuf, int indentLevel, bool bWriteEmptySubkeys )
+void KeyValues::RecursiveSaveToFile( IBaseFileSystem *filesystem, FileHandle_t f, CUtlBuffer *pBuf, int indentLevel )
 {
 	// write header
 	WriteIndents( filesystem, f, pBuf, indentLevel );
@@ -851,7 +782,7 @@ void KeyValues::RecursiveSaveToFile( IBaseFileSystem *filesystem, FileHandle_t f
 	{
 		if ( dat->m_pSub )
 		{
-			dat->RecursiveSaveToFile( filesystem, f, pBuf, indentLevel + 1, bWriteEmptySubkeys );
+			dat->RecursiveSaveToFile( filesystem, f, pBuf, indentLevel + 1 );
 		}
 		else
 		{
@@ -859,14 +790,6 @@ void KeyValues::RecursiveSaveToFile( IBaseFileSystem *filesystem, FileHandle_t f
 
 			switch (dat->m_iDataType)
 			{
-			case TYPE_NONE:
-				{
-					if ( bWriteEmptySubkeys )
-					{
-						dat->RecursiveSaveToFile( filesystem, f, pBuf, indentLevel + 1, bWriteEmptySubkeys );
-					}
-					break;
-				}
 			case TYPE_STRING:
 				{
 					if (dat->m_sValue && *(dat->m_sValue))
@@ -893,7 +816,7 @@ void KeyValues::RecursiveSaveToFile( IBaseFileSystem *filesystem, FileHandle_t f
 						{
 							WriteIndents(filesystem, f, pBuf, indentLevel + 1);
 							INTERNALWRITE("\"", 1);
-							INTERNALWRITE(dat->GetName(), V_strlen(dat->GetName()));
+							INTERNALWRITE(dat->GetName(), Q_strlen(dat->GetName()));
 							INTERNALWRITE("\"\t\t\"", 4);
 
 							WriteConvertedString(filesystem, f, pBuf, buf);
@@ -908,13 +831,13 @@ void KeyValues::RecursiveSaveToFile( IBaseFileSystem *filesystem, FileHandle_t f
 				{
 					WriteIndents(filesystem, f, pBuf, indentLevel + 1);
 					INTERNALWRITE("\"", 1);
-					INTERNALWRITE(dat->GetName(), V_strlen(dat->GetName()));
+					INTERNALWRITE(dat->GetName(), Q_strlen(dat->GetName()));
 					INTERNALWRITE("\"\t\t\"", 4);
 
 					char buf[32];
-					V_snprintf(buf, sizeof( buf ), "%d", dat->m_iValue);
+					Q_snprintf(buf, sizeof( buf ), "%d", dat->m_iValue);
 
-					INTERNALWRITE(buf, V_strlen(buf));
+					INTERNALWRITE(buf, Q_strlen(buf));
 					INTERNALWRITE("\"\n", 2);
 					break;
 				}
@@ -923,14 +846,14 @@ void KeyValues::RecursiveSaveToFile( IBaseFileSystem *filesystem, FileHandle_t f
 				{
 					WriteIndents(filesystem, f, pBuf, indentLevel + 1);
 					INTERNALWRITE("\"", 1);
-					INTERNALWRITE(dat->GetName(), V_strlen(dat->GetName()));
+					INTERNALWRITE(dat->GetName(), Q_strlen(dat->GetName()));
 					INTERNALWRITE("\"\t\t\"", 4);
 
 					char buf[32];
 					// write "0x" + 16 char 0-padded hex encoded 64 bit value
-					V_snprintf( buf, sizeof( buf ), "0x%016llX", *( (uint64 *)dat->m_sValue ) );
+					Q_snprintf( buf, sizeof( buf ), "0x%016llX", *( (uint64 *)dat->m_sValue ) );
 
-					INTERNALWRITE(buf, V_strlen(buf));
+					INTERNALWRITE(buf, Q_strlen(buf));
 					INTERNALWRITE("\"\n", 2);
 					break;
 				}
@@ -939,13 +862,13 @@ void KeyValues::RecursiveSaveToFile( IBaseFileSystem *filesystem, FileHandle_t f
 				{
 					WriteIndents(filesystem, f, pBuf, indentLevel + 1);
 					INTERNALWRITE("\"", 1);
-					INTERNALWRITE(dat->GetName(), V_strlen(dat->GetName()));
+					INTERNALWRITE(dat->GetName(), Q_strlen(dat->GetName()));
 					INTERNALWRITE("\"\t\t\"", 4);
 
 					char buf[48];
-					V_snprintf(buf, sizeof( buf ), "%f", dat->m_flValue);
+					Q_snprintf(buf, sizeof( buf ), "%f", dat->m_flValue);
 
-					INTERNALWRITE(buf, V_strlen(buf));
+					INTERNALWRITE(buf, Q_strlen(buf));
 					INTERNALWRITE("\"\n", 2);
 					break;
 				}
@@ -969,7 +892,6 @@ void KeyValues::RecursiveSaveToFile( IBaseFileSystem *filesystem, FileHandle_t f
 //-----------------------------------------------------------------------------
 KeyValues *KeyValues::FindKey(int keySymbol) const
 {
-	AssertMsg( this, "Member function called on NULL KeyValues" );
 	for (KeyValues *dat = this ? m_pSub : NULL; dat != NULL; dat = dat->m_pPeer)
 	{
 		if ( dat->m_iKeyName == (uint32) keySymbol )
@@ -989,7 +911,6 @@ KeyValues *KeyValues::FindKey(const char *keyName, bool bCreate)
 	// Validate NULL == this early out
 	if ( !this )
 	{
-		AssertMsg( false, "KeyValues::FindKey called on NULL pointer!" );  // Undefined behavior. Could blow up on a new platform. Don't do it.
 		Assert( !bCreate );
 		return NULL;
 	}
@@ -999,26 +920,18 @@ KeyValues *KeyValues::FindKey(const char *keyName, bool bCreate)
 		return this;
 
 	// look for '/' characters deliminating sub fields
-	CUtlVector< char > szBuf;
+	char szBuf[256];
 	const char *subStr = strchr(keyName, '/');
 	const char *searchStr = keyName;
 
 	// pull out the substring if it exists
-	if ( subStr )
+	if (subStr)
 	{
 		int size = subStr - keyName;
-		Assert( size >= 0 );
-		Assert( size < 1024 * 1024 );
-		szBuf.EnsureCount( size + 1 );
-		V_memcpy( szBuf.Base(), keyName, size );
+		Q_memcpy( szBuf, keyName, size );
 		szBuf[size] = 0;
-		if ( V_strlen( keyName ) > 1 )
-		{
-			// If the key name is just '/', we don't treat is as a key with subfields, but use the '/' as a key name directly
-			searchStr = szBuf.Base();
-		}
+		searchStr = szBuf;
 	}
-
 
 	// lookup the symbol for the search string,
 	// we do not need the case-sensitive symbol at this time
@@ -1058,7 +971,7 @@ KeyValues *KeyValues::FindKey(const char *keyName, bool bCreate)
 		{
 			// we need to create a new key
 			dat = new KeyValues( searchStr );
-			//			Assert(dat != NULL);
+//			Assert(dat != NULL);
 
 			// insert new key at end of list
 			if (lastItem)
@@ -1080,7 +993,7 @@ KeyValues *KeyValues::FindKey(const char *keyName, bool bCreate)
 			return NULL;
 		}
 	}
-
+	
 	// if we've still got a subStr we need to keep looking deeper in the tree
 	if ( subStr )
 	{
@@ -1101,8 +1014,6 @@ KeyValues *KeyValues::CreateNewKey()
 	int newID = 1;
 
 	// search for any key with higher values
-	KeyValues *pLastChild = NULL;
-
 	for (KeyValues *dat = m_pSub; dat != NULL; dat = dat->m_pPeer)
 	{
 		// case-insensitive string compare
@@ -1111,14 +1022,12 @@ KeyValues *KeyValues::CreateNewKey()
 		{
 			newID = val + 1;
 		}
-
-		pLastChild = dat;
 	}
 
 	char buf[12];
-	V_snprintf( buf, sizeof(buf), "%d", newID );
+	Q_snprintf( buf, sizeof(buf), "%d", newID );
 
-	return CreateKeyUsingKnownLastChild( buf, pLastChild );
+	return CreateKey( buf );
 }
 
 
@@ -1127,62 +1036,15 @@ KeyValues *KeyValues::CreateNewKey()
 //-----------------------------------------------------------------------------
 KeyValues* KeyValues::CreateKey( const char *keyName )
 {
-	KeyValues *pLastChild = FindLastSubKey();
-	return CreateKeyUsingKnownLastChild( keyName, pLastChild );
-}
-
-//-----------------------------------------------------------------------------
-// Create a new sibling key
-//-----------------------------------------------------------------------------
-KeyValues* KeyValues::CreatePeerKey( const char *keyName )
-{
-	KeyValues* dat = new KeyValues( keyName );
-	
-	//dat->Internal_SetHasEscapeSequences( Internal_HasEscapeSequences() ); // use same format as peer
-
-	dat->m_bHasEscapeSequences = m_bHasEscapeSequences;
-	
-	// insert into peer linked list after self.
-	dat->m_pPeer = m_pPeer;
-	m_pPeer = dat;
-	
-	return dat;
-}
-
-//-----------------------------------------------------------------------------
-KeyValues* KeyValues::CreateKeyUsingKnownLastChild( const char *keyName, KeyValues *pLastChild )
-{
-	// Create a new key
+	// key wasn't found so just create a new one
 	KeyValues* dat = new KeyValues( keyName );
 
 	dat->UsesEscapeSequences( m_bHasEscapeSequences != 0 ); // use same format as parent does
-
+	
 	// add into subkey list
-	AddSubkeyUsingKnownLastChild( dat, pLastChild );
+	AddSubKey( dat );
 
 	return dat;
-}
-
-//-----------------------------------------------------------------------------
-void KeyValues::AddSubkeyUsingKnownLastChild( KeyValues *pSubkey, KeyValues *pLastChild )
-{
-	// Make sure the subkey isn't a child of some other keyvalues
-	Assert( pSubkey != NULL );
-	Assert( pSubkey->m_pPeer == NULL );
-
-	// Empty child list?
-	if ( pLastChild == NULL )
-	{
-		Assert( m_pSub == NULL );
-		m_pSub = pSubkey;
-	}
-	else
-	{
-		Assert( m_pSub != NULL );
-		Assert( pLastChild->m_pPeer == NULL );
-
-		pLastChild->SetNextKey( pSubkey );
-	}
 }
 
 
@@ -1192,7 +1054,6 @@ void KeyValues::AddSubkeyUsingKnownLastChild( KeyValues *pSubkey, KeyValues *pLa
 void KeyValues::AddSubKey( KeyValues *pSubkey )
 {
 	// Make sure the subkey isn't a child of some other keyvalues
-	Assert( pSubkey != NULL );
 	Assert( pSubkey->m_pPeer == NULL );
 
 	// add into subkey list
@@ -1213,7 +1074,7 @@ void KeyValues::AddSubKey( KeyValues *pSubkey )
 }
 
 
-
+	
 //-----------------------------------------------------------------------------
 // Purpose: Remove a subkey from the list
 //-----------------------------------------------------------------------------
@@ -1238,7 +1099,7 @@ void KeyValues::RemoveSubKey(KeyValues *subKey)
 				kv->m_pPeer = subKey->m_pPeer;
 				break;
 			}
-
+			
 			kv = kv->m_pPeer;
 		}
 	}
@@ -1335,7 +1196,7 @@ void KeyValues::ElideSubKey( KeyValues *pSubKey )
 			{
 				// No children, simply remove the key
 				*ppPointerToFix = pSubKey->m_pPeer;
-				delete pSubKey;
+				pSubKey->deleteThis();
 			}
 			else
 			{
@@ -1351,7 +1212,7 @@ void KeyValues::ElideSubKey( KeyValues *pSubKey )
 				// Detach the node to be elided
 				pSubKey->m_pSub = NULL;
 				pSubKey->m_pPeer = NULL;
-				delete pSubKey;
+				pSubKey->deleteThis();
 			}
 			return;		
 		}
@@ -1362,37 +1223,18 @@ void KeyValues::ElideSubKey( KeyValues *pSubKey )
 
 
 //-----------------------------------------------------------------------------
-// Purpose: Locate last child.  Returns NULL if we have no children
-//-----------------------------------------------------------------------------
-KeyValues *KeyValues::FindLastSubKey()
-{
-	// No children?
-	if ( m_pSub == NULL )
-		return NULL;
-
-	// Scan for the last one
-	KeyValues *pLastChild = m_pSub;
-	while ( pLastChild->m_pPeer )
-		pLastChild = pLastChild->m_pPeer;
-	return pLastChild;
-}
-
-
-//-----------------------------------------------------------------------------
 // Purpose: Return the first subkey in the list
 //-----------------------------------------------------------------------------
-KeyValues *KeyValues::GetFirstSubKey() const
+KeyValues *KeyValues::GetFirstSubKey()
 {
-	AssertMsg( this, "Member function called on NULL KeyValues" );
 	return this ? m_pSub : NULL;
 }
 
 //-----------------------------------------------------------------------------
 // Purpose: Return the next subkey
 //-----------------------------------------------------------------------------
-KeyValues *KeyValues::GetNextKey() const
+KeyValues *KeyValues::GetNextKey()
 {
-	AssertMsg( this, "Member function called on NULL KeyValues" );
 	return this ? m_pPeer : NULL;
 }
 
@@ -1407,7 +1249,6 @@ void KeyValues::SetNextKey( KeyValues *pDat )
 
 KeyValues* KeyValues::GetFirstTrueSubKey()
 {
-	AssertMsg( this, "Member function called on NULL KeyValues" );
 	KeyValues *pRet = this ? m_pSub : NULL;
 	while ( pRet && pRet->m_iDataType != TYPE_NONE )
 		pRet = pRet->m_pPeer;
@@ -1417,7 +1258,6 @@ KeyValues* KeyValues::GetFirstTrueSubKey()
 
 KeyValues* KeyValues::GetNextTrueSubKey()
 {
-	AssertMsg( this, "Member function called on NULL KeyValues" );
 	KeyValues *pRet = this ? m_pPeer : NULL;
 	while ( pRet && pRet->m_iDataType != TYPE_NONE )
 		pRet = pRet->m_pPeer;
@@ -1427,7 +1267,6 @@ KeyValues* KeyValues::GetNextTrueSubKey()
 
 KeyValues* KeyValues::GetFirstValue()
 {
-	AssertMsg( this, "Member function called on NULL KeyValues" );
 	KeyValues *pRet = this ? m_pSub : NULL;
 	while ( pRet && pRet->m_iDataType == TYPE_NONE )
 		pRet = pRet->m_pPeer;
@@ -1437,7 +1276,6 @@ KeyValues* KeyValues::GetFirstValue()
 
 KeyValues* KeyValues::GetNextValue()
 {
-	AssertMsg( this, "Member function called on NULL KeyValues" );
 	KeyValues *pRet = this ? m_pPeer : NULL;
 	while ( pRet && pRet->m_iDataType == TYPE_NONE )
 		pRet = pRet->m_pPeer;
@@ -1503,9 +1341,8 @@ uint64 KeyValues::GetUint64( const char *keyName, uint64 defaultValue )
 			return (int)dat->m_flValue;
 		case TYPE_UINT64:
 			return *((uint64 *)dat->m_sValue);
-		case TYPE_PTR:
-			return (uint64)(uintp)dat->m_pValue;
 		case TYPE_INT:
+		case TYPE_PTR:
 		default:
 			return dat->m_iValue;
 		};
@@ -1558,7 +1395,7 @@ float KeyValues::GetFloat( const char *keyName, float defaultValue )
 #else
 			return (float) wcstof( dat->m_wsValue, (wchar_t **)NULL ); 
 #endif
-		case TYPE_FLOAT:
+			case TYPE_FLOAT:
 			return dat->m_flValue;
 		case TYPE_INT:
 			return (float)dat->m_iValue;
@@ -1586,48 +1423,41 @@ const char *KeyValues::GetString( const char *keyName, const char *defaultValue 
 		switch ( dat->m_iDataType )
 		{
 		case TYPE_FLOAT:
-			V_snprintf( buf, sizeof( buf ), "%f", dat->m_flValue );
-			SetString( keyName, buf );
-			break;
-		case TYPE_PTR:
-			V_snprintf( buf, sizeof( buf ), "%lld", CastPtrToInt64( dat->m_pValue ) );
+			Q_snprintf( buf, sizeof( buf ), "%f", dat->m_flValue );
 			SetString( keyName, buf );
 			break;
 		case TYPE_INT:
-			V_snprintf( buf, sizeof( buf ), "%d", dat->m_iValue );
+		case TYPE_PTR:
+			Q_snprintf( buf, sizeof( buf ), "%d", dat->m_iValue );
 			SetString( keyName, buf );
 			break;
 		case TYPE_UINT64:
-			V_snprintf( buf, sizeof( buf ), "%lld", *((uint64 *)(dat->m_sValue)) );
-			SetString( keyName, buf );
-			break;
-		case TYPE_COLOR:
-			V_snprintf( buf, sizeof( buf ), "%d %d %d %d", dat->m_Color[0], dat->m_Color[1], dat->m_Color[2], dat->m_Color[3] );
+			Q_snprintf( buf, sizeof( buf ), "%lld", *((uint64 *)(dat->m_sValue)) );
 			SetString( keyName, buf );
 			break;
 
 		case TYPE_WSTRING:
+		{
+			// convert the string to char *, set it for future use, and return it
+			char wideBuf[512];
+			int result = V_UnicodeToUTF8(dat->m_wsValue, wideBuf, 512);
+			if ( result )
 			{
-				// convert the string to char *, set it for future use, and return it
-				char wideBuf[512];
-				int result = V_UnicodeToUTF8(dat->m_wsValue, wideBuf, 512);
-				if ( result )
-				{
-					// note: this will copy wideBuf
-					SetString( keyName, wideBuf );
-				}
-				else
-				{
-					return defaultValue;
-				}
-				break;
+				// note: this will copy wideBuf
+				SetString( keyName, wideBuf );
 			}
+			else
+			{
+				return defaultValue;
+			}
+			break;
+		}
 		case TYPE_STRING:
 			break;
 		default:
 			return defaultValue;
 		};
-
+		
 		return dat->m_sValue;
 	}
 	return defaultValue;
@@ -1646,11 +1476,8 @@ const wchar_t *KeyValues::GetWString( const char *keyName, const wchar_t *defaul
 			swprintf(wbuf, Q_ARRAYSIZE(wbuf), L"%f", dat->m_flValue);
 			SetWString( keyName, wbuf);
 			break;
-		case TYPE_PTR:
-			swprintf( wbuf, Q_ARRAYSIZE(wbuf), L"%lld", (int64)(size_t)dat->m_pValue );
-			SetWString( keyName, wbuf );
-			break;
 		case TYPE_INT:
+		case TYPE_PTR:
 			swprintf( wbuf, Q_ARRAYSIZE(wbuf), L"%d", dat->m_iValue );
 			SetWString( keyName, wbuf );
 			break;
@@ -1660,34 +1487,30 @@ const wchar_t *KeyValues::GetWString( const char *keyName, const wchar_t *defaul
 				SetWString( keyName, wbuf );
 			}
 			break;
-		case TYPE_COLOR:
-			swprintf( wbuf, Q_ARRAYSIZE(wbuf), L"%d %d %d %d", dat->m_Color[0], dat->m_Color[1], dat->m_Color[2], dat->m_Color[3] );
-			SetWString( keyName, wbuf );
-			break;
 
 		case TYPE_WSTRING:
 			break;
 		case TYPE_STRING:
+		{
+			int bufSize = Q_strlen(dat->m_sValue) + 1;
+			wchar_t *pWBuf = new wchar_t[ bufSize ];
+			int result = V_UTF8ToUnicode(dat->m_sValue, pWBuf, bufSize * sizeof( wchar_t ) );
+			if ( result >= 0 ) // may be a zero length string
 			{
-				int bufSize = V_strlen(dat->m_sValue) + 1;
-				wchar_t *pWBuf = new wchar_t[ bufSize ];
-				int result = V_UTF8ToUnicode(dat->m_sValue, pWBuf, bufSize * sizeof( wchar_t ) );
-				if ( result >= 0 ) // may be a zero length string
-				{
-					SetWString( keyName, pWBuf);
-				}
-				else
-				{
-					delete [] pWBuf;
-					return defaultValue;
-				}
-				delete [] pWBuf;
-				break;
+				SetWString( keyName, pWBuf);
 			}
+			else
+			{
+				delete [] pWBuf;
+				return defaultValue;
+			}
+			delete [] pWBuf;
+			break;
+		}
 		default:
 			return defaultValue;
 		};
-
+		
 		return (const wchar_t* )dat->m_wsValue;
 	}
 	return defaultValue;
@@ -1720,7 +1543,7 @@ Color KeyValues::GetColor( const char *keyName , const Color& defaultColor )
 		else if ( dat->m_iDataType == TYPE_STRING )
 		{
 			// parse the colors out of the string
-			float a = 0, b = 0, c = 0, d = 0;
+			float a, b, c, d;
 			sscanf(dat->m_sValue, "%f %f %f %f", &a, &b, &c, &d);
 			color[0] = (unsigned char)a;
 			color[1] = (unsigned char)b;
@@ -1763,9 +1586,9 @@ void KeyValues::SetStringValue( char const *strValue )
 	}
 
 	// allocate memory for the new value and copy it in
-	int len = V_strlen( strValue );
+	int len = Q_strlen( strValue );
 	m_sValue = new char[len + 1];
-	V_memcpy( m_sValue, strValue, len+1 );
+	Q_memcpy( m_sValue, strValue, len+1 );
 
 	m_iDataType = TYPE_STRING;
 }
@@ -1802,9 +1625,9 @@ void KeyValues::SetWString( const char *keyName, const wchar_t *value )
 		}
 
 		// allocate memory for the new value and copy it in
-		int len = V_wcslen( value );
+		int len = wcslen( value );
 		dat->m_wsValue = new wchar_t[len + 1];
-		V_memcpy( dat->m_wsValue, value, (len+1) * sizeof(wchar_t) );
+		Q_memcpy( dat->m_wsValue, value, (len+1) * sizeof(wchar_t) );
 
 		dat->m_iDataType = TYPE_WSTRING;
 	}
@@ -1863,7 +1686,7 @@ void KeyValues::SetName( const char * setName )
 {
 	HKeySymbol hCaseSensitiveKeyName = INVALID_KEY_SYMBOL, hCaseInsensitiveKeyName = INVALID_KEY_SYMBOL;
 	hCaseSensitiveKeyName = KeyValuesSystem()->GetSymbolForStringCaseSensitive( hCaseInsensitiveKeyName, setName );
-
+	
 	m_iKeyName = hCaseInsensitiveKeyName;
 	SPLIT_3_BYTES_INTO_1_AND_2( m_iKeyNameCaseSensitive1, m_iKeyNameCaseSensitive2, hCaseSensitiveKeyName );
 }
@@ -1885,7 +1708,7 @@ void KeyValues::SetPtr( const char *keyName, void *value )
 void KeyValues::RecursiveCopyKeyValues( KeyValues& src )
 {
 	// garymcthack - need to check this code for possible buffer overruns.
-
+	
 	m_iKeyName = src.m_iKeyName;
 	m_iKeyNameCaseSensitive1 = src.m_iKeyNameCaseSensitive1;
 	m_iKeyNameCaseSensitive2 = src.m_iKeyNameCaseSensitive2;
@@ -1901,27 +1724,27 @@ void KeyValues::RecursiveCopyKeyValues( KeyValues& src )
 		case TYPE_STRING:
 			if( src.m_sValue )
 			{
-				int len = V_strlen(src.m_sValue) + 1;
+				int len = Q_strlen(src.m_sValue) + 1;
 				m_sValue = new char[len];
-				V_strncpy( m_sValue, src.m_sValue, len );
+				Q_strncpy( m_sValue, src.m_sValue, len );
 			}
 			break;
 		case TYPE_INT:
 			{
 				m_iValue = src.m_iValue;
-				V_snprintf( buf,sizeof(buf), "%d", m_iValue );
-				int len = V_strlen(buf) + 1;
+				Q_snprintf( buf,sizeof(buf), "%d", m_iValue );
+				int len = Q_strlen(buf) + 1;
 				m_sValue = new char[len];
-				V_strncpy( m_sValue, buf, len  );
+				Q_strncpy( m_sValue, buf, len  );
 			}
 			break;
 		case TYPE_FLOAT:
 			{
 				m_flValue = src.m_flValue;
-				V_snprintf( buf,sizeof(buf), "%f", m_flValue );
-				int len = V_strlen(buf) + 1;
+				Q_snprintf( buf,sizeof(buf), "%f", m_flValue );
+				int len = Q_strlen(buf) + 1;
 				m_sValue = new char[len];
-				V_strncpy( m_sValue, buf, len );
+				Q_strncpy( m_sValue, buf, len );
 			}
 			break;
 		case TYPE_PTR:
@@ -1932,7 +1755,7 @@ void KeyValues::RecursiveCopyKeyValues( KeyValues& src )
 		case TYPE_UINT64:
 			{
 				m_sValue = new char[sizeof(uint64)];
-				V_memcpy( m_sValue, src.m_sValue, sizeof(uint64) );
+				Q_memcpy( m_sValue, src.m_sValue, sizeof(uint64) );
 			}
 			break;
 		case TYPE_COLOR:
@@ -1943,7 +1766,7 @@ void KeyValues::RecursiveCopyKeyValues( KeyValues& src )
 				m_Color[3] = src.m_Color[3];
 			}
 			break;
-
+			
 		default:
 			{
 				// do nothing . .what the heck is this?
@@ -2009,7 +1832,7 @@ void KeyValues::CopySubkeys( KeyValues *pParent ) const
 	{
 		// take a copy of the subkey
 		KeyValues *dat = sub->MakeCopy();
-
+		 
 		// add into subkey list
 		if (pPrev)
 		{
@@ -2040,10 +1863,10 @@ KeyValues *KeyValues::MakeCopy( void ) const
 		{
 			if ( m_sValue )
 			{
-				int len = V_strlen( m_sValue );
+				int len = Q_strlen( m_sValue );
 				Assert( !newKeyValue->m_sValue );
 				newKeyValue->m_sValue = new char[len + 1];
-				V_memcpy( newKeyValue->m_sValue, m_sValue, len+1 );
+				Q_memcpy( newKeyValue->m_sValue, m_sValue, len+1 );
 			}
 		}
 		break;
@@ -2051,9 +1874,9 @@ KeyValues *KeyValues::MakeCopy( void ) const
 		{
 			if ( m_wsValue )
 			{
-				int len = V_wcslen( m_wsValue );
+				int len = wcslen( m_wsValue );
 				newKeyValue->m_wsValue = new wchar_t[len+1];
-				V_memcpy( newKeyValue->m_wsValue, m_wsValue, (len+1)*sizeof(wchar_t));
+				Q_memcpy( newKeyValue->m_wsValue, m_wsValue, (len+1)*sizeof(wchar_t));
 			}
 		}
 		break;
@@ -2069,7 +1892,7 @@ KeyValues *KeyValues::MakeCopy( void ) const
 	case TYPE_PTR:
 		newKeyValue->m_pValue = m_pValue;
 		break;
-
+		
 	case TYPE_COLOR:
 		newKeyValue->m_Color[0] = m_Color[0];
 		newKeyValue->m_Color[1] = m_Color[1];
@@ -2079,7 +1902,7 @@ KeyValues *KeyValues::MakeCopy( void ) const
 
 	case TYPE_UINT64:
 		newKeyValue->m_sValue = new char[sizeof(uint64)];
-		V_memcpy( newKeyValue->m_sValue, m_sValue, sizeof(uint64) );
+		Q_memcpy( newKeyValue->m_sValue, m_sValue, sizeof(uint64) );
 		break;
 	};
 
@@ -2126,11 +1949,13 @@ KeyValues::types_t KeyValues::GetDataType(const char *keyName)
 	return TYPE_NONE;
 }
 
-KeyValues::types_t KeyValues::GetDataType( void ) const
+//-----------------------------------------------------------------------------
+// Purpose: Deletion, ensures object gets deleted from correct heap
+//-----------------------------------------------------------------------------
+void KeyValues::deleteThis()
 {
-	return (types_t)m_iDataType;
+	delete this;
 }
-
 
 //-----------------------------------------------------------------------------
 // Purpose: 
@@ -2157,12 +1982,12 @@ void KeyValues::AppendIncludedKeys( CUtlVector< KeyValues * >& includedKeys )
 }
 
 void KeyValues::ParseIncludedKeys( char const *resourceName, const char *filetoinclude, 
-	IBaseFileSystem* pFileSystem, const char *pPathID, CUtlVector< KeyValues * >& includedKeys, GetSymbolProc_t pfnEvaluateSymbolProc )
+		IBaseFileSystem* pFileSystem, const char *pPathID, CUtlVector< KeyValues * >& includedKeys, GetSymbolProc_t pfnEvaluateSymbolProc )
 {
 	Assert( resourceName );
 	Assert( filetoinclude );
 	Assert( pFileSystem );
-
+	
 	// Load it...
 	if ( !pFileSystem )
 	{
@@ -2171,20 +1996,20 @@ void KeyValues::ParseIncludedKeys( char const *resourceName, const char *filetoi
 
 	// Get relative subdirectory
 	char fullpath[ 512 ];
-	V_strncpy( fullpath, resourceName, sizeof( fullpath ) );
+	Q_strncpy( fullpath, resourceName, sizeof( fullpath ) );
 
 	// Strip off characters back to start or first /
 	bool done = false;
-	int len = V_strlen( fullpath );
+	int len = Q_strlen( fullpath );
 	while ( !done )
 	{
 		if ( len <= 0 )
 		{
 			break;
 		}
-
+		
 		if ( fullpath[ len - 1 ] == '\\' || 
-			fullpath[ len - 1 ] == '/' )
+			 fullpath[ len - 1 ] == '/' )
 		{
 			break;
 		}
@@ -2195,7 +2020,7 @@ void KeyValues::ParseIncludedKeys( char const *resourceName, const char *filetoi
 	}
 
 	// Append included file
-	V_strncat( fullpath, filetoinclude, sizeof( fullpath ), COPY_ALL_CHARACTERS );
+	Q_strncat( fullpath, filetoinclude, sizeof( fullpath ), COPY_ALL_CHARACTERS );
 
 	KeyValues *newKV = new KeyValues( fullpath );
 
@@ -2210,7 +2035,7 @@ void KeyValues::ParseIncludedKeys( char const *resourceName, const char *filetoi
 	else
 	{
 		DevMsg( "KeyValues::ParseIncludedKeys: Couldn't load included keyvalue file %s\n", fullpath );
-		delete newKV;
+		newKV->deleteThis();
 	}
 
 	// s_CurrentFileSymbol = save;
@@ -2252,7 +2077,7 @@ void KeyValues::RecursiveMergeKeyValues( KeyValues *baseKV )
 		// If we have a child by the same name, merge those keys
 		for ( KeyValues *newChild = m_pSub; newChild != NULL; newChild = newChild->m_pPeer )
 		{
-			if ( !V_strcmp( baseChild->GetName(), newChild->GetName() ) )
+			if ( !Q_strcmp( baseChild->GetName(), newChild->GetName() ) )
 			{
 				newChild->RecursiveMergeKeyValues( baseChild );
 				bFoundMatch = true;
@@ -2305,7 +2130,7 @@ bool KeyValues::LoadFromBuffer( char const *resourceName, CUtlBuffer &buf, IBase
 			buf.GetUnsignedChar();
 			// get the pool identifier, allows the fs to bind the expected string pool
 			unsigned int poolKey = buf.GetUnsignedInt();
-
+	
 			RemoveEverything();
 			Init();
 
@@ -2319,15 +2144,13 @@ bool KeyValues::LoadFromBuffer( char const *resourceName, CUtlBuffer &buf, IBase
 	CUtlVector< KeyValues * > baseKeys;
 	bool wasQuoted;
 	bool wasConditional;
-	CKeyValuesTokenReader tokenReader( this, buf );
-
 	g_KeyValuesErrorStack.SetFilename( resourceName );	
 	do 
 	{
 		bool bAccepted = true;
 
 		// the first thing must be a key
-		const char *s = tokenReader.ReadToken( wasQuoted, wasConditional );
+		const char *s = ReadToken( buf, wasQuoted, wasConditional );
 		if ( !buf.IsValid() || !s )
 			break;
 
@@ -2338,9 +2161,9 @@ bool KeyValues::LoadFromBuffer( char const *resourceName, CUtlBuffer &buf, IBase
 			break;
 		}
 
-		if ( !V_stricmp( s, "#include" ) )	// special include macro (not a key name)
+		if ( !Q_stricmp( s, "#include" ) )	// special include macro (not a key name)
 		{
-			s = tokenReader.ReadToken( wasQuoted, wasConditional );
+			s = ReadToken( buf, wasQuoted, wasConditional );
 			// Name of subfile to load is now in s
 
 			if ( !s || *s == 0 )
@@ -2354,9 +2177,9 @@ bool KeyValues::LoadFromBuffer( char const *resourceName, CUtlBuffer &buf, IBase
 
 			continue;
 		}
-		else if ( !V_stricmp( s, "#base" ) )
+		else if ( !Q_stricmp( s, "#base" ) )
 		{
-			s = tokenReader.ReadToken( wasQuoted, wasConditional );
+			s = ReadToken( buf, wasQuoted, wasConditional );
 			// Name of subfile to load is now in s
 
 			if ( !s || *s == 0 )
@@ -2389,20 +2212,20 @@ bool KeyValues::LoadFromBuffer( char const *resourceName, CUtlBuffer &buf, IBase
 		}
 
 		// get the '{'
-		s = tokenReader.ReadToken( wasQuoted, wasConditional );
+		s = ReadToken( buf, wasQuoted, wasConditional );
 
 		if ( wasConditional )
 		{
 			bAccepted = EvaluateConditional( s, pfnEvaluateSymbolProc );
 
 			// Now get the '{'
-			s = tokenReader.ReadToken( wasQuoted, wasConditional );
+			s = ReadToken( buf, wasQuoted, wasConditional );
 		}
 
 		if ( s && *s == '{' && !wasQuoted )
 		{
 			// header is valid so load the file
-			pCurrentKey->RecursiveLoadFromBuffer( resourceName, tokenReader, pfnEvaluateSymbolProc );
+			pCurrentKey->RecursiveLoadFromBuffer( resourceName, buf, pfnEvaluateSymbolProc );
 		}
 		else
 		{
@@ -2431,7 +2254,7 @@ bool KeyValues::LoadFromBuffer( char const *resourceName, CUtlBuffer &buf, IBase
 		for ( i = includedKeys.Count() - 1; i > 0; i-- )
 		{
 			KeyValues *kv = includedKeys[ i ];
-			delete kv;
+			kv->deleteThis();
 		}
 	}
 
@@ -2442,14 +2265,13 @@ bool KeyValues::LoadFromBuffer( char const *resourceName, CUtlBuffer &buf, IBase
 		for ( i = baseKeys.Count() - 1; i >= 0; i-- )
 		{
 			KeyValues *kv = baseKeys[ i ];
-			delete kv;
+			kv->deleteThis();
 		}
 	}
 
-	bool bErrors = g_KeyValuesErrorStack.EncounteredAnyErrors();
 	g_KeyValuesErrorStack.SetFilename( "" );	
-	g_KeyValuesErrorStack.ClearErrorFlag();
-	return !bErrors;
+
+	return true;
 }
 
 
@@ -2487,32 +2309,19 @@ bool KeyValues::LoadFromBuffer( char const *resourceName, const char *pBuffer, I
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
-void KeyValues::RecursiveLoadFromBuffer( char const *resourceName, CKeyValuesTokenReader &tokenReader, GetSymbolProc_t pfnEvaluateSymbolProc )
+void KeyValues::RecursiveLoadFromBuffer( char const *resourceName, CUtlBuffer &buf, GetSymbolProc_t pfnEvaluateSymbolProc )
 {
 	CKeyErrorContext errorReport( GetNameSymbolCaseSensitive() );
 	bool wasQuoted;
 	bool wasConditional;
-	if ( errorReport.GetStackLevel() > 100 )
-	{
-		g_KeyValuesErrorStack.ReportError( "RecursiveLoadFromBuffer:  recursion overflow" );
-		return;
-	}
-
 	// keep this out of the stack until a key is parsed
 	CKeyErrorContext errorKey( INVALID_KEY_SYMBOL );
-
-	// Locate the last child.  (Almost always, we will not have any children.)
-	// We maintain the pointer to the last child here, so we don't have to re-locate
-	// it each time we append the next subkey, which causes O(N^2) time
-	KeyValues *pLastChild = FindLastSubKey();
-
-	// Keep parsing until we hit the closing brace which terminates this block, or a parse error
 	while ( 1 )
 	{
 		bool bAccepted = true;
 
 		// get the key name
-		const char * name = tokenReader.ReadToken( wasQuoted, wasConditional );
+		const char * name = ReadToken( buf, wasQuoted, wasConditional );
 
 		if ( !name )	// EOF stop reading
 		{
@@ -2531,20 +2340,19 @@ void KeyValues::RecursiveLoadFromBuffer( char const *resourceName, CKeyValuesTok
 
 		// Always create the key; note that this could potentially
 		// cause some duplication, but that's what we want sometimes
-		KeyValues *dat = CreateKeyUsingKnownLastChild( name, pLastChild );
+		KeyValues *dat = CreateKey( name );
 
 		errorKey.Reset( dat->GetNameSymbolCaseSensitive() );
 
 		// get the value
-		const char * value = tokenReader.ReadToken( wasQuoted, wasConditional );
+		const char * value = ReadToken( buf, wasQuoted, wasConditional );
 
-		bool bFoundConditional = wasConditional;
 		if ( wasConditional && value )
 		{
 			bAccepted = EvaluateConditional( value, pfnEvaluateSymbolProc );
 
 			// get the real value
-			value = tokenReader.ReadToken( wasQuoted, wasConditional );
+			value = ReadToken( buf, wasQuoted, wasConditional );
 		}
 
 		if ( !value )
@@ -2552,39 +2360,7 @@ void KeyValues::RecursiveLoadFromBuffer( char const *resourceName, CKeyValuesTok
 			g_KeyValuesErrorStack.ReportError("RecursiveLoadFromBuffer:  got NULL key" );
 			break;
 		}
-
-		// support the '=' as an assignment, makes multiple-keys-on-one-line easier to read in a keyvalues file
-		if ( *value == '=' && !wasQuoted )
-		{
-			// just skip over it
-			value = tokenReader.ReadToken( wasQuoted, wasConditional );
-			bFoundConditional = wasConditional;
-			if ( wasConditional && value )
-			{
-				bAccepted = EvaluateConditional( value, pfnEvaluateSymbolProc );
-
-				// get the real value
-				value = tokenReader.ReadToken( wasQuoted, wasConditional );
-			}
-
-			if ( bFoundConditional && bAccepted )
-			{
-				// if there is a conditional key see if we already have the key defined and blow it away, last one in the list wins
-				KeyValues *pExistingKey = this->FindKey( dat->GetNameSymbol() );
-				if ( pExistingKey && pExistingKey != dat )
-				{
-					this->RemoveSubKey( pExistingKey );
-					pExistingKey->deleteThis();
-				}
-			}
-		}
-
-		if ( !value )
-		{
-			g_KeyValuesErrorStack.ReportError("RecursiveLoadFromBuffer:  got NULL key" );
-			break;
-		}
-
+		
 		if ( *value == '}' && !wasQuoted )
 		{
 			g_KeyValuesErrorStack.ReportError("RecursiveLoadFromBuffer:  got } in key" );
@@ -2596,7 +2372,7 @@ void KeyValues::RecursiveLoadFromBuffer( char const *resourceName, CKeyValuesTok
 			// this isn't a key, it's a section
 			errorKey.Reset( INVALID_KEY_SYMBOL );
 			// sub value list
-			dat->RecursiveLoadFromBuffer( resourceName, tokenReader, pfnEvaluateSymbolProc );
+			dat->RecursiveLoadFromBuffer( resourceName, buf, pfnEvaluateSymbolProc );
 		}
 		else 
 		{
@@ -2605,23 +2381,23 @@ void KeyValues::RecursiveLoadFromBuffer( char const *resourceName, CKeyValuesTok
 				g_KeyValuesErrorStack.ReportError("RecursiveLoadFromBuffer:  got conditional between key and value" );
 				break;
 			}
-
+			
 			if (dat->m_sValue)
 			{
 				delete[] dat->m_sValue;
 				dat->m_sValue = NULL;
 			}
 
-			int len = V_strlen( value );
+			int len = Q_strlen( value );
 
 			// Here, let's determine if we got a float or an int....
 			char* pIEnd;	// pos where int scan ended
 			char* pFEnd;	// pos where float scan ended
 			const char* pSEnd = value + len ; // pos where token ends
 
-			long lval = strtol( value, &pIEnd, 10 );
+			int ival = strtol( value, &pIEnd, 10 );
 			float fval = (float)strtod( value, &pFEnd );
-			bool bOverflow = ( lval == LONG_MAX || lval == LONG_MIN ) && errno == ERANGE;
+			bool bOverflow = ( ival == LONG_MAX || ival == LONG_MIN ) && errno == ERANGE;
 #ifdef POSIX
 			// strtod supports hex representation in strings under posix but we DON'T
 			// want that support in keyvalues, so undo it here if needed
@@ -2631,7 +2407,7 @@ void KeyValues::RecursiveLoadFromBuffer( char const *resourceName, CKeyValuesTok
 				pFEnd = (char *)value;
 			}
 #endif
-
+				
 			if ( *value == 0 )
 			{
 				dat->m_iDataType = TYPE_STRING;	
@@ -2661,7 +2437,7 @@ void KeyValues::RecursiveLoadFromBuffer( char const *resourceName, CKeyValuesTok
 			}
 			else if (pIEnd == pSEnd && !bOverflow)
 			{
-				dat->m_iValue = (int)lval; 
+				dat->m_iValue = ival; 
 				dat->m_iDataType = TYPE_INT;
 			}
 			else
@@ -2673,42 +2449,26 @@ void KeyValues::RecursiveLoadFromBuffer( char const *resourceName, CKeyValuesTok
 			{
 				// copy in the string information
 				dat->m_sValue = new char[len+1];
-				V_memcpy( dat->m_sValue, value, len+1 );
+				Q_memcpy( dat->m_sValue, value, len+1 );
 			}
 
 			// Look ahead one token for a conditional tag
-			const char *peek = tokenReader.ReadToken( wasQuoted, wasConditional );
+			int prevPos = buf.TellGet();
+			const char *peek = ReadToken( buf, wasQuoted, wasConditional );
 			if ( wasConditional )
 			{
 				bAccepted = EvaluateConditional( peek, pfnEvaluateSymbolProc );
 			}
 			else
 			{
-				tokenReader.SeekBackOneToken();
+				buf.SeekGet( CUtlBuffer::SEEK_HEAD, prevPos );
 			}
 		}
 
-		Assert( dat->m_pPeer == NULL );
-		if ( bAccepted )
+		if ( !bAccepted )
 		{
-			Assert( pLastChild == NULL || pLastChild->m_pPeer == dat );
-			pLastChild = dat;
-		}
-		else
-		{
-			//this->RemoveSubKey( dat );
-			if ( pLastChild == NULL )
-			{
-				Assert( this->m_pSub == dat );
-				this->m_pSub = NULL;
-			}
-			else
-			{
-				Assert( pLastChild->m_pPeer == dat );
-				pLastChild->m_pPeer = NULL;
-			}
-
-			delete dat;
+			this->RemoveSubKey( dat );
+			dat->deleteThis();
 			dat = NULL;
 		}
 	}
@@ -2724,7 +2484,7 @@ bool KeyValues::WriteAsBinary( CUtlBuffer &buffer ) const
 		return false;
 
 	// Write subkeys:
-
+	
 	// loop through all our peers
 	for ( const KeyValues *dat = this; dat != NULL; dat = dat->m_pPeer )
 	{
@@ -2756,7 +2516,7 @@ bool KeyValues::WriteAsBinary( CUtlBuffer &buffer ) const
 			}
 		case TYPE_WSTRING:
 			{
-				int nLength = dat->m_wsValue ? V_wcslen( dat->m_wsValue ) : 0;
+				int nLength = dat->m_wsValue ? Q_wcslen( dat->m_wsValue ) : 0;
 				buffer.PutShort( nLength );
 				for( int k = 0; k < nLength; ++ k )
 				{
@@ -2792,17 +2552,7 @@ bool KeyValues::WriteAsBinary( CUtlBuffer &buffer ) const
 			}
 		case TYPE_PTR:
 			{
-#if defined( PLATFORM_64BITS )
-				// We only put an int here, because 32-bit clients do not expect 64 bits. It'll cause them to read the wrong
-				// amount of data and then crash. Longer term, we may bump this up in size on all platforms, but short term 
-				// we don't really have much of a choice other than sticking in something that appears to not be NULL.
-				if ( dat->m_pValue != 0 && ( ( (int)(intp)dat->m_pValue ) == 0 ) )
-					buffer.PutInt( 31337 ); // Put not 0, but not a valid number. Yuck.
-				else
-					buffer.PutInt( ( (int)(intp)dat->m_pValue ) );
-#else
-				buffer.PutPtr( dat->m_pValue );
-#endif
+				buffer.PutUnsignedInt( (int)dat->m_pValue );
 				break;
 			}
 
@@ -2818,7 +2568,7 @@ bool KeyValues::WriteAsBinary( CUtlBuffer &buffer ) const
 }
 
 // read KeyValues from binary buffer, returns true if parsing was successful
-bool KeyValues::ReadAsBinary( CUtlBuffer &buffer, int nStackDepth )
+bool KeyValues::ReadAsBinary( CUtlBuffer &buffer )
 {
 	if ( buffer.IsText() ) // must be a binary buffer
 		return false;
@@ -2828,16 +2578,11 @@ bool KeyValues::ReadAsBinary( CUtlBuffer &buffer, int nStackDepth )
 
 	RemoveEverything(); // remove current content
 	Init();	// reset
-
-	if ( nStackDepth > 100 )
-	{
-		AssertMsgOnce( false, "KeyValues::ReadAsBinary() stack depth > 100\n" );
-		return false;
-	}
-
+	
+	char		token[KEYVALUES_TOKEN_SIZE];
 	KeyValues	*dat = this;
 	types_t		type = (types_t)buffer.GetUnsignedChar();
-
+	
 	// loop through all our peers
 	while ( true )
 	{
@@ -2846,39 +2591,36 @@ bool KeyValues::ReadAsBinary( CUtlBuffer &buffer, int nStackDepth )
 
 		dat->m_iDataType = type;
 
-		{
-			char token[ KEYVALUES_TOKEN_SIZE ];
-			buffer.GetString( token, KEYVALUES_TOKEN_SIZE - 1 );
-			token[ KEYVALUES_TOKEN_SIZE - 1 ] = 0;
-			dat->SetName( token );
-		}
+		buffer.GetString( token, KEYVALUES_TOKEN_SIZE-1 );
+		token[KEYVALUES_TOKEN_SIZE-1] = 0;
 
+		dat->SetName( token );
+		
 		switch ( type )
 		{
 		case TYPE_NONE:
 			{
 				dat->m_pSub = new KeyValues("");
-				dat->m_pSub->ReadAsBinary( buffer, nStackDepth + 1 );
+				dat->m_pSub->ReadAsBinary( buffer );
 				break;
 			}
 		case TYPE_STRING:
 			{
-				char token[ KEYVALUES_TOKEN_SIZE ];
 				buffer.GetString( token, KEYVALUES_TOKEN_SIZE-1 );
 				token[KEYVALUES_TOKEN_SIZE-1] = 0;
 
-				int len = V_strlen( token );
+				int len = Q_strlen( token );
 				dat->m_sValue = new char[len + 1];
-				V_memcpy( dat->m_sValue, token, len+1 );
-
+				Q_memcpy( dat->m_sValue, token, len+1 );
+								
 				break;
 			}
 		case TYPE_WSTRING:
 			{
 				int nLength = buffer.GetShort();
-
+				
 				dat->m_wsValue = new wchar_t[nLength + 1];
-
+				
 				for( int k = 0; k < nLength; ++ k )
 				{
 					dat->m_wsValue[k] = buffer.GetShort();
@@ -2915,14 +2657,7 @@ bool KeyValues::ReadAsBinary( CUtlBuffer &buffer, int nStackDepth )
 			}
 		case TYPE_PTR:
 			{
-#if defined( PLATFORM_64BITS )
-				// We need to ensure we only read 32 bits out of the stream because 32 bit clients only wrote 
-				// 32 bits of data there. The actual pointer is irrelevant, all that we really care about here
-				// contractually is whether the pointer is zero or not zero.
-				dat->m_pValue = ( void* )( intp )buffer.GetInt();
-#else
-				dat->m_pValue = buffer.GetPtr();
-#endif
+				dat->m_pValue = (void*)buffer.GetUnsignedInt();
 				break;
 			}
 
@@ -2946,243 +2681,9 @@ bool KeyValues::ReadAsBinary( CUtlBuffer &buffer, int nStackDepth )
 	return buffer.IsValid();
 }
 
-// writes KeyValue as binary data to buffer
-// removes empty keys
-bool KeyValues::WriteAsBinaryFiltered( CUtlBuffer &buffer )
-{
-	if ( buffer.IsText() ) // must be a binary buffer
-		return false;
-
-	if ( !buffer.IsValid() ) // must be valid, no overflows etc
-		return false;
-
-	// Write header
-	buffer.PutString( GetName() );
-
-	// loop through all our keys writing them to buffer
-	for ( KeyValues *dat = m_pSub; dat != NULL; dat = dat->m_pPeer )
-	{
-		if ( dat->m_pSub )
-		{
-			buffer.PutUnsignedChar( TYPE_NONE );
-			dat->WriteAsBinaryFiltered( buffer );
-		}
-		else
-		{
-			if ( dat->m_iDataType == TYPE_NONE )
-			{
-				continue; // None with no subs will be filtered
-			}
-
-			// write type and name
-			buffer.PutUnsignedChar( dat->m_iDataType );
-			buffer.PutString( dat->GetName() );
-
-			// write type
-			switch (dat->m_iDataType)
-			{
-			case TYPE_STRING:
-				if (dat->m_sValue && *(dat->m_sValue))
-				{
-					buffer.PutString( dat->m_sValue );
-				}
-				else
-				{
-					buffer.PutString( "" );
-				}
-				break;
-			case TYPE_WSTRING:
-				{
-					int nLength = dat->m_wsValue ? Q_wcslen( dat->m_wsValue ) : 0;
-					buffer.PutShort( nLength );
-					for( int k = 0; k < nLength; ++ k )
-					{
-						buffer.PutShort( ( unsigned short ) dat->m_wsValue[k] );
-					}
-					break;
-				}
-
-			case TYPE_INT:
-				{
-					buffer.PutInt( dat->m_iValue );				
-					break;
-				}
-
-			case TYPE_UINT64:
-				{
-					buffer.PutInt64( *((int64 *)dat->m_sValue) );
-					break;
-				}
-
-			case TYPE_FLOAT:
-				{
-					buffer.PutFloat( dat->m_flValue );
-					break;
-				}
-			case TYPE_COLOR:
-				{
-					buffer.PutUnsignedChar( dat->m_Color[0] );
-					buffer.PutUnsignedChar( dat->m_Color[1] );
-					buffer.PutUnsignedChar( dat->m_Color[2] );
-					buffer.PutUnsignedChar( dat->m_Color[3] );
-					break;
-				}
-			case TYPE_PTR:
-				{
-#if defined( PLATFORM_64BITS )
-					// We only put an int here, because 32-bit clients do not expect 64 bits. It'll cause them to read the wrong
-					// amount of data and then crash. Longer term, we may bump this up in size on all platforms, but short term 
-					// we don't really have much of a choice other than sticking in something that appears to not be NULL.
-					if ( dat->m_pValue != 0 && ( ( (int)(intp)dat->m_pValue ) == 0 ) )
-						buffer.PutInt( 31337 ); // Put not 0, but not a valid number. Yuck.
-					else
-						buffer.PutInt( ( (int)(intp)dat->m_pValue ) );
-#else
-					buffer.PutPtr( dat->m_pValue );
-#endif
-					break;
-				}
-
-			default:
-				break;
-			}
-		}
-	}
-
-	// write tail, marks end of peers
-	buffer.PutUnsignedChar( TYPE_NUMTYPES ); 
-
-	return buffer.IsValid();
-}
-
-// read KeyValues from binary buffer, returns true if parsing was successful
-bool KeyValues::ReadAsBinaryFiltered( CUtlBuffer &buffer, int nStackDepth )
-{
-	if ( buffer.IsText() ) // must be a binary buffer
-		return false;
-
-	if ( !buffer.IsValid() ) // must be valid, no overflows etc
-		return false;
-
-	RemoveEverything(); // remove current content
-	Init();	// reset
-	
-	if ( nStackDepth > 100 )
-	{
-		AssertMsgOnce( false, "KeyValues::ReadAsBinaryFiltered() stack depth > 100\n" );
-		return false;
-	}
-
-	char name[KEYVALUES_TOKEN_SIZE];
-
-	// Read header
-	buffer.GetString( name, KEYVALUES_TOKEN_SIZE-1 );
-	name[KEYVALUES_TOKEN_SIZE-1] = 0;
-	SetName( name );
-
-	// loop through all our peers
-	while ( true )
-	{
-		types_t type = (types_t)buffer.GetUnsignedChar();
-		if ( type == TYPE_NUMTYPES )
-			break;
-
-		if ( type == TYPE_NONE )
-		{
-			KeyValues *newKey = CreateKey("");
-			newKey->ReadAsBinaryFiltered( buffer, nStackDepth + 1 );
-		}
-		else
-		{
-			buffer.GetString( name, KEYVALUES_TOKEN_SIZE-1 );
-			name[KEYVALUES_TOKEN_SIZE-1] = 0;
-
-			switch ( type )
-			{
-			case TYPE_STRING:
-				{
-					char token[KEYVALUES_TOKEN_SIZE];
-					buffer.GetString( token, KEYVALUES_TOKEN_SIZE-1 );
-					token[KEYVALUES_TOKEN_SIZE-1] = 0;
-					SetString( name, token );
-				}
-				break;
-
-			case TYPE_WSTRING:
-				{
-					int nLength = buffer.GetShort();
-					
-					wchar_t *wsValue = new wchar_t[nLength + 1];
-					
-					for( int k = 0; k < nLength; ++ k )
-					{
-						wsValue[k] = buffer.GetShort();
-					}
-					wsValue[ nLength ] = 0;
-					SetWString( name, wsValue );
-					delete[] wsValue;
-				}
-				break;
-
-			case TYPE_INT:
-				{
-					int value = buffer.GetInt();
-					SetInt( name, value );
-				}
-				break;
-
-			case TYPE_UINT64:
-				{
-					uint64 value = buffer.GetInt64();
-					SetUint64( name, value );
-				}
-				break;
-
-			case TYPE_FLOAT:
-				{
-					float value = buffer.GetFloat();
-					SetFloat( name, value );
-				}
-				break;
-
-			case TYPE_COLOR:
-				{
-					unsigned char c0 = buffer.GetUnsignedChar();
-					unsigned char c1 = buffer.GetUnsignedChar();
-					unsigned char c2 = buffer.GetUnsignedChar();
-					unsigned char c3 = buffer.GetUnsignedChar();
-					SetColor( name, Color( c0, c1, c2, c3 ) );
-				}
-				break;
-
-			case TYPE_PTR:
-				{
-#if defined( PLATFORM_64BITS )
-					// We need to ensure we only read 32 bits out of the stream because 32 bit clients only wrote 
-					// 32 bits of data there. The actual pointer is irrelevant, all that we really care about here
-					// contractually is whether the pointer is zero or not zero.
-					void* value = ( void* )( intp )buffer.GetInt();
-#else
-					void* value = buffer.GetPtr();
-#endif
-					SetPtr( name, value );
-				}
-				break;
-
-			default:
-				break;
-			}
-		}
-
-		if ( !buffer.IsValid() ) // error occured
-			return false;
-	}
-
-	return buffer.IsValid();
-}
-
 //-----------------------------------------------------------------------------
-// Purpose: memory allocator
+// Alternate dense binary format that pools all the strings, the xbox supports
+// this during creation of each mod dir's zip processing of kv files.
 //-----------------------------------------------------------------------------
 bool KeyValues::ReadAsBinaryPooledFormat( CUtlBuffer &buffer, IBaseFileSystem *pFileSystem, unsigned int poolKey, GetSymbolProc_t pfnEvaluateSymbolProc )
 {
@@ -3198,11 +2699,11 @@ bool KeyValues::ReadAsBinaryPooledFormat( CUtlBuffer &buffer, IBaseFileSystem *p
 
 	if ( !buffer.IsValid() ) // must be valid, no overflows etc
 		return false;
-
+	
 	char token[KEYVALUES_TOKEN_SIZE];
 	KeyValues *dat = this;
 	types_t type = (types_t)buffer.GetUnsignedChar();
-
+	
 	// loop through all our peers
 	while ( true )
 	{
@@ -3215,7 +2716,7 @@ bool KeyValues::ReadAsBinaryPooledFormat( CUtlBuffer &buffer, IBaseFileSystem *p
 		if ( !((IFileSystem*)pFileSystem)->GetStringFromKVPool( poolKey, stringKey, token, sizeof( token ) ) )
 			return false;
 		dat->SetName( token );
-
+		
 		switch ( type )
 		{
 		case TYPE_NONE:
@@ -3228,7 +2729,7 @@ bool KeyValues::ReadAsBinaryPooledFormat( CUtlBuffer &buffer, IBaseFileSystem *p
 
 		case TYPE_STRING:
 			{
-				stringKey = buffer.GetUnsignedInt();
+				unsigned int stringKey = buffer.GetUnsignedInt();
 				if ( !((IFileSystem*)pFileSystem)->GetStringFromKVPool( poolKey, stringKey, token, sizeof( token ) ) )
 					return false;
 				int len = Q_strlen( token );
@@ -3279,14 +2780,7 @@ bool KeyValues::ReadAsBinaryPooledFormat( CUtlBuffer &buffer, IBaseFileSystem *p
 
 		case TYPE_PTR:
 			{
-#if defined( PLATFORM_64BITS )
-				// We need to ensure we only read 32 bits out of the stream because 32 bit clients only wrote 
-				// 32 bits of data there. The actual pointer is irrelevant, all that we really care about here
-				// contractually is whether the pointer is zero or not zero.
-				dat->m_pValue = ( void* )( intp )buffer.GetInt();
-#else
-				dat->m_pValue = buffer.GetPtr();
-#endif
+				dat->m_pValue = (void*)buffer.GetUnsignedInt();
 				break;
 			}
 
@@ -3338,6 +2832,9 @@ bool KeyValues::ReadAsBinaryPooledFormat( CUtlBuffer &buffer, IBaseFileSystem *p
 
 #include "tier0/memdbgoff.h"
 
+//-----------------------------------------------------------------------------
+// Purpose: memory allocator
+//-----------------------------------------------------------------------------
 void *KeyValues::operator new( size_t iAllocSize )
 {
 	MEM_ALLOC_CREDIT();
@@ -3352,20 +2849,21 @@ void *KeyValues::operator new( size_t iAllocSize, int nBlockUse, const char *pFi
 	return p;
 }
 
+#include "tier0/memdbgon.h"
+
+//-----------------------------------------------------------------------------
+// Purpose: deallocator
+//-----------------------------------------------------------------------------
 void KeyValues::operator delete( void *pMem )
 {
-	KeyValuesSystem()->FreeKeyValuesMemory( (KeyValues *)pMem );
+	KeyValuesSystem()->FreeKeyValuesMemory(pMem);
 }
 
 void KeyValues::operator delete( void *pMem, int nBlockUse, const char *pFileName, int nLine )
 {
-	KeyValuesSystem()->FreeKeyValuesMemory( (KeyValues *)pMem );
+	KeyValuesSystem()->FreeKeyValuesMemory(pMem);
 }
 
-#include "tier0/memdbgon.h"
-
-
-//-----------------------------------------------------------------------------
 void KeyValues::UnpackIntoStructure( KeyValuesUnpackStructure const *pUnpackTable, void *pDest )
 {
 	uint8 *dest = ( uint8 * ) pDest;
@@ -3375,7 +2873,7 @@ void KeyValues::UnpackIntoStructure( KeyValuesUnpackStructure const *pUnpackTabl
 		KeyValues * find_it = FindKey( pUnpackTable->m_pKeyName );
 		switch( pUnpackTable->m_eDataType )
 		{
-		case UNPACK_TYPE_FLOAT:
+			case UNPACK_TYPE_FLOAT:
 			{
 				float default_value = ( pUnpackTable->m_pKeyDefault ) ? atof( pUnpackTable->m_pKeyDefault ) : 0.0;
 				*( ( float * ) dest_field ) = GetFloat( pUnpackTable->m_pKeyName, default_value );
@@ -3383,43 +2881,43 @@ void KeyValues::UnpackIntoStructure( KeyValuesUnpackStructure const *pUnpackTabl
 			}
 			break;
 
-		case UNPACK_TYPE_VECTOR:
+			case UNPACK_TYPE_VECTOR:
 			{
 				Vector *dest_v = ( Vector * ) dest_field;
 				char const *src_string =
 					GetString( pUnpackTable->m_pKeyName, pUnpackTable->m_pKeyDefault );
 				if ( ( ! src_string ) ||
-					( sscanf(src_string,"%f %f %f",
-					& ( dest_v->x ), & ( dest_v->y ), & ( dest_v->z )) != 3 ))
+					 ( sscanf(src_string,"%f %f %f",
+							  & ( dest_v->x ), & ( dest_v->y ), & ( dest_v->z )) != 3 ))
 					dest_v->Init( 0, 0, 0 );
 			}
 			break;
 
-		case UNPACK_TYPE_FOUR_FLOATS:
+			case UNPACK_TYPE_FOUR_FLOATS:
 			{
 				float *dest_f = ( float * ) dest_field;
 				char const *src_string =
 					GetString( pUnpackTable->m_pKeyName, pUnpackTable->m_pKeyDefault );
 				if ( ( ! src_string ) ||
-					( sscanf(src_string,"%f %f %f %f",
-					dest_f, dest_f + 1, dest_f + 2, dest_f + 3 )) != 4 )
+					 ( sscanf(src_string,"%f %f %f %f",
+							  dest_f, dest_f + 1, dest_f + 2, dest_f + 3 )) != 4 )
 					memset( dest_f, 0, 4 * sizeof( float ) );
 			}
 			break;
 
-		case UNPACK_TYPE_TWO_FLOATS:
+			case UNPACK_TYPE_TWO_FLOATS:
 			{
 				float *dest_f = ( float * ) dest_field;
 				char const *src_string =
 					GetString( pUnpackTable->m_pKeyName, pUnpackTable->m_pKeyDefault );
 				if ( ( ! src_string ) ||
-					( sscanf(src_string,"%f %f",
-					dest_f, dest_f + 1 )) != 2 )
+					 ( sscanf(src_string,"%f %f",
+							  dest_f, dest_f + 1 )) != 2 )
 					memset( dest_f, 0, 2 * sizeof( float ) );
 			}
 			break;
 
-		case UNPACK_TYPE_STRING:
+			case UNPACK_TYPE_STRING:
 			{
 				char *dest_s = ( char * ) dest_field;
 				char const *pDefault = "";
@@ -3428,12 +2926,12 @@ void KeyValues::UnpackIntoStructure( KeyValuesUnpackStructure const *pUnpackTabl
 					pDefault = pUnpackTable->m_pKeyDefault;
 				}
 				strncpy( dest_s,
-					GetString( pUnpackTable->m_pKeyName, pDefault ),
-					pUnpackTable->m_nFieldSize );
+						 GetString( pUnpackTable->m_pKeyName, pDefault ),
+						 pUnpackTable->m_nFieldSize );
 			}
 			break;
 
-		case UNPACK_TYPE_INT:
+			case UNPACK_TYPE_INT:
 			{
 				int *dest_i = ( int * ) dest_field;
 				int default_int = 0;
@@ -3443,7 +2941,7 @@ void KeyValues::UnpackIntoStructure( KeyValuesUnpackStructure const *pUnpackTabl
 			}
 			break;
 
-		case UNPACK_TYPE_VECTOR_COLOR:
+			case UNPACK_TYPE_VECTOR_COLOR:
 			{
 				Vector *dest_v = ( Vector * ) dest_field;
 				if ( find_it )
@@ -3457,7 +2955,7 @@ void KeyValues::UnpackIntoStructure( KeyValuesUnpackStructure const *pUnpackTabl
 				{
 					if ( pUnpackTable->m_pKeyDefault )
 						sscanf(pUnpackTable->m_pKeyDefault,"%f %f %f",
-						& ( dest_v->x ), & ( dest_v->y ), & ( dest_v->z ));
+							   & ( dest_v->x ), & ( dest_v->y ), & ( dest_v->z ));
 					else
 						dest_v->Init( 0, 0, 0 );
 				}
@@ -3495,14 +2993,14 @@ bool KeyValues::ProcessResolutionKeys( const char *pResString )
 		pSubKey->ProcessResolutionKeys( pResString );
 
 		// check to see if our substring is present
-		if ( V_stristr( pSubKey->GetName(), pResString ) != NULL )
+		if ( Q_stristr( pSubKey->GetName(), pResString ) != NULL )
 		{
 			char normalKeyName[128];
 			V_strncpy( normalKeyName, pSubKey->GetName(), sizeof( normalKeyName ) );
 
 			// substring must match exactly, otherwise keys like "_lodef" and "_lodef_wide" would clash.
-			char *pString = V_stristr( normalKeyName, pResString );
-			if ( pString && !V_stricmp( pString, pResString ) )
+			char *pString = Q_stristr( normalKeyName, pResString );
+			if ( pString && !Q_stricmp( pString, pResString ) )
 			{
 				*pString = '\0';
 
@@ -3512,7 +3010,7 @@ bool KeyValues::ProcessResolutionKeys( const char *pResString )
 				{		
 					// remove the key
 					RemoveSubKey( pKey );
-					delete pKey;
+					pKey->deleteThis();
 				}
 
 				// rename the marked key
@@ -3564,7 +3062,7 @@ void KeyValues::MergeFrom( KeyValues *kvMerge, MergeKeyValuesOp_t eOp /* = MERGE
 				if ( KeyValues *valStorage = this->FindKey( szName, false ) )
 				{
 					this->RemoveSubKey( valStorage );
-					delete valStorage;
+					valStorage->deleteThis();
 				}
 				this->AddSubKey( val->MakeCopy() );
 			}
@@ -3590,7 +3088,7 @@ void KeyValues::MergeFrom( KeyValues *kvMerge, MergeKeyValuesOp_t eOp /* = MERGE
 				if ( KeyValues *valStorage = this->FindKey( szName, false ) )
 				{
 					this->RemoveSubKey( valStorage );
-					delete valStorage;
+					valStorage->deleteThis();
 				}
 				else
 					continue;
@@ -3617,7 +3115,7 @@ void KeyValues::MergeFrom( KeyValues *kvMerge, MergeKeyValuesOp_t eOp /* = MERGE
 				if ( KeyValues *valStorage = this->FindKey( szName, false ) )
 				{
 					this->RemoveSubKey( valStorage );
-					delete valStorage;
+					valStorage->deleteThis();
 				}
 			}
 		}
@@ -3662,7 +3160,7 @@ KeyValues * KeyValues::FromString( char const *szName, char const *szStringVal, 
 		return NULL;
 
 	char chName[256] = {0};
-	char chValue[1024] = {0};
+	char chValue[256] = {0};
 
 	for ( ; ; )
 	{
@@ -3677,7 +3175,7 @@ KeyValues * KeyValues::FromString( char const *szName, char const *szStringVal, 
 			szStringVal = szVarName + 1;
 			break;
 		}
-		V_strncpy( chName, szVarName, ( int )MIN( sizeof( chName ), szEnd - szVarName + 1 ) );
+		Q_strncpy( chName, szVarName, MIN( sizeof( chName ), szEnd - szVarName + 1 ) );
 		szVarName = chName;
 		szStringVal = szEnd;
 
@@ -3694,7 +3192,7 @@ KeyValues * KeyValues::FromString( char const *szName, char const *szStringVal, 
 			kv->SetString( szVarName, "" );
 			break;
 		}
-		V_strncpy( chValue, szVarValue, ( int )MIN( sizeof( chValue ), szEnd - szVarValue + 1 ) );
+		Q_strncpy( chValue, szVarValue, MIN( sizeof( chValue ), szEnd - szVarValue + 1 ) );
 		szVarValue = chValue;
 		szStringVal = szEnd;
 
@@ -3708,7 +3206,7 @@ KeyValues * KeyValues::FromString( char const *szName, char const *szStringVal, 
 		{
 			kv->SetInt( szVarName, atoi( szInt ) );
 		}
-		else if ( !V_stricmp( szVarValue, "#empty#" ) )
+		else if ( !Q_stricmp( szVarValue, "#empty#" ) )
 		{
 			kv->SetString( szVarName, "" );
 		}
@@ -3738,66 +3236,7 @@ do_sub_key:
 	return kv;
 }
 
-//-----------------------------------------------------------------------------
-// Purpose: comparison function for keyvalues
-//-----------------------------------------------------------------------------
-bool KeyValues::IsEqual( KeyValues *pRHS )
-{
-	if ( !pRHS )
-		return false;
 
-	// check our key
-	if ( m_iDataType != pRHS->m_iDataType )
-		return false;
-
-	switch ( m_iDataType )
-	{
-	case TYPE_STRING:
-		return V_strcmp( GetString(), pRHS->GetString() ) == 0;
-	case TYPE_WSTRING:
-		return V_wcscmp( GetWString(), pRHS->GetWString() ) == 0;
-	case TYPE_FLOAT:
-		return m_flValue == pRHS->m_flValue;
-	case TYPE_UINT64:
-		return GetUint64() == pRHS->GetUint64();
-	case TYPE_NONE:
-		{
-			// walk through the subkeys - does it in order right now
-			KeyValues *pkv = GetFirstSubKey();
-			KeyValues *pkvRHS = pRHS->GetFirstSubKey();
-			bool bRet = false;
-			while ( 1 )
-			{
-				// ended at the same time, good
-				if ( !pkv && !pkvRHS )
-				{
-					bRet = true;
-					break;
-				}
-
-				// uneven number of keys, failure
-				if ( !pkv || !pkvRHS )
-					break;
-
-				// recursively compare
-				if ( !pkv->IsEqual( pkvRHS ) )
-					break;
-
-				pkv = pkv->GetNextKey();
-				pkvRHS = pkvRHS->GetNextKey();
-			}
-
-			return bRet;
-		}		
-	case TYPE_INT:
-	case TYPE_PTR:
-		return m_iValue == pRHS->m_iValue;
-	default:
-		Assert( false );
-	}
-
-	return true;
-}
 
 //
 // KeyValues dumping implementation
@@ -3806,7 +3245,7 @@ bool KeyValues::Dump( IKeyValuesDumpContext *pDump, int nIndentLevel /* = 0 */ )
 {
 	if ( !pDump->KvBeginKey( this, nIndentLevel ) )
 		return false;
-
+	
 	// Dump values
 	for ( KeyValues *val = this ? GetFirstValue() : NULL; val; val = val->GetNextValue() )
 	{
@@ -3872,17 +3311,17 @@ bool IKeyValuesDumpContextAsText::KvWriteValue( KeyValues *val, int nIndentLevel
 		{
 			int n = val->GetInt();
 			char *chBuffer = ( char * ) stackalloc( 128 );
-			V_snprintf( chBuffer, 128, "int( %d = 0x%X )", n, n );
+			Q_snprintf( chBuffer, 128, "int( %d = 0x%X )", n, n );
 			if ( !KvWriteText( chBuffer ) )
 				return false;
 		}
 		break;
-
+	
 	case KeyValues::TYPE_FLOAT:
 		{
 			float fl = val->GetFloat();
 			char *chBuffer = ( char * ) stackalloc( 128 );
-			V_snprintf( chBuffer, 128, "float( %f )", fl );
+			Q_snprintf( chBuffer, 128, "float( %f )", fl );
 			if ( !KvWriteText( chBuffer ) )
 				return false;
 		}
@@ -3892,7 +3331,7 @@ bool IKeyValuesDumpContextAsText::KvWriteValue( KeyValues *val, int nIndentLevel
 		{
 			void *ptr = val->GetPtr();
 			char *chBuffer = ( char * ) stackalloc( 128 );
-			V_snprintf( chBuffer, 128, "ptr( 0x%p )", ptr );
+			Q_snprintf( chBuffer, 128, "ptr( 0x%p )", ptr );
 			if ( !KvWriteText( chBuffer ) )
 				return false;
 		}
@@ -3901,10 +3340,10 @@ bool IKeyValuesDumpContextAsText::KvWriteValue( KeyValues *val, int nIndentLevel
 	case KeyValues::TYPE_WSTRING:
 		{
 			wchar_t const *wsz = val->GetWString();
-			int nLen = V_wcslen( wsz );
+			int nLen = Q_wcslen( wsz );
 			int numBytes = nLen*2 + 64;
 			char *chBuffer = ( char * ) stackalloc( numBytes );
-			V_snprintf( chBuffer, numBytes, "%ls [wstring, len = %d]", wsz, nLen );
+			Q_snprintf( chBuffer, numBytes, "%ls [wstring, len = %d]", wsz, nLen );
 			if ( !KvWriteText( chBuffer ) )
 				return false;
 		}
@@ -3914,7 +3353,7 @@ bool IKeyValuesDumpContextAsText::KvWriteValue( KeyValues *val, int nIndentLevel
 		{
 			uint64 n = val->GetUint64();
 			char *chBuffer = ( char * ) stackalloc( 128 );
-			V_snprintf( chBuffer, 128, "u64( %lld = 0x%llX )", n, n );
+			Q_snprintf( chBuffer, 128, "u64( %lld = 0x%llX )", n, n );
 			if ( !KvWriteText( chBuffer ) )
 				return false;
 		}
@@ -3926,7 +3365,7 @@ bool IKeyValuesDumpContextAsText::KvWriteValue( KeyValues *val, int nIndentLevel
 		{
 			int n = val->GetDataType();
 			char *chBuffer = ( char * ) stackalloc( 128 );
-			V_snprintf( chBuffer, 128, "??kvtype[%d]", n );
+			Q_snprintf( chBuffer, 128, "??kvtype[%d]", n );
 			if ( !KvWriteText( chBuffer ) )
 				return false;
 		}
@@ -3985,22 +3424,4 @@ bool CKeyValuesDumpContextAsDevMsg::KvWriteText( char const *szText )
 }
 
 
-//-----------------------------------------------------------------------------
-// Transitional: entry points referenced by the legacy Alien Swarm static
-// archives (vgui_controls, particles, videocfg), which were compiled against
-// the older KeyValues declaration. Remove once those archives are built from
-// source.
-//-----------------------------------------------------------------------------
-#if defined( _WIN32 ) && !defined( _WIN64 )
-// The getters only changed const-ness, which does not change the calling convention.
-#pragma comment( linker, "/ALTERNATENAME:?GetFirstSubKey@KeyValues@@QAEPAV1@XZ=?GetFirstSubKey@KeyValues@@QBEPAV1@XZ" )
-#pragma comment( linker, "/ALTERNATENAME:?GetNextKey@KeyValues@@QAEPAV1@XZ=?GetNextKey@KeyValues@@QBEPAV1@XZ" )
 
-// The three-argument SaveToFile: a __fastcall function with an unused EDX
-// argument has the __thiscall stack layout and cleanup.
-extern "C" bool __fastcall KeyValues_SaveToFile3( KeyValues *pThis, void *, IBaseFileSystem *filesystem, const char *resourceName, const char *pathID )
-{
-	return pThis->SaveToFile( filesystem, resourceName, pathID );
-}
-#pragma comment( linker, "/ALTERNATENAME:?SaveToFile@KeyValues@@QAE_NPAVIBaseFileSystem@@PBD1@Z=@KeyValues_SaveToFile3@20" )
-#endif

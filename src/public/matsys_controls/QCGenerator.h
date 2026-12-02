@@ -10,11 +10,11 @@
 #pragma once
 #endif
 
-#include "vgui_controls/EditablePanel.h"
-#include "vgui_controls/Frame.h"
-#include "vgui_controls/Button.h"
+#include "vgui_controls/editablepanel.h"
+#include "vgui_controls/frame.h"
+#include "vgui_controls/button.h"
 #include "tier1/utlstring.h"
-#include "vgui_controls/TextEntry.h"
+#include "vgui_controls/textentry.h"
 
 class CQCGenerator;
 

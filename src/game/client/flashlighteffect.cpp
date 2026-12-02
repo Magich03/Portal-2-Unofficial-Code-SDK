@@ -12,14 +12,14 @@
 #include "view.h"
 #include "engine/ivdebugoverlay.h"
 #include "tier0/vprof.h"
-#include "tier1/KeyValues.h"
+#include "tier1/keyvalues.h"
 #include "toolframework_client.h"
 
 #ifdef HL2_CLIENT_DLL
 #include "c_basehlplayer.h"
 #endif // HL2_CLIENT_DLL
 
-#if defined( _X360 )
+#if defined( _GAMECONSOLE )
 extern ConVar r_flashlightdepthres;
 #else
 extern ConVar r_flashlightdepthres;
@@ -90,7 +90,7 @@ CFlashlightEffect::CFlashlightEffect(int nEntIndex, const char *pszTextureName, 
 	m_bIsOn = false;
 
 	UpdateFlashlightTexture( pszTextureName );
-	m_MuzzleFlashTexture.Init( "effects/muzzleflash_light", TEXTURE_GROUP_OTHER, true );
+	m_MuzzleFlashTexture.Init( "effects/muzzleflash_light", TEXTURE_GROUP_OTHER, true, TEXTUREFLAGS_SRGB );
 }
 
 
@@ -570,9 +570,11 @@ bool CFlashlightEffect::ComputeLightPosAndOrientation( const Vector &vecPos, con
 	C_BasePlayer *pPlayer = UTIL_PlayerByIndex( m_nEntIndex );
 	if ( !pPlayer )
 	{
-
+#ifdef TERROR
+		pPlayer = C_TerrorPlayer::GetLocalOrInEyeTerrorPlayer();
+#else
 		pPlayer = C_BasePlayer::GetLocalPlayer();
-
+#endif
 		if ( !pPlayer )
 		{
 			Assert( false );

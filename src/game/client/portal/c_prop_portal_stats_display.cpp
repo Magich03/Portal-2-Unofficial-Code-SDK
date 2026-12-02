@@ -9,7 +9,7 @@
 #include "c_prop_portal_stats_display.h"
 #include "c_te_legacytempents.h"
 #include "tempent.h"
-#include "engine/IEngineSound.h"
+#include "engine/ienginesound.h"
 #include "dlight.h"
 #include "iefx.h"
 #include "soundemittersystem/isoundemittersystembase.h"

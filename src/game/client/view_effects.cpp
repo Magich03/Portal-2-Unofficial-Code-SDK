@@ -15,7 +15,6 @@
 #include "con_nprint.h"
 #include "saverestoretypes.h"
 #include "c_rumble.h"
-#include "prediction.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -232,9 +231,6 @@ void __MsgFunc_Shake( bf_read &msg )
 //-----------------------------------------------------------------------------
 void __MsgFunc_ShakeDir( bf_read &msg )
 {
-	if ( prediction && prediction->InPrediction() && !prediction->IsFirstTimePredicted() )
-		return;
-
 	ScreenShake_t shake;
 
 	shake.command	= (ShakeCommand_t)msg.ReadByte();
@@ -321,7 +317,6 @@ void CViewEffects::LevelInit( void )
 
 
 static ConVar shake_show( "shake_show", "0", 0, "Displays a list of the active screen shakes." );
-static ConCommand shake_stop("shake_stop", CC_Shake_Stop, "Stops all active screen shakes.\n", FCVAR_CHEAT );
 
 //-----------------------------------------------------------------------------
 // Purpose: Stops all active screen shakes.
@@ -330,6 +325,7 @@ void CC_Shake_Stop()
 {
 	GetCViewEffects().ClearAllShakes();
 }
+static ConCommand shake_stop("shake_stop", CC_Shake_Stop, "Stops all active screen shakes.\n", FCVAR_CHEAT );
 
 
 //-----------------------------------------------------------------------------
@@ -694,9 +690,6 @@ screenshake_t *CViewEffects::FindLongestShake()
 //-----------------------------------------------------------------------------
 void CViewEffects::Shake( const ScreenShake_t &data )
 {
-	if ( prediction && prediction->InPrediction() && !prediction->IsFirstTimePredicted() )
-		return;
-
 	if ( ( data.command == SHAKE_START || data.command == SHAKE_START_RUMBLEONLY ) && ( m_ShakeList.Count() < MAX_SHAKES ) )
 	{
 		screenshake_t * RESTRICT pNewShake = new screenshake_t; // ugh, should just make these a static array
@@ -706,17 +699,11 @@ void CViewEffects::Shake( const ScreenShake_t &data )
 		pNewShake->duration = data.duration;
 		pNewShake->nextShake = 0;
 		pNewShake->endtime = gpGlobals->curtime + data.duration;
-
-		if ( prediction && prediction->InPrediction() )
-		{
-			pNewShake->endtime = prediction->GetSavedTime() + data.duration;
-		}
-
 		pNewShake->command = data.command;
 		pNewShake->direction = data.direction;
 		pNewShake->nShakeType = data.direction.IsZeroFast() ? screenshake_t::kSHAKE_BASIC : screenshake_t::kSHAKE_DIRECTIONAL;
 
-		m_ShakeList.AddToTail( pNewShake );
+		m_ShakeList.AddToTail( (screenshake_t *) pNewShake );
 	}
 	else if ( data.command == SHAKE_STOP)
 	{

@@ -13,11 +13,11 @@
 #pragma once
 #endif
 
-#include "IGameSystem.h"
-#include "IClientEntityInternal.h"
+#include "igamesystem.h"
+#include "icliententityinternal.h"
 #include "engine/ishadowmgr.h"
-#include "IVRenderView.h"
-#include "toolframework/IToolEntity.h"
+#include "ivrenderview.h"
+#include "toolframework/itoolentity.h"
 
 //-----------------------------------------------------------------------------
 // Forward decls
@@ -77,6 +77,11 @@ public:
 
 	// Frees shadow depth textures for use in subsequent view/frame
 	virtual void UnlockAllShadowDepthTextures() = 0;
+
+	// Lock down the usage of a shadow depth texture (pair w/ 'unlock' for use on subsequent views / frames)
+	// NOTE: does not touch shadow manager state or render state (just exposes the texture, for caller to use directly w/ ShaderAPI)
+	virtual bool LockShadowDepthTextureEx( FlashlightState_t &flashlightState, CTextureReference *shadowDepthTexture, CTextureReference *dummyColorBuffer ) = 0;
+	virtual void UnlockShadowDepthTextureEx( const CTextureReference &shadowDepthTexture ) = 0;
 	
 	// Renders the shadow texture to screen...
 	virtual void RenderShadowTexture( int w, int h ) = 0;
@@ -123,6 +128,10 @@ public:
 	virtual void GetFrustumExtents( ClientShadowHandle_t handle, Vector &vecMin, Vector &vecMax ) = 0;
 
 	virtual void ShutdownRenderTargets( void ) =0;
+
+	// Compute the projection matrix for the given flashlight state
+	// (depends on: origin, quatOrientation, x/y-FOV and optionally m_bOrtho, ortho-bounds)
+	virtual void ComputeFlashlightMatrix( const FlashlightState_t &flashlightState, VMatrix *pWorldToShadow ) = 0;
 };
 
 

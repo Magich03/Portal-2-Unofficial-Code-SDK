@@ -62,7 +62,7 @@ public:
 
 public:
 	void			ClientThink(void);
-	void			AddEntity( void );
+	bool			Simulate( void );
 	void			OnDataChanged(DataUpdateType_t updateType);
 	bool			ShouldDraw();
 	bool			m_bSprayOn;
@@ -173,6 +173,7 @@ C_PlasmaBeamNode::C_PlasmaBeamNode(void)
 {
 	m_bSprayOn			= false;
 	m_pFirePlasmaSpray = CPlasmaSpray::Create( "C_PlasmaBeamNode" );
+	AddToEntityList(ENTITY_LIST_SIMULATE);
 }
 
 //------------------------------------------------------------------------------
@@ -187,9 +188,10 @@ C_PlasmaBeamNode::~C_PlasmaBeamNode(void)
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
-void C_PlasmaBeamNode::AddEntity( void )
+bool C_PlasmaBeamNode::Simulate( void )
 {
 	m_pFirePlasmaSpray->SetSortOrigin( GetAbsOrigin() );
+	return true;
 }
 
 //------------------------------------------------------------------------------

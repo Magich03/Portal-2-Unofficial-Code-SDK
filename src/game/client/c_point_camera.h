@@ -37,8 +37,6 @@ public:
 	float			GetFogMaxDensity();
 	float			GetFogEnd();
 	bool			UseScreenAspectRatio() const { return m_bUseScreenAspectRatio; }
-	bool			IsSkyEnabled() const { return !m_bNoSky; }
-	float			GetBrightness() const { return m_fBrightness; }
 
 	virtual void	GetToolRecordingState( KeyValues *msg );
 
@@ -52,8 +50,6 @@ protected:
 	float m_flFogMaxDensity;
 	bool m_bActive;
 	bool m_bUseScreenAspectRatio;
-	bool m_bNoSky;
-	float m_fBrightness;
 
 public:
 	C_PointCamera	*m_pNext;

@@ -20,7 +20,7 @@
 #include "world.h"
 #include "hierarchy.h"
 #include "physics_saverestore.h"
-#include "PhysicsCloneArea.h"
+#include "physicsclonearea.h"
 #include "portal_gamestats.h"
 #include "portal_base2d_shared.h"
 #include "weapon_portalgun.h"
@@ -33,11 +33,9 @@
 #include "tier1/callqueue.h"
 #include "vphysics/player_controller.h"
 #include "saverestore_utlvector.h"
+#include "baseprojector.h"
 #include "prop_weightedcube.h"
-
-// FIXME:
-//#include "baseprojector.h"
-//#include "tier0/stackstats.h"
+#include "tier0/stackstats.h"
 
 #include "portal2/portal_grabcontroller_shared.h"
 
@@ -1731,7 +1729,7 @@ void CPortal_Base2D::Resize( float fHalfWidth, float fHalfHeight )
 		pLinked->UpdatePortalLinkage();
 	
 	UpdatePortalLinkage();
-	
+
 	CBaseProjector::TestAllForProjectionChanges();
 }
 
@@ -1769,7 +1767,6 @@ void CPortal_Base2D::UpdateCorners()
 void CPortal_Base2D::OnPortalDeactivated( void )
 {
 	BroadcastPortalEvent( PORTALEVENT_FIZZLE );
-	
 	CBaseProjector::TestAllForProjectionChanges();
 }
 

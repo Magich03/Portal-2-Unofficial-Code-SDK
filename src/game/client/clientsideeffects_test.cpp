@@ -1,4 +1,4 @@
-//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
+//========= Copyright ï¿½ 1996-2005, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: 
 //
@@ -6,7 +6,7 @@
 // $NoKeywords: $
 //=============================================================================//
 #include "cbase.h"
-#include "engine/IEngineSound.h"
+#include "engine/ienginesound.h"
 #include "view.h"
 
 #include "fx_line.h"
@@ -14,9 +14,9 @@
 #include "fx_quad.h"
 #include "clientsideeffects.h"
 
-#include "SoundEmitterSystem/isoundemittersystembase.h"
+#include "soundemittersystem/isoundemittersystembase.h"
 #include "tier0/vprof.h"
-#include "CollisionUtils.h"
+#include "collisionutils.h"
 #include "precache_register.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -281,7 +281,7 @@ void FX_TracerSound( const Vector &start, const Vector &end, int iTracerType )
 
 		CLocalPlayerFilter filter;
 		enginesound->EmitSound(	filter, SOUND_FROM_WORLD, CHAN_STATIC, pszSoundName, SOUNDEMITTER_INVALID_HASH, params.soundname, 
-			params.volume, SNDLVL_TO_ATTN(params.soundlevel), params.m_nRandomSeed, 0, params.pitch, &start, &shotDir, NULL);
+			params.volume, SNDLVL_TO_ATTN(params.soundlevel), params.m_nRandomSeed, 0, params.pitch, &start, &shotDir, NULL );
 	}
 
 	// FIXME: This has a bad behavior when both bullet + strider shots are whizzing by at the same time
@@ -305,12 +305,19 @@ void FX_Tracer( Vector& start, Vector& end, int velocity, bool makeWhiz )
 	float flMinWidth;
 	float flMaxWidth;
 
-		
+#if defined( CSTRIKE2_DLL )
+	// we want short tracers for CS2 - mtw
+	// NOTE: should this all be done with the new particle system now?
+	minDist = 128;
+	// testing fatter tracers for CS2 - mtw
+	flMinWidth = 3.75;
+	flMaxWidth = 5.0;
+#else			
 	// Don't make short tracers.
 	minDist = 256;
 	flMinWidth = 0.75;
 	flMaxWidth = 0.9;
-
+#endif
 
 	if ( dist >= minDist )
 	{

@@ -110,7 +110,17 @@ enum Hint_e
 
 	// CS port hints
 	HINT_CSTRIKE_HOSTAGE_ESCAPE = 1100,
-		
+
+	// Ep3 hints
+#ifdef HL2_EP3
+	HINT_EP3_BLOB_SHAKE_POSITION = 1200,
+	HINT_EP3_BLOB_FIRE_COVER_POSITION = 1201,
+	HINT_EP3_BLOB_BRAIN_COVER_POSITION = 1202,
+	HINT_EP3_BLOB_BRAIN_REGENERATE_POSITION = 1203,
+	HINT_EP3_BLOB_SPIT_POSITION = 1204,
+	HINT_EP3_BLOB_SPAWN_REGENERATOR_POSITION = 1205,
+#endif
+
 #ifdef PORTAL2
 	// Aperture hints
 	HINT_PORTAL2_NEST = 1200,  // FIXME: Stomping on EP3
@@ -220,6 +230,7 @@ public:
 	CAIHintVector &operator=( const CAIHintVector &src )
 	{
 		CopyArray( src.Base(), src.Count() );
+		return *this;
 	}
 };
 

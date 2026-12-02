@@ -1,4 +1,4 @@
-//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
+//========= Copyright ï¿½ 1996-2005, Valve Corporation, All rights reserved. ============//
 //
 // Purpose:
 //
@@ -16,8 +16,6 @@
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
-
-CGenericClassmap< CAI_BehaviorBase >	CAI_BehaviorBase::m_BehaviorClasses;
 
 bool g_bBehaviorHost_PreventBaseClassGatherConditions;
 
@@ -49,6 +47,29 @@ END_DATADESC()
 CAI_ClassScheduleIdSpace *CAI_BehaviorBase::GetClassScheduleIdSpace()
 {
 	return GetOuter()->GetClassScheduleIdSpace();
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Expose classmap of CAI_BehaviorBase that gets statically initialized
+//			in time for use regardless of compiler whimsy.  This also exposes
+//			g_pBehaviorClasses, which allows us to inspect the classmap
+//			in a debug session
+//-----------------------------------------------------------------------------
+static CGenericClassmap< CAI_BehaviorBase > *g_pBehaviorClasses = NULL;
+CGenericClassmap< CAI_BehaviorBase > *CAI_BehaviorBase::GetBehaviorClasses()
+{
+	if( !g_pBehaviorClasses )
+	{
+		g_pBehaviorClasses = GetBehaviorClassesInternal();
+	}
+
+	return g_pBehaviorClasses;
+}
+
+CGenericClassmap< CAI_BehaviorBase > *CAI_BehaviorBase::GetBehaviorClassesInternal()
+{
+	static CGenericClassmap< CAI_BehaviorBase >	s_BehaviorClasses;
+	return &s_BehaviorClasses;
 }
 
 //-----------------------------------------------------------------------------
@@ -693,7 +714,7 @@ const Task_t *CAI_BehaviorBase::GetCurTask( int channel )
 	if ( !m_ScheduleChannels.IsValidIndex( channel ) )
 	{
 		AssertMsg( 0, "Bad schedule channel" );
-		return false;
+		return NULL;
 	}
 
 	AIChannelScheduleState_t *pScheduleState = &m_ScheduleChannels[channel];

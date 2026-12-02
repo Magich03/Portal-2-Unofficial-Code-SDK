@@ -4,10 +4,10 @@
 //
 //=====================================================================================//
 
-#include "UIGameData.h"
-#include "UIAvatarImage.h"
-#include "EngineInterface.h"
-#include "vgui/ISurface.h"
+#include "uigamedata.h"
+#include "uiavatarimage.h"
+#include "engineinterface.h"
+#include "vgui/isurface.h"
 
 #ifndef NO_STEAM
 #include "steam/steam_api.h"
@@ -54,26 +54,22 @@ bool CGameUiAvatarImage::SetAvatarXUID( XUID xuid, AvatarSize_t nSize /*= MEDIUM
 {
 	ClearAvatarXUID();
 
-#if !defined( NO_STEAM )
+#ifndef NO_STEAM
 	if ( steamapicontext->SteamFriends() && steamapicontext->SteamUtils() )
 	{
 		m_nAvatarSize = nSize;
 		int iAvatar;
 		if ( nSize == SMALL )
 		{
-			iAvatar = steamapicontext->SteamFriends()->GetFriendAvatar( xuid, k_EAvatarSize32x32 );
-			//iAvatar = steamapicontext->SteamFriends()->GetSmallFriendAvatar( xuid );
+			iAvatar = steamapicontext->SteamFriends()->GetSmallFriendAvatar( xuid );
 		}
 		else if ( nSize == MEDIUM )
 		{
-			iAvatar = steamapicontext->SteamFriends()->GetFriendAvatar( xuid, k_EAvatarSize64x64 );
-			//iAvatar = steamapicontext->SteamFriends()->GetMediumFriendAvatar( xuid );
+			iAvatar = steamapicontext->SteamFriends()->GetMediumFriendAvatar( xuid );
 		}
 		else // nSize == LARGE
 		{
-			// The large size is not available
-			iAvatar = steamapicontext->SteamFriends()->GetFriendAvatar( xuid, k_EAvatarSize64x64 );
-			//iAvatar = steamapicontext->SteamFriends()->GetLargeFriendAvatar( xuid );
+			iAvatar = steamapicontext->SteamFriends()->GetLargeFriendAvatar( xuid );
 		}
 
 		/*

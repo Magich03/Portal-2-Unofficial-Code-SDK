@@ -27,9 +27,6 @@ float SparseConvolutionNoise( Vector const &pnt );
 // function should map the domain 0..1 to 0..1.
 float SparseConvolutionNoise(Vector const &pnt, float (*pNoiseShapeFunction)(float) );
 
-// Sparse noise with a 256-cell period on each coordinate axis.
-float TileableSparseConvolutionNoise(const Vector &point, float (*shape)(float));
-
 // returns a 1/f noise. more octaves take longer
 float FractalNoise( Vector const &pnt, int n_octaves );
 

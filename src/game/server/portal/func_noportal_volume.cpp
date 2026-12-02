@@ -10,8 +10,6 @@
 #include "cbase.h"
 #include "func_noportal_volume.h"
 #include "prop_portal_shared.h"
-#include "portal_shareddefs.h"
-#include "portal_util_shared.h"
 #include "collisionutils.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -47,6 +45,10 @@ BEGIN_DATADESC( CFuncNoPortalVolume )
 	DEFINE_FUNCTION( IsActive ),
 
 END_DATADESC()
+
+IMPLEMENT_SERVERCLASS_ST( CFuncNoPortalVolume, DT_FuncNoPortalVolume )
+	SendPropBool( SENDINFO(m_bActive) ),
+END_SEND_TABLE()
 
 
 CFuncNoPortalVolume::CFuncNoPortalVolume()

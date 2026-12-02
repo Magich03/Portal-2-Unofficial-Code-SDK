@@ -1,7 +1,0 @@
-cmake_minimum_required(VERSION 3.25)
-project(Portal2InterfacesConsumer LANGUAGES CXX)
-find_package(Portal2Interfaces CONFIG REQUIRED)
-add_executable(interfaces_consumer ../interfaces_test.cpp)
-target_link_libraries(interfaces_consumer PRIVATE Portal2SDK::interfaces)
-enable_testing()
-add_test(NAME installed_interfaces_lifecycle COMMAND interfaces_consumer)

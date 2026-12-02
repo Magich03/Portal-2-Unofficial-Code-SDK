@@ -147,8 +147,9 @@ public:
 	virtual void ApplySchemeSettings( vgui::IScheme *pScheme );
 	virtual void DoClick();
 
-	void SetColor( const Color& clr );
-	void SetColor( int r, int g, int b, int a );
+	void	SetColor( const Color& clr );
+	void	SetColor( int r, int g, int b, int a );
+	Color	GetColor( void ) { return m_CurrentColor; }
 
 private:
 	MESSAGE_FUNC_PARAMS( OnPicked, "ColorPickerPicked", data );

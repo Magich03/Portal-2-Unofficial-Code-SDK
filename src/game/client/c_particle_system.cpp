@@ -1,8 +1,8 @@
-//====== Copyright © 1996-2005, Valve Corporation, All rights reserved. =======
+//====== Copyright (c) Valve Corporation, All rights reserved. =======
 //
 // Purpose: 
 //
-//=============================================================================
+//====================================================================
 
 #include "cbase.h"
 #include "particles/particles.h"
@@ -31,7 +31,7 @@ public:
 	virtual void ClientThink( void );
 
 protected:
-	C_ParticleSystem::~C_ParticleSystem( void );
+	~C_ParticleSystem( void );
 
 	int			m_iEffectIndex;
 	int			m_nStopType;
@@ -63,10 +63,13 @@ protected:
 	unsigned char m_iControlPointParents[kMAXCONTROLPOINTS];
 };
 
+extern void RecvProxy_EffectFlags( const CRecvProxyData *pData, void *pStruct, void *pOut );
+
 IMPLEMENT_CLIENTCLASS(C_ParticleSystem, DT_ParticleSystem, CParticleSystem);
 
 BEGIN_RECV_TABLE_NOBASE( C_ParticleSystem, DT_ParticleSystem )
 	RecvPropVector( RECVINFO_NAME( m_vecNetworkOrigin, m_vecOrigin ) ),
+	RecvPropInt(RECVINFO(m_fEffects), 0, RecvProxy_EffectFlags ),
 	RecvPropEHandle( RECVINFO(m_hOwnerEntity) ),
 	RecvPropInt( RECVINFO_NAME(m_hNetworkMoveParent, moveparent), 0, RecvProxy_IntToMoveParent ),
 	RecvPropInt( RECVINFO( m_iParentAttachment ) ),
@@ -290,7 +293,7 @@ void StartParticleEffect( const CEffectData &data, int nSplitScreenPlayerSlot /*
 			C_BaseEntity *pEnt = C_BaseEntity::Instance( data.m_hEntity );
 			// commented out assert. dormant entities have their particle system spawns stopped.
 			//Assert( pEnt && !pEnt->IsDormant() );
-			if ( pEnt && !pEnt->IsDormant() )
+			if ( pEnt && ( !pEnt->IsDormant() || ( data.m_fFlags & PARTICLE_DISPATCH_ALLOW_DORMANT ) ) )
 			{
 				if ( data.m_fFlags & PARTICLE_DISPATCH_RESET_PARTICLES )
 				{
@@ -301,28 +304,15 @@ void StartParticleEffect( const CEffectData &data, int nSplitScreenPlayerSlot /*
 
 				if ( pEffect.IsValid() && pEffect->IsValid() )
 				{
-					if ( (ParticleAttachment_t)data.m_nDamageType == PATTACH_CUSTOMORIGIN || (ParticleAttachment_t)data.m_nDamageType == PATTACH_CUSTOMORIGIN_FOLLOW )
+					if ( (ParticleAttachment_t)data.m_nDamageType == PATTACH_CUSTOMORIGIN )
 					{
 						pEffect->SetDrawOnlyForSplitScreenUser( nSplitScreenPlayerSlot );
 						pEffect->SetSortOrigin( data.m_vOrigin );
-						if ( (ParticleAttachment_t)data.m_nDamageType == PATTACH_CUSTOMORIGIN_FOLLOW )
-						{
-							Vector vecCtrl1 = (data.m_vStart - pEnt->GetAbsOrigin() );
-							pEffect->SetControlPoint( 1, vecCtrl1 );
-							pEffect->SetControlPointEntity( 1, pEnt );
-							Vector vecCtrl0 = (data.m_vOrigin - pEnt->GetAbsOrigin() );
-							matrix3x4_t mat;
-							AngleMatrix( data.m_vAngles, mat );
-							pEnt->ParticleProp()->AddControlPoint( pEffect, 0, pEnt, PATTACH_CUSTOMORIGIN_FOLLOW, NULL, vecCtrl0, &mat );
-						}
-						else
-						{
-							pEffect->SetControlPoint( 0, data.m_vOrigin );
-							pEffect->SetControlPoint( 1, data.m_vStart );
-							Vector vecForward, vecRight, vecUp;
-							AngleVectors( data.m_vAngles, &vecForward, &vecRight, &vecUp );
-							pEffect->SetControlPointOrientation( 0, vecForward, vecRight, vecUp );
-						}
+						pEffect->SetControlPoint( 0, data.m_vOrigin );
+						pEffect->SetControlPoint( 1, data.m_vStart );
+						Vector vecForward, vecRight, vecUp;
+						AngleVectors( data.m_vAngles, &vecForward, &vecRight, &vecUp );
+						pEffect->SetControlPointOrientation( 0, vecForward, vecRight, vecUp );
 					}
 					else if ( data.m_nOtherEntIndex > 0 )
 					{

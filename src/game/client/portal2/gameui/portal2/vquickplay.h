@@ -7,12 +7,9 @@
 #ifndef __VQUICKPLAY_H__
 #define __VQUICKPLAY_H__
 
-// NOTE: This won't work unless some additional workshop related code is RE'd
-#ifdef PORTAL2_PUZZLEMAKER
-
 #include "basemodui.h"
-#include "vgui_controls/ImagePanel.h"
-#include "VGenericPanelList.h"
+#include "vgui_controls/imagepanel.h"
+#include "vgenericpanellist.h"
 
 #define NUM_QUICKPLAY_ENUMERATION_TYPES	7
 
@@ -151,7 +148,5 @@ namespace BaseModUI {
 	};
 
 };
-
-#endif // 0
 
 #endif // __VQUICKPLAY_H__

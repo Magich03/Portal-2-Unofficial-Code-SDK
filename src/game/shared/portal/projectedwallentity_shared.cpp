@@ -3,7 +3,7 @@
 //===========================================================================//
 #include "cbase.h"
 
-#include "paint/paint_power_user.h"
+#include "paint_power_user.h"
 
 #ifdef CLIENT_DLL
 #include "c_projectedwallentity.h"
@@ -21,7 +21,6 @@ extern void WallPainted( int colorIndex, int nSegment, CBaseEntity *pWall );
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
-#ifndef NO_PROJECTED_WALL
 
 #if defined( GAME_DLL )
 ConVar wall_debug_time("wall_debug_time", "5.f");
@@ -35,7 +34,7 @@ void CProjectedWallEntity::Touch( CBaseEntity* pOther )
 {
 	//Check if the touched entity is a paint power user
 	IPaintPowerUser* pPowerUser = dynamic_cast< IPaintPowerUser* >( pOther );
-	if( HASPAINTMAP && pPowerUser )
+	if( engine->HasPaintmap() && pPowerUser )
 	{
 		//Get the up vector of the wall
 		Vector vecWallUp;
@@ -44,6 +43,7 @@ void CProjectedWallEntity::Touch( CBaseEntity* pOther )
 #else
 		AngleVectors( GetNetworkAngles(), NULL, NULL, &vecWallUp );
 #endif
+
 		const trace_t& trace = BaseClass::GetTouchTrace();
 		float flDot = DotProduct( vecWallUp, trace.plane.normal );
 
@@ -384,13 +384,6 @@ CEG_NOINLINE void CProjectedWallEntity::DisplaceObstructingEntity( CBaseEntity *
 	// add epsilon
 	flBumpAmount += 0.1f;
 	flInvBumpAmount += 0.1f;
-	// The native wall collide is 0.5 units thick on each side of the wall plane
-	// (vphysics needs some thickness; retail's is 1/64), and the amounts above
-	// only clear the plane itself. Clear the collide too, or the stuck check
-	// below rejects the move and the player stays inside the bridge.
-	const float flNativeCollideHalfHeight = 0.5f;
-	flBumpAmount += flNativeCollideHalfHeight;
-	flInvBumpAmount += flNativeCollideHalfHeight;
 
 	vNewPos += flBumpAmount * vBumpAxis;
 
@@ -563,7 +556,7 @@ void CProjectedWallEntity::GetExtents( Vector &outMins, Vector &outMaxs, float f
 
 	AngleVectors( qAngles, &vecForward, &vecRight, &vecUp );
 
-#if defined( GAME_DLL ) && !defined( _PS3 ) && 0 // FIXME
+#if defined( GAME_DLL ) && !defined( _PS3 )
 	// we're assuming it's oblong, and that height is the larger
 	COMPILE_TIME_ASSERT( WALL_PROJECTOR_THICKNESS > WALL_PROJECTOR_HEIGHT );
 #endif
@@ -582,5 +575,3 @@ void CProjectedWallEntity::GetExtents( Vector &outMins, Vector &outMaxs, float f
 	outMins = vWallSweptBoxMins;
 	outMaxs = vWallSweptBoxMaxs;
 }
-
-#endif // NO_PROJECTED_WALL

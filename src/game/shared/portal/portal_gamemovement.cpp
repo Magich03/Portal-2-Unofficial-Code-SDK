@@ -13,8 +13,9 @@
 #include "portal_base2d_shared.h"
 #include "rumble_shared.h"
 #include "portal_mp_gamerules.h"
+#include "tier0/stacktools.h"
 #include "portal_util_shared.h"
-#include "trigger_tractorbeam_shared.h"
+#include "iclient.h"
 
 #if defined( CLIENT_DLL )
 	#include "c_portal_player.h"
@@ -22,18 +23,17 @@
 	#include "prediction.h"
 	#include "c_weapon_portalgun.h"
 	#include "c_projectedwallentity.h"
-	#include "c_basetoggle.h"
-#define CRecipientFilter C_RecipientFilter
+	#define CRecipientFilter C_RecipientFilter
 #else
 	#include "portal_player.h"
 	#include "env_player_surface_trigger.h"
 	#include "portal_gamestats.h"
 	#include "physicsshadowclone.h"
 	#include "recipientfilter.h"
-	#include "SoundEmitterSystem/isoundemittersystembase.h"
+	#include "soundemittersystem/isoundemittersystembase.h"
 	#include "weapon_portalgun.h"
 	#include "projectedwallentity.h"
-	#include "paint/paint_power_info.h"
+	#include "paint_power_info.h"
 	#include "particle_parse.h"
 #endif
 
@@ -63,7 +63,7 @@ ConVar coop_sink_speed_decay("coop_sink_speed_decay","0.02f", FCVAR_REPLICATED |
 
 ConVar coop_impact_velocity_threshold("coop_impact_velocity_threshold", "250.0", FCVAR_REPLICATED | FCVAR_CHEAT );
 
-#define sv_can_carry_both_guns			0	//extern ConVar sv_can_carry_both_guns;
+#include "portal_cut_content.h"
 
 ConVar sv_portal_new_player_trace( "sv_portal_new_player_trace", "1", FCVAR_REPLICATED | FCVAR_CHEAT );
 
@@ -1717,8 +1717,6 @@ void TracePortalPlayerAABB( CPortal_Player *pPortalPlayer, CPortal_Base2D *pPort
 			UTIL_ClearTrace( PortalTrace );
 			UTIL_Portal_TraceRay( pPortal, ray_local, fMask, &traceFilter, &PortalTrace, true );
 			TRACE_DEBUG_ONLY( traceDebugEntry.portalTrace1 = PortalTrace );
-#if !defined(CLIENT_DLL)
-#endif
 
 			//Assert( RealTrace.startsolid || !PortalTrace.startsolid || (RealTrace.plane.dist == PortalTrace.plane.dist) );
 
@@ -3438,7 +3436,7 @@ void CPortalGameMovement::Friction()
 
 		// Bleed off some speed, but if we have less than the bleed
 		//  threshold, bleed the threshold amount.
-#if 0 // No cross platform support
+
 		if ( IsCrossPlayPlatformAConsole( player->GetCrossPlayPlatform() ) )
 		{
 			if( player->m_Local.m_bDucked )
@@ -3455,7 +3453,6 @@ void CPortalGameMovement::Friction()
 			}
 		}
 		else
-#endif
 		{
 			control = (speed < sv_stopspeed.GetFloat()) ? sv_stopspeed.GetFloat() : speed;
 		}
@@ -3722,7 +3719,6 @@ void CPortalGameMovement::WalkMove()
 	bool shouldShovePlayer = false;
 	float wishVelShoveDampenFactor = 0;
 	Vector shoveVector = vec3_origin;
-#ifndef NO_PROJECTED_WALL
 	CProjectedWallEntity *pProjectedWall = dynamic_cast< CProjectedWallEntity* >( pOldGround );
 	if ( pProjectedWall )
 	{
@@ -3734,7 +3730,7 @@ void CPortalGameMovement::WalkMove()
 			shouldShovePlayer = true;
 		}
 	}
-#endif
+
 	// Don't let players stand on top of each other
 	if( pOldGround && pOldGround->IsPlayer() )
 	{
@@ -3784,10 +3780,6 @@ void CPortalGameMovement::WalkMove()
 
 	spd = VectorLength( mv->m_vecVelocity );
 
-	if ( spd < 1.0f && ( fmove != 0.0f || smove != 0.0f ) )
-	{
-	}
-
 	if ( spd < 1.0f )
 	{
 		mv->m_vecVelocity.Init();
@@ -3796,15 +3788,11 @@ void CPortalGameMovement::WalkMove()
 		return;
 	}
 
-	// first try just moving to the destination
+	// first try just moving to the destination	
 	dest = mv->GetAbsOrigin() + ( mv->m_vecVelocity * gpGlobals->frametime );
 
 	// first try moving directly to the next spot
 	TracePlayerBBox( mv->GetAbsOrigin(), dest, PlayerSolidMask(), COLLISION_GROUP_PLAYER_MOVEMENT, pm );
-
-	{
-		// Bring-up: why walking produces no movement (rate-limited).
-	}
 
 	// If we made it all the way, then copy trace end as new player position.
 	mv->m_outWishVel += wishdir * wishspeed;

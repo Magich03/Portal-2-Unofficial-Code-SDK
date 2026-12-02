@@ -8,7 +8,7 @@
 #define __TRANSITIONPANEL_H__
 
 #include "basemodui.h"
-#include "vgui/ISurface.h"
+#include "vgui/isurface.h"
 
 namespace BaseModUI
 {

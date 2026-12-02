@@ -10,9 +10,9 @@
 #include "portal_shareddefs.h"
 #include "clientsideeffects.h"
 #include "tier0/vprof.h"
-#include "materialsystem/ITexture.h"
+#include "materialsystem/itexture.h"
 #include "hud_macros.h"
-#include "IGameSystem.h"
+#include "igamesystem.h"
 #include "game_timescale_shared.h"
 #include "view.h"						// For MainViewOrigin()
 #include "clientleafsystem.h"			// For finding the leaves our portals are in
@@ -31,7 +31,7 @@
 #include "c_user_message_register.h"
 #include "c_world.h"
 
-#include "C_Portal_Player.h"
+#include "c_portal_player.h"
 
 #include "c_pixel_visibility.h"
 
@@ -42,19 +42,14 @@
 
 #include "simple_keys.h"
 
-// FIXME:
-//#include "c_baseprojectedentity.h"
+#include "c_baseprojectedentity.h"
 #include "view_scene.h"
 
 #ifdef _DEBUG
 #include "filesystem.h"
 #endif
 
-#include "c_baseprojectedentity.h"
-
 #include "debugoverlay_shared.h"
-
-#undef CProp_Portal
 
 IMPLEMENT_CLIENTCLASS_DT( C_Prop_Portal, DT_Prop_Portal, CProp_Portal )
 	RecvPropEHandle( RECVINFO( m_hFiredByPlayer ) ),
@@ -188,8 +183,14 @@ C_Prop_Portal::C_Prop_Portal( void )
 	m_fSecondaryStaticAmount( 0.0f ),
 	m_fOpenAmount( 0.0f )
 {
-	
-	ms_DefaultPortalHalfHeight = DEFAULT_PORTAL_HALF_HEIGHT;// CEG_GET_CONSTANT_VALUE(DefaultPortalHalfHeight); // only protecting one to reduce the cost of first-portal check
+	if( !ms_DefaultPortalSizeInitialized )
+	{
+		ms_DefaultPortalSizeInitialized = true; // for CEG protection
+
+		CEG_GCV_PRE();
+		ms_DefaultPortalHalfHeight = CEG_GET_CONSTANT_VALUE( DefaultPortalHalfHeight ); // only protecting one to reduce the cost of first-portal check
+		CEG_GCV_POST();
+	}
 	m_bIsPropPortal = true;	// Member of CPortalRenderable
 	TransformedLighting.m_LightShadowHandle = CLIENTSHADOW_INVALID_HANDLE;
 	CProp_Portal_Shared::AllPortals.AddToTail( this );
@@ -307,10 +308,10 @@ void C_Prop_Portal::OnNewParticleEffect( const char *pszParticleName, CNewPartic
 		int iPortalCount = CProp_Portal_Shared::AllPortals.Count();
 		if( iPortalCount != 0 )
 		{
-			C_Prop_Portal **pPortals = CProp_Portal_Shared::AllPortals.Base();
+			CProp_Portal **pPortals = CProp_Portal_Shared::AllPortals.Base();
 			for( int i = 0; i != iPortalCount; ++i )
 			{
-				C_Prop_Portal *pTempPortal = pPortals[i];
+				CProp_Portal *pTempPortal = pPortals[i];
 				if ( pTempPortal != this && pTempPortal->IsActive() )
 				{
 					Vector vPosition = pTempPortal->GetAbsOrigin();
@@ -1261,18 +1262,14 @@ void C_Prop_Portal::GetToolRecordingState( KeyValues *msg )
 	}
 
 	{
-#if 0
 		KeyValues *pKV = CIFM_EntityKeyValuesHandler_AutoRegister::FindOrCreateNonConformantKeyValues( msg );
 		pKV->SetString( CIFM_EntityKeyValuesHandler_AutoRegister::GetHandlerIDKeyString(), "C_Prop_Portal" );
 
 		pKV->SetInt( "entIndex", index );
 		pKV->SetInt( "teamNumber", GetTeamNumber() );
-#endif
 	}
 }
 
-// No IFM support
-#if 0
 class C_Prop_Portal_EntityKeyValuesHandler : public CIFM_EntityKeyValuesHandler_AutoRegister
 {
 public:
@@ -1343,10 +1340,7 @@ public:
 	CUtlVector<RecordedPortal_t> m_PlaybackPortals;
 };
 
-
 static C_Prop_Portal_EntityKeyValuesHandler s_ProjectedWallEntityIFMHandler;
-
-#endif
 
 void C_Prop_Portal::HandlePortalPlaybackMessage( KeyValues *pKeyValues )
 {
@@ -1357,8 +1351,7 @@ void C_Prop_Portal::HandlePortalPlaybackMessage( KeyValues *pKeyValues )
 	
 	UpdateTeleportMatrix();
 
-
-#if 0
+	
 	int iEntIndexint = pKeyValues->GetInt( "portalId" );
 	for( int i = 0; i != s_ProjectedWallEntityIFMHandler.m_PlaybackPortals.Count(); ++i )
 	{
@@ -1367,7 +1360,6 @@ void C_Prop_Portal::HandlePortalPlaybackMessage( KeyValues *pKeyValues )
 			m_iTeamNum = s_ProjectedWallEntityIFMHandler.m_PlaybackPortals[i].iTeamNumber;
 		}
 	}
-#endif
 }
 
 

@@ -9,7 +9,7 @@
 
 #include "utlmap.h"
 #include "simtimer.h"
-#include "AI_Criteria.h"
+#include "ai_criteria.h"
 #include "ai_baseactor.h"
 #include "ai_speechfilter.h"
 #include "stdstring.h"
@@ -475,9 +475,6 @@ private:
 	float	m_flTimeLastRegen;		// Last time I regenerated a bit of health.
 	float	m_flHealthAccumulator;	// Counterpart to the damage accumulator in CBaseCombatCharacter. So ally health regeneration is accurate over time.
 
-#ifdef _XBOX
-protected:
-#endif
 	DECLARE_DATADESC();
 protected:
 	DEFINE_CUSTOM_AI;

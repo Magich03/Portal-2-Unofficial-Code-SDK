@@ -12,15 +12,11 @@
 #endif
 
 // PlayerUse defines
-
-// PlayerUse defines
 #ifdef PORTAL2
 #define	PLAYER_USE_RADIUS	100.f
 #else
 #define	PLAYER_USE_RADIUS	80.f
-#define	PLAYER_USE_BOT_RADIUS	140.f
 #endif // PORTAL2
-
 
 #define CONE_45_DEGREES		0.707f
 #define CONE_15_DEGREES		0.9659258f
@@ -113,6 +109,8 @@ enum
 #define DOT_25DEGREE  0.9063077870367
 #define DOT_30DEGREE  0.866025403784
 #define DOT_45DEGREE  0.707106781187
+
+//#define DEBUG_MOTION_CONTROLLERS  //uncomment to spew debug data while in a motion controller
 
 // Shared header file for players
 #if defined( CLIENT_DLL )

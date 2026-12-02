@@ -100,6 +100,7 @@ public:
 
 	// Sound system needs to have sounds pre-queued by this much time
 	void			SetSoundFileStartupLatency( float time );
+	float			GetSoundFileStartupLatency() const;
 
 	// Simulation
 	void			Think( float curtime );
@@ -331,6 +332,7 @@ private:
 	float			m_flStartTime;
 	float			m_flEndTime;
 
+	bool			m_bRecalculateSceneTimes;
 	float			m_flEarliestTime;
 	float			m_flLatestTime;
 	int				m_nActiveEvents;

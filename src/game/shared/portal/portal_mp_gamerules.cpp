@@ -9,7 +9,7 @@
 #include "portal_mp_gamerules.h"
 #include "viewport_panel_names.h"
 #include "gameeventdefs.h"
-#include <KeyValues.h>
+#include <keyvalues.h>
 #include "ammodef.h"
 #include "tier1/fmtstr.h"
 #include "hl2_shareddefs.h"
@@ -25,12 +25,10 @@
 
 	#include "c_portal_player.h"
 	#include "c_user_message_register.h"
-	// TODO: Add these files! - Wonderland_War
-/*
 	#include "c_keyvalue_saver.h"
 	#include "radialmenu_taunt.h"
 	#include "c_portal_mp_stats.h"
-	*/
+
 #else
 
 	#include "eventqueue.h"
@@ -48,8 +46,8 @@
 	#include "team.h"
 	#include "voice_gamemgr.h"
 	#include "globalstate.h"
-	//#include "portal_mp_stats.h"
-	//#include "portal_ui_controller.h"
+	#include "portal_mp_stats.h"
+	#include "portal_ui_controller.h"
 
 #endif	// CLIENT_DLL
 
@@ -83,7 +81,7 @@
 	extern ConVar locator_background_border_color;
 	extern ConVar locator_icon_min_size_non_ss;
 	extern ConVar locator_icon_max_size_non_ss;
-	ConVar voice_icons_use_particles("voice_icons_use_particles", "1");
+	extern ConVar voice_icons_use_particles;
 #endif // CLIENT_DLL
 
 
@@ -484,13 +482,12 @@ void CPortalMPGameRules::LevelInitPreEntity()
 #ifdef GAME_DLL
 	m_nRPSWinCount[ 0 ] = m_nRPSWinCount[ 1 ] = 0;
 	m_bGladosJustBlewUp = false;
-
-	// FIXME: - Wonderland_War
-	//CPortalMPStats *pStats = GetPortalMPStats();
-	//if ( pStats )
-	//{
-	//	pStats->ClearPerMapStats();
-	//}
+	
+	CPortalMPStats *pStats = GetPortalMPStats();
+	if ( pStats )
+	{
+		pStats->ClearPerMapStats();
+	}
 
 	static ConVarRef flashlightbrightness( "r_flashlightbrightness" );
 	if ( flashlightbrightness.IsValid() )
@@ -547,8 +544,7 @@ bool CPortalMPGameRules::IsChallengeMode()
 CPortalMPGameRules::~CPortalMPGameRules( void )
 {
 #ifdef CLIENT_DLL
-	// TODO: ADD C_KeyValueSaver
-	//KeyValueSaver().WriteDirtyKeyValues( PORTAL2_MP_SAVE_FILE );
+	KeyValueSaver().WriteDirtyKeyValues( PORTAL2_MP_SAVE_FILE );
 #endif
 
 	g_pPortalMPGameRules = NULL;
@@ -575,10 +571,7 @@ void CPortalMPGameRules::CreateStandardEntities( void )
 	Assert( pEnt );
 	
 	// Create stats entities
-
-	// FIXME: - Wonderland_War
-	//CPortalMPStats::InitPortalMPStats();
-
+	CPortalMPStats::InitPortalMPStats();
 #endif
 }
 
@@ -1554,8 +1547,6 @@ void CPortalMPGameRules::SetMapCompleteData( int nPlayer )
 
 void CPortalMPGameRules::StartPlayerTransitionThinks( void )
 {
-	// FIXME: - Wonderland_War
-	/*
 	// Turn off video for all players once they've all connected
 	for( int i = 1; i <= gpGlobals->maxClients; ++i )
 	{
@@ -1584,7 +1575,6 @@ void CPortalMPGameRules::StartPlayerTransitionThinks( void )
 
 	ResetAllPlayersStats();
 	g_portal_ui_controller.OnLevelStart();
-	*/
 }
 
 
@@ -1919,13 +1909,10 @@ void CPortalMPGameRules::SaveMPStats( void )
 		if ( pPlayerTemp == NULL )
 			continue;
 
-		// FIXME: - Wonderland_War
-		/*
 		if ( GetPortalMPStats() )
 		{
 			GetPortalMPStats()->SaveStats( pPlayerTemp );
 		}
-		*/
 	}
 }
 
@@ -2040,8 +2027,7 @@ void CPortalMPGameRules::SetMapComplete( const char *pchName, bool bComplete /*=
 
 		if ( pPlayerTemp == NULL )
 			continue;
-		// FIXME: - Wonderland_War
-		/*
+
 		// tell the gamestats to send off our per map stats data 	
 		if ( GetPortalMPStats() )
 		{
@@ -2050,7 +2036,6 @@ void CPortalMPGameRules::SetMapComplete( const char *pchName, bool bComplete /*=
 			GetPortalMPStats()->SubmitOGSEndOfMapStatsForPlayer( pPlayerTemp, pchName );
 #endif
 		}
-		*/
 
 		// We have to build these key values for each player because they are destroyed in ClientCommandKeyValues
 		KeyValues *kvClientRequest = new KeyValues( "write_stats" );
@@ -2059,8 +2044,7 @@ void CPortalMPGameRules::SetMapComplete( const char *pchName, bool bComplete /*=
 		engine->ClientCommandKeyValues( pPlayerTemp->edict(), kvClientRequest );
 	}
 
-	// FIXME: - Wonderland_War
-	//GetPortalMPStats()->IncrementMapsCompleted();
+	GetPortalMPStats()->IncrementMapsCompleted();
 
 	// Mark it in memory
 	for ( int nBranch = 0; nBranch < MAX_PORTAL2_COOP_BRANCHES; ++nBranch )
@@ -2167,12 +2151,16 @@ bool CPortalMPGameRules::SupressSpawnPortalgun( int nTeam )
 }
 
 
-void CPortalMPGameRules::PlayerWinRPS( CBasePlayer* pWinnerPlayer )
+CEG_NOINLINE void CPortalMPGameRules::PlayerWinRPS( CBasePlayer* pWinnerPlayer )
 {
 	bool bIsBlueTeam = ( pWinnerPlayer->GetTeamNumber() == TEAM_BLUE );
 	int nWinnerSlot = bIsBlueTeam ? 0 : 1;
 	int nLoserSlot = bIsBlueTeam ? 1 : 0;
-	
+
+#if defined CLIENT_DLL
+	CEG_PROTECT_MEMBER_FUNCTION( CPortalMPGameRules_PlayerWinRPS );
+#endif
+
 	++m_nRPSWinCount[ nWinnerSlot ];
 	m_nRPSWinCount[ nLoserSlot ] = 0;
 
@@ -2438,8 +2426,6 @@ USER_MESSAGE_REGISTER( MPMapCompletedData );
 
 void CPortalMPGameRules::LoadMapCompleteData( void )
 {
-	// FIXME: - Wonderland_War
-#if 0
 	if ( !m_bMapNamesLoaded )
 		return;
 
@@ -2479,8 +2465,6 @@ void CPortalMPGameRules::LoadMapCompleteData( void )
 				if ( m_szLevelNames[ nBranch ][ nLevel ][ 0 ] == '\0' )
 					continue;
 
-				// FIXME: - Wonderland_War
-				/*
 				CFmtStr tdKey( "MP.complete.%s", m_szLevelNames[ nBranch ][ nLevel ] );
 				TitleDataFieldsDescription_t const *fdKey = TitleDataFieldsDescriptionFindByString( fields, tdKey );
 				int nComplete = 0;
@@ -2494,24 +2478,27 @@ void CPortalMPGameRules::LoadMapCompleteData( void )
 				}
 
 				m_bLevelCompletions[ nPlayer ][ nBranch ][ nLevel ] = ( nComplete != 0 );
-				*/
 			}
 		}
 	}
 
+	GetClientMenuManagerTaunt().KeyValueProcessor( pPlayer );
+
+	if ( GetPortalMPStats() )
+	{
+		GetPortalMPStats()->RefreshStats( pPlayer, pLocalPlayer );
+	}
+
 	// Let the server know that we loaded completion data on the client for this player
 	engine->ClientCmd( szCommand );
-#endif
 }
 
 static void __MsgFunc_MPTauntEarned( bf_read &msg )
 {
-	// FIXME: - Wonderland_War
-	/*
 	char szTaunt[ 32 ];
 	msg.ReadString( szTaunt, sizeof( szTaunt ) );
 	bool bAwardSilently = !!msg.ReadByte();
-
+	
 	GetClientMenuManagerTaunt().SetTauntOwned( szTaunt, bAwardSilently );
 
 	//if ( bAwardSilently )
@@ -2529,7 +2516,6 @@ static void __MsgFunc_MPTauntEarned( bf_read &msg )
 			gameeventmanager->FireEventClientSide( event );
 		}
 	}
-	*/
 }
 USER_MESSAGE_REGISTER( MPTauntEarned );
 
@@ -2538,15 +2524,13 @@ static void __MsgFunc_MPTauntLocked( bf_read &msg )
 	char szTaunt[ 32 ];
 	msg.ReadString( szTaunt, sizeof( szTaunt ) );
 
-	// FIXME: - Wonderland_War
-	//GetClientMenuManagerTaunt().SetTauntLocked( szTaunt );
+	GetClientMenuManagerTaunt().SetTauntLocked( szTaunt );
 }
 USER_MESSAGE_REGISTER( MPTauntLocked );
 
 static void __MsgFunc_MPAllTauntsLocked( bf_read& /*msg*/ )
 {
-	// FIXME: - Wonderland_War
-	//GetClientMenuManagerTaunt().SetAllTauntsLocked();
+	GetClientMenuManagerTaunt().SetAllTauntsLocked();
 }
 USER_MESSAGE_REGISTER( MPAllTauntsLocked );
 
@@ -2933,14 +2917,11 @@ int CoopGetNumPortalsPlaced( void )
 
 void CoopSetMapRunTime( float flRunLength )
 {
-	// FIXME: - Wonderland_War
-	/*
 	CPortalMPStats *pStats = GetPortalMPStats();
 	if ( pStats )
 	{
 		pStats->SetTimeToCompleteMap( flRunLength );
 	}
-	*/
 }
 
 void NotifySpeedRunSuccess( int iRunLength, const char* mapname )

@@ -12,7 +12,7 @@
 #ifdef _WIN32
 #pragma once
 #endif
-
+#include "stddef.h"
 #ifdef _INC_TCHAR
 #error ("Must include tier0 type headers before tchar.h")
 #endif
@@ -34,7 +34,7 @@ typedef char char8;
 // uint8
 // uint8 is equivalent to byte (but is preferred over byte for clarity).  Use this
 // whenever you mean a byte (for example, one byte of a network packet).
-typedef unsigned char uint8;
+// uint8 itself is defined in platform.h
 typedef unsigned char BYTE;
 typedef unsigned char byte;
 
@@ -57,7 +57,7 @@ typedef wchar_t wchar;
 #define _UNICODE
 #endif
 
-#if defined( POSIX )
+#if defined( POSIX ) || defined( _PS3 )
 #define _tcsstr strstr
 #define _tcsicmp stricmp
 #define _tcscmp strcmp

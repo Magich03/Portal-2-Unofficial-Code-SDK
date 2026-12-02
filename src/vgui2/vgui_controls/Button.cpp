@@ -8,18 +8,18 @@
 #include <stdio.h>
 #include <utlsymbol.h>
 
-#include <vgui/IBorder.h>
-#include <vgui/IInput.h>
-#include <vgui/IScheme.h>
-#include <vgui/ISurface.h>
-#include <vgui/ISystem.h>
-#include <vgui/IVGui.h>
-#include <vgui/MouseCode.h>
-#include <vgui/KeyCode.h>
+#include <vgui/iborder.h>
+#include <vgui/iinput.h>
+#include <vgui/ischeme.h>
+#include <vgui/isurface.h>
+#include <vgui/isystem.h>
+#include <vgui/ivgui.h>
+#include <vgui/mousecode.h>
+#include <vgui/keycode.h>
 #include <keyvalues.h>
 
-#include <vgui_controls/Button.h>
-#include <vgui_controls/FocusNavGroup.h>
+#include <vgui_controls/button.h>
+#include <vgui_controls/focusnavgroup.h>
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include <tier0/memdbgon.h>
@@ -1003,6 +1003,15 @@ void Button::OnKeyCodePressed(KeyCode code)
 			DoClick();
 		}
 	}
+	else if( ( localCode == STEAMCONTROLLER_A ) && IsEnabled() )
+	{
+		SetArmed( true );
+		_buttonFlags.SetFlag( BUTTON_KEY_DOWN );
+		if( _activationType != ACTIVATE_ONRELEASED )
+		{
+			DoClick();
+		}
+	}
 	else if (code == KEY_SPACE || code == KEY_ENTER)
 	{
 		SetArmed(true);
@@ -1028,6 +1037,14 @@ void Button::OnKeyCodeReleased( KeyCode keycode )
 	vgui::KeyCode code = GetBaseButtonCode( keycode );
 
 	if ( _buttonFlags.IsFlagSet( BUTTON_KEY_DOWN ) && ( code == KEY_XBUTTON_A || code == KEY_XBUTTON_START ) )
+	{
+		SetArmed( true );
+		if( _activationType != ACTIVATE_ONPRESSED )
+		{
+			DoClick();
+		}
+	}
+	else if ( _buttonFlags.IsFlagSet( BUTTON_KEY_DOWN ) && ( code == STEAMCONTROLLER_A || code == STEAMCONTROLLER_START ) )
 	{
 		SetArmed( true );
 		if( _activationType != ACTIVATE_ONPRESSED )

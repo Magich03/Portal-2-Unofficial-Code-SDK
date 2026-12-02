@@ -28,25 +28,25 @@
 #include "tier1/utldict.h"
 #include "tier1/utlstring.h"
 
-#include <vgui/IScheme.h>
-#include <vgui/ISurface.h>
-#include <vgui/ISystem.h>
+#include <vgui/ischeme.h>
+#include <vgui/isurface.h>
+#include <vgui/isystem.h>
 #include <keyvalues.h>
-#include <vgui/IVGui.h>
-#include <vgui/ILocalize.h>
-#include <vgui/IInput.h>
+#include <vgui/ivgui.h>
+#include <vgui/ilocalize.h>
+#include <vgui/iinput.h>
 
-#include <vgui_controls/FileOpenDialog.h>
+#include <vgui_controls/fileopendialog.h>
 
-#include <vgui_controls/Button.h>
-#include <vgui_controls/ComboBox.h>
-#include <vgui_controls/InputDialog.h>
-#include <vgui_controls/Label.h>
-#include <vgui_controls/ListPanel.h>
-#include <vgui_controls/TextEntry.h>
-#include <vgui_controls/ImageList.h>
-#include <vgui_controls/MenuItem.h>
-#include <vgui_controls/Tooltip.h>
+#include <vgui_controls/button.h>
+#include <vgui_controls/combobox.h>
+#include <vgui_controls/inputdialog.h>
+#include <vgui_controls/label.h>
+#include <vgui_controls/listpanel.h>
+#include <vgui_controls/textentry.h>
+#include <vgui_controls/imagelist.h>
+#include <vgui_controls/menuitem.h>
+#include <vgui_controls/tooltip.h>
 
 #if defined( _X360 )
 #include "xbox/xbox_win32stubs.h"
@@ -599,7 +599,9 @@ void FileOpenDialog::OnOpenInExplorer()
 	Q_snprintf( szCmd, sizeof(szCmd), "/usr/bin/open \"%s\"", pCurrentDirectory );
 	::system( szCmd );
 #elif defined( LINUX )
-	DevMsg( "FileOpenDialog::OnOpenInExplorer unimplemented under LINUX\n" );
+	char szCmd[ MAX_PATH ];
+	Q_snprintf( szCmd, sizeof(szCmd), "/bin/open \"%s\"", pCurrentDirectory );
+	::system( szCmd );
 #endif
 }
 
@@ -933,7 +935,7 @@ void FileOpenDialog::BuildFileList()
 	}
 
 	char *filterPtr = filterList;
-	//KeyValues *kv = new KeyValues("item");
+	KeyValues *kv = new KeyValues("item");
 	
 	if ( m_DialogType != FOD_SELECT_DIRECTORY )
 	{

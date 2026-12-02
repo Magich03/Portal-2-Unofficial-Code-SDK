@@ -12,21 +12,21 @@
 #include <cdll_util.h>
 #include <globalvars_base.h>
 #include <igameresources.h>
-#include "IGameUIFuncs.h" // for key bindings
+#include "igameuifuncs.h" // for key bindings
 #include "inputsystem/iinputsystem.h"
 #include "clientscoreboarddialog.h"
 #include <voice_status.h>
 
-#include <vgui/IScheme.h>
-#include <vgui/ILocalize.h>
-#include <vgui/ISurface.h>
-#include <vgui/IVGui.h>
-#include <vstdlib/IKeyValuesSystem.h>
+#include <vgui/ischeme.h>
+#include <vgui/ilocalize.h>
+#include <vgui/isurface.h>
+#include <vgui/ivgui.h>
+#include <vstdlib/ikeyvaluessystem.h>
 
-#include <KeyValues.h>
-#include <vgui_controls/ImageList.h>
-#include <vgui_controls/Label.h>
-#include <vgui_controls/SectionedListPanel.h>
+#include <keyvalues.h>
+#include <vgui_controls/imagelist.h>
+#include <vgui_controls/label.h>
+#include <vgui_controls/sectionedlistpanel.h>
 
 #include <game/client/iviewport.h>
 #include <igameresources.h>
@@ -551,6 +551,7 @@ bool CClientScoreBoardDialog::GetPlayerScoreInfo(int playerIndex, KeyValues *kv)
 void CClientScoreBoardDialog::UpdatePlayerAvatar( int playerIndex, KeyValues *kv )
 {
 	// Update their avatar
+#ifndef NO_STEAM
 	if ( kv && ShowAvatars() && steamapicontext->SteamFriends() && steamapicontext->SteamUtils() )
 	{
 		player_info_t pi;
@@ -561,7 +562,7 @@ void CClientScoreBoardDialog::UpdatePlayerAvatar( int playerIndex, KeyValues *kv
 				CSteamID steamIDForPlayer( pi.friendsID, 1, steamapicontext->SteamUtils()->GetConnectedUniverse(), k_EAccountTypeIndividual );
 
 				// See if the avatar's changed
-				int iAvatar = steamapicontext->SteamFriends()->GetFriendAvatar( steamIDForPlayer, k_EAvatarSize32x32 );
+				int iAvatar = steamapicontext->SteamFriends()->GetSmallFriendAvatar( steamIDForPlayer );
 				if ( m_iImageAvatars[playerIndex] != iAvatar )
 				{
 					m_iImageAvatars[playerIndex] = iAvatar;
@@ -591,6 +592,7 @@ void CClientScoreBoardDialog::UpdatePlayerAvatar( int playerIndex, KeyValues *kv
 			}
 		}
 	}
+#endif
 }
 
 //-----------------------------------------------------------------------------

@@ -9,7 +9,7 @@
 #include "beam_shared.h"
 #include "decals.h"
 #include "model_types.h"
-#include "IEffects.h"
+#include "ieffects.h"
 #include "util_shared.h"
 
 #if !defined( CLIENT_DLL )
@@ -21,11 +21,7 @@
 #include "iclientmode.h"
 #include "viewrender.h"
 #include "view.h"
-
-#ifdef PORTAL
-	#include "c_prop_portal.h"
-#endif //ifdef PORTAL
-
+#include "toolframework_client.h"
 #endif
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -148,6 +144,7 @@ REGISTER_SEND_PROXY_NON_MODIFIED_POINTER( SendProxy_SendPredictableId );
 
 // This table encodes the CBeam data.
 IMPLEMENT_NETWORKCLASS_ALIASED( Beam, DT_Beam )
+LINK_ENTITY_TO_CLASS_ALIASED( beam, Beam );
 
 #if !defined( NO_ENTITY_PREDICTION ) && defined( USE_PREDICTABLEID )
 BEGIN_NETWORK_TABLE_NOBASE( CBeam, DT_BeamPredictableId )
@@ -192,6 +189,7 @@ BEGIN_NETWORK_TABLE_NOBASE( CBeam, DT_Beam )
 	SendPropInt		(SENDINFO(m_clrRender),		32,	SPROP_UNSIGNED | SPROP_CHANGES_OFTEN, SendProxy_Color32ToInt32 ),
 	SendPropInt		(SENDINFO(m_nClipStyle), CBeam::kBEAMCLIPSTYLE_NUMBITS+1, SPROP_UNSIGNED ),
 	SendPropVector	(SENDINFO(m_vecEndPos),		-1,	SPROP_COORD ),
+
 	SendPropModelIndex(SENDINFO(m_nModelIndex) ),
 	SendPropVector (SENDINFO(m_vecOrigin), 19, SPROP_CHANGES_OFTEN,	MIN_COORD_INTEGER, MAX_COORD_INTEGER),
 	SendPropEHandle(SENDINFO_NAME(m_hMoveParent, moveparent) ),
@@ -229,6 +227,7 @@ BEGIN_NETWORK_TABLE_NOBASE( CBeam, DT_Beam )
 	RecvPropFloat(RECVINFO(m_flFrame)),
 	RecvPropInt(RECVINFO(m_nClipStyle)),
 	RecvPropVector(RECVINFO(m_vecEndPos)),
+
 	RecvPropInt(RECVINFO(m_nModelIndex)),
 
 	RecvPropVector(RECVINFO_NAME(m_vecNetworkOrigin, m_vecOrigin)),
@@ -239,8 +238,6 @@ BEGIN_NETWORK_TABLE_NOBASE( CBeam, DT_Beam )
 
 #endif
 END_NETWORK_TABLE()
-
-LINK_ENTITY_TO_CLASS_ALIASED( beam, Beam );
 
 #if !defined( CLIENT_DLL )
 BEGIN_DATADESC( CBeam )
@@ -365,7 +362,8 @@ void CBeam::Spawn( void )
 	SetRenderMode( kRenderTransTexture );
 
 	// Opt out of all shadow routines
-	AddEffects( EF_NOSHADOW | EF_NORECEIVESHADOW );
+	// Beams are highly visible; always render these into reflection buffer even when using fast reflection
+	AddEffects( EF_NOSHADOW | EF_NORECEIVESHADOW | EF_MARKED_FOR_FAST_REFLECTION );
 
 	Precache( );
 }
@@ -590,6 +588,9 @@ void CBeam::BeamInit( const char *pSpriteName, float width )
 	SetWidth( width );
 	SetEndWidth( width );
 	SetFadeLength( 0 );			// No fade
+
+	Spawn();
+
 	for (int i=0;i<MAX_BEAM_ENTS;i++)
 	{
 		m_hAttachEntity.Set( i, NULL );
@@ -689,23 +690,12 @@ void CBeam::RelinkBeam( void )
 	// computed there seems way too big
 	Vector startPos = GetAbsStartPos(), endPos = GetAbsEndPos();
 
-	Vector vecAbsExtra1, vecAbsExtra2;
-	bool bUseExtraPoints = false;
-
 	// UNDONE: Should we do this to make the boxes smaller?
 	//SetAbsOrigin( startPos );
 
 	Vector vecBeamMin, vecBeamMax;
 	VectorMin( startPos, endPos, vecBeamMin );
 	VectorMax( startPos, endPos, vecBeamMax );
-
-	if ( bUseExtraPoints )
-	{
-		VectorMin( vecBeamMin, vecAbsExtra1, vecBeamMin );
-		VectorMin( vecBeamMin, vecAbsExtra2, vecBeamMin );
-		VectorMax( vecBeamMax, vecAbsExtra1, vecBeamMax );
-		VectorMax( vecBeamMax, vecAbsExtra2, vecBeamMax );
-	}
 
 	SetCollisionBounds( vecBeamMin - GetAbsOrigin(), vecBeamMax - GetAbsOrigin() );
 }
@@ -1053,16 +1043,11 @@ void CBeam::ComputeBounds( Vector& mins, Vector& maxs )
 	Vector vecAbsStart = GetAbsStartPos();
 	Vector vecAbsEnd = GetAbsEndPos();
 
-	// May need extra points for creating the min/max bounds
-	bool bUseExtraPoints = false;
-	Vector vecAbsExtra1, vecAbsExtra2;
-
 	switch( GetType() )
 	{
 	case BEAM_LASER:
 	case BEAM_ENTS:
 	case BEAM_SPLINE:
-	case BEAM_ENTPOINT:
 		{
 			// Compute the bounds here...
 			Vector attachmentPoint( 0, 0, 0 );
@@ -1114,7 +1099,6 @@ void CBeam::ComputeBounds( Vector& mins, Vector& maxs )
 			}
 		}
 		break;
-
 	case BEAM_POINTS:
 	default:
 		{
@@ -1135,14 +1119,6 @@ void CBeam::ComputeBounds( Vector& mins, Vector& maxs )
 		break;
 	}
 
-	if ( bUseExtraPoints )
-	{
-		mins = mins.Min( vecAbsExtra1 );
-		mins = mins.Min( vecAbsExtra2 );
-		maxs = maxs.Max( vecAbsExtra1 );
-		maxs = maxs.Max( vecAbsExtra2 );
-	}
-
 	// bloat the bounding box by the width of the beam
 	float rad = 0.5f * MAX( m_fWidth.Get(), m_fEndWidth.Get() );
 	Vector vecRad( rad, rad, rad );
@@ -1154,4 +1130,139 @@ void CBeam::ComputeBounds( Vector& mins, Vector& maxs )
 	mins -= vecAbsOrigin;
 	maxs -= vecAbsOrigin;
 }
+
+void CBeam::GetToolRecordingState( KeyValues *msg )
+{
+	BaseClass::GetToolRecordingState( msg );
+
+	Vector vTemp;
+
+	KeyValues *pKV = CIFM_EntityKeyValuesHandler_AutoRegister::FindOrCreateNonConformantKeyValues( msg );
+	pKV->SetString( CIFM_EntityKeyValuesHandler_AutoRegister::GetHandlerIDKeyString(), "C_Beam" );
+	
+	pKV->SetInt( "entIndex", (index != -1) ? index : GetRefEHandle().GetSerialNumber() ); //if the index is -1 (client entity), fall back on the serial number
+
+	
+	//pKV->SetInt( "beamType", m_nBeamType );
+	pKV->SetInt( "beamType", BEAM_POINTS ); //need to make sure we remove all dependancy on outside data.
+
+	pKV->SetInt( "beamEnts", m_nNumBeamEnts );
+	
+	vTemp = GetAbsStartPos();
+	pKV->SetFloat( "start_x", vTemp.x );
+	pKV->SetFloat( "start_y", vTemp.y );
+	pKV->SetFloat( "start_z", vTemp.z );
+
+	vTemp = GetAbsEndPos();
+	pKV->SetFloat( "end_x", vTemp.x );
+	pKV->SetFloat( "end_y", vTemp.y );
+	pKV->SetFloat( "end_z", vTemp.z );
+
+	pKV->SetInt( "ModelIndex", GetModelIndex() );
+	pKV->SetInt( "HaloIndex", m_nHaloIndex );
+	pKV->SetFloat( "HaloScale", m_fHaloScale );
+	pKV->SetFloat( "Width", GetWidth() );
+	pKV->SetFloat( "EndWidth", GetEndWidth() );
+	pKV->SetFloat( "FadeLength", GetFadeLength() );
+	pKV->SetFloat( "Noise", GetNoise() );
+	pKV->SetInt( "Brightness", GetRenderAlpha() );
+	pKV->SetFloat( "ScrollRate", GetScrollRate() );
+	pKV->SetInt( "beamFlags", GetBeamFlags() );
+
+	pKV->SetInt( "color_r", GetRenderColorR() );
+	pKV->SetInt( "color_g", GetRenderColorG() );
+	pKV->SetInt( "color_b", GetRenderColorB() );
+
+	pKV->SetFloat( "color_hdrscale", GetHDRColorScale() );
+
+	pKV->SetFloat( "startframe", m_fStartFrame );
+	pKV->SetFloat( "framerate", m_flFrameRate );
+}
+
+void CBeam::RestoreToToolRecordedState( KeyValues *pKV )
+{
+	Vector vTemp;
+	
+	SetType( pKV->GetInt( "beamType" ) );
+
+	m_nNumBeamEnts = pKV->GetInt( "beamEnts" );
+
+	vTemp.x = pKV->GetFloat( "start_x" );
+	vTemp.y = pKV->GetFloat( "start_y" );
+	vTemp.z = pKV->GetFloat( "start_z" );
+	SetAbsStartPos( vTemp );
+
+	vTemp.x = pKV->GetFloat( "end_x" );
+	vTemp.y = pKV->GetFloat( "end_y" );
+	vTemp.z = pKV->GetFloat( "end_z" );
+	SetAbsEndPos( vTemp );
+
+	SetModelIndex( pKV->GetInt( "ModelIndex" ) );
+	m_nHaloIndex = pKV->GetInt( "HaloIndex" );
+	m_fHaloScale = pKV->GetFloat( "HaloScale" );
+	SetWidth( pKV->GetFloat( "Width" ) );
+	SetEndWidth( pKV->GetFloat( "EndWidth" ) );
+	SetFadeLength( pKV->GetFloat( "FadeLength" ) );
+	SetNoise( pKV->GetFloat( "Noise" ) );
+	int iBrightness = pKV->GetInt( "Brightness", 255 );
+	iBrightness = MIN( iBrightness, 255 );
+	iBrightness = MAX( iBrightness, 0 );
+	SetRenderAlpha( (byte)iBrightness );
+	//pKV->GetFloat( "Brightness", 255 ); //<-----------------------------revisit
+	SetScrollRate( pKV->GetFloat( "ScrollRate" ) );
+	m_nBeamFlags = pKV->GetInt( "beamFlags" );
+
+
+	SetRenderColorR( (byte)pKV->GetInt( "color_r" ) );
+	SetRenderColorG( (byte)pKV->GetInt( "color_g" ) );
+	SetRenderColorB( (byte)pKV->GetInt( "color_b" ) );
+
+	SetHDRColorScale( pKV->GetFloat( "color_hdrscale" ) );
+
+	m_fStartFrame = pKV->GetFloat( "startframe" );
+	m_flFrameRate = pKV->GetFloat( "framerate" );
+
+	for (int i=0;i<MAX_BEAM_ENTS;i++)
+	{
+		m_hAttachEntity.Set( i, NULL );
+		m_nAttachIndex.Set( i, 0 );
+	}
+
+	SetSize( -Vector( 16384.0f, 16384.0f, 16384.0f ), Vector( 16384.0f, 16384.0f, 16384.0f ) );
+	m_VisibilityBits.SetAll();
+}
+
+class C_Beam_NonConformantDataHandler : public CIFM_EntityKeyValuesHandler_RecreateEntities
+{
+public:
+	C_Beam_NonConformantDataHandler( void ) 
+		: CIFM_EntityKeyValuesHandler_RecreateEntities( "C_Beam" )
+	{ }
+
+	virtual void *CreateInstance( void )
+	{
+		return new CBeam;
+	}
+
+	virtual void DestroyInstance( void *pEntity )
+	{
+		CBeam *pCastEntity = (CBeam *)pEntity;
+		clienttools->RemoveClientRenderable( pCastEntity );
+		delete pCastEntity;
+	}
+
+	virtual void HandleInstance( void *pEntity, KeyValues *pKeyValues )
+	{
+		CBeam *pCastEntity = (CBeam *)pEntity;
+		pCastEntity->RestoreToToolRecordedState( pKeyValues );
+		if( pCastEntity->RenderHandle() == INVALID_CLIENT_RENDER_HANDLE )
+		{
+			clienttools->AddClientRenderable( pCastEntity, false, RENDERABLE_IS_TRANSLUCENT );
+		}
+		clienttools->MarkClientRenderableDirty( pCastEntity );
+	}
+};
+
+static C_Beam_NonConformantDataHandler s_BeamEntityIFMHandler;
+
 #endif

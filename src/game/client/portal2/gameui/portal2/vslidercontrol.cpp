@@ -1,12 +1,15 @@
-#include "VSliderControl.h"
-#include "VHybridButton.h"
-#include "vgui/ISurface.h"
-#include "vgui_controls/ProgressBar.h"
-#include "tier1/KeyValues.h"
-#include "IGameUIFuncs.h"
+#include "vslidercontrol.h"
+#include "vhybridbutton.h"
+#include "vgui/isurface.h"
+#include "vgui_controls/progressbar.h"
+#include "tier1/keyvalues.h"
+#include "igameuifuncs.h"
 #include "gameui_util.h"
-#include "vgui/IInput.h"
-#include "VFlyoutMenu.h"
+#include "vgui/iinput.h"
+#include "vflyoutmenu.h"
+
+#include "inputsystem/iinputsystem.h"
+#include "vgui/iinput.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -451,9 +454,14 @@ void SliderControl::OnKeyCodePressed( vgui::KeyCode code )
 	case KEY_XBUTTON_RIGHT:
 	case KEY_XBUTTON_RIGHT_SHOULDER:
 	case KEY_RIGHT:
+	case STEAMCONTROLLER_RIGHT_PAD_RIGHT:
+	case STEAMCONTROLLER_DPAD_RIGHT:
+	case STEAMCONTROLLER_LEFT_PAD_RIGHT:
 		{
 			if ( IsEnabled() )
 			{
+				float flMin = GetMin();
+				float flMax = GetMax();
 				if( !GetInversed() )
 				{
 					Increment( GetStepSize() );
@@ -461,9 +469,15 @@ void SliderControl::OnKeyCodePressed( vgui::KeyCode code )
 				else
 				{
 					Decrement( GetStepSize() );
+					flMin = flMax;
+					flMax = GetMin();
+				}
+				if ( g_pInputSystem->IsSteamControllerActive() )
+				{
+					float flIntensity = RemapValClamped( GetCurrentValue(), flMin, flMax, 100, 1000 );
+					g_pInputSystem->PulseHapticOnSteamController( g_pInputSystem->GetSteamControllerIndexForSlot( userId ), k_ESteamControllerPad_Right, flIntensity );
 				}
 			}
-
 			break;
 		}
 	case KEY_XSTICK1_LEFT:
@@ -471,9 +485,14 @@ void SliderControl::OnKeyCodePressed( vgui::KeyCode code )
 	case KEY_XBUTTON_LEFT:
 	case KEY_XBUTTON_LEFT_SHOULDER:
 	case KEY_LEFT:
+	case STEAMCONTROLLER_LEFT_PAD_LEFT:
+	case STEAMCONTROLLER_RIGHT_PAD_LEFT:
+	case STEAMCONTROLLER_DPAD_LEFT:
 		{
 			if ( IsEnabled() )
 			{
+				float flMin = GetMin();
+				float flMax = GetMax();
 				if( !GetInversed() )
 				{
 					Decrement( GetStepSize() );
@@ -481,9 +500,15 @@ void SliderControl::OnKeyCodePressed( vgui::KeyCode code )
 				else
 				{
 					Increment( GetStepSize() );
+					flMin = flMax;
+					flMax = GetMin();
+				}
+				if ( g_pInputSystem->IsSteamControllerActive() )
+				{
+					float flIntensity = RemapValClamped( GetCurrentValue(), flMin, flMax, 100, 1000 );
+					g_pInputSystem->PulseHapticOnSteamController( g_pInputSystem->GetSteamControllerIndexForSlot( userId ), k_ESteamControllerPad_Left, flIntensity );
 				}
 			}
-
 			break;
 		}
 		break;

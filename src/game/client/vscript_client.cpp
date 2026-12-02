@@ -1,4 +1,4 @@
-//========== Copyright © 2008, Valve Corporation, All rights reserved. ========
+//========== Copyright (c) 2008, Valve Corporation, All rights reserved. ========
 //
 // Purpose:
 //
@@ -13,13 +13,17 @@
 #include "characterset.h"
 #include "isaverestore.h"
 #include "gamerules.h"
-#ifdef _WIN32
-//#include "vscript_client_nut.h"
-#endif
+#include "vscript_client_nut.h"
 
 #if defined ( PORTAL2 )
 #include "usermessages.h"
 #include "hud_macros.h"
+
+#if defined( PORTAL2_PUZZLEMAKER )
+#include "matchmaking/imatchframework.h"
+#include "gameui/portal2/basemodpanel.h"
+#endif // PORTAL2_PUZZLEMAKER
+
 #endif
 
 extern IScriptManager *scriptmanager;
@@ -29,7 +33,7 @@ extern ScriptClassDesc_t * GetScriptDesc( CBaseEntity * );
 
 #ifdef VMPROFILE
 
-#define VMPROF_START float debugStartTime = Plat_FloatTime();
+#define VMPROF_START double debugStartTime = Plat_FloatTime();
 #define VMPROF_SHOW( funcname, funcdesc  ) DevMsg("***VSCRIPT PROFILE***: %s %s: %6.4f milliseconds\n", (##funcname), (##funcdesc), (Plat_FloatTime() - debugStartTime)*1000.0 );
 
 #else // !VMPROFILE
@@ -67,6 +71,29 @@ bool DoIncludeScript( const char *pszScript, HSCRIPT hScope )
 		return false;
 	}
 	return true;
+}
+
+#if defined( PORTAL2_PUZZLEMAKER )
+void RequestMapRating( void )
+{
+	g_pMatchFramework->GetEventsSubscription()->BroadcastEvent( new KeyValues( "OnRequestMapRating" ) );		
+}
+
+//
+//  Hack solution for the moment
+//
+
+void OpenVoteDialog( void )
+{
+	RequestMapRating();
+}
+
+ConCommand cm_open_vote_dialog( "cm_open_vote_dialog", OpenVoteDialog, "Opens the map voting dialog for testing purposes" );
+#endif // PORTAL2_PUZZLEMAKER
+
+int GetDeveloperLevel()
+{
+	return developer.GetInt();
 }
 
 bool VScriptClientInit()
@@ -109,8 +136,13 @@ bool VScriptClientInit()
 				Log_Msg( LOG_VScript, "VSCRIPT: Started VScript virtual machine using script language '%s'\n", g_pScriptVM->GetLanguageName() );
 				ScriptRegisterFunction( g_pScriptVM, GetMapName, "Get the name of the map.");
 				ScriptRegisterFunction( g_pScriptVM, Time, "Get the current server time" );
-				ScriptRegisterFunction( g_pScriptVM, DoIncludeScript, "Execute a script (internal)");
-				
+				ScriptRegisterFunction( g_pScriptVM, DoIncludeScript, "Execute a script (internal)" );
+				ScriptRegisterFunction( g_pScriptVM, GetDeveloperLevel, "Gets the level of 'develoer'" );
+
+#if defined( PORTAL2_PUZZLEMAKER )
+				ScriptRegisterFunction( g_pScriptVM, RequestMapRating, "Pops up the map rating dialog for user input" );
+#endif // PORTAL2_PUZZLEMAKER
+
 				if ( GameRules() )
 				{
 					GameRules()->RegisterScriptFunctions();
@@ -120,7 +152,7 @@ bool VScriptClientInit()
 
 				if ( scriptLanguage == SL_SQUIRREL )
 				{
-					//g_pScriptVM->Run( g_Script_vscript_client );
+					g_pScriptVM->Run( g_Script_vscript_client );
 				}
 
 				VScriptRunScript( "mapspawn", false );
@@ -162,6 +194,11 @@ public:
 	// Inherited from IAutoServerSystem
 	virtual void LevelInitPreEntity( void )
 	{
+		// <sergiy> Note: we may need script VM garbage collection at this point in the future. Currently, VM does not persist 
+		//          across level boundaries. GC is not necessary because our scripts are supposed to never create circular references
+		//          and everything else is handled with ref counting. For the case of bugs creating circular references, the plan is to add
+		//          diagnostics that detects such loops and warns the developer.
+
 		m_bAllowEntityCreationInScripts = true;
 		VScriptClientInit();
 	}
@@ -192,11 +229,9 @@ bool IsEntityCreationAllowedInScripts( void )
 	return g_VScriptGameSystem.m_bAllowEntityCreationInScripts;
 }
 
-
 #if defined ( PORTAL2 )
 void __MsgFunc_SetMixLayerTriggerFactor( bf_read &msg )
 {
-#if 0 // Limited by engine code :(
 	char buf[MAX_PATH];
 
 	msg.ReadString( buf, ARRAYSIZE( buf ), false );
@@ -215,7 +250,6 @@ void __MsgFunc_SetMixLayerTriggerFactor( bf_read &msg )
 	}
 
 	engine->SetMixLayerTriggerFactor( iLayerID, iGroupID, msg.ReadFloat() );
-#endif
 }
 
 class CSetMixLayerTriggerHelper : public CAutoGameSystem 

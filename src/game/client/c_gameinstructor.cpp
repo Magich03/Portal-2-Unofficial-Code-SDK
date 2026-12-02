@@ -8,12 +8,18 @@
 
 #include "c_gameinstructor.h"
 #include "c_baselesson.h"
+#include "c_keyvalue_saver.h"
 #include "filesystem.h"
 #include "vprof.h"
 #include "ixboxsystem.h"
 #include "tier0/icommandline.h"
 #include "iclientmode.h"
+#include "isaverestore.h"
+#include "saverestoretypes.h"
+
 #include "matchmaking/imatchframework.h"
+#include "matchmaking/mm_helpers.h"
+#include "matchmaking/portal2/imatchext_portal2.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -29,6 +35,8 @@ PRECACHE_REGISTER_END()
 #define GAMEINSTRUCTOR_SCRIPT_FILE "scripts/instructor_lessons.txt"
 #define GAMEINSTRUCTOR_MOD_SCRIPT_FILE "scripts/mod_lessons.txt"
 
+#define GAMEINSTRUCTOR_SAVE_FILE "game_instructor_counts.txt"
+
 
 // Game instructor auto game system instantiation
 C_GameInstructor g_GameInstructor[ MAX_SPLITSCREEN_PLAYERS ];
@@ -38,6 +46,7 @@ C_GameInstructor &GetGameInstructor()
 	return g_GameInstructor[ GET_ACTIVE_SPLITSCREEN_SLOT() ];
 }
 
+ConVar gameinstructor_save_restore_lessons( "gameinstructor_save_restore_lessons", "1", FCVAR_CHEAT, "Set to 0 to disable save/load of open lesson opportunities in single player." );
 ConVar gameinstructor_verbose( "gameinstructor_verbose", "0", FCVAR_CHEAT, "Set to 1 for standard debugging or 2 (in combo with gameinstructor_verbose_lesson) to show update actions." );
 ConVar gameinstructor_verbose_lesson( "gameinstructor_verbose_lesson", "", FCVAR_CHEAT, "Display more verbose information for lessons have this name." );
 ConVar gameinstructor_find_errors( "gameinstructor_find_errors", "0", FCVAR_CHEAT, "Set to 1 and the game instructor will run EVERY scripted command to uncover errors." );
@@ -48,6 +57,23 @@ extern ConVar sv_gameinstructor_disable;
 
 
 ConVar gameinstructor_start_sound_cooldown( "gameinstructor_start_sound_cooldown", "4.0", FCVAR_NONE, "Number of seconds forced between similar lesson start sounds." );
+
+static void FixGameInstructorLessonNameForTitleData( char *chBuffer )
+{
+	for ( ; chBuffer && *chBuffer; ++ chBuffer )
+	{
+		char const ch = *chBuffer;
+		if ( ch >= 'a' && ch <= 'z' )
+			continue;
+		if ( ch >= 'A' && ch <= 'Z' )
+			continue;
+		if ( ch >= '0' && ch <= '9' )
+			continue;
+		if ( ch == '.' || ch == '_' )
+			continue;
+		*chBuffer = '_';
+	}
+}
 
 // Enable or Disable the game instructor based on the client setting
 void EnableDisableInstructor( void )
@@ -95,7 +121,7 @@ void SVGameInstructorDisable_ChangeCallback( IConVar *var, const char *pOldValue
 
 void GameInstructor_KeyValueBuilder( KeyValues *pKeyValues )
 {
-	//GetGameInstructor().KeyValueBuilder( pKeyValues );
+	GetGameInstructor().KeyValueBuilder( pKeyValues );
 }
 
 
@@ -170,7 +196,7 @@ void CGameInstructorUserNotificationsListener::OnStorageDeviceAvailable( int iCt
 
 	if ( iSlot < 0 || iSlot >= MAX_SPLITSCREEN_PLAYERS )
 		return;
-#elif !defined( SPLIT_SCREEN_STUBS )
+#else
 	int iSlot = iCtrlr;
 #endif
 
@@ -191,6 +217,7 @@ void GameInstructor_Shutdown()
 	// Unsubscribe for match events
 	s_GameInstructorUserNotificationsListener.RefCount( -1 );
 }
+
 
 //
 // C_GameInstructor
@@ -238,7 +265,7 @@ bool C_GameInstructor::Init( void )
 
 	InitLessonPrerequisites();
 
-	ReadSaveData();
+	KeyValueSaver().InitKeyValues( GAMEINSTRUCTOR_SAVE_FILE, GameInstructor_KeyValueBuilder );
 
 	ListenForGameEvent( "gameinstructor_draw" );
 	ListenForGameEvent( "gameinstructor_nodraw" );
@@ -251,7 +278,10 @@ bool C_GameInstructor::Init( void )
 	ListenForGameEvent( "map_transition" );
 	ListenForGameEvent( "game_newmap" );
 
-
+#ifdef TERROR
+	ListenForGameEvent( "player_bot_replace" );
+	ListenForGameEvent( "bot_player_replace" );
+#endif
 
 	ListenForGameEvent( "set_instructor_group_enabled" );
 
@@ -325,25 +355,6 @@ void C_GameInstructor::Update( float frametime )
 		gameinstructor_find_errors.SetValue( 0 );
 	}
 
-	if ( IsConsole() )
-	{
-		// On X360 we want to save when they're not connected
-		if ( !engine->IsInGame() )
-		{
-			// They aren't in game
-			WriteSaveData();
-		}
-		else
-		{
-			const char *levelName = engine->GetLevelName();
-			if ( levelName && levelName[0] && engine->IsLevelMainMenuBackground() )
-			{
-				// The are in game, but it's a background map
-				WriteSaveData();
-			}
-		}
-	}
-
 	if ( m_bSpectatedPlayerChanged )
 	{
 		// Safe spot to clean out stale lessons if spectator changed
@@ -381,6 +392,7 @@ void C_GameInstructor::Update( float frametime )
 		{
 			// This opportunity has closed
 			CloseOpportunity( pLesson );
+			RANDOM_CEG_TEST_SECRET_PERIOD( 5, 11 );
 			continue;
 		}
 
@@ -480,12 +492,6 @@ void C_GameInstructor::FireGameEvent( IGameEvent *event )
 		}
 
 		CloseAllOpenOpportunities();
-
-		if ( IsPC() )
-		{
-			// Good place to backup our counts
-			WriteSaveData();
-		}
 	}
 	else if ( Q_strcmp( name, "round_start" ) == 0 )
 	{
@@ -501,6 +507,8 @@ void C_GameInstructor::FireGameEvent( IGameEvent *event )
 	}
 	else if ( Q_strcmp( name, "player_death" ) == 0 )
 	{
+		STEAMWORKS_TESTSECRET(); 
+
 		C_BasePlayer *pLocalPlayer = GetLocalPlayer();
 		if ( pLocalPlayer && pLocalPlayer == UTIL_PlayerByUserId( event->GetInt( "userid" ) ) )
 		{
@@ -549,6 +557,8 @@ void C_GameInstructor::FireGameEvent( IGameEvent *event )
 				ConColorMsg( CBaseLesson::m_rgbaVerbosePlain, "Local player disconnected...\n" );
 			}
 
+			STEAMWORKS_SELFCHECK();
+
 			CloseAllOpenOpportunities();
 		}
 	}
@@ -572,12 +582,6 @@ void C_GameInstructor::FireGameEvent( IGameEvent *event )
 
 			m_bNoDraw = false;
 		}
-
-		if ( IsPC() )
-		{
-			// Good place to backup our counts
-			WriteSaveData();
-		}
 	}
 	else if ( Q_strcmp( name, "game_newmap" ) == 0 )
 	{
@@ -599,14 +603,41 @@ void C_GameInstructor::FireGameEvent( IGameEvent *event )
 
 			m_bNoDraw = false;
 		}
-
-		if ( IsPC() )
+	}
+#ifdef TERROR
+	else if ( Q_strcmp( name, "player_bot_replace" ) == 0 )
+	{
+		C_BasePlayer *pLocalPlayer = GetLocalPlayer();
+		if ( pLocalPlayer && pLocalPlayer == UTIL_PlayerByUserId( event->GetInt( "player" ) ) )
 		{
-			// Good place to backup our counts
-			WriteSaveData();
+			CloseAllOpenOpportunities();
+		}
+		else
+		{
+			for ( int i = m_OpenOpportunities.Count() - 1; i >= 0; --i )
+			{
+				CBaseLesson *pLesson = m_OpenOpportunities[ i ];
+				pLesson->SwapOutPlayers( event->GetInt( "player" ), event->GetInt( "bot" ) );
+			}
 		}
 	}
-
+	else if ( Q_strcmp( name, "bot_player_replace" ) == 0 )
+	{
+		C_BasePlayer *pLocalPlayer = GetLocalPlayer();
+		if ( pLocalPlayer && pLocalPlayer == UTIL_PlayerByUserId( event->GetInt( "player" ) ) )
+		{
+			CloseAllOpenOpportunities();
+		}
+		else
+		{
+			for ( int i = m_OpenOpportunities.Count() - 1; i >= 0; --i )
+			{
+				CBaseLesson *pLesson = m_OpenOpportunities[ i ];
+				pLesson->SwapOutPlayers( event->GetInt( "bot" ), event->GetInt( "player" ) );
+			}
+		}
+	}
+#endif
 	else if ( Q_strcmp( name, "set_instructor_group_enabled" ) == 0 )
 	{
 		const char *pszGroup = event->GetString( "group" );
@@ -655,6 +686,81 @@ bool C_GameInstructor::IsLessonOfSameTypeOpen( const CBaseLesson *pLesson ) cons
 	return false;
 }
 
+void C_GameInstructor::SaveGameBlock( ISave *pSave )
+{
+	ACTIVE_SPLITSCREEN_PLAYER_GUARD( m_nSplitScreenSlot );
+
+	if ( gameinstructor_save_restore_lessons.GetBool() )
+	{
+		// Save the lessons
+		int nCount = m_OpenOpportunities.Count();
+		pSave->WriteInt( &nCount );
+		for ( int i = 0; i < nCount; i++ )
+		{
+			pSave->StartBlock();
+			pSave->WriteAll( static_cast< CScriptedIconLesson * >( m_OpenOpportunities[ i ] ) );
+			pSave->EndBlock();
+		}
+	}
+	else
+	{
+		int nCount = 0;
+		pSave->WriteInt( &nCount );
+	}
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: 
+// Input  : *pRestore - 
+//			fCreatePlayers - 
+//-----------------------------------------------------------------------------
+void C_GameInstructor::RestoreGameBlock( IRestore *pRestore, bool fCreatePlayers )
+{
+	ACTIVE_SPLITSCREEN_PLAYER_GUARD( m_nSplitScreenSlot );
+
+	CGameSaveRestoreInfo *pSaveData = pRestore->GetGameSaveRestoreInfo();
+
+	// Game Instructor is a singleton so we only need to restore it once,
+	// from the level that we are going into.
+	if( !pSaveData->levelInfo.fUseLandmark )
+	{
+		CloseAllOpenOpportunities();
+
+		if ( gameinstructor_save_restore_lessons.GetBool() )
+		{
+			// Read in the lessons
+			int nCount = pRestore->ReadInt();
+			for ( int i = 0; i < nCount; i++ )
+			{
+				CScriptedIconLesson *pOpenLesson = new CScriptedIconLesson( "", false, true, m_nSplitScreenSlot );
+
+				pRestore->StartBlock();
+				pRestore->ReadAll( pOpenLesson );
+				pRestore->EndBlock();
+
+				const CScriptedIconLesson *pRootLesson = static_cast<const CScriptedIconLesson *>( GetLesson( pOpenLesson->GetName() ) );
+				pOpenLesson->SetRoot( const_cast<CScriptedIconLesson *>( pRootLesson ) );
+
+				GetGameInstructor().OpenOpportunity( pOpenLesson );
+			}
+		}
+		else
+		{
+			CScriptedIconLesson *pOpenLessonDummy = new CScriptedIconLesson( "", false, true, m_nSplitScreenSlot );
+
+			int nCount = pRestore->ReadInt();
+			for ( int i = 0; i < nCount; i++ )
+			{
+				pRestore->StartBlock();
+				pRestore->ReadAll( pOpenLessonDummy );
+				pRestore->EndBlock();
+			}
+
+			delete pOpenLessonDummy;
+		}
+	}	
+}
+
 bool C_GameInstructor::ReadSaveData( void )
 {
 	// for external playtests, don't ever read in persisted instructor state, always start fresh
@@ -668,82 +774,63 @@ bool C_GameInstructor::ReadSaveData( void )
 	// was declined or ends up in faulty state
 	ResetDisplaysAndSuccesses();
 
+	if ( m_nSplitScreenSlot < 0 || m_nSplitScreenSlot >= (int) XBX_GetNumGameUsers() )
+		return true;
+
+	IPlayerLocal *pPlayer = g_pMatchFramework->GetMatchSystem()->GetPlayerManager()->GetLocalPlayer( XBX_GetUserId( m_nSplitScreenSlot ) );
+	if ( !pPlayer )
+		return true;
+
+	TitleDataFieldsDescription_t const *fields = g_pMatchFramework->GetMatchTitle()->DescribeTitleDataStorage();
+
+
 	m_bHasLoadedSaveData = true;
 
-#ifdef _X360
-	DevMsg( "Read Game Instructor for splitscreen slot %d\n", m_nSplitScreenSlot );
+	int nVersion = 0;
 
-	if ( m_nSplitScreenSlot < 0 )
-		return false;
-
-	if ( m_nSplitScreenSlot >= (int) XBX_GetNumGameUsers() )
-		return false;
-
-	int iController = XBX_GetUserId( m_nSplitScreenSlot );
-
-	if ( iController < 0 || XBX_GetUserIsGuest( iController ) )
+	for ( int i = 0; i < m_Lessons.Count();++i )
 	{
-		// Can't read data for guests
-		return false;
-	}
+		CBaseLesson *pLesson = m_Lessons[i];
+		if ( !pLesson )
+			continue;
 
-	DWORD nStorageDevice = XBX_GetStorageDeviceId( iController );
-	if ( !XBX_DescribeStorageDevice( nStorageDevice ) )
-		return false;
-#endif
-
-	char szFilename[_MAX_PATH];
-
-#ifdef _X360
-	if ( IsX360() )
-	{
-		XBX_MakeStorageContainerRoot( iController, XBX_USER_SETTINGS_CONTAINER_DRIVE, szFilename, sizeof( szFilename ) );
-		int nLen = strlen( szFilename );
-		Q_snprintf( szFilename + nLen, sizeof( szFilename ) - nLen, ":\\game_instructor_counts.txt" );
-	}
-	else
-#endif
-	{
-		Q_snprintf( szFilename, sizeof( szFilename ), "save/game_instructor_counts.txt" );
-	}
-
-	KeyValues *data = new KeyValues( "Game Instructor Counts" );
-	KeyValues::AutoDelete autoDelete(data);
-
-	if ( data->LoadFromFile( g_pFullFileSystem, szFilename, NULL ) )
-	{
-		int nVersion = 0;
-
-		for ( KeyValues *pKey = data->GetFirstSubKey(); pKey; pKey = pKey->GetNextTrueSubKey() )
+		CFmtStr tdKey( "GI.lesson.%s", pLesson->GetName() );
+		FixGameInstructorLessonNameForTitleData( tdKey.Access() );
+		TitleDataFieldsDescription_t const *fdKey = TitleDataFieldsDescriptionFindByString( fields, tdKey );
+		if ( !fdKey )
 		{
-			CBaseLesson *pLesson = GetLesson_Internal( pKey->GetName() );
-
-			if ( pLesson )
-			{
-				pLesson->SetDisplayCount( pKey->GetInt( "display", 0 ) );
-				pLesson->SetSuccessCount( pKey->GetInt( "success", 0 ) );
-
-				if ( Q_strcmp( pKey->GetName(), "version number" ) == 0 )
-				{
-					nVersion = pLesson->GetSuccessCount();
-				}
-			}
+			Warning( "C_GameInstructor::ReadSaveData failed to read %s\n", tdKey.Access() );
+			continue;
 		}
 
-		CBaseLesson *pLessonVersionNumber = GetLesson_Internal( "version number" );
-		if ( pLessonVersionNumber && !pLessonVersionNumber->IsLearned() )
+		TitleData1::GameInstructorData_t::LessonInfo_t li;
+		li.u8dummy = TitleDataFieldsDescriptionGetValue<uint8>( fdKey, pPlayer );
+		
+		pLesson->SetDisplayCount( li.display );
+		pLesson->SetSuccessCount( li.success );
+
+		if ( Q_strcmp( pLesson->GetName(), "version number" ) == 0 )
 		{
-			ResetDisplaysAndSuccesses();
-			pLessonVersionNumber->SetSuccessCount( pLessonVersionNumber->GetSuccessLimit() );
-			m_bDirtySaveData = true;
+			nVersion = pLesson->GetSuccessCount();
 		}
-
-
-		return true;
 	}
 
-	// Couldn't read from the file
-	return false;
+	CBaseLesson *pLessonVersionNumber = GetLesson_Internal( "version number" );
+	if ( pLessonVersionNumber && !pLessonVersionNumber->IsLearned() )
+	{
+		ResetDisplaysAndSuccesses();
+		pLessonVersionNumber->SetSuccessCount( pLessonVersionNumber->GetSuccessLimit() );
+		KeyValueSaver().MarkKeyValuesDirty( GAMEINSTRUCTOR_SAVE_FILE );
+	}
+#ifdef TERROR
+	else if ( IsPressDemoMode() )
+	{
+		ResetDisplaysAndSuccesses();
+		KeyValueSaver().MarkKeyValuesDirty( GAMEINSTRUCTOR_SAVE_FILE );
+	}
+#endif
+
+	return true;
 }
 
 bool C_GameInstructor::WriteSaveData( void )
@@ -751,114 +838,41 @@ bool C_GameInstructor::WriteSaveData( void )
 	if ( engine->IsPlayingDemo() )
 		return false;
 
-	if ( !m_bDirtySaveData )
-		return true;
+	return KeyValueSaver().WriteDirtyKeyValues( GAMEINSTRUCTOR_SAVE_FILE );
+}
 
-#ifdef _X360
-	float flPlatTime = Plat_FloatTime();
+void C_GameInstructor::KeyValueBuilder( KeyValues *pKeyValues )
+{
+	if ( m_nSplitScreenSlot < 0 || m_nSplitScreenSlot >= (int) XBX_GetNumGameUsers() )
+		return;
+	
+	IPlayerLocal *pPlayer = g_pMatchFramework->GetMatchSystem()->GetPlayerManager()->GetLocalPlayer( XBX_GetUserId( m_nSplitScreenSlot ) );
+	if ( !pPlayer )
+		return;
 
-	static ConVarRef host_write_last_time( "host_write_last_time" );
-	if ( host_write_last_time.IsValid() )
-	{
-		float flTimeSinceLastWrite = flPlatTime - host_write_last_time.GetFloat();
-		if ( flTimeSinceLastWrite < 3.5f )
-		{
-			// Prevent writing to the same storage device twice in less than 3 second succession for TCR success!
-			// This happens after leaving a game in splitscreen.
-			//DevMsg( "Waiting to write Game Instructor for splitscreen slot %d... (%.1f seconds remain)\n", m_nSplitScreenSlot, 3.5f - flTimeSinceLastWrite );
-			return false;
-		}
-	}
-#endif
-
-	// Always mark as clean state to avoid re-entry on
-	// subsequent frames when storage device might be
-	// in a yet-unmounted state.
-	m_bDirtySaveData = false;
-
-#ifdef _X360
-	DevMsg( "Write Game Instructor for splitscreen slot %d at time: %.1f\n", m_nSplitScreenSlot, flPlatTime );
-
-	if ( m_nSplitScreenSlot < 0 )
-		return false;
-
-	if ( m_nSplitScreenSlot >= (int) XBX_GetNumGameUsers() )
-		return false;
-
-	int iController = XBX_GetUserId( m_nSplitScreenSlot );
-
-	if ( iController < 0 || XBX_GetUserIsGuest( iController ) )
-	{
-		// Can't save data for guests
-		return false;
-	}
-
-	DWORD nStorageDevice = XBX_GetStorageDeviceId( iController );
-	if ( !XBX_DescribeStorageDevice( nStorageDevice ) )
-		return false;
-#endif
+	TitleDataFieldsDescription_t const *fields = g_pMatchFramework->GetMatchTitle()->DescribeTitleDataStorage();
 
 	// Build key value data to save
-	KeyValues *data = new KeyValues( "Game Instructor Counts" );
-	KeyValues::AutoDelete autoDelete(data);
-
 	for ( int i = 0; i < m_Lessons.Count();++i )
 	{
 		CBaseLesson *pLesson = m_Lessons[ i ];
-		
-		int iDisplayCount = pLesson->GetDisplayCount();
-		int iSuccessCount = pLesson->GetSuccessCount();
+		TitleData1::GameInstructorData_t::LessonInfo_t li;
+		li.u8dummy = 0;
+		li.display = pLesson->GetDisplayCount() & 0xF;
+		li.success = pLesson->GetSuccessCount() & 0xF;
 
-		if ( iDisplayCount || iSuccessCount )
+		CFmtStr tdKey( "GI.lesson.%s", pLesson->GetName() );
+		FixGameInstructorLessonNameForTitleData( tdKey.Access() );
+		TitleDataFieldsDescription_t const *fdKey = TitleDataFieldsDescriptionFindByString( fields, tdKey );
+		if ( fdKey )
 		{
-			// We've got some data worth saving
-			KeyValues *pKVData = new KeyValues( pLesson->GetName() );
-
-			if ( iDisplayCount )
-			{
-				pKVData->SetInt( "display", iDisplayCount );
-			}
-
-			if ( iSuccessCount )
-			{
-				pKVData->SetInt( "success", iSuccessCount );
-			}
-
-			data->AddSubKey( pKVData );
+			TitleDataFieldsDescriptionSetValue<uint8>( fdKey, pPlayer, li.u8dummy );
+		}
+		else
+		{
+			Warning( "C_GameInstructor::KeyValueBuilder failed to save %s\n", tdKey.Access() );
 		}
 	}
-
-	// Save it!
-	CUtlBuffer buf( 0, 0, CUtlBuffer::TEXT_BUFFER );
-
-	data->RecursiveSaveToFile( buf, 0 );
-
-	char	szFilename[_MAX_PATH];
-
-#ifdef _X360
-	if ( IsX360() )
-	{
-		XBX_MakeStorageContainerRoot( iController, XBX_USER_SETTINGS_CONTAINER_DRIVE, szFilename, sizeof( szFilename ) );
-		int nLen = strlen( szFilename );
-		Q_snprintf( szFilename + nLen, sizeof( szFilename ) - nLen, ":\\game_instructor_counts.txt" );
-	}
-	else
-#endif
-	{
-		Q_snprintf( szFilename, sizeof( szFilename ), "save/game_instructor_counts.txt" );
-		filesystem->CreateDirHierarchy( "save", "MOD" );
-	}
-
-	bool bWriteSuccess = filesystem->WriteFile( szFilename, MOD_DIR, buf );
-
-#ifdef _X360
-	if ( xboxsystem )
-	{
-		xboxsystem->FinishContainerWrites( iController );
-	}
-#endif
-
-	return bWriteSuccess;
 }
 
 void C_GameInstructor::RefreshDisplaysAndSuccesses( void )
@@ -880,8 +894,6 @@ void C_GameInstructor::ResetDisplaysAndSuccesses( void )
 	{
 		m_Lessons[ i ]->ResetDisplaysAndSuccesses();
 	}
-
-	m_bDirtySaveData = false;
 }
 
 void C_GameInstructor::MarkDisplayed( const char *pchLessonName )
@@ -901,7 +913,7 @@ void C_GameInstructor::MarkDisplayed( const char *pchLessonName )
 
 	if ( pLesson->IncDisplayCount() )
 	{
-		m_bDirtySaveData = true;
+		KeyValueSaver().MarkKeyValuesDirty( GAMEINSTRUCTOR_SAVE_FILE );
 	}
 }
 
@@ -922,7 +934,7 @@ void C_GameInstructor::MarkSucceeded( const char *pchLessonName )
 
 	if ( pLesson->IncSuccessCount() )
 	{
-		m_bDirtySaveData = true;
+		KeyValueSaver().MarkKeyValuesDirty( GAMEINSTRUCTOR_SAVE_FILE );
 	}
 }
 
@@ -977,6 +989,21 @@ bool C_GameInstructor::OpenOpportunity( CBaseLesson *pLesson )
 			ConColorMsg( CBaseLesson::m_rgbaVerbosePlain, "Opportunity " );
 			ConColorMsg( CBaseLesson::m_rgbaVerboseClose, "\"%s\" ", pLesson->GetName() );
 			ConColorMsg( CBaseLesson::m_rgbaVerbosePlain, "NOT opened (because player is dead and can_open_when_dead not set).\n" );
+		}
+
+		delete pLesson;
+		return false;
+	}
+
+	if ( !pRootLesson->CanOpenOnceLearned() && pRootLesson->IsLearned() )
+	{
+		// If the player has learned this and we don't want it to open onced learned
+		if ( gameinstructor_verbose.GetInt() > 0 )
+		{
+			ConColorMsg( CBaseLesson::m_rgbaVerboseHeader, "GAME INSTRUCTOR: " );
+			ConColorMsg( CBaseLesson::m_rgbaVerbosePlain, "Opportunity " );
+			ConColorMsg( CBaseLesson::m_rgbaVerboseClose, "\"%s\" ", pLesson->GetName() );
+			ConColorMsg( CBaseLesson::m_rgbaVerbosePlain, "NOT opened (because this is learned and ONCE_LEARNED_NEVER_OPEN is set).\n" );
 		}
 
 		delete pLesson;
@@ -1232,6 +1259,8 @@ bool C_GameInstructor::UpdateActiveLesson( CBaseLesson *pLesson, const CBaseLess
 
 	bool bIsOpen = pLesson->IsInstructing();
 
+	RANDOM_CEG_TEST_SECRET()
+
 	if ( !bIsOpen && !pRootLesson->IsLearned() )
 	{
 		pLesson->SetStartTime();
@@ -1403,6 +1432,63 @@ void C_GameInstructor::InitLessonPrerequisites( void )
 	{
 		m_Lessons[ i ]->InitPrerequisites();
 	}
+}
+
+
+//====================================================================================================
+// CLIENTSIDE GAME INSTRUCTOR SAVE/RESTORE 
+//====================================================================================================
+static short GAMEINSTRUCTOR_SAVE_RESTORE_VERSION = 1;
+
+class CGameInstructorSaveRestoreBlockHandler :	public CDefSaveRestoreBlockHandler
+{
+	struct QueuedItem_t;
+public:
+	CGameInstructorSaveRestoreBlockHandler()
+	{
+	}
+
+	const char *GetBlockName()
+	{
+		return "GameInstructor";
+	}
+
+	virtual void Save( ISave *pSave ) 
+	{
+		ACTIVE_SPLITSCREEN_PLAYER_GUARD( 0 );
+		GetGameInstructor().SaveGameBlock( pSave );
+	}
+
+	virtual void WriteSaveHeaders( ISave *pSave )
+	{
+		pSave->WriteShort( &GAMEINSTRUCTOR_SAVE_RESTORE_VERSION );
+	}
+
+	virtual void ReadRestoreHeaders( IRestore *pRestore )
+	{
+		// No reason why any future version shouldn't try to retain backward compatibility. The default here is to not do so.
+		short version = pRestore->ReadShort();
+		m_bDoLoad = ( version == GAMEINSTRUCTOR_SAVE_RESTORE_VERSION );
+	}
+
+	virtual void Restore( IRestore *pRestore, bool fCreatePlayers ) 
+	{
+		if ( m_bDoLoad )
+		{
+			ACTIVE_SPLITSCREEN_PLAYER_GUARD( 0 );
+			GetGameInstructor().RestoreGameBlock( pRestore, fCreatePlayers );
+		}
+	}
+
+private:
+	bool	m_bDoLoad;
+};
+
+CGameInstructorSaveRestoreBlockHandler g_GameInstructorSaveRestoreBlockHandler;
+
+ISaveRestoreBlockHandler *GetGameInstructorRestoreBlockHandler()
+{
+	return &g_GameInstructorSaveRestoreBlockHandler;
 }
 
 

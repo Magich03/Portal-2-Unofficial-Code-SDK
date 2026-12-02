@@ -18,7 +18,7 @@
 #include "toolframework/itoolframework.h"
 #include "toolframework_client.h"
 #include "tier1/keyvalues.h"
-#include "ScreenSpaceEffects.h"
+#include "screenspaceeffects.h"
 #include "portal_shareddefs.h"
 #include "ivieweffects.h"		// for screenshake
 #include "portal_base2d_shared.h"
@@ -37,7 +37,7 @@
 
 
 #include "igamemovement.h"
-#include "paint/c_weapon_paintgun.h"
+#include "c_weapon_paintgun.h"
 #include "c_weapon_portalgun.h"
 
 #include "cam_thirdperson.h"
@@ -416,7 +416,7 @@ IMPLEMENT_CLIENTCLASS_DT(C_Portal_Player, DT_Portal_Player, CPortal_Player)
 
 	RecvPropBool( RECVINFO( m_bPotatos ) ),
 
-//	RecvPropDataTable( RECVINFO_DT( m_StatsThisLevel ), 0, &REFERENCE_RECV_TABLE( DT_PortalPlayerStatistics ) ),
+	RecvPropDataTable( RECVINFO_DT( m_StatsThisLevel ), 0, &REFERENCE_RECV_TABLE( DT_PortalPlayerStatistics ) ),
 
 END_RECV_TABLE()
 
@@ -533,6 +533,10 @@ C_Portal_Player::C_Portal_Player()
 	m_flTimeSinceLastTouchedPower[0] = FLT_MAX;
 	m_flTimeSinceLastTouchedPower[1] = FLT_MAX;
 	m_flTimeSinceLastTouchedPower[2] = FLT_MAX;
+	for ( int i = 3; i < PAINT_POWER_TYPE_COUNT; ++i )
+		m_flTimeSinceLastTouchedPower[i] = FLT_MAX;
+	m_flStickTransitionTime = -FLT_MAX;
+	m_flLastStickContactTime = -FLT_MAX;
 
 	m_bFaceTauntCameraEndAngles = false;
 	m_bFinishingTaunt = false;
@@ -602,7 +606,7 @@ void C_Portal_Player::UpdateOnRemove( void )
 		m_pHeldEntityThirdpersonClone = NULL;
 	}
 
-#if !defined( NO_STEAM ) && !defined( NO_STEAM_GAMECOORDINATOR ) && 0
+#if !defined( NO_STEAM ) && !defined( NO_STEAM_GAMECOORDINATOR )
 	m_Inventory.RemoveListener( this );
 
 	RemoveClientsideWearables();
@@ -1137,8 +1141,8 @@ bool C_Portal_Player::CreateMove( float flInputSampleTime, CUserCmd *pCmd )
 
 	pCmd->player_held_entity = ( m_hUseEntToSend ) ? ( m_hUseEntToSend->entindex() ) : ( 0 );
 	pCmd->held_entity_was_grabbed_through_portal = ( m_hUseEntThroughPortal ) ? ( m_hUseEntThroughPortal->entindex() ) : ( 0 );
-	// Uses prediction in place of the engine query
-	pCmd->command_acknowledgements_pending = pCmd->command_number - prediction->GetLastAcknowledgedCommandNumber(); /* engine->GetLastAcknowledgedCommand() */
+	
+	pCmd->command_acknowledgements_pending = pCmd->command_number - engine->GetLastAcknowledgedCommand();
 	pCmd->predictedPortalTeleportations = 0;
 	for( int i = 0; i != m_PredictedPortalTeleportations.Count(); ++i )
 	{
@@ -1717,33 +1721,23 @@ IClientModelRenderable*	C_Portal_Player::GetClientModelRenderable()
 // Purpose: 
 //-----------------------------------------------------------------------------
 ConVar cl_draw_player_model("cl_draw_player_model", "1", FCVAR_DEVELOPMENTONLY);
-int C_Portal_Player::DrawModel(int flags, const RenderableInstance_t &instance)
+int C_Portal_Player::DrawModel( int flags, const RenderableInstance_t &instance )
 {
-	if (!m_bReadyToDraw)
+	if ( !m_bReadyToDraw )
 		return 0;
 
-	if (!cl_draw_player_model.GetBool())
+	if ( !cl_draw_player_model.GetBool() )
 		return 0;
 
-	if ((GetSplitScreenViewPlayer() == this) && ShouldSkipRenderingViewpointPlayerForThisView())
+	if( (GetSplitScreenViewPlayer() == this) && ShouldSkipRenderingViewpointPlayerForThisView() )
 		return 0;
 
-	if (flags & STUDIO_RENDER)
+	if( flags & STUDIO_RENDER )
 	{
 		m_nLastFrameDrawn = gpGlobals->framecount;
 		m_nLastDrawnStudioFlags = flags;
 	}
-
-	if (IsLocalPlayer())
-	{
-		if (!C_BasePlayer::ShouldDrawLocalPlayer())
-		{
-			if (!g_pPortalRender->IsRenderingPortal())
-				return 0;
-		}
-	}
-
-	return BaseClass::DrawModel(flags, instance);
+	return BaseClass::DrawModel( flags, instance );
 }
 
 
@@ -1824,7 +1818,7 @@ void C_Portal_Player::PreThink( void )
 	BaseClass::PreThink();
 
 	// Cache the velocity before impact
-	if( HASPAINTMAP )
+	if( engine->HasPaintmap() )
 		m_PortalLocal.m_vPreUpdateVelocity = GetAbsVelocity();
 
 	// Update the painted power
@@ -1896,33 +1890,33 @@ ShadowType_t C_Portal_Player::ShadowCastType( void )
 	return SHADOWS_NONE;
 }
 
-bool C_Portal_Player::ShouldDraw(void)
+bool C_Portal_Player::ShouldDraw( void )
 {
-	//if ( !BaseClass::ShouldDraw() )
-	//    return false;
+	if ( !BaseClass::ShouldDraw() )
+		return false;
 
-	if (!IsAlive())
+	if ( !IsAlive() )
 	{
-		if (m_Shared.InCond(PORTAL_COND_DEATH_CRUSH))
+		if ( m_Shared.InCond( PORTAL_COND_DEATH_CRUSH ) )
 			return true;
 		else
 			return false;
 	}
 
-	if (Util_PIP_ShouldDrawPlayer(this))
+	if ( Util_PIP_ShouldDrawPlayer( this ) )
 	{
 		return true;
 	}
 
 	//return true;
 
-	//    if( GetTeamNumber() == TEAM_SPECTATOR )
-	//        return false;
+	//	if( GetTeamNumber() == TEAM_SPECTATOR )
+	//		return false;
 
-	if (IsLocalPlayer(this) && IsRagdoll())
+	if( IsLocalPlayer( this ) && IsRagdoll() )
 		return true;
 
-	if (IsRagdoll())
+	if ( IsRagdoll() )
 		return false;
 
 	return true;
@@ -2068,7 +2062,6 @@ void C_Portal_Player::PlayerPortalled( C_Portal_Base2D *pEnteredPortal, float fT
 
 		if( IsLocalPlayer( this ) && pRemotePortal )
 		{
-			// We really need to use split screen code once we get that implemented
 			g_pPortalRender->EnteredPortal( GetSplitScreenPlayerSlot( ), pEnteredPortal );
 		}
 
@@ -2263,7 +2256,7 @@ void C_Portal_Player::OnDataChanged( DataUpdateType_t type )
 	{
 		if ( m_bWasAlivePreUpdate && !IsAlive() )
 		{
-#if !defined( NO_STEAM ) && !defined( NO_STEAM_GAMECOORDINATOR ) && 0
+#if !defined( NO_STEAM ) && !defined( NO_STEAM_GAMECOORDINATOR )
 			RemoveClientsideWearables();
 #endif
 		}
@@ -2679,10 +2672,12 @@ void C_Portal_Player::CreatePingPointer( Vector vecDestintaion )
 	}
 }
 
-void C_Portal_Player::DestroyPingPointer( void )
+CEG_NOINLINE void C_Portal_Player::DestroyPingPointer( void )
 {
 	if ( m_PointLaser )
 	{
+		CEG_PROTECT_MEMBER_FUNCTION( C_Portal_Player_DestroyPingPointer )
+
 		// stop the effect
 		m_PointLaser->StopEmission( false, true, false );
 		m_PointLaser = NULL;
@@ -3152,7 +3147,7 @@ static ConVar portal_deathcam_gib_pitch( "portal_deathcam_gib_pitch", "25.f", FC
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-void C_Portal_Player::TurnOnTauntCam( void )
+CEG_NOINLINE void C_Portal_Player::TurnOnTauntCam( void )
 {
 	if ( !IsLocalPlayer( this ) )
 		return;
@@ -3186,6 +3181,8 @@ void C_Portal_Player::TurnOnTauntCam( void )
 		m_TauntCameraData.m_flLag = -1.0f;
 		m_TauntCameraData.m_vecHullMin.Init( -1.0f, -1.0f, -1.0f );
 		m_TauntCameraData.m_vecHullMax.Init( 1.0f, 1.0f, 1.0f );
+
+		CEG_PROTECT_MEMBER_FUNCTION( C_Portal_Player_TurnOnTauntCam )
 
 		QAngle vecCameraOffset( m_vecRemoteViewAngles.x, m_vecRemoteViewAngles.y, flDist );
 		input->CAM_ToThirdPerson();
@@ -3227,7 +3224,6 @@ void C_Portal_Player::TurnOnTauntCam( void )
 		g_ThirdPersonManager.SetDesiredCameraOffset( Vector( pitch, angle[YAW], m_flTauntCamTargetDist ) );
 		g_ThirdPersonManager.SetOverridingThirdPerson( true );
 
-
 		input->CAM_ToThirdPerson();
 		ThirdPersonSwitch( true );
 
@@ -3246,6 +3242,8 @@ void C_Portal_Player::TurnOffTauntCam( void )
 
 	ACTIVE_SPLITSCREEN_PLAYER_GUARD_ENT( this );
 
+	CEG_PROTECT_MEMBER_FUNCTION( C_Portal_Player_TurnOffTauntCam )
+
 	if ( m_bTauntRemoteView )
 	{
 		TurnOffTauntCam_Finish();
@@ -3257,7 +3255,7 @@ void C_Portal_Player::TurnOffTauntCam( void )
 		m_TauntCameraData.m_flDist = m_flTauntCamTargetDist;
 
 		g_ThirdPersonManager.SetOverridingThirdPerson( false );
-
+		
 		m_bTauntInterpolating = true;
 
 		if ( ( cl_taunt_finish_rotate_cam.GetInt() != 0 ) && !m_bFaceTauntCameraEndAngles )
@@ -3303,10 +3301,10 @@ void C_Portal_Player::TurnOffTauntCam_Finish()
 		ThirdPersonSwitch( false );
 		angles = vec3_angle;
 	}
+
 	RANDOM_CEG_TEST_SECRET_PERIOD( 12, 19 )
 
 	input->CAM_SetCameraThirdData( NULL, angles );
-
 
 	// Force the feet to line up with the view direction post taunt.
 	m_PlayerAnimState->m_bForceAimYaw = true;
@@ -3398,6 +3396,7 @@ void C_Portal_Player::TauntCamInterpolation()
 			}
 
 			m_TauntCameraData.m_flYaw = flBestYaw;
+
 			float flRotMultiplier = m_bFinishingTaunt ? cl_taunt_finish_speed.GetFloat() : 0.5f;
 			vecCamOffset[ PITCH ] = ApproachAngle( m_flTauntCamTargetPitch, vecCamOffset[ PITCH ], flSpeed * flRotMultiplier );
 			vecCamOffset[ YAW ] = ApproachAngle( m_flTauntCamTargetYaw, vecCamOffset[ YAW ], flSpeed * flRotMultiplier );
@@ -3409,6 +3408,7 @@ void C_Portal_Player::TauntCamInterpolation()
 				m_bTauntInterpolatingAngles = false;
 			}
 		}
+
 		Vector vecForward;
 		AngleVectors( QAngle( vecCamOffset[PITCH], vecCamOffset[YAW], 0 ), &vecForward, NULL, NULL );
 
@@ -3671,19 +3671,6 @@ void C_Portal_Player::ApplyPredictedPortalTeleportation( C_Portal_Base2D *pEnter
 	if( pGhost )
 	{
 		C_PortalGhostRenderable::CreateInversion( pGhost, pEnteredPortal, gpGlobals->curtime );
-	}
-	
-	// Reorients the viewmodel's last facing when teleporting in multiplayer
-	if ( prediction->IsFirstTimePredicted() )
-	{
-		for ( int i = 0; i < MAX_VIEWMODELS; i++ )
-		{
-			CBaseViewModel *pViewModel = GetViewModel( i );
-			if ( !pViewModel )
-				continue;
-
-			pViewModel->m_vecLastFacing = pEnteredPortal->m_matrixThisToLinked.ApplyRotation( pViewModel->m_vecLastFacing );
-		}
 	}
 
 	//Warning( "C_Portal_Player::ApplyPredictedPortalTeleportation() ent:%i slot:%i\n", entindex(), engine->GetActiveSplitScreenPlayerSlot() );
@@ -3960,6 +3947,7 @@ void C_Portal_Player::ClientPlayerRespawn()
 				input->CAM_SetCameraThirdData( NULL, vec3_angle );
 				g_ThirdPersonManager.UseCameraOffsets( false );
 			}
+
 			m_bTauntInterpolating = false;
 			m_bTauntInterpolatingAngles = false;
 		}
@@ -3995,7 +3983,7 @@ void C_Portal_Player::ClientPlayerRespawn()
 	// clear animation state
 	m_PlayerAnimState->ClearAnimationState();
 
-#if !defined( NO_STEAM ) && !defined( NO_STEAM_GAMECOORDINATOR ) && 0
+#if !defined( NO_STEAM ) && !defined( NO_STEAM_GAMECOORDINATOR )
 	UpdateInventory();
 	UpdateClientsideWearables();
 #endif
@@ -4011,7 +3999,7 @@ int C_Portal_Player::GetDefaultFOV( void ) const
 }
 
 
-#if !defined( NO_STEAM ) && !defined( NO_STEAM_GAMECOORDINATOR ) && 0
+#if !defined( NO_STEAM ) && !defined( NO_STEAM_GAMECOORDINATOR )
 
 //-----------------------------------------------------------------------------
 // Purpose: Request this player's inventories from the steam backend

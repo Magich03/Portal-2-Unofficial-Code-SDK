@@ -16,7 +16,7 @@
 	#include "portal_shareddefs.h"
 #endif
 
-#include <vgui/IInput.h>
+#include <vgui/iinput.h>
 #include "vgui_controls/controls.h"
 #include "tier0/vprof.h"
 
@@ -45,8 +45,8 @@ static ConVar cam_idealdelta( "cam_idealdelta", "4.0", FCVAR_ARCHIVE, "Controls 
 ConVar cam_idealyaw( "cam_idealyaw", "0", FCVAR_ARCHIVE );	 // thirdperson yaw
 ConVar cam_idealpitch( "cam_idealpitch", "0", FCVAR_ARCHIVE );	 // thirperson pitch
 ConVar cam_idealdist( "cam_idealdist", "150", FCVAR_ARCHIVE );	 // thirdperson distance
-ConVar cam_idealdistright( "cam_idealdistright", "0", FCVAR_ARCHIVE | FCVAR_SERVER_CAN_EXECUTE );	 // thirdperson distance right;
-ConVar cam_idealdistup( "cam_idealdistup", "0", FCVAR_ARCHIVE | FCVAR_SERVER_CAN_EXECUTE );	 // thirdperson distance up;
+ConVar cam_idealdistright( "cam_idealdistright", "0", FCVAR_ARCHIVE );	 // thirdperson distance right;
+ConVar cam_idealdistup( "cam_idealdistup", "0", FCVAR_ARCHIVE );	 // thirdperson distance up;
 static ConVar cam_collision( "cam_collision", "1", FCVAR_ARCHIVE, "When in thirdperson and cam_collision is set to 1, an attempt is made to keep the camera from passing though walls." );
 static ConVar cam_showangles( "cam_showangles", "0", FCVAR_CHEAT, "When in thirdperson, print viewangles/idealangles/cameraoffsets to the console." );
 static ConVar c_maxpitch( "c_maxpitch", "90", FCVAR_ARCHIVE );
@@ -82,22 +82,6 @@ CON_COMMAND_F( cam_command, "Tells camera to change modes", FCVAR_CHEAT )
 // ==============================
 // CAM_ToThirdPerson
 // ==============================
-void CAM_ToThirdPerson(void)
-{
-	ASSERT_LOCAL_PLAYER_RESOLVABLE();
-	input->CAM_ToThirdPerson();
-
-	// Let the local player know
-	C_BasePlayer *localPlayer = C_BasePlayer::GetLocalPlayer();
-	if ( localPlayer )
-	{
-		localPlayer->ThirdPersonSwitch( true );
-	}
-}
-
-// ==============================
-// CAM_ToThirdPerson
-// ==============================
 void Cmd_CAM_ToThirdPerson(void)
 {
 	ASSERT_LOCAL_PLAYER_RESOLVABLE();
@@ -121,24 +105,6 @@ void CAM_ToThirdPerson_MayaMode(void)
 	ASSERT_LOCAL_PLAYER_RESOLVABLE();
 	bool &rb = Is_CAM_ThirdPerson_MayaMode();
 	rb = !rb;
-}
-
-// ==============================
-// CAM_ToFirstPerson
-// ==============================
-void CAM_ToFirstPerson(void) 
-{ 
-	ASSERT_LOCAL_PLAYER_RESOLVABLE();
-	input->CAM_ToFirstPerson();
-
-	// Let the local player know
-	C_BasePlayer *localPlayer = C_BasePlayer::GetLocalPlayer();
-	if ( localPlayer )
-	{
-		localPlayer->ThirdPersonSwitch( false );
-	}
-	c_thirdpersonshoulder.SetValue( false );
-	cam_idealdist.SetValue( cam_idealdist.GetDefault() );
 }
 
 // ==============================
@@ -337,7 +303,6 @@ void CInput::CAM_Think( void )
 		memset( &cam_out, 0, sizeof( cam_out ) );
 
 		// Unless left or right mouse button is down, don't do anything
-#ifndef _XBOX
 		if ( /* Left+Middle Button Down */ vgui::input()->IsMouseDown( MOUSE_LEFT ) && vgui::input()->IsMouseDown( MOUSE_MIDDLE ) )
 		{
 			// Do only zoom in/out camera adjustment
@@ -359,7 +324,6 @@ void CInput::CAM_Think( void )
 			ResetMouse();
 			return;
 		}
-#endif
 	}
 	
 	idealAngles[ PITCH ] = cam_idealpitch.GetFloat();
@@ -372,14 +336,10 @@ void CInput::CAM_Think( void )
 	if ( user.m_fCameraMovingWithMouse )
 	{
 		int cpx, cpy;
-#ifndef _XBOX		
+
 		//get windows cursor position
 		GetMousePos (cpx, cpy);
-#else
-		//xboxfixme
-		cpx = cpy = 0;
-#endif
-		
+
 		user.m_nCameraX = cpx;
 		user.m_nCameraY = cpy;
 		
@@ -459,9 +419,8 @@ void CInput::CAM_Think( void )
 				user.m_nCameraOldX=user.m_nCameraX;
 				user.m_nCameraOldY=user.m_nCameraY;
 			}
-#ifndef _XBOX
+
 			ResetMouse();
-#endif
 		}
 	}
 	
@@ -522,9 +481,8 @@ void CInput::CAM_Think( void )
 		//since we are done with the mouse
 		user.m_nCameraOldX=user.m_nCameraX*GetHud().GetSensitivity();
 		user.m_nCameraOldY=user.m_nCameraY*GetHud().GetSensitivity();
-#ifndef _XBOX
+
 		ResetMouse();
-#endif
 	}
 
 	// Obtain engine view angles and if they popped while the camera was static,
@@ -717,12 +675,11 @@ void CInput::CAM_CameraThirdThink( void )
 		Vector vecForward;
 
 		// Find our player's origin, and from there, the eye position.
-		Vector vecOrigin = pLocalPlayer->GetLocalOrigin();
-		vecOrigin += pLocalPlayer->GetViewOffset();
+		Vector vecOrigin = pLocalPlayer->GetThirdPersonViewPosition();
 
 		// Get the forward vector
 		AngleVectors( QAngle( vecCamOffset[PITCH], vecCamOffset[YAW], 0 ), &vecForward, NULL, NULL );
-		
+
 		// Collision trace and move the camera closer if we hit something.
 		CTraceFilterSkipTwoEntities filter( pLocalPlayer, NULL );
 
@@ -744,7 +701,6 @@ void CInput::CAM_CameraThirdThink( void )
 		}
 #endif
 
-		// Collision trace and move the camera closer if we hit something.
 		trace_t trace;
 		UTIL_TraceHull( vecOrigin, vecOrigin - ( vecForward * vecCamOffset[DIST] ), user.m_pCameraThirdData->m_vecHullMin, user.m_pCameraThirdData->m_vecHullMax, MASK_SOLID, &filter, &trace );
 
@@ -789,7 +745,9 @@ void CInput::CAM_ToThirdPerson(void)
 		
 		user.m_vecCameraOffset[ YAW ] = viewangles[ YAW ]; 
 		user.m_vecCameraOffset[ PITCH ] = viewangles[ PITCH ]; 
-		user.m_vecCameraOffset[ DIST ] = CAM_MIN_DIST; 
+		user.m_vecCameraOffset[ DIST ] = CAM_MIN_DIST;
+
+		C_BaseEntity::UpdateVisibilityAllEntities();
 	}
 
 	user.m_nCamCommand = 0;
@@ -799,7 +757,11 @@ void CInput::CAM_ToFirstPerson(void)
 {
 	ASSERT_LOCAL_PLAYER_RESOLVABLE();
 	PerUserInput_t &user = GetPerUser();
-	user.m_fCameraInThirdPerson = false;
+	if ( user.m_fCameraInThirdPerson )
+	{
+		user.m_fCameraInThirdPerson = false;
+		C_BaseEntity::UpdateVisibilityAllEntities();
+	}
 	user.m_nCamCommand = 0;
 }
 
@@ -819,7 +781,11 @@ void CInput::CAM_ToOrthographic(void)
 {
 	ASSERT_LOCAL_PLAYER_RESOLVABLE();
 	PerUserInput_t &user = GetPerUser();
-	user.m_fCameraInThirdPerson = false;
+	if ( user.m_fCameraInThirdPerson )
+	{
+		user.m_fCameraInThirdPerson = false;
+		C_BaseEntity::UpdateVisibilityAllEntities();
+	}
 	user.m_CameraIsOrthographic = true;
 	user.m_nCamCommand = 0;
 }
@@ -841,12 +807,9 @@ void CInput::CAM_StartMouseMove(void)
 
 			user.m_fCameraMovingWithMouse=true;
 			user.m_fCameraInterceptingMouse=true;
-#ifndef _XBOX			
+
 			GetMousePos(cpx, cpy);
-#else
-			// xboxfixme
-			cpx = cpy = 0;
-#endif
+
 			user.m_nCameraX = cpx;
 			user.m_nCameraY = cpy;
 
@@ -910,12 +873,8 @@ void CInput::CAM_StartDistance(void)
 		  user.m_fCameraDistanceMove=true;
 		  user.m_fCameraMovingWithMouse=true;
 		  user.m_fCameraInterceptingMouse=true;
-#ifndef _XBOX
+
 		  GetMousePos(cpx, cpy);
-#else
-		  // xboxfixme
-		  cpx = cpy = 0;
-#endif
 
 		  user.m_nCameraX = cpx;
 		  user.m_nCameraY = cpy;
@@ -1005,14 +964,9 @@ static ConCommand startcamin( "+camin", CAM_InDown );
 static ConCommand endcamin( "-camin", CAM_InUp );
 static ConCommand startcamout( "+camout", CAM_OutDown );
 static ConCommand camout( "-camout", CAM_OutUp );
-#ifdef INFESTED_DLL
-static ConCommand thirdperson( "thirdperson", Cmd_CAM_ToThirdPerson, "Switch to thirdperson camera." );
-static ConCommand firstperson( "firstperson", Cmd_CAM_ToFirstPerson, "Switch to firstperson camera.", FCVAR_CHEAT );
-#else
 static ConCommand thirdperson( "thirdperson", Cmd_CAM_ToThirdPerson, "Switch to thirdperson camera.", FCVAR_CHEAT );
-static ConCommand firstperson( "firstperson", Cmd_CAM_ToFirstPerson, "Switch to firstperson camera." );
-#endif
 static ConCommand thirdperson_mayamode( "thirdperson_mayamode", ::CAM_ToThirdPerson_MayaMode, "Switch to thirdperson Maya-like camera controls.", FCVAR_CHEAT );
+static ConCommand firstperson( "firstperson", Cmd_CAM_ToFirstPerson, "Switch to firstperson camera." );
 static ConCommand thirdpersonshoulder( "thirdpersonshoulder", Cmd_CAM_ToThirdPersonShoulder, "Switch to thirdperson-shoulder camera." );
 static ConCommand camortho( "camortho", Cmd_CAM_ToOrthographic, "Switch to orthographic camera.", FCVAR_CHEAT );
 static ConCommand startcammousemove( "+cammousemove",::CAM_StartMouseMove);

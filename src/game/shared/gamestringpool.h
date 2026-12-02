@@ -14,20 +14,26 @@
 #pragma once
 #endif
 
+#if !defined( GC )
 class IGameSystem;
+#endif
 
 //-----------------------------------------------------------------------------
 // String allocation
 //-----------------------------------------------------------------------------
 string_t AllocPooledString( const char *pszValue );
+#define AllocPooledStringConstant( pszValue ) AllocPooledString( pszValue )
 string_t FindPooledString( const char *pszValue );
+void RemovePooledString( const char *pszValue );
 
 #define AssertIsValidString( s )	AssertMsg( s == NULL_STRING || s == FindPooledString( STRING(s) ), "Invalid string " #s );
 		 
 //-----------------------------------------------------------------------------
 // String system accessor
 //-----------------------------------------------------------------------------
+#if !defined( GC )
 IGameSystem *GameStringSystem();
+#endif
 
 //-----------------------------------------------------------------------------
 class CGameString

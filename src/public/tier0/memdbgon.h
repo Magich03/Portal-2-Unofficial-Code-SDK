@@ -15,12 +15,12 @@
 
 // SPECIAL NOTE #2: This must be the final include in a .cpp or .h file!!!
 
-#if defined(_DEBUG) && !defined(USE_MEM_DEBUG)
+#if defined(_DEBUG) && !defined(USE_MEM_DEBUG) && !defined( _PS3 )
 #define USE_MEM_DEBUG 1
 #endif
 
-// SDK container allocations must use the same allocator regardless of whether
-// a standard C++ header has already included crtdbg.h.
+// If debug build or ndebug and not already included MS custom alloc files, or already included this file
+#if (defined(_DEBUG) || !defined(_INC_CRTDBG)) || defined(MEMDBGON_H)
 
 #include "tier0/basetypes.h"
 
@@ -31,7 +31,9 @@
 		#include <wchar.h>
 	#endif
 	#include <string.h>
-	#include <malloc.h>
+	#ifndef _PS3
+		#include <malloc.h>
+	#endif
 #include "tier0/valve_on.h"
 
 #include "commonmacros.h"
@@ -46,12 +48,11 @@
 #endif
 
 #if defined(USE_MEM_DEBUG)
-	#if defined(POSIX)
+	#if defined( POSIX ) || defined( _PS3 )
 		#define _NORMAL_BLOCK 1
 		
 		#include "tier0/valve_off.h"
 		#include <cstddef>
-		#include <glob.h>
 		#include <new>
 		#include <sys/types.h>
 		#if !defined( DID_THE_OPERATOR_NEW )
@@ -76,6 +77,15 @@
 #endif
 
 #include "tier0/memdbgoff.h"
+
+#if defined(__cpp_aligned_new) && !defined(MEMDBGON_ALIGNED_NEW_DECLARED)
+#define MEMDBGON_ALIGNED_NEW_DECLARED
+#include <new>
+void *operator new( size_t, std::align_val_t, int, const char *, int );
+void *operator new[]( size_t, std::align_val_t, int, const char *, int );
+void operator delete( void *, std::align_val_t, int, const char *, int ) noexcept;
+void operator delete[]( void *, std::align_val_t, int, const char *, int ) noexcept;
+#endif
 
 // --------------------------------------------------------
 // Debug/non-debug agnostic elements
@@ -121,14 +131,22 @@ extern const char *g_pszModule;
 
 #define _malloc_dbg(s, t, f, l)	WHYCALLINGTHISDIRECTLY(s)
 
-#if !defined( LINUX )
-#if defined(__AFX_H__) && defined(DEBUG_NEW)
-	#define new DEBUG_NEW
-#else
-	#undef new
-	#define MEMALL_DEBUG_NEW new(_NORMAL_BLOCK, __FILE__, __LINE__)
-	#define new MEMALL_DEBUG_NEW
-#endif
+#undef new
+
+#if defined( _PS3 )
+	#ifndef PS3_OPERATOR_NEW_WRAPPER_DEFINED
+		#define PS3_OPERATOR_NEW_WRAPPER_DEFINED
+		inline void* operator new( size_t nSize, int blah, const char *pFileName, int nLine ) { return g_pMemAlloc->IndirectAlloc( nSize, pFileName, nLine ); }
+		inline void* operator new[]( size_t nSize, int blah, const char *pFileName, int nLine ) { return g_pMemAlloc->IndirectAlloc( nSize, pFileName, nLine ); }
+	#endif
+	#define new new( 1, __FILE__, __LINE__ )
+#elif !defined( GNUC )
+	#if defined(__AFX_H__) && defined(DEBUG_NEW)
+		#define new DEBUG_NEW
+	#else
+		#define MEMALL_DEBUG_NEW new(_NORMAL_BLOCK, __FILE__, __LINE__)
+		#define new MEMALL_DEBUG_NEW
+	#endif
 #endif
 
 #undef _strdup
@@ -198,6 +216,15 @@ inline wchar_t *MemAlloc_WcStrDup(const wchar_t *pString, const char *pFileName,
 
 #undef new
 
+#if defined( _PS3 ) && !defined( _CERT )
+	#ifndef PS3_OPERATOR_NEW_WRAPPER_DEFINED
+		#define PS3_OPERATOR_NEW_WRAPPER_DEFINED
+		inline void* operator new( size_t nSize, int blah, const char *pFileName, int nLine ) { return g_pMemAlloc->IndirectAlloc( nSize, pFileName, nLine ); }
+		inline void* operator new[]( size_t nSize, int blah, const char *pFileName, int nLine ) { return g_pMemAlloc->IndirectAlloc( nSize, pFileName, nLine ); }
+	#endif
+	#define new new( 1, __FILE__, __LINE__ )
+#endif
+
 #undef _strdup
 #undef strdup
 #undef _wcsdup
@@ -249,5 +276,15 @@ inline wchar_t *MemAlloc_WcStrDup(const wchar_t *pString)
 
 #define MEMDBGON_H // Defined here so can be used above
 
+#else
+
+#if defined(USE_MEM_DEBUG)
+#ifndef _STATIC_LINKED
+#pragma message ("Note: file includes crtdbg.h directly, therefore will cannot use memdbgon.h in non-debug build")
+#else
+#error "Error: file includes crtdbg.h directly, therefore will cannot use memdbgon.h in non-debug build. Not recoverable in static build"
+#endif
+#endif
+#endif // _INC_CRTDBG
 
 #endif // !STEAM && !NO_MALLOC_OVERRIDE

@@ -8,11 +8,13 @@
 #include "cbase.h"
 #pragma warning (disable: 4514)
 #include "vgui_bitmappanel.h"
-#include <KeyValues.h>
+#include <keyvalues.h>
 #include "panelmetaclassmgr.h"
-#include "vgui_BitmapImage.h"
+#include "vgui_bitmapimage.h"
 
-
+#ifdef INVASION_CLIENT_DLL
+#include "hud_commander_statuspanel.h"
+#endif
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -21,7 +23,7 @@
 //-----------------------------------------------------------------------------
 // Constructor
 //-----------------------------------------------------------------------------
-CBitmapPanel::CBitmapPanel( ) :	BaseClass( NULL, "CBitmapPanel" ), m_pImage(0)
+CBitmapPanel::CBitmapPanel( ) :	BaseClass( NULL, "CBitmapPanel" ), m_pImage( NULL )
 {
 	SetPaintBackgroundEnabled( false );
 	m_szMouseOverText[ 0 ] = 0;
@@ -30,7 +32,7 @@ CBitmapPanel::CBitmapPanel( ) :	BaseClass( NULL, "CBitmapPanel" ), m_pImage(0)
 }
 
 CBitmapPanel::CBitmapPanel( vgui::Panel *pParent, const char *pName ) : 
-	BaseClass( pParent, pName ), m_pImage(0)
+	BaseClass( pParent, pName ), m_pImage( NULL )
 {
 	SetPaintBackgroundEnabled( false );
 	m_szMouseOverText[ 0 ] = 0;
@@ -148,7 +150,12 @@ void CBitmapPanel::Paint( void )
 //-----------------------------------------------------------------------------
 void CBitmapPanel::OnCursorEntered()
 {
-
+#ifdef INVASION_CLIENT_DLL
+	if ( m_szMouseOverText[ 0 ] )
+	{
+		StatusPrint( TYPE_HINT, "%s", m_szMouseOverText );
+	}
+#endif
 }
 
 
@@ -157,7 +164,12 @@ void CBitmapPanel::OnCursorEntered()
 //-----------------------------------------------------------------------------
 void CBitmapPanel::OnCursorExited()
 {
-
+#ifdef INVASION_CLIENT_DLL
+	if ( m_szMouseOverText[ 0 ] )
+	{
+		StatusClear();
+	}
+#endif
 }
 
 
@@ -177,6 +189,10 @@ const char *CBitmapPanel::GetMouseOverText( void )
 //-----------------------------------------------------------------------------
 void CBitmapPanel::SetImage( BitmapImage *pImage )
 {
+	if ( m_pImage && m_bOwnsImage )
+	{
+		delete m_pImage;
+	}
 	m_pImage = pImage;
 	m_bOwnsImage = (pImage == NULL);
 
@@ -185,4 +201,22 @@ void CBitmapPanel::SetImage( BitmapImage *pImage )
 	{
 		m_pImage->GetColor( m_r, m_g, m_b, m_a );
 	}
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Set image data directly
+//-----------------------------------------------------------------------------
+void CBitmapPanel::SetBitmap( const Bitmap_t &bitmap )
+{
+
+	// Make sure we have an image that we own
+	if ( m_pImage == NULL || !m_bOwnsImage )
+	{
+		delete m_pImage;
+		m_pImage = new BitmapImage( GetVPanel(), NULL );
+		m_bOwnsImage = true;
+	}
+
+	// Set the bitmap
+	m_pImage->SetBitmap( bitmap );
 }

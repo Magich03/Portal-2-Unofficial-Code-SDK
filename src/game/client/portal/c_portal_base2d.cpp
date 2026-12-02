@@ -10,9 +10,9 @@
 #include "portal_shareddefs.h"
 #include "clientsideeffects.h"
 #include "tier0/vprof.h"
-#include "materialsystem/ITexture.h"
+#include "materialsystem/itexture.h"
 #include "hud_macros.h"
-#include "IGameSystem.h"
+#include "igamesystem.h"
 #include "view.h"						// For MainViewOrigin()
 #include "clientleafsystem.h"			// For finding the leaves our portals are in
 #include "portal_render_targets.h"		// Access to static references to Portal-specific render textures
@@ -23,16 +23,12 @@
 #include "portal_base2d_shared.h"
 #include "particles_new.h"
 #include "materialsystem/imaterialvar.h"
+#include "c_baseprojectedentity.h"
 #include "c_basetempentity.h"
-#include "C_Portal_Player.h"
+#include "c_combatweaponworldclone.h"
+#include "c_portal_player.h"
 #include "prediction.h"
 #include "tier1/callqueue.h"
-
-//FIXME
-#if 0
-#include "c_baseprojectedentity.h"
-#include "c_combatweaponworldclone.h"
-#endif
 
 #include "c_pixel_visibility.h"
 

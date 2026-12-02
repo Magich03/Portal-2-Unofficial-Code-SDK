@@ -8,9 +8,8 @@
 #include "gamerules.h"
 #include "ammodef.h"
 #include "tier0/vprof.h"
-#include "KeyValues.h"
-#include "iachievementmgr.h"
-#include "achievementmgr.h"
+#include "keyvalues.h"
+
 #ifdef CLIENT_DLL
 
 	#include "usermessages.h"
@@ -25,7 +24,7 @@
 	#include "voice_gamemgr.h"
 	#include "globalstate.h"
 	#include "player_resource.h"
-#include "GameStats.h"
+#include "gamestats.h"
 
 #endif
 
@@ -51,6 +50,7 @@ static CViewVectors g_DefaultViewVectors(
 													
 	Vector( 0, 0, 14 )			//VEC_DEAD_VIEWHEIGHT (m_vDeadViewHeight)
 );													
+	
 
 #ifdef PORTAL2
 ConVar sv_portal_players( "sv_portal_players", "1", FCVAR_REPLICATED | FCVAR_DEVELOPMENTONLY | FCVAR_HIDDEN );
@@ -548,7 +548,7 @@ void CGameRules::RadiusDamage( const CTakeDamageInfo &info, const Vector &vecSrc
 		// Now hit all triggers along the way that respond to damage... 
 		pEntity->TraceAttackToTriggers( adjustedInfo, vecSrc, tr.endpos, dir );
 
-#if defined( GAME_DLL )
+#if defined( GAME_DLL ) && !defined( _GAMECONSOLE ) && !defined( NO_STEAM )
 		if ( info.GetAttacker() && info.GetAttacker()->IsPlayer() && ToBaseCombatCharacter( tr.m_pEnt ) )
 		{
 
@@ -587,7 +587,7 @@ void CGameRules::FrameUpdatePostEntityThink()
 }
 
 // Hook into the convar from the engine
-ConVar skill( "skill", "1", FCVAR_ARCHIVE | FCVAR_ARCHIVE_XBOX );
+ConVar skill( "skill", "1", FCVAR_ARCHIVE );
 
 void CGameRules::Think()
 {
@@ -638,17 +638,9 @@ void CGameRules::CreateStandardEntities()
 //-----------------------------------------------------------------------------
 void CGameRules::MarkAchievement( IRecipientFilter& filter, char const *pchAchievementName )
 {
+	#if !defined( _GAMECONSOLE ) && !defined( NO_STEAM )
 	gamestats->Event_IncrementCountedStatistic( vec3_origin, pchAchievementName, 1.0f );
-
-	IAchievementMgr *pAchievementMgr = GetAchievementMgr();
-	if ( !pAchievementMgr )
-		return;
-
-#ifdef GAME_DLL
-	pAchievementMgr->OnMapEvent( pchAchievementName, SINGLE_PLAYER_SLOT );
-#else
-	pAchievementMgr->OnMapEvent( pchAchievementName, GET_ACTIVE_SPLITSCREEN_SLOT() );
-#endif
+	#endif
 }
 
 //-----------------------------------------------------------------------------
@@ -756,7 +748,7 @@ bool CGameRules::ShouldCollide( int collisionGroup0, int collisionGroup1 )
 	// Adrian: TEST! Interactive Debris doesn't collide with the player.
 	if ( collisionGroup0 == COLLISION_GROUP_INTERACTIVE_DEBRIS && ( collisionGroup1 == COLLISION_GROUP_PLAYER_MOVEMENT || collisionGroup1 == COLLISION_GROUP_PLAYER ) )
 		 return false;
-	
+
 #ifdef PORTAL2
 	// Only hit something of the same group
 	if ( collisionGroup0 == COLLISION_GROUP_CAMERA_SOLID || collisionGroup1 == COLLISION_GROUP_CAMERA_SOLID )
@@ -879,24 +871,22 @@ void CGameRules::ClientSettingsChanged( CBasePlayer *pPlayer )
 
 	const char *pszOldName = pPlayer->GetPlayerName();
 
-	// msg everyone if someone changes their name,  and it isn't the first time (changing no name to current name)
-	// Note, not using FStrEq so that this is case sensitive
-	if ( pszOldName[0] != 0 && Q_strcmp( pszOldName, pszName ) )
+	// msg everyone if someone changes their name, and it isn't the first time (changing no name to current name)
+	// Note, this is case sensitive
+	if ( Q_strcmp( pszOldName, pszName ) != 0 )
 	{
-		char text[256];
-		Q_snprintf( text,sizeof(text), "%s changed name to %s\n", pszOldName, pszName );
-
-		UTIL_ClientPrintAll( HUD_PRINTTALK, text );
-
-		IGameEvent * event = gameeventmanager->CreateEvent( "player_changename" );
-		if ( event )
+		if ( pszOldName[0] != '\0' )
 		{
-			event->SetInt( "userid", pPlayer->GetUserID() );
-			event->SetString( "oldname", pszOldName );
-			event->SetString( "newname", pszName );
-			gameeventmanager->FireEvent( event );
+			IGameEvent * event = gameeventmanager->CreateEvent( "player_changename" );
+			if ( event )
+			{
+				event->SetInt( "userid", pPlayer->GetUserID() );
+				event->SetString( "oldname", pszOldName );
+				event->SetString( "newname", pszName );
+				gameeventmanager->FireEvent( event );
+			}
 		}
-		
+
 		pPlayer->SetPlayerName( pszName );
 	}
 
@@ -904,7 +894,7 @@ void CGameRules::ClientSettingsChanged( CBasePlayer *pPlayer )
 	if ( pszFov )
 	{
 		int iFov = atoi(pszFov);
-		iFov = clamp( iFov, 75, 90 );
+		iFov = clamp( iFov, 1, 90 );
 		pPlayer->SetDefaultFOV( iFov );
 	}
 }

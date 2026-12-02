@@ -6,16 +6,19 @@
 
 #include "cbase.h"
 #include "vpuzzlemakeruilistitem.h"
-#include "VFooterPanel.h"
-#include "VHybridButton.h"
-#include "EngineInterface.h"
-#include "IGameUIFuncs.h"
+#include "vfooterpanel.h"
+#include "vhybridbutton.h"
+#include "engineinterface.h"
+#include "igameuifuncs.h"
 #include "gameui_util.h"
-#include "vgui/ISurface.h"
-#include "VGenericConfirmation.h"
-#include "VGenericPanelList.h"
+#include "vgui/isurface.h"
+#include "vgenericconfirmation.h"
+#include "vgenericpanellist.h"
 #include "gameui/portal2/vdialoglistbutton.h"
 #include "vpuzzlemakermychambers.h" // CPuzzleMakerUIPanel
+#include "inputsystem/iinputsystem.h"
+#include "vgui/iinput.h"
+#include "iinput.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -163,28 +166,39 @@ void BaseModUI::CPuzzleMakerUIListItem::OnKeyCodePressed( vgui::KeyCode code )
 	case KEY_XBUTTON_UP:
 	case KEY_XSTICK1_UP:
 	case KEY_XSTICK2_UP:
+	case STEAMCONTROLLER_DPAD_UP:
+	case STEAMCONTROLLER_LEFT_PAD_UP:
 		break;
 
 	case KEY_DOWN:
 	case KEY_XBUTTON_DOWN:
 	case KEY_XSTICK1_DOWN:
 	case KEY_XSTICK2_DOWN:
+	case STEAMCONTROLLER_DPAD_DOWN:
+	case STEAMCONTROLLER_LEFT_PAD_DOWN:
 		break;
 
 	case KEY_RIGHT:
 	case KEY_XBUTTON_RIGHT:
 	case KEY_XSTICK1_RIGHT:
 	case KEY_XSTICK2_RIGHT:
+	case STEAMCONTROLLER_DPAD_RIGHT:
+	case STEAMCONTROLLER_LEFT_PAD_RIGHT:
 		break;
 
 	case KEY_ENTER:
 	case KEY_XBUTTON_A:
+	case STEAMCONTROLLER_A:
 		break;
 	}
 
 	m_pParentPanel->UpdateFooter();
 
 	BaseClass::OnKeyCodePressed( code );
+	if ( g_pInputSystem->IsSteamControllerActive() )
+	{
+		::input->SetLastUsedInput( LASTINPUT_STEAMCONTROLLER );
+	}
 }
 
 

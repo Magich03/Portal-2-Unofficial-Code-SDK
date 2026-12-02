@@ -272,7 +272,7 @@ inline void CalcBoneQuaternion( int frame, float s,
 //-----------------------------------------------------------------------------
 void CalcBonePosition(	int frame, float s,
 						const Vector &basePos, const Vector &baseBoneScale, 
-						const mstudio_rle_anim_t *panim, BoneVector &pos	)
+						const mstudio_rle_anim_t *panim, Vector &pos	)
 {
 	BONE_PROFILE_FUNC();
 	if (panim->flags & STUDIO_ANIM_RAWPOS)
@@ -329,7 +329,7 @@ void CalcBonePosition(	int frame, float s,
 inline void CalcBonePosition( int frame, float s, 
 						const mstudiobone_t *pBone,
 						const mstudiolinearbone_t *pLinearBones,
-						const mstudio_rle_anim_t *panim, BoneVector &pos )
+						const mstudio_rle_anim_t *panim, Vector &pos )
 {
 	if (pLinearBones)
 	{
@@ -345,7 +345,7 @@ inline void CalcBonePosition( int frame, float s,
 // Purpose: 
 //-----------------------------------------------------------------------------
 
-void CalcDecompressedAnimation( const mstudiocompressedikerror_t *pCompressed, int iFrame, float fraq, BoneVector &pos, BoneQuaternion &q )
+void CalcDecompressedAnimation( const mstudiocompressedikerror_t *pCompressed, int iFrame, float fraq, Vector &pos, Quaternion &q )
 {
 	BONE_PROFILE_FUNC();
 	if (fraq > 0.0001f)
@@ -396,8 +396,8 @@ static void CalcLocalHierarchyAnimation(
 	const CStudioHdr *pStudioHdr,
 	matrix3x4a_t *boneToWorld,
 	CBoneBitList &boneComputed,
-	BoneVector *pos, 
-	BoneQuaternion *q,
+	Vector *pos, 
+	Quaternion *q,
 	//const mstudioanimdesc_t &animdesc,
 	const mstudiobone_t *pbone,
 	mstudiolocalhierarchy_t *pHierarchy,
@@ -410,8 +410,8 @@ static void CalcLocalHierarchyAnimation(
 	)
 {
 	BONE_PROFILE_FUNC();
-	BoneVector localPos;
-	BoneQuaternion localQ;
+	Vector localPos;
+	Quaternion localQ;
 
 	// make fake root transform
 	static matrix3x4a_t rootXform;
@@ -463,13 +463,13 @@ static void CalcLocalHierarchyAnimation(
 	BuildBoneChainPartial( pStudioHdr, rootXform, pos, q, iNewParent, boneToWorld, boneComputed, iRoot1 );
 
 	matrix3x4a_t localXform;
-	AngleMatrix( RadianEuler(localQ), localPos, localXform );
+	AngleMatrix( localQ, localPos, localXform );
 
 	ConcatTransforms_Aligned( boneToWorld[iNewParent], localXform, boneToWorld[iBone] );
 
 	// back solve
-	BoneVector p1;
-	BoneQuaternion q1;
+	Vector p1;
+	Quaternion q1;
 	int n = pbone[iBone].parent;
 	if (n == -1)
 	{
@@ -481,8 +481,7 @@ static void CalcLocalHierarchyAnimation(
 		{
 			MatrixAngles( boneToWorld[iBone], q1, p1 );
 			QuaternionSlerp( q[iBone], q1, weight, q[iBone] );
-			//pos[iBone] = Lerp( weight, p1, pos[iBone] );
-			pos[iBone] = p1 + (pos[iBone] - p1) * weight;
+			pos[iBone] = Lerp( weight, p1, pos[iBone] );
 		}
 	}
 	else
@@ -500,8 +499,7 @@ static void CalcLocalHierarchyAnimation(
 		{
 			MatrixAngles( local, q1, p1 );
 			QuaternionSlerp( q[iBone], q1, weight, q[iBone] );
-			//pos[iBone] = Lerp( weight, p1, pos[iBone] );
-			pos[iBone] = p1 + (pos[iBone] - p1) * weight;
+			pos[iBone] = Lerp( weight, p1, pos[iBone] );
 		}
 	}
 }
@@ -512,7 +510,7 @@ static void CalcLocalHierarchyAnimation(
 // Purpose: Calc Zeroframe Data
 //-----------------------------------------------------------------------------
 
-static void CalcZeroframeData( const CStudioHdr *pStudioHdr, const studiohdr_t *pAnimStudioHdr, const virtualgroup_t *pAnimGroup, const mstudiobone_t *pAnimbone, mstudioanimdesc_t &animdesc, float fFrame, BoneVector *pos, BoneQuaternion *q, int boneMask, float flWeight )
+static void CalcZeroframeData( const CStudioHdr *pStudioHdr, const studiohdr_t *pAnimStudioHdr, const virtualgroup_t *pAnimGroup, const mstudiobone_t *pAnimbone, mstudioanimdesc_t &animdesc, float fFrame, Vector *pos, Quaternion *q, int boneMask, float flWeight )
 {
 	BONE_PROFILE_FUNC();
 	byte *pData = animdesc.pZeroFrameData();
@@ -661,11 +659,11 @@ static void CalcZeroframeData( const CStudioHdr *pStudioHdr, const studiohdr_t *
 // Purpose: Extract and blend two frames from a mstudio_frame_anim_t block of data
 //-----------------------------------------------------------------------------
 
-inline byte *ExtractTwoFrames( byte flags, float s, byte *RESTRICT pFrameData, byte *&pConstantData, int framelength, BoneQuaternion &q, BoneVector &pos, bool bIsDelta = false, const mstudiolinearbone_t *pLinearBones = NULL, int bone = 0 )
+inline byte *ExtractTwoFrames( byte flags, float s, byte *RESTRICT pFrameData, byte *&pConstantData, int framelength, Quaternion &q, Vector &pos, bool bIsDelta = false, const mstudiolinearbone_t *pLinearBones = NULL, int bone = 0 )
 {
 	BONE_PROFILE_FUNC();
 #ifdef _GAMECONSOLE
-	if (flags & STUDIO_FRAME_ANIMROT)
+	if (flags & STUDIO_FRAME_ANIM_ROT)
 	{
 		fltx4 q1 = UnpackQuaternion48SIMD( (Quaternion48 *)(pFrameData) );
 		fltx4 q2 = UnpackQuaternion48SIMD( (Quaternion48 *)(pFrameData + framelength) );
@@ -674,7 +672,7 @@ inline byte *ExtractTwoFrames( byte flags, float s, byte *RESTRICT pFrameData, b
 		StoreAlignedSIMD( (QuaternionAligned*)&q, qBlend );
 		pFrameData += sizeof( Quaternion48 );
 	}
-	else if (flags & STUDIO_FRAME_ANIMROT2)
+	else if (flags & STUDIO_FRAME_ANIM_ROT2)
 	{
 		if ( false ) // slow/naive 
 		{
@@ -697,7 +695,7 @@ inline byte *ExtractTwoFrames( byte flags, float s, byte *RESTRICT pFrameData, b
 			pFrameData += sizeof( Quaternion48S );
 		}
 	}
-	else if (flags & STUDIO_FRAME_RAWROT)
+	else if (flags & STUDIO_FRAME_CONST_ROT)
 	{
 		fltx4 flt = UnpackQuaternion48SIMD( (Quaternion48 *)(pConstantData) );
 		
@@ -705,7 +703,7 @@ inline byte *ExtractTwoFrames( byte flags, float s, byte *RESTRICT pFrameData, b
 		
 		pConstantData += sizeof( Quaternion48 );
 	}
-	else if (flags & STUDIO_FRAME_RAWROT2)
+	else if (flags & STUDIO_FRAME_CONST_ROT2)
 	{
 		if ( false )  // slow/naive 
 		{
@@ -733,7 +731,7 @@ inline byte *ExtractTwoFrames( byte flags, float s, byte *RESTRICT pFrameData, b
 			q = pLinearBones->quat( bone );
 		}
 	}
-	if (flags & STUDIO_FRAME_ANIMPOS)
+	if (flags & STUDIO_FRAME_ANIM_POS)
 	{
 		fltx4 p1 = UnpackVector48SIMD( (Vector48 *)(pFrameData) );
 		fltx4 p2 = UnpackVector48SIMD( (Vector48 *)(pFrameData + framelength) );
@@ -746,7 +744,7 @@ inline byte *ExtractTwoFrames( byte flags, float s, byte *RESTRICT pFrameData, b
 
 		pFrameData += sizeof( Vector48 );
 	}
-	else if (flags & STUDIO_FRAME_RAWPOS)
+	else if (flags & STUDIO_FRAME_CONST_POS)
 	{
 		fltx4 flt = UnpackVector48SIMD( (Vector48 *)(pConstantData) );
 		
@@ -754,7 +752,7 @@ inline byte *ExtractTwoFrames( byte flags, float s, byte *RESTRICT pFrameData, b
 		
 		pConstantData += sizeof( Vector48 );
 	}
-	else if (flags & STUDIO_FRAME_ANIMPOS2)
+	else if (flags & STUDIO_FRAME_ANIM_POS2)
 	{
 		fltx4 p1 = LoadUnaligned3SIMD( (float *)(pFrameData) );
 		fltx4 p2 = LoadUnaligned3SIMD( (float *)(pFrameData + framelength) );
@@ -767,7 +765,7 @@ inline byte *ExtractTwoFrames( byte flags, float s, byte *RESTRICT pFrameData, b
 
 		pFrameData += sizeof( Vector );
 	}
-	else if (flags & STUDIO_FRAME_RAWPOS2)
+	else if (flags & STUDIO_FRAME_CONST_POS2)
 	{
 		fltx4 flt = LoadUnaligned3SIMD( (float *)(pConstantData) );
 
@@ -794,7 +792,7 @@ inline byte *ExtractTwoFrames( byte flags, float s, byte *RESTRICT pFrameData, b
 	ALIGN16 Vector p1;
 	ALIGN16 Vector p2;
 
-	if (flags & STUDIO_FRAME_ANIMROT)
+	if (flags & STUDIO_FRAME_ANIM_ROT)
 	{
 		q1 = *((Quaternion48 *)(pFrameData));
 		q2 = *((Quaternion48 *)(pFrameData + framelength));
@@ -802,7 +800,7 @@ inline byte *ExtractTwoFrames( byte flags, float s, byte *RESTRICT pFrameData, b
 		Assert( q.IsValid() );
 		pFrameData += sizeof( Quaternion48 );
 	}
-	else if (flags & STUDIO_FRAME_ANIMROT2)
+	else if (flags & STUDIO_FRAME_ANIM_ROT2)
 	{
 		q1 = *((Quaternion48S *)(pFrameData));
 		q2 = *((Quaternion48S *)(pFrameData + framelength));
@@ -810,13 +808,13 @@ inline byte *ExtractTwoFrames( byte flags, float s, byte *RESTRICT pFrameData, b
 		Assert( q.IsValid() );
 		pFrameData += sizeof( Quaternion48S );
 	}
-	else if (flags & STUDIO_FRAME_RAWROT)
+	else if (flags & STUDIO_FRAME_CONST_ROT)
 	{
 		q = *((Quaternion48 *)(pConstantData));
 		Assert( q.IsValid() );
 		pConstantData += sizeof( Quaternion48 );
 	}
-	else if (flags & STUDIO_FRAME_RAWROT2)
+	else if (flags & STUDIO_FRAME_CONST_ROT2)
 	{
 		q = *((Quaternion48S *)(pConstantData));
 		Assert( q.IsValid() );
@@ -834,7 +832,7 @@ inline byte *ExtractTwoFrames( byte flags, float s, byte *RESTRICT pFrameData, b
 			q = pLinearBones->quat( bone );
 		}
 	}
-	if (flags & STUDIO_FRAME_ANIMPOS)
+	if (flags & STUDIO_FRAME_ANIM_POS)
 	{
 		p1 = *((Vector48 *)(pFrameData));
 		p2 = *((Vector48 *)(pFrameData + framelength));
@@ -842,22 +840,26 @@ inline byte *ExtractTwoFrames( byte flags, float s, byte *RESTRICT pFrameData, b
 		Assert( pos.IsValid() );
 		pFrameData += sizeof( Vector48 );
 	}
-	else if (flags & STUDIO_FRAME_RAWPOS)
+	else if (flags & STUDIO_FRAME_CONST_POS)
 	{
 		pos = *((Vector48 *)(pConstantData));
 		Assert( pos.IsValid() );
 		pConstantData += sizeof( Vector48 );
 	}
-	else if (flags & STUDIO_FRAME_ANIMPOS2)
+	else if (flags & STUDIO_FRAME_ANIM_POS2)
 	{
-		memcpy( &p1, pFrameData, sizeof( Vector ) );
-		memcpy( &p2, pFrameData + framelength, sizeof( Vector ) );
+		// pFrameData has no alignment guarantees, so using V_memcpy.
+		V_memcpy( &p1, pFrameData, sizeof( p1 ) );
+		V_memcpy( &p2, pFrameData + framelength, sizeof( p2 ) );
 		pos = p1 * (1.0 - s) + p2 * s;
+		Assert( pos.IsValid() );
 		pFrameData += sizeof( Vector );
 	}
-	else if (flags & STUDIO_FRAME_RAWPOS2)
+	else if (flags & STUDIO_FRAME_CONST_POS2)
 	{
-		memcpy( pos.Base(), pConstantData, sizeof( Vector ) );
+		// pFrameData has no alignment guarantees, so using V_memcpy.
+		V_memcpy( &pos, pConstantData, sizeof( pos ) );
+		Assert( pos.IsValid() );
 		pConstantData += sizeof( Vector );
 	}
 	// the non-virtual version needs initializers for no-animation
@@ -880,11 +882,11 @@ inline byte *ExtractTwoFrames( byte flags, float s, byte *RESTRICT pFrameData, b
 // Purpose: Extract one frame from a mstudio_frame_anim_t block of data
 //-----------------------------------------------------------------------------
 
-inline byte *ExtractSingleFrame( byte flags, byte *pFrameData, byte *&pConstantData, BoneQuaternion &q, BoneVector &pos, bool bIsDelta = false, const mstudiolinearbone_t *pLinearBones = NULL, int bone = 0 )
+inline byte *ExtractSingleFrame( byte flags, byte *pFrameData, byte *&pConstantData, Quaternion &q, Vector &pos, bool bIsDelta = false, const mstudiolinearbone_t *pLinearBones = NULL, int bone = 0 )
 {
 	BONE_PROFILE_FUNC();
 #ifdef _GAMECONSOLE
-	if (flags & STUDIO_FRAME_ANIMROT)
+	if (flags & STUDIO_FRAME_ANIM_ROT)
 	{
 		fltx4 flt = UnpackQuaternion48SIMD( (Quaternion48 *)(pFrameData) );
 		
@@ -894,7 +896,7 @@ inline byte *ExtractSingleFrame( byte flags, byte *pFrameData, byte *&pConstantD
 		
 		pFrameData += sizeof( Quaternion48 );
 	}
-	else if (flags & STUDIO_FRAME_ANIMROT2)
+	else if (flags & STUDIO_FRAME_ANIM_ROT2)
 	{
 		if ( false )  // slow/naive 
 		{
@@ -910,7 +912,7 @@ inline byte *ExtractSingleFrame( byte flags, byte *pFrameData, byte *&pConstantD
 			pFrameData += sizeof( Quaternion48S );
 		}
 	}
-	else if (flags & STUDIO_FRAME_RAWROT)
+	else if (flags & STUDIO_FRAME_CONST_ROT)
 	{
 		fltx4 flt = UnpackQuaternion48SIMD( (Quaternion48 *)(pConstantData) );
 		
@@ -919,6 +921,22 @@ inline byte *ExtractSingleFrame( byte flags, byte *pFrameData, byte *&pConstantD
 //		StoreAlignedSIMD( ( QuaternionAligned * )&q, flt );
 		
 		pConstantData += sizeof( Quaternion48 );
+	}
+	else if (flags & STUDIO_FRAME_CONST_ROT2)
+	{
+		if ( false )  // slow/naive 
+		{
+			q = *((Quaternion48S *)(pConstantData));
+			Assert( q.IsValid() );
+			pConstantData += sizeof( Quaternion48S );
+		}
+		else
+		{
+			StoreUnalignedSIMD(  q.Base(), (fltx4) *((Quaternion48S *)(pConstantData)) );
+			Assert( q.IsValid() );
+		Assert( QuaternionsAreEqual( q, (Quaternion) *((Quaternion48S *)(pConstantData)), 0.001f ) );
+			pConstantData += sizeof( Quaternion48S );
+		}
 	}
 	// the non-virtual version needs initializers for no-animation
 	else if (pLinearBones)
@@ -932,7 +950,7 @@ inline byte *ExtractSingleFrame( byte flags, byte *pFrameData, byte *&pConstantD
 			q = pLinearBones->quat( bone );
 		}
 	}
-	if (flags & STUDIO_FRAME_ANIMPOS)
+	if (flags & STUDIO_FRAME_ANIM_POS)
 	{
 		fltx4 flt = UnpackVector48SIMD( (Vector48 *)(pFrameData) );
 		
@@ -940,7 +958,7 @@ inline byte *ExtractSingleFrame( byte flags, byte *pFrameData, byte *&pConstantD
 		
 		pFrameData += sizeof( Vector48 );
 	}
-	else if (flags & STUDIO_FRAME_RAWPOS)
+	else if (flags & STUDIO_FRAME_CONST_POS)
 	{
 		fltx4 flt = UnpackVector48SIMD( (Vector48 *)(pConstantData) );
 		
@@ -948,14 +966,14 @@ inline byte *ExtractSingleFrame( byte flags, byte *pFrameData, byte *&pConstantD
 		
 		pConstantData += sizeof( Vector48 );
 	}
-	else if (flags & STUDIO_FRAME_ANIMPOS2)
+	else if (flags & STUDIO_FRAME_ANIM_POS2)
 	{
 		fltx4 flt = LoadUnaligned3SIMD( (float *)(pFrameData) );
 		StoreUnaligned3SIMD( pos.Base(), flt );
 
 		pFrameData += sizeof( Vector );
 	}
-	else if (flags & STUDIO_FRAME_RAWPOS2)
+	else if (flags & STUDIO_FRAME_CONST_POS2)
 	{
 		fltx4 flt = LoadUnaligned3SIMD( (float *)(pConstantData) );
 		StoreUnaligned3SIMD( pos.Base(), flt );
@@ -975,25 +993,25 @@ inline byte *ExtractSingleFrame( byte flags, byte *pFrameData, byte *&pConstantD
 		}
 	}
 #else
-	if (flags & STUDIO_FRAME_ANIMROT)
+	if (flags & STUDIO_FRAME_ANIM_ROT)
 	{
 		q = *((Quaternion48 *)(pFrameData));
 		Assert( q.IsValid() );
 		pFrameData += sizeof( Quaternion48 );
 	}
-	else if (flags & STUDIO_FRAME_ANIMROT2)
+	else if (flags & STUDIO_FRAME_ANIM_ROT2)
 	{
 		q = *((Quaternion48S *)(pFrameData));
 		Assert( q.IsValid() );
 		pFrameData += sizeof( Quaternion48S );
 	}
-	else if (flags & STUDIO_FRAME_RAWROT)
+	else if (flags & STUDIO_FRAME_CONST_ROT)
 	{
 		q = *((Quaternion48 *)(pConstantData));
 		Assert( q.IsValid() );
 		pConstantData += sizeof( Quaternion48 );
 	}
-	else if (flags & STUDIO_FRAME_RAWROT2)
+	else if (flags & STUDIO_FRAME_CONST_ROT2)
 	{
 		q = *((Quaternion48S *)(pConstantData));
 		Assert( q.IsValid() );
@@ -1011,26 +1029,30 @@ inline byte *ExtractSingleFrame( byte flags, byte *pFrameData, byte *&pConstantD
 			q = pLinearBones->quat( bone );
 		}
 	}
-	if (flags & STUDIO_FRAME_ANIMPOS)
+	if (flags & STUDIO_FRAME_ANIM_POS)
 	{
 		pos = *((Vector48 *)(pFrameData));
 		Assert( pos.IsValid() );
 		pFrameData += sizeof( Vector48 );
 	}
-	else if (flags & STUDIO_FRAME_RAWPOS)
+	else if (flags & STUDIO_FRAME_CONST_POS)
 	{
 		pos = *((Vector48 *)(pConstantData));
 		Assert( pos.IsValid() );
 		pConstantData += sizeof( Vector48 );
 	}
-	else if (flags & STUDIO_FRAME_ANIMPOS2)
+	else if (flags & STUDIO_FRAME_ANIM_POS2)
 	{
-		memcpy( pos.Base(), pFrameData, sizeof( Vector ) );
+		// pFrameData has no guarantee on alignment, so using V_memcpy.
+		V_memcpy( &pos, pFrameData, sizeof( Vector ) );
+		Assert( pos.IsValid() );
 		pFrameData += sizeof( Vector );
 	}
-	else if (flags & STUDIO_FRAME_RAWPOS2)
+	else if (flags & STUDIO_FRAME_CONST_POS2)
 	{
-		memcpy( pos.Base(), pConstantData, sizeof( Vector ) );
+		// pFrameData has no guarantee on alignment, so using V_memcpy.
+		V_memcpy( &pos, pConstantData, sizeof( Vector ) );
+		Assert( pos.IsValid() );
 		pConstantData += sizeof( Vector );
 	}
 	// the non-virtual version needs initializers for no-animation
@@ -1059,35 +1081,35 @@ inline byte *ExtractSingleFrame( byte flags, byte *pFrameData, byte *&pConstantD
 inline byte *SkipBoneFrame( byte flags, byte * RESTRICT pFrameData, byte *&pConstantData )
 {
 	BONE_PROFILE_FUNC();
-	if (flags & STUDIO_FRAME_ANIMROT)
+	if (flags & STUDIO_FRAME_ANIM_ROT)
 	{
 		pFrameData += sizeof( Quaternion48 );
 	}
-	else if (flags & STUDIO_FRAME_RAWROT)
-	{
-		pConstantData += sizeof( Quaternion48 );
-	}
-	else if (flags & STUDIO_FRAME_ANIMROT2)
+	else if (flags & STUDIO_FRAME_ANIM_ROT2)
 	{
 		pFrameData += sizeof( Quaternion48S );
 	}
-	else if (flags & STUDIO_FRAME_RAWROT2)
+	else if (flags & STUDIO_FRAME_CONST_ROT)
+	{
+		pConstantData += sizeof( Quaternion48 );
+	}
+	else if (flags & STUDIO_FRAME_CONST_ROT2)
 	{
 		pConstantData += sizeof( Quaternion48S );
 	}
-	if (flags & STUDIO_FRAME_ANIMPOS)
+	if (flags & STUDIO_FRAME_ANIM_POS)
 	{
 		pFrameData += sizeof( Vector48 );
 	}
-	else if (flags & STUDIO_FRAME_RAWPOS)
+	else if (flags & STUDIO_FRAME_CONST_POS)
 	{
 		pConstantData += sizeof( Vector48 );
 	}
-	else if (flags & STUDIO_FRAME_ANIMPOS2)
+	else if (flags & STUDIO_FRAME_ANIM_POS2)
 	{
 		pFrameData += sizeof( Vector );
 	}
-	else if (flags & STUDIO_FRAME_RAWPOS2)
+	else if (flags & STUDIO_FRAME_CONST_POS2)
 	{
 		pConstantData += sizeof( Vector );
 	}
@@ -1114,10 +1136,10 @@ void SetupSingleBoneMatrix(
 	mstudioanimdesc_t &animdesc = pOwnerHdr->pAnimdesc( seqdesc.anim( 0, 0 ) );
 	int iLocalFrame = iFrame;
 	float s = 0;
-	const mstudiobone_t *pbone = pOwnerHdr->pBone( iBone );
+	mstudiobone_t *pbone = pOwnerHdr->pBone( iBone );
 
-	BoneQuaternion boneQuat;
-	BoneVector bonePos;
+	Quaternion boneQuat;
+	Vector bonePos;
 
 	bool bFound = false;
 
@@ -1183,13 +1205,11 @@ void SetupSingleBoneMatrix(
 //-----------------------------------------------------------------------------
 // Purpose: Find and decode a sub-frame of animation, remapping the skeleton bone indexes
 //-----------------------------------------------------------------------------
-static void CalcVirtualAnimation( virtualmodel_t *pVModel, const CStudioHdr *pStudioHdr, BoneVector *pos, BoneQuaternion *q, 
+static void CalcVirtualAnimation( virtualmodel_t *pVModel, const CStudioHdr *pStudioHdr, Vector *pos, Quaternion *q, 
 	mstudioseqdesc_t &seqdesc, int sequence, int animation,
 	float cycle, int boneMask )
 {
 	BONE_PROFILE_FUNC(); // ex: x360: up to 1.4ms 
-	VPROF("CalcVirtualAnimation");
-
 	int	i, j, k;
 
 	const mstudiobone_t *pbone;
@@ -1215,8 +1235,8 @@ static void CalcVirtualAnimation( virtualmodel_t *pVModel, const CStudioHdr *pSt
 
 #if _DEBUG
 	extern IDataCache *g_pDataCache;
-#ifndef _GAMECONSOLE
-	// Consoles don't need to lock the modeldata cache since it never flushes
+#ifndef _X360
+	// 360's don't need to lock the modeldata cache since it never flushes
 	static IDataCacheSection *pModelCache = g_pDataCache->FindSection( "ModelData" );
 	AssertOnce( pModelCache->IsFrameLocking() );
 #endif
@@ -1433,7 +1453,7 @@ static void CalcVirtualAnimation( virtualmodel_t *pVModel, const CStudioHdr *pSt
 //-----------------------------------------------------------------------------
 // Purpose: Find and decode a sub-frame of animation
 //-----------------------------------------------------------------------------
-void CalcAnimation( const CStudioHdr *pStudioHdr, BoneVector *pos, BoneQuaternion *q, 
+void CalcAnimation( const CStudioHdr *pStudioHdr,	Vector *pos, Quaternion *q, 
 	mstudioseqdesc_t &seqdesc,
 	int sequence, int animation,
 	float cycle, int boneMask )
@@ -1451,12 +1471,10 @@ void CalcAnimation( const CStudioHdr *pStudioHdr, BoneVector *pos, BoneQuaternio
 		return;
 	}
 
-	VPROF("CalcAnimation");
-
 #if _DEBUG
 	extern IDataCache *g_pDataCache;
-#ifndef _GAMECONSOLE
-	// Consoles don't need to lock the modeldata cache since it never flushes
+#ifndef _X360
+	// 360's don't need to lock the modeldata cache since it never flushes
 	static IDataCacheSection *pModelCache = g_pDataCache->FindSection( "ModelData" );
 	AssertOnce( pModelCache->IsFrameLocking() );
 #endif
@@ -1465,7 +1483,7 @@ void CalcAnimation( const CStudioHdr *pStudioHdr, BoneVector *pos, BoneQuaternio
 #endif
 
 	mstudioanimdesc_t &animdesc = ((CStudioHdr *)pStudioHdr)->pAnimdesc( animation );
-	const mstudiobone_t *pbone = pStudioHdr->pBone( 0 );
+	mstudiobone_t *pbone = pStudioHdr->pBone( 0 );
 	const mstudiolinearbone_t *pLinearBones = pStudioHdr->pLinearBones();
 
 	int					i;

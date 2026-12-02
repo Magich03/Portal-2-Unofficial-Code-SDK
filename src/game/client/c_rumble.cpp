@@ -1,4 +1,4 @@
-//======= Copyright © 1996-2005, Valve Corporation, All rights reserved. ======//
+//======= Copyright (c) 1996-2005, Valve Corporation, All rights reserved. ======//
 //
 // Purpose: Rumble effects mixer for XBox
 //
@@ -10,23 +10,19 @@
 #include "c_rumble.h"
 #include "rumble_shared.h"
 #include "inputsystem/iinputsystem.h"
+#include "iinput.h"
+
+#ifdef _PS3
+#include "ps3/ps3_core.h"
+#endif
 
 // NOTE: This has to be the last file included!
 #include "tier0/memdbgon.h"
 
 void StopAllRumbleEffects( int userID );
 
-#if !defined( _X360 )
 
-// Stub these to nothing on the PC.
-void RumbleEffect( int userID, unsigned char effectIndex, unsigned char rumbleData, unsigned char rumbleFlags ) {};
-void UpdateRumbleEffects( int userID )																			{};
-void UpdateScreenShakeRumble( int userID, float shake, float balance )											{};
-void EnableRumbleOutput( int userID, bool bEnable )																{};
-void StopAllRumbleEffects( int userID )																			{};
-#else
-
-ConVar cl_rumblescale( "cl_rumblescale", "1.0", FCVAR_ARCHIVE | FCVAR_ARCHIVE_XBOX | FCVAR_SS, "Scale sensitivity of rumble effects (0 to 1.0)" ); 
+ConVar cl_rumblescale( "cl_rumblescale", "1.0", FCVAR_ARCHIVE | FCVAR_SS, "Scale sensitivity of rumble effects (0 to 1.0)" ); 
 ConVar cl_debugrumble( "cl_debugrumble", "0", FCVAR_ARCHIVE, "Turn on rumble debugging spew" );
 
 #define MAX_RUMBLE_CHANNELS 3	// Max concurrent rumble effects per player
@@ -432,9 +428,9 @@ void CRumbleEffects::Init()
 	TerminateWaveform( &m_Waveforms[RUMBLE_PORTALGUN_RIGHT], 2 );
 
 	// Portal failed to place feedback
-	params.Set( 12, 1.0f, true, 0.0f, 1.0f );
+	params.Set( 4, 1.0f, true, 0.0f, 0.25f );
 	GenerateSquareWaveEffect( &m_Waveforms[RUMBLE_PORTAL_PLACEMENT_FAILURE], params );
-	params.Set( 12, 1.0f, false, 0.0f, 1.0f );
+	params.Set( 4, 1.0f, false, 0.0f, 0.25f );
 	GenerateSquareWaveEffect( &m_Waveforms[RUMBLE_PORTAL_PLACEMENT_FAILURE], params );
 	TerminateWaveform( &m_Waveforms[RUMBLE_PORTAL_PLACEMENT_FAILURE], 6 );
 }
@@ -556,6 +552,11 @@ void CRumbleEffects::StartEffect( int userID, unsigned char effectIndex, unsigne
 		return;
 	}
 
+	static ConVarRef joy_vibration( "joy_vibration" );
+
+	if ( !input->ControllerModeActive() || ( joy_vibration.IsValid() && !joy_vibration.GetBool() ) )
+		return;
+
 	int priority = 1;
 	RumbleChannel_t *pChannel = NULL;
 
@@ -674,9 +675,8 @@ void CRumbleEffects::ComputeAmplitudes( RumbleChannel_t *pChannel, float curtime
 	int sample = (int)(elapsed*10.0f);
 
 	// Get the fraction bit.
-	float fraction = elapsed - seconds;
-
-	float left, right;
+	float fraction, left, right;
+	fraction = elapsed - seconds;
 
 	if( sample == m_Waveforms[pChannel->waveformIndex].numSamples )
 	{
@@ -754,7 +754,7 @@ void CRumbleEffects::UpdateEffects( int userID, float curtime )
 
 		if( pChannel->in_use )
 		{
-			float left, right;
+			float left = 0, right = 0;
 
 			ComputeAmplitudes( pChannel, curtime, &left, &right );
 			
@@ -784,9 +784,10 @@ void CRumbleEffects::UpdateEffects( int userID, float curtime )
 	fLeftMotor *= cl_rumblescale.GetFloat();
 	fRightMotor *= cl_rumblescale.GetFloat();
 
-	if( engine->IsPaused() )
+	static ConVarRef joy_vibration( "joy_vibration" );
+	if ( engine->IsPaused() || !input->ControllerModeActive() || ( joy_vibration.IsValid() && !joy_vibration.GetBool() ) )
 	{
-		// Send nothing when paused.
+		// Send nothing when paused or vibration disabled or not using controller.
 		fLeftMotor = 0.0f;
 		fRightMotor = 0.0f;
 	}
@@ -847,4 +848,3 @@ void EnableRumbleOutput( bool bEnable )
 {
 	g_RumbleEffects.SetOutputEnabled( bEnable );
 }
-#endif//_X360

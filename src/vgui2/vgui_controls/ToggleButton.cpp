@@ -5,9 +5,9 @@
 // $NoKeywords: $
 //=============================================================================//
 
-#include <vgui/KeyCode.h>
+#include <vgui/keycode.h>
 
-#include <vgui_controls/ToggleButton.h>
+#include <vgui_controls/togglebutton.h>
 
 #include <keyvalues.h>
 

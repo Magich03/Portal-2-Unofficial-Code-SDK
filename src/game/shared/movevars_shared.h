@@ -11,7 +11,6 @@
 #endif
 
 #include "convar.h"
-float GetCurrentGravity(void);
 
 extern ConVar sv_gravity;
 extern ConVar sv_stopspeed;

@@ -1,4 +1,4 @@
-//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
+//========= Copyright ï¿½ 1996-2005, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: 
 //
@@ -104,7 +104,7 @@ static bool WriteUserCmdDeltaVec3Coord( bf_write *buf, char *what, const Vector 
 {
 	if ( from != to )
 	{
-		LogUserCmd( "\t%s %2.2f -> %2.2f\n", what, from, to );
+		LogUserCmd( "\t%s %2.2f -> %2.2f\n", what, from.x, to.x );
 
 		buf->WriteOneBit( 1 );
 		buf->WriteBitVec3Coord( to );
@@ -139,7 +139,7 @@ void WriteUsercmd( bf_write *buf, const CUserCmd *to, const CUserCmd *from )
 	WriteUserCmdDeltaInt( buf, "buttons", from->buttons, to->buttons, 32 );
 	WriteUserCmdDeltaInt( buf, "impulse", from->impulse, to->impulse, 8 );
 
-#if defined( INFESTED_DLL )
+#if defined( INFESTED_DLL ) || defined( DOTA_DLL )
 	if ( to->crosshairtrace != from->crosshairtrace )
 	{
 		buf->WriteOneBit( 1 );
@@ -223,11 +223,9 @@ void WriteUsercmd( bf_write *buf, const CUserCmd *to, const CUserCmd *from )
 	}
 #endif
 
-#ifndef INFESTED_DLL		// alien swarm doesn't need these
 	// TODO: Can probably get away with fewer bits.
 	WriteUserCmdDeltaShort( buf, "mousedx", from->mousedx, to->mousedx );
 	WriteUserCmdDeltaShort( buf, "mousedy", from->mousedy, to->mousedy );
-#endif
 
 #if defined( HL2_CLIENT_DLL )
 	if ( to->entitygroundcontact.Count() != 0 )
@@ -254,7 +252,7 @@ void WriteUsercmd( bf_write *buf, const CUserCmd *to, const CUserCmd *from )
 		buf->WriteOneBit( 0 );
 	}
 #endif
-	
+
 #if defined ( PORTAL2 )
 	if ( to->player_held_entity != from->player_held_entity )
 	{
@@ -297,6 +295,30 @@ void WriteUsercmd( bf_write *buf, const CUserCmd *to, const CUserCmd *from )
 	}
 #endif 
 
+#ifdef DOTA_DLL
+	if ( to->dota_unitorders.m_nOrderSequenceNumber != from->dota_unitorders.m_nOrderSequenceNumber )
+	{
+		buf->WriteOneBit( 1 );
+		buf->WriteShort( to->dota_unitorders.m_nOrderSequenceNumber );
+		buf->WriteShort( to->dota_unitorders.m_nUnits.Count() );
+
+		int i;
+		for ( i = 0; i < to->dota_unitorders.m_nUnits.Count(); i++)
+		{
+			buf->WriteUBitLong( to->dota_unitorders.m_nUnits[i], MAX_EDICT_BITS );
+		}
+
+		buf->WriteShort( to->dota_unitorders.m_nOrderType );
+		buf->WriteShort( to->dota_unitorders.m_nTargetIndex );
+		buf->WriteBitVec3Coord( to->dota_unitorders.m_vPosition );
+		buf->WriteUBitLong( to->dota_unitorders.m_nAbilityIndex, MAX_EDICT_BITS );
+	}
+	else
+	{
+		buf->WriteOneBit( 0 );
+	}
+
+#endif
 
 	if ( IsHeadTrackingEnabled() )
 	{
@@ -387,7 +409,7 @@ void ReadUsercmd( bf_read *buf, CUserCmd *move, CUserCmd *from )
 		move->impulse = buf->ReadUBitLong( 8 );
 	}
 
-#if defined( INFESTED_DLL )
+#if defined( INFESTED_DLL ) || defined( DOTA_DLL )
 	if ( buf->ReadOneBit() )
 	{
 		buf->ReadBitVec3Coord( move->crosshairtrace );
@@ -439,7 +461,6 @@ void ReadUsercmd( bf_read *buf, CUserCmd *move, CUserCmd *from )
 
 	move->random_seed = MD5_PseudoRandom( move->command_number ) & 0x7fffffff;
 
-#ifndef INFESTED_DLL		// alien swarm doesn't need these
 	if ( buf->ReadOneBit() )
 	{
 		move->mousedx = buf->ReadShort();
@@ -449,7 +470,6 @@ void ReadUsercmd( bf_read *buf, CUserCmd *move, CUserCmd *from )
 	{
 		move->mousedy = buf->ReadShort();
 	}
-#endif
 
 #if defined( HL2_DLL )
 	if ( buf->ReadOneBit() )
@@ -465,7 +485,7 @@ void ReadUsercmd( bf_read *buf, CUserCmd *move, CUserCmd *from )
 		}
 	}
 #endif
-	
+
 #if defined ( PORTAL2 )
 	if ( buf->ReadOneBit() )
 	{
@@ -488,6 +508,25 @@ void ReadUsercmd( bf_read *buf, CUserCmd *move, CUserCmd *from )
 	}
 #endif 
 
+#ifdef DOTA_DLL
+	if ( buf->ReadOneBit() )
+	{
+		move->dota_unitorders.m_nOrderSequenceNumber = buf->ReadShort();
+		move->dota_unitorders.m_nUnits.SetCount( buf->ReadShort() );
+
+		int i;
+		for (i = 0; i < move->dota_unitorders.m_nUnits.Count(); i++)
+		{
+			move->dota_unitorders.m_nUnits[i] = buf->ReadUBitLong( MAX_EDICT_BITS );
+		}
+
+		move->dota_unitorders.m_nOrderType = buf->ReadShort(); 
+		move->dota_unitorders.m_nTargetIndex = buf->ReadShort();
+		buf->ReadBitVec3Coord( move->dota_unitorders.m_vPosition );
+		move->dota_unitorders.m_nAbilityIndex = buf->ReadUBitLong( MAX_EDICT_BITS );
+	}
+	
+#endif
 
 	if ( IsHeadTrackingEnabled() )
 	{

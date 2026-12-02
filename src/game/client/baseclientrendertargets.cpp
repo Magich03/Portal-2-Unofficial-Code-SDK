@@ -23,7 +23,7 @@ ConVar cl_disable_water_render_targets( "cl_disable_water_render_targets", "0" )
 ITexture* CBaseClientRenderTargets::CreateWaterReflectionTexture( IMaterialSystem* pMaterialSystem, int iSize )
 {
 	iSize = CommandLine()->ParmValue( "-reflectionTextureSize", iSize );
-#if defined( PORTAL ) && 0
+#if defined( PORTAL )
 	return pMaterialSystem->CreateNamedMultiRenderTargetTexture(
 		"_rt_WaterReflection",
 		iSize, iSize, RT_SIZE_NO_CHANGE,
@@ -50,7 +50,7 @@ ITexture* CBaseClientRenderTargets::CreateWaterReflectionTexture( IMaterialSyste
 ITexture* CBaseClientRenderTargets::CreateWaterRefractionTexture( IMaterialSystem* pMaterialSystem, int iSize )
 {
 	iSize = CommandLine()->ParmValue( "-reflectionTextureSize", iSize );
-#if defined( PORTAL ) && 0
+#if defined( PORTAL )
 	return pMaterialSystem->CreateNamedMultiRenderTargetTexture(
 		"_rt_WaterRefraction",
 		iSize, iSize, RT_SIZE_NO_CHANGE,
@@ -143,6 +143,7 @@ void CBaseClientRenderTargets::InitClientRenderTargets( IMaterialSystem* pMateri
 //-----------------------------------------------------------------------------
 void CBaseClientRenderTargets::ShutdownClientRenderTargets()
 {
+
 	// Water effects
 	m_WaterReflectionTexture.Shutdown();
 	m_WaterRefractionTexture.Shutdown();
@@ -154,6 +155,8 @@ void CBaseClientRenderTargets::ShutdownClientRenderTargets()
 
 }
 
+#ifndef PORTAL2
 static CBaseClientRenderTargets g_BaseClientRenderTargets;
 EXPOSE_SINGLE_INTERFACE_GLOBALVAR( CBaseClientRenderTargets, IClientRenderTargets, 
 	CLIENTRENDERTARGETS_INTERFACE_VERSION, g_BaseClientRenderTargets );
+#endif

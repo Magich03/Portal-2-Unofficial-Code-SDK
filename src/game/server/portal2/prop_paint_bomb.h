@@ -1,4 +1,4 @@
-//========= Copyright 1996-2009, Valve Corporation, All rights reserved. ============//
+//========= Copyright © 1996-2009, Valve Corporation, All rights reserved. ============//
 //
 //=============================================================================//
 #ifndef PROP_PAINT_BOMB_H
@@ -13,6 +13,17 @@ public:
 	DECLARE_CLASS( CPropPaintBomb, CPhysicsProp );
 	DECLARE_SERVERCLASS();
 	DECLARE_DATADESC();
+	// Map paint type numbers keep the retail meaning (4 = erase, 5 = stick); see paint_enum.h.
+	virtual bool KeyValue( const char *szKeyName, const char *szValue )
+	{
+		if ( FStrEq( szKeyName, "PaintType" ) )
+		{
+			m_nPaintPowerType = PaintPowerTypeFromMapValue( atoi( szValue ) );
+			return true;
+		}
+		return BaseClass::KeyValue( szKeyName, szValue );
+	}
+	using BaseClass::KeyValue;
 
 	CPropPaintBomb();
 	~CPropPaintBomb();

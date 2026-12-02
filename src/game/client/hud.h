@@ -10,11 +10,11 @@
 #pragma once
 #endif
 
-#include "UtlVector.h"
-#include "UtlDict.h"
-#include "ConVar.h"
+#include "utlvector.h"
+#include "utldict.h"
+#include "convar.h"
 #include <vgui/vgui.h>
-#include <Color.h>
+#include <color.h>
 #include <bitbuf.h>
 
 namespace vgui
@@ -38,35 +38,9 @@ typedef struct wrect_s
 class CHudTexture
 {
 public:
-	CHudTexture()
-	{
-		Q_memset( szShortName, 0, sizeof( szShortName ) );
-		Q_memset( szTextureFile, 0, sizeof( szTextureFile ) );
-		Q_memset( texCoords, 0, sizeof( texCoords ) );
-		Q_memset( &rc, 0, sizeof( rc ) );
-		textureId = -1;
-		bRenderUsingFont = false;
-		bPrecached = false;
-		cCharacterInFont = 0;
-		hFont = NULL;
-	}
-
-	CHudTexture& operator =( const CHudTexture& src )
-	{
-		if ( this == &src )
-			return *this;
-
-		Q_strncpy( szShortName, src.szShortName, sizeof( szShortName ) );
-		Q_strncpy( szTextureFile, src.szTextureFile, sizeof( szTextureFile ) );
-		Q_memcpy( texCoords, src.texCoords, sizeof( texCoords ) );
-		textureId = src.textureId;
-		rc = src.rc;
-		bRenderUsingFont = src.bRenderUsingFont;
-		cCharacterInFont = src.cCharacterInFont;
-		hFont = src.hFont;
-
-		return *this;
-	}
+	CHudTexture();
+	CHudTexture& operator =( const CHudTexture& src );
+	virtual ~CHudTexture();
 
 	int Width() const
 	{
@@ -85,12 +59,12 @@ public:
 	int EffectiveWidth( float flScale ) const;
 	int EffectiveHeight( float flScale ) const;
 
-	void DrawSelf( int x, int y, const Color& clr ) const;
-	void DrawSelf( int x, int y, int w, int h, const Color& clr ) const;
-	void DrawSelfCropped( int x, int y, int cropx, int cropy, int cropw, int croph, Color clr ) const;
+	void DrawSelf( int x, int y, const Color& clr, float flApparentZ = vgui::STEREO_NOOP ) const;
+	void DrawSelf( int x, int y, int w, int h, const Color& clr, float flApparentZ = vgui::STEREO_NOOP ) const;
+	void DrawSelfCropped( int x, int y, int cropx, int cropy, int cropw, int croph, Color clr, float flApparentZ = vgui::STEREO_NOOP ) const;
 	// new version to scale the texture over a finalWidth and finalHeight passed in
-	void DrawSelfCropped( int x, int y, int cropx, int cropy, int cropw, int croph, int finalWidth, int finalHeight, Color clr ) const;
-	void DrawSelfScalableCorners( int x, int y, int w, int h, int iSrcCornerW, int iSrcCornerH, int iDrawCornerW, int iDrawCornerH, Color clr ) const;
+	void DrawSelfCropped( int x, int y, int cropx, int cropy, int cropw, int croph, int finalWidth, int finalHeight, Color clr, float flApparentZ = vgui::STEREO_NOOP ) const;
+	void DrawSelfScalableCorners( int x, int y, int w, int h, int iSrcCornerW, int iSrcCornerH, int iDrawCornerW, int iDrawCornerH, Color clr, float flApparentZ = vgui::STEREO_NOOP ) const;
 
 	char		szShortName[ 64 ];
 	char		szTextureFile[ 64 ];
@@ -190,10 +164,10 @@ public:
 public:
 
 	int							m_iKeyBits;
-#ifndef _XBOX
+
 	float						m_flMouseSensitivity;
 	float						m_flMouseSensitivityFactor;
-#endif
+
 	float						m_flFOVSensitivityAdjust;
 
 	Color						m_clrNormal;

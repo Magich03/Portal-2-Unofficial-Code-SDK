@@ -16,15 +16,15 @@
 #include "iinput.h"
 #include "clientmode.h"
 #include "in_buttons.h"
-#include <vgui_controls/Controls.h>
-#include <vgui/ISurface.h>
-#include <KeyValues.h>
+#include <vgui_controls/controls.h>
+#include <vgui/isurface.h>
+#include <keyvalues.h>
 #include "itextmessage.h"
 #include "mempool.h"
-#include <KeyValues.h>
+#include <keyvalues.h>
 #include "filesystem.h"
-#include <vgui_controls/AnimationController.h>
-#include <vgui/iSurface.h>
+#include <vgui_controls/animationcontroller.h>
+#include <vgui/isurface.h>
 #include "hud_lcd.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -112,6 +112,60 @@ typedef struct hudelement_hidden_s
 
 ConVar hidehud( "hidehud", "0", FCVAR_CHEAT );
 
+
+
+CHudTexture::CHudTexture()
+{
+	Q_memset( szShortName, 0, sizeof( szShortName ) );
+	Q_memset( szTextureFile, 0, sizeof( szTextureFile ) );
+	Q_memset( texCoords, 0, sizeof( texCoords ) );
+	Q_memset( &rc, 0, sizeof( rc ) );
+	textureId = -1;
+	bRenderUsingFont = false;
+	bPrecached = false;
+	cCharacterInFont = 0;
+	hFont = NULL;
+}
+
+CHudTexture& CHudTexture::operator =( const CHudTexture& src )
+{
+	if ( this == &src )
+		return *this;
+
+	Q_strncpy( szShortName, src.szShortName, sizeof( szShortName ) );
+	Q_strncpy( szTextureFile, src.szTextureFile, sizeof( szTextureFile ) );
+	Q_memcpy( texCoords, src.texCoords, sizeof( texCoords ) );
+
+	if ( src.textureId == -1 )
+	{
+		// Didn't have a texture ID set
+		textureId = -1;
+	}
+	else
+	{
+		// Make a new texture ID that uses the same texture
+		textureId = vgui::surface()->CreateNewTextureID();
+		vgui::surface()->DrawSetTextureFile( textureId, src.szTextureFile, false, false );
+	}
+
+	rc = src.rc;
+	bRenderUsingFont = src.bRenderUsingFont;
+	cCharacterInFont = src.cCharacterInFont;
+	hFont = src.hFont;
+
+	return *this;
+}
+
+CHudTexture::~CHudTexture()
+{
+	if ( vgui::surface() && textureId != -1 )
+	{
+		vgui::surface()->DestroyTextureID( textureId );
+		textureId = -1;
+	}
+}
+
+
 //=======================================================================================================================
 //  CHudElement
 //	All hud elements are derived from this class.
@@ -129,7 +183,10 @@ CHudElement::CHudElement( const char *pElementName )
 	SetNeedsRemove( false );
 	m_bIsParentedToClientDLLRootPanel = false;
 
-
+	// Make this for all hud elements, but when its a bit safer
+#if defined( TF_CLIENT_DLL )
+	RegisterForRenderGroup( "global" );
+#endif
 }
 
 //-----------------------------------------------------------------------------
@@ -292,7 +349,13 @@ void MsgFunc_ResetHUD( bf_read &msg )
 	gHUD[ GET_ACTIVE_SPLITSCREEN_SLOT() ].MsgFunc_ResetHUD( msg );
 }
 
-
+#ifdef CSTRIKE_DLL
+void MsgFunc_SendAudio( bf_read &msg )
+{
+	ASSERT_LOCAL_PLAYER_RESOLVABLE();
+	gHUD[ GET_ACTIVE_SPLITSCREEN_SLOT() ].MsgFunc_SendAudio( msg );
+}
+#endif
 
 
 class CSplitHudHelper
@@ -301,7 +364,9 @@ public:
 	void Init()
 	{
 		usermessages->HookMessage( "ResetHUD", MsgFunc_ResetHUD );
-
+#ifdef CSTRIKE_DLL
+		usermessages->HookMessage( "SendAudio", MsgFunc_SendAudio );
+#endif
 	}
 
 
@@ -413,7 +478,7 @@ void CHud::InitColors( vgui::IScheme *scheme )
 //-----------------------------------------------------------------------------
 void CHud::InitFonts()
 {
-	vgui::HScheme scheme = vgui::scheme()->GetScheme( "ClientScheme" );
+	vgui::HScheme scheme = vgui::scheme()->GetScheme( "basemodui_scheme" );
 	vgui::IScheme *pScheme = vgui::scheme()->GetIScheme( scheme );
 	g_hFontTrebuchet24 = pScheme->GetFont("CenterPrintText", true);
 }
@@ -501,33 +566,37 @@ void CHudTexture::Precache( void )
 	}
 }
 
-void CHudTexture::DrawSelf( int x, int y, const Color& clr ) const
+void CHudTexture::DrawSelf( int x, int y, const Color& clr, float flApparentZ ) const
 {
-	DrawSelf( x, y, Width(), Height(), clr );
+	DrawSelf( x, y, Width(), Height(), clr, flApparentZ );
 }
 
-void CHudTexture::DrawSelf( int x, int y, int w, int h, const Color& clr ) const
+void CHudTexture::DrawSelf( int x, int y, int w, int h, const Color& clr, float flApparentZ ) const
 {
 	if ( bRenderUsingFont )
 	{
+		vgui::surface()->DrawSetApparentDepth( flApparentZ );
 		vgui::surface()->DrawSetTextFont( hFont );
 		vgui::surface()->DrawSetTextColor( clr );
 		vgui::surface()->DrawSetTextPos( x, y );
 		vgui::surface()->DrawUnicodeChar( cCharacterInFont );
+		vgui::surface()->DrawClearApparentDepth();
 	}
 	else
 	{
 		if ( textureId == -1 )
 			return;
 
+		vgui::surface()->DrawSetApparentDepth( flApparentZ );
 		vgui::surface()->DrawSetTexture( textureId );
 		vgui::surface()->DrawSetColor( clr );
 		vgui::surface()->DrawTexturedSubRect( x, y, x + w, y + h, 
 			texCoords[ 0 ], texCoords[ 1 ], texCoords[ 2 ], texCoords[ 3 ] );
+		vgui::surface()->DrawClearApparentDepth();
 	}
 }
 
-void CHudTexture::DrawSelfCropped( int x, int y, int cropx, int cropy, int cropw, int croph, int finalWidth, int finalHeight, Color clr ) const
+void CHudTexture::DrawSelfCropped( int x, int y, int cropx, int cropy, int cropw, int croph, int finalWidth, int finalHeight, Color clr, float flApparentZ ) const
 {
 	if ( bRenderUsingFont )
 	{
@@ -536,6 +605,7 @@ void CHudTexture::DrawSelfCropped( int x, int y, int cropx, int cropy, int cropw
 		float frac = (height - croph) / (float)height;
 		y -= cropy;
 
+		vgui::surface()->DrawSetApparentDepth( flApparentZ );
 		vgui::surface()->DrawSetTextFont( hFont );
 		vgui::surface()->DrawSetTextColor( clr );
 		vgui::surface()->DrawSetTextPos( x, y );
@@ -555,6 +625,7 @@ void CHudTexture::DrawSelfCropped( int x, int y, int cropx, int cropy, int cropw
 			}
 			vgui::surface()->DrawRenderCharFromInfo(info);
 		}
+		vgui::surface()->DrawClearApparentDepth();
 	}
 	else
 	{
@@ -574,6 +645,7 @@ void CHudTexture::DrawSelfCropped( int x, int y, int cropx, int cropy, int cropw
 		tCoords[ 2 ] = texCoords[ 0 ] + ( (float)(cropx + cropw ) / fw ) * twidth;
 		tCoords[ 3 ] = texCoords[ 1 ] + ( (float)(cropy + croph ) / fh ) * theight;
 
+		vgui::surface()->DrawSetApparentDepth( flApparentZ );
 		vgui::surface()->DrawSetTexture( textureId );
 		vgui::surface()->DrawSetColor( clr );
 		vgui::surface()->DrawTexturedSubRect( 
@@ -581,16 +653,17 @@ void CHudTexture::DrawSelfCropped( int x, int y, int cropx, int cropy, int cropw
 			x + finalWidth, y + finalHeight, 
 			tCoords[ 0 ], tCoords[ 1 ], 
 			tCoords[ 2 ], tCoords[ 3 ] );
+		vgui::surface()->DrawClearApparentDepth();
 	}
 }
 
-void CHudTexture::DrawSelfCropped( int x, int y, int cropx, int cropy, int cropw, int croph, Color clr ) const
+void CHudTexture::DrawSelfCropped( int x, int y, int cropx, int cropy, int cropw, int croph, Color clr, float flApparentZ ) const
 {
-	DrawSelfCropped( x, y, cropx, cropy, cropw, croph, cropw, croph, clr );
+	DrawSelfCropped( x, y, cropx, cropy, cropw, croph, cropw, croph, clr, flApparentZ );
 }
 
 
-void CHudTexture::DrawSelfScalableCorners( int drawX, int drawY, int w, int h, int iSrcCornerW, int iSrcCornerH, int iDrawCornerW, int iDrawCornerH, Color clr ) const
+void CHudTexture::DrawSelfScalableCorners( int drawX, int drawY, int w, int h, int iSrcCornerW, int iSrcCornerH, int iDrawCornerW, int iDrawCornerH, Color clr, float flApparentZ ) const
 {
 	if ( bRenderUsingFont )
 	{
@@ -784,7 +857,7 @@ void CHud::RemoveHudElement( CHudElement *pHudElement )
 //-----------------------------------------------------------------------------
 float CHud::GetSensitivity( void )
 {
-#ifndef _X360
+#ifndef _GAMECONSOLE
 	return m_flMouseSensitivity;
 #else
 	return 1.0f;
@@ -1088,7 +1161,6 @@ void CHudIcons::Init()
 	// check to see if we have sprites for this res; if not, step down
 	LoadHudTextures( textureList, "scripts/hud_textures", NULL );
 	LoadHudTextures( textureList, "scripts/mod_textures", NULL );
-
 	LoadHudTextures( textureList, "scripts/instructor_textures", NULL );
 	LoadHudTextures( textureList, "scripts/instructor_modtextures", NULL );
 #ifdef PORTAL2
@@ -1184,7 +1256,7 @@ void CHudIcons::SetupNewHudTexture( CHudTexture *t )
 {
 	if ( t->bRenderUsingFont )
 	{
-		vgui::HScheme scheme = vgui::scheme()->GetScheme( "ClientScheme" );
+		vgui::HScheme scheme = vgui::scheme()->GetScheme( "basemodui_scheme" );
 		t->hFont = vgui::scheme()->GetIScheme(scheme)->GetFont( t->szTextureFile, true );
 		t->rc.top = 0;
 		t->rc.left = 0;
@@ -1223,9 +1295,7 @@ void CHudIcons::RefreshHudTextures()
 	// check to see if we have sprites for this res; if not, step down
 	LoadHudTextures( textureList, "scripts/hud_textures", NULL );
 	LoadHudTextures( textureList, "scripts/mod_textures", NULL );
-
 	LoadHudTextures( textureList, "scripts/instructor_textures", NULL );
-
 
 	// fix up all the texture icons first
 	int c = textureList.Count();
@@ -1264,7 +1334,7 @@ void CHudIcons::RefreshHudTextures()
 	FreeHudTextureList( textureList );
 
 	// fixup all the font icons
-	vgui::HScheme scheme = vgui::scheme()->GetScheme( "ClientScheme" );
+	vgui::HScheme scheme = vgui::scheme()->GetScheme( "basemodui_scheme" );
 	for (int i = m_Icons.First(); m_Icons.IsValidIndex(i); i = m_Icons.Next(i))
 	{
 		CHudTexture *icon = m_Icons[i];

@@ -14,6 +14,9 @@
 
 #include "shareddefs.h"
 #include "c_baseflex.h"
+#ifdef USES_ECON_ITEMS
+#include "econ/econ_wearable.h"
+#endif
 
 #define BCC_DEFAULT_LOOK_TOWARDS_TOLERANCE 0.9f
 
@@ -88,6 +91,18 @@ public:
 
 	virtual void DoMuzzleFlash();
 
+#if defined USES_ECON_ITEMS
+	// Wearables
+	C_EconWearable			*GetWearable( int i ) { return m_hMyWearables[i]; }
+	int						GetNumWearables( void ) { return m_hMyWearables.Count(); }
+#endif
+
+#if defined USES_ECON_ITEMS
+	// Wearables
+	virtual void			EquipWearable( CEconWearable *pItem );
+	virtual void			RemoveWearable( CEconWearable *pItem );
+#endif
+
 public:
 
 // BEGIN PREDICTION DATA COMPACTION (these fields are together to allow for faster copying in prediction system)
@@ -101,7 +116,13 @@ private:
 	CHandle<C_BaseCombatWeapon>		m_hMyWeapons[MAX_WEAPONS];
 	CHandle< C_BaseCombatWeapon > m_hActiveWeapon;
 
+
 // END PREDICTION DATA COMPACTION
+
+#if defined USES_ECON_ITEMS
+	// Wearables
+	CUtlVector<CHandle<C_EconWearable > >	m_hMyWearables;
+#endif
 
 protected:
 
@@ -117,7 +138,31 @@ private:
 
 
 //-----------------------
+#ifdef INVASION_CLIENT_DLL
+public:
+	virtual void	Release( void );
+	virtual void	SetDormant( bool bDormant );
+	virtual void	OnPreDataChanged( DataUpdateType_t updateType );
+	virtual void	OnDataChanged( DataUpdateType_t updateType );
+	virtual void	ClientThink( void );
 
+	// TF2 Powerups
+	virtual bool	CanBePoweredUp( void ) { return true; }
+	bool			HasPowerup( int iPowerup ) { return ( m_iPowerups & (1 << iPowerup) ) != 0; };
+	virtual void	PowerupStart( int iPowerup, bool bInitial );
+	virtual void	PowerupEnd( int iPowerup );
+	void			RemoveAllPowerups( void );
+
+	// Powerup effects
+	void			AddEMPEffect( float flSize );
+	void			AddBuffEffect( float flSize );
+
+	C_WeaponCombatShield		*GetShield( void );
+
+public:
+	int				m_iPowerups;
+	int				m_iPrevPowerups;
+#endif
 
 };
 

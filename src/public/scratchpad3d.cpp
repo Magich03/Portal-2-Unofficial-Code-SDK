@@ -13,10 +13,6 @@
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
-#ifdef POSIX
-#define __stdcall
-#endif
-
 #ifndef POSIX
 // NOTE - linux doesn't need any of this code!
 

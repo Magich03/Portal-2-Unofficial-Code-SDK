@@ -12,10 +12,10 @@
 #endif
 
 #include "hudelement.h"
-#include <vgui_controls/Panel.h>
-#include <vgui_controls/ImagePanel.h>
-#include <vgui_controls/EditablePanel.h>
-#include <vgui_controls/Label.h>
+#include <vgui_controls/panel.h>
+#include <vgui_controls/imagepanel.h>
+#include <vgui_controls/editablepanel.h>
+#include <vgui_controls/label.h>
 
 namespace vgui
 {
@@ -30,7 +30,7 @@ class CHudSaveStatus : public CHudElement, public vgui::EditablePanel
 	DECLARE_CLASS_SIMPLE( CHudSaveStatus, vgui::EditablePanel );
 
 public:
-	explicit CHudSaveStatus( const char *pElementName );
+	CHudSaveStatus( const char *pElementName );
 
 	void			SaveStarted();
 

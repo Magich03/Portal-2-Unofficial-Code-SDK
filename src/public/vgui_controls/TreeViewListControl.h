@@ -14,7 +14,7 @@
 #include <utllinkedlist.h>
 #include <utlvector.h>
 #include <vgui/vgui.h>
-#include <vgui_controls/Panel.h>
+#include <vgui_controls/panel.h>
 #include "utlsymbol.h"
 
 

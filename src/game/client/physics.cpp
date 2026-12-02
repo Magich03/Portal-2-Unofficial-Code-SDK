@@ -1,6 +1,6 @@
-//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
+//========= Copyright (c) 1996-2005, Valve Corporation, All rights reserved. ============//
 //
-// Purpose: 
+// Purpose:
 //
 // $NoKeywords: $
 //=============================================================================//
@@ -8,9 +8,9 @@
 #include "cbase.h"
 #include "vcollide_parse.h"
 #include "filesystem.h"
-#include "engine/IStaticPropMgr.h"
+#include "engine/istaticpropmgr.h"
 #include "solidsetdefaults.h"
-#include "engine/IEngineSound.h"
+#include "engine/ienginesound.h"
 #include "vphysics_sound.h"
 #include "movevars_shared.h"
 #include "engine/ivmodelinfo.h"
@@ -24,7 +24,7 @@
 #include "positionwatcher.h"
 #include "vphysics/constraints.h"
 #include "tier0/miniprofiler.h"
-#include "engine/IVDebugOverlay.h"
+#include "engine/ivdebugoverlay.h"
 #ifdef IVP_MINIPROFILER
 #include "../ivp/ivp_utility/ivu_miniprofiler.h"
 #else
@@ -40,7 +40,7 @@
 extern IFileSystem *filesystem;
 
 static ConVar	cl_phys_timescale( "cl_phys_timescale", "1.0", FCVAR_CHEAT, "Sets the scale of time for client-side physics (ragdolls)" );
-static ConVar	cl_phys_maxticks( "cl_phys_maxticks", IsX360() ? "2" : "0", FCVAR_NONE, "Sets the max number of physics ticks allowed for client-side physics (ragdolls)" );
+static ConVar	cl_phys_maxticks( "cl_phys_maxticks", IsGameConsole() ? "2" : "0", FCVAR_NONE, "Sets the max number of physics ticks allowed for client-side physics (ragdolls)" );
 ConVar	cl_ragdoll_gravity( "cl_ragdoll_gravity", "386", FCVAR_CHEAT, "Sets the gravity client-side ragdolls" );
 ConVar phys_debug_check_contacts("phys_debug_check_contacts", "0", FCVAR_CHEAT|FCVAR_REPLICATED);
 
@@ -217,10 +217,10 @@ void PhysicsLevelInit( void )
 {
 	physenv = physics->CreateEnvironment();
 	assert( physenv );
-	//if( g_pGameRules->IsMultiplayer() && cl_predictphysics.GetBool() )
-	//{
-	//	physenv->SetPredicted( true );
-	//}
+	if( gpGlobals->IsRemoteClient() && g_pGameRules->IsMultiplayer() && cl_predictphysics.GetBool() )
+	{
+		physenv->SetPredicted( true );
+	}
 
 #ifdef PORTAL
 	physenv_main = physenv;
@@ -359,8 +359,8 @@ int CCollisionEvent::ShouldCollide_2( IPhysicsObject *pObj0, IPhysicsObject *pOb
 	// entities with non-physical move parents or entities with MOVETYPE_PUSH
 	// are considered as "AI movers".  They are unchanged by collision; they exert
 	// physics forces on the rest of the system.
-	bool aiMove0 = (movetype0==MOVETYPE_PUSH) ? true : false;
-	bool aiMove1 = (movetype1==MOVETYPE_PUSH) ? true : false;
+	bool aiMove0 = (movetype0 == MOVETYPE_PUSH || movetype0 == MOVETYPE_NONE) ? true : false;
+	bool aiMove1 = (movetype1 == MOVETYPE_PUSH || movetype1 == MOVETYPE_NONE) ? true : false;
 	// Anything with custom movement and a shadow controller is assumed to do its own world/AI collisions
 	if ( movetype0 == MOVETYPE_CUSTOM && pObj0->GetShadowController() )
 	{
@@ -611,6 +611,7 @@ bool IsBlockedShouldDisableCollisions( C_BaseEntity *pEntity )
 	return false;
 }
 
+ConVar cl_phys_show_active( "cl_phys_show_active", "0", FCVAR_CHEAT );
 
 void CPhysicsSystem::PhysicsSimulate()
 {
@@ -620,20 +621,15 @@ void CPhysicsSystem::PhysicsSimulate()
 
 	if ( physenv )
 	{
-#if 0
 		if( physenv->IsPredicted() )
-#else
-		if ( false )
-#endif
 		{
 			if( !prediction->InPrediction() )
 				return;
+
 			if( !prediction->IsFirstTimePredicted() )
 			{
 				//Don't actually simulate. Fake it while restoring results from the first time
-#if 0
 				physenv->RestorePredictedSimulation();
-#endif
 
 				int activeCount = physenv->GetActiveObjectCount();
 				if ( activeCount )
@@ -676,6 +672,7 @@ void CPhysicsSystem::PhysicsSimulate()
 				return;
 			}
 		}
+
 		g_Collisions.BufferTouchEvents( true );
 		if( phys_debug_check_contacts.GetBool() && physenv )
 		{
@@ -768,8 +765,20 @@ void CPhysicsSystem::PhysicsSimulate()
 					}
 				}
 			}
+			if ( cl_phys_show_active.GetBool() )
+			{
+				for ( int i = 0; i < activeCount; i++ )
+				{
+					CBaseEntity *pEntity = reinterpret_cast<CBaseEntity *>(pActiveList[i]->GetGameData());
+					if ( pEntity )
+					{
+						//debugoverlay->Cross3D( pEntity->GetAbsOrigin(), 12, 255, 0, 0, false, 0 );
+						debugoverlay->AddBoxOverlay( pEntity->GetAbsOrigin(), pEntity->CollisionProp()->OBBMins(), pEntity->CollisionProp()->OBBMaxs(), pEntity->GetAbsAngles(), 255, 255, 0, 8, 0 );
+					}
+				}
+			}
 		}
-		
+
 		if( g_ShadowEntities.Count() > 0 )
 		{
 			VPROF( "PhysFrame VPhysicsShadowUpdate" );
@@ -785,6 +794,7 @@ void CPhysicsSystem::PhysicsSimulate()
 				}
 			}
 		}
+
 #if 0
 		if ( cl_visualize_physics_shadows.GetBool() )
 		{
@@ -822,6 +832,11 @@ void CPhysicsSystem::PhysicsSimulate()
 void PhysicsSimulate()
 {
 	g_PhysicsSystem.PhysicsSimulate();
+}
+
+void PhysSetPredictionCommandNum( int iCommandNum )
+{
+	physenv->SetPredictionCommandNum( iCommandNum );
 }
 
 

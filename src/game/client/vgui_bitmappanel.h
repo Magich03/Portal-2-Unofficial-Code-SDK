@@ -13,13 +13,14 @@
 #pragma once
 #endif
 
-#include <vgui_controls/Panel.h>
+#include <vgui_controls/panel.h>
 
 //-----------------------------------------------------------------------------
 // forward declarations
 //-----------------------------------------------------------------------------
 class KeyValues;
 class BitmapImage;
+struct Bitmap_t;
 
 //-----------------------------------------------------------------------------
 // This is a base class for a panel which always is rendered on top of an entity
@@ -48,6 +49,9 @@ public:
 
 	// Setup for panels that aren't created by the commander overlay factory (i.e. aren't parsed from a keyvalues file)
 	virtual void SetImage( BitmapImage *pImage );
+
+	/// Set bitmap data directly
+	virtual void SetBitmap( const Bitmap_t &bitmap );
 
 	const char *GetMouseOverText( void );
 

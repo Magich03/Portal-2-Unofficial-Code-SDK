@@ -55,8 +55,6 @@ private:
 	CNetworkVar( float, m_flFogMaxDensity );
 	CNetworkVar( bool, m_bActive );
 	CNetworkVar( bool, m_bUseScreenAspectRatio );
-	CNetworkVar( bool, m_bNoSky );
-	CNetworkVar( float, m_fBrightness );
 
 	// Allows the mapmaker to control whether a camera is active or not
 	bool	m_bIsOn;

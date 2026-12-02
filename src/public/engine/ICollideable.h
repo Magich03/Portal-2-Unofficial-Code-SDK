@@ -1,4 +1,4 @@
-//========= Copyright ï¿½ 1996-2005, Valve Corporation, All rights reserved. ============//
+//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: 
 //
@@ -22,7 +22,6 @@ class CGameTrace;
 typedef CGameTrace trace_t;
 class IClientUnknown;
 class IPhysicsObject;
-
 
 abstract_class ICollideable
 {
@@ -73,13 +72,10 @@ public:
 	// It may or may not be a tight-fitting box and its volume may suddenly change
 	virtual void			WorldSpaceSurroundingBounds( Vector *pVecMins, Vector *pVecMaxs ) = 0;
 
-	// Portal 2 engine: returns the solid flags a trigger must have for this
-	// collideable to touch it (0 = touches no triggers).
-	virtual unsigned int	GetRequiredTriggerFlags() const = 0;
+	virtual uint			GetRequiredTriggerFlags() const = 0;
 
 	// returns NULL unless this collideable has specified FSOLID_ROOT_PARENT_ALIGNED
 	virtual const matrix3x4_t	*GetRootParentToWorldTransform() const = 0;
-
 	virtual IPhysicsObject	*GetVPhysicsObject() const = 0;
 };
 

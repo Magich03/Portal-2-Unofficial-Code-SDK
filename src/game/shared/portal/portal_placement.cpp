@@ -25,10 +25,10 @@
 #include "c_trigger_portal_cleanser.h"
 #endif
 
-#include "cegclientwrapper.h"
+#include "CegClientWrapper.h"
 
 
-#include "paint/paint_color_manager.h"
+#include "paint_color_manager.h"
 ConVar sv_portal_placement_on_paint("sv_portal_placement_on_paint", "1", FCVAR_REPLICATED | FCVAR_CHEAT, "Enable/Disable placing portal on painted surfaces");
 
 ConVar sv_portal_placement_never_fail("sv_portal_placement_never_fail", "0", FCVAR_REPLICATED | FCVAR_CHEAT );
@@ -73,7 +73,16 @@ bool IsMaterialInList( const csurface_t &surface, char *g_ppszMaterials[] )
 	return false;
 }
 
-bool IsOnPortalPaint( const trace_t &tr )
+// exposed here as non-constant so CEG can populate the value at DLL init time
+static int CEG_PORTAL_POWER = 0xffffffff; // no paint power until correctly initialized
+CEG_NOINLINE void InitPortalPaintPowerValue()
+{
+	CEG_GCV_PRE();
+	CEG_PORTAL_POWER = CEG_GET_CONSTANT_VALUE( PaintPortalPower );
+	CEG_GCV_POST();
+}
+
+CEG_NOINLINE bool IsOnPortalPaint( const trace_t &tr )
 {
 	if ( sv_portal_placement_on_paint.GetBool() && tr.m_pEnt)
 	{
@@ -96,7 +105,7 @@ bool IsOnPortalPaint( const trace_t &tr )
 			}
 		}
 
-		if( paintPower == PORTAL_POWER )
+		if( paintPower == CEG_PORTAL_POWER )
 		{
 			return true;
 		}
@@ -105,13 +114,22 @@ bool IsOnPortalPaint( const trace_t &tr )
 	return false;
 }
 
-PortalSurfaceType_t PortalSurfaceType( const trace_t& tr )
+// exposed here as non-constant so CEG can populate the value at DLL init time
+static unsigned short CEG_SURF_NO_PORTAL_FLAG = 0xffff; // portals can't be placed until correctly initialized
+CEG_NOINLINE void InitSurfNoPortalFlag()
+{
+	CEG_GCV_PRE();
+	CEG_SURF_NO_PORTAL_FLAG = CEG_GET_CONSTANT_VALUE( SurfNoPortalFlag );
+	CEG_GCV_POST();
+}
+
+CEG_NOINLINE PortalSurfaceType_t PortalSurfaceType( const trace_t& tr )
 {
 	//Note: this is for placing portal on paint
 	if ( IsOnPortalPaint( tr ) )
 		return PORTAL_SURFACE_PAINT;
 
-	if ( tr.surface.flags & SURF_NOPORTAL )
+	if ( tr.surface.flags & CEG_SURF_NO_PORTAL_FLAG )
 		return PORTAL_SURFACE_INVALID;
 
 	const surfacedata_t *pdata = physprops->GetSurfaceData( tr.surface.surfaceProps );

@@ -12,7 +12,7 @@
 #endif
 
 #include "baseanimating.h"
-#include "PortalSimulation.h"
+#include "portalsimulation.h"
 #include "portal_base2d.h"
 #include "../portal2/func_portalled.h"
 
@@ -100,6 +100,7 @@ public:
 
 	inline void SetFuncPortalled( CFunc_Portalled *pPortalledEnt = NULL ) { m_NotifyOnPortalled = pPortalledEnt; }
 
+	static bool				ms_DefaultPortalSizeInitialized; // for CEG protection
 	static float			ms_DefaultPortalHalfWidth;
 	static float			ms_DefaultPortalHalfHeight;
 

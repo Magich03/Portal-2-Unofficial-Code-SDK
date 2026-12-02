@@ -8,11 +8,11 @@
 #include "hud.h"
 #include "hudelement.h"
 #include "clientmode.h"
-#include <vgui_controls/Panel.h>
+#include <vgui_controls/panel.h>
 #include <vgui/isurface.h>
-#include <vgui/ILocalize.h>
-#include <vgui/IScheme.h>
-#include <vgui_controls/AnimationController.h>
+#include <vgui/ilocalize.h>
+#include <vgui/ischeme.h>
+#include <vgui_controls/animationcontroller.h>
 #include "materialsystem/imaterialsystemhardwareconfig.h"
 #include "soundenvelope.h"
 #include "convar.h"
@@ -22,12 +22,15 @@
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
+
 #define MAX_SPEAKER_NAME	256
 #define MAX_COUNT_STRING	64
+
 
 extern ConVar english;
 extern ConVar closecaption;
 class C_PointCommentaryNode;
+
 
 CUtlVector< CHandle<C_PointCommentaryNode> >	g_CommentaryNodes;
 bool IsInCommentaryMode( void )
@@ -35,7 +38,9 @@ bool IsInCommentaryMode( void )
 	return (g_CommentaryNodes.Count() > 0);
 }
 
+
 static bool g_bTracingVsCommentaryNodes = false;
+
 
 //-----------------------------------------------------------------------------
 // Purpose: 
@@ -54,6 +59,7 @@ public:
 	void StartCommentary( C_PointCommentaryNode *pNode, char *pszSpeakers, int iNode, int iNodeMax, float flStartTime, float flEndTime );
 	void StopCommentary( void );
 	bool IsTheActiveNode( C_PointCommentaryNode *pNode ) { return (pNode == m_hActiveNode); }
+	bool HasActiveNode( void ) { return m_hActiveNode.Get() != NULL; }
 
 	// vgui overrides
 	virtual void Paint( void );
@@ -68,6 +74,7 @@ private:
 	wchar_t	m_szCount[MAX_COUNT_STRING];
 	CMaterialReference m_matIcon;
 	bool	m_bHiding;
+	bool	m_bSoundStarted;
 
 	// Painting
 	CPanelAnimationVarAliasType( int, m_iBarX, "bar_xpos", "8", "proportional_int" );
@@ -88,6 +95,19 @@ private:
 	CPanelAnimationVar( Color, m_BackgroundColor, "BackgroundColor", "0 0 0 0" );
 	CPanelAnimationVar( Color, m_BGOverrideColor, "BackgroundOverrideColor", "Panel.BgColor" );
 };
+
+
+bool IsListeningToCommentary( void )
+{
+	CHudCommentary *pHudCommentary = (CHudCommentary *)GET_HUDELEMENT( CHudCommentary );
+	if ( !pHudCommentary )
+	{
+		return false;
+	}
+
+	return pHudCommentary->HasActiveNode();
+}
+
 
 //-----------------------------------------------------------------------------
 // Purpose: 
@@ -168,6 +188,11 @@ public:
 			int iRenderGroup = GetHud().RegisterForRenderGroup( "commentary" );
 			GetHud().UnlockRenderGroup( iRenderGroup );
 		}
+	}
+
+	CSoundPatch *GetSoundPatch() const
+	{
+		return m_sndCommentary;
 	}
 
 public:
@@ -381,6 +406,9 @@ CHudCommentary::CHudCommentary( const char *name ) : vgui::Panel( NULL, "HudComm
 
 	m_hActiveNode = NULL;
 	m_bShouldPaint = true;
+	m_bSoundStarted = false;
+
+	SetScheme( "basemodui_scheme" );
 }
 
 void CHudCommentary::ApplySchemeSettings( vgui::IScheme *pScheme )
@@ -399,7 +427,7 @@ void CHudCommentary::ApplySchemeSettings( vgui::IScheme *pScheme )
 void CHudCommentary::Paint()
 {
 	float flDuration = (m_flEndTime - m_flStartTime);
-	float flPercentage = clamp( ( gpGlobals->curtime - m_flStartTime ) / flDuration, 0, 1 );
+	float flPercentage = 1.0f;
 
 	if ( !m_hActiveNode )
 	{
@@ -418,13 +446,24 @@ void CHudCommentary::Paint()
 	}
 	else
 	{
-		// Detect the end of the commentary
-		if ( flPercentage >= 1 && m_hActiveNode )
+		CSoundPatch *pSoundPatch = m_hActiveNode->GetSoundPatch();
+		float fElapsedTime = CSoundEnvelopeController::GetController().SoundGetElapsedTime( pSoundPatch );
+		flPercentage = clamp( fElapsedTime / flDuration, 0.0f, 1.0f );
+
+		// Detect if we started the commentary (we may not always reach 100% from the elapsed time, and then it gets back to 0% directly)
+		if ( flPercentage > 0.00f )
 		{
+			m_bSoundStarted = true;
+		}
+
+		if ( m_bSoundStarted && ( flPercentage == 0.0f ) && m_hActiveNode )
+		{
+			// The sound started and is now finished (elapsed time is 0% as the sound is not present anymore), time to stop.
 			m_hActiveNode = NULL;
 			GetClientMode()->GetViewportAnimationController()->StartAnimationSequence( "HideCommentary" );
 
 			engine->ServerCmd( "commentary_finishnode\n" );
+			flPercentage = 1.0f;		// Set the percentage to 1, so we don't see the progress bar go back to 0 when it reached the end.
 		}
 	}
 
@@ -448,11 +487,11 @@ void CHudCommentary::Paint()
 
 	// Draw the speaker names
 	// Get our scheme and font information
-	vgui::HScheme scheme = vgui::scheme()->GetScheme( "ClientScheme" );
-	vgui::HFont hFont = vgui::scheme()->GetIScheme(scheme)->GetFont( "CommentaryDefault" );
+	vgui::HScheme scheme = GetScheme();
+	vgui::HFont hFont = vgui::scheme()->GetIScheme(scheme)->GetFont( "CommentaryDefault", true );
 	if ( !hFont )
 	{
-		hFont = vgui::scheme()->GetIScheme(scheme)->GetFont( "Default" );
+		hFont = vgui::scheme()->GetIScheme(scheme)->GetFont( "Default", true );
 	}
 	vgui::surface()->DrawSetTextFont( hFont );
 	vgui::surface()->DrawSetTextColor( clr ); 
@@ -532,6 +571,7 @@ void CHudCommentary::StartCommentary( C_PointCommentaryNode *pNode, char *pszSpe
 	m_hActiveNode = pNode;
 	m_flStartTime = flStartTime;
 	m_flEndTime = flEndTime;
+	m_bSoundStarted = false;
 	m_bHiding = false;
 	g_pVGuiLocalize->ConvertANSIToUnicode( pszSpeakers, m_szSpeakers, sizeof(m_szSpeakers) );
 

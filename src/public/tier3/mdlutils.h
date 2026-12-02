@@ -14,7 +14,7 @@
 
 #include "datacache/imdlcache.h"
 #include "mathlib/vector.h"
-#include "Color.h"
+#include "color.h"
 #include "studio.h"
 
 
@@ -70,13 +70,17 @@ public:
 private:
 	void UnreferenceMDL();
 
-	void SetupBones_AttachmentHelper( CStudioHdr *hdr, matrix3x4_t *pBoneToWorld );
+	void SetupBones_AttachmentHelper( CStudioHdr *hdr, Vector pos[], Quaternion q[] );
 	bool PutAttachment( int number, const matrix3x4_t &attachmentToWorld );
 	CUtlVector<CMDLAttachmentData>		m_Attachments;
 
 public:
 	MDLHandle_t	m_MDLHandle;
-	unsigned short m_Padding;
+	
+	// Adding m_Padding to coax the PS3 compiler into generating working code.
+	// Without it the m_Color field won't be 4-byte aligned and the PS3 compiler will try and vectorize
+	// some of the color arithmetic and trash nearby memory.
+	unsigned short m_Padding; 
 	Color		m_Color;
 	int			m_nSkin;
 	int			m_nBody;

@@ -1,10 +1,6 @@
-"""Generate x86 import libraries from the retail Portal 2 tier0/vstdlib DLLs.
-
-The supplied lib/public/tier0.lib and vstdlib.lib describe Alien Swarm's
-exports. Linking the native target against them can bind imports that the
-Portal 2 DLLs do not export. This writes lib/portal2_native/{tier0,vstdlib}.lib.
-"""
+"""Generate x86 import libraries from the installed retail Portal 2 DLLs."""
 import argparse
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -12,19 +8,17 @@ from pathlib import Path
 import pefile
 
 ROOT = Path(__file__).resolve().parents[1]
-MSVC = Path(r'C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC')
-
-# Exports deliberately left out so the game DLL's own definition binds instead
-# (src/game/shared/portal2_native/native_keyvalues.cpp).
-LOCAL = {'vstdlib': {'KeyValuesSystem'}}
-
-
 def lib_exe():
-    for v in sorted(MSVC.iterdir(), reverse=True):
-        p = v / 'bin/Hostx64/x86/lib.exe'
-        if p.is_file():
-            return p
-    raise SystemExit('lib.exe not found')
+    vswhere = Path(os.environ.get('ProgramFiles(x86)', 'C:/Program Files (x86)')) / 'Microsoft Visual Studio/Installer/vswhere.exe'
+    install = subprocess.run([str(vswhere), '-latest', '-products', '*', '-requires',
+                              'Microsoft.VisualStudio.Component.VC.Tools.x86.x64', '-property', 'installationPath'],
+                             capture_output=True, text=True, check=True).stdout.strip()
+    root = Path(install) / 'VC'
+    version = (root / 'Auxiliary/Build/Microsoft.VCToolsVersion.default.txt').read_text().strip()
+    result = root / 'Tools/MSVC' / version / 'bin/Hostx64/x86/lib.exe'
+    if not result.is_file():
+        raise SystemExit('Install the Visual Studio C++ toolchain first.')
+    return result
 
 
 def main():
@@ -42,8 +36,6 @@ def main():
             if not e.name:
                 continue
             sym = e.name.decode()
-            if sym in LOCAL.get(name, ()):
-                continue
             sec = pe.get_section_by_rva(e.address)
             data = sec is not None and not (sec.Characteristics & 0x20000000)
             lines.append(f'  {sym}{" DATA" if data else ""}')

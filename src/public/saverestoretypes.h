@@ -125,6 +125,11 @@ struct entitytable_t
 		globalname = NULL_STRING;
 		landmarkModelSpace.Init();
 		modelname = NULL_STRING;
+#ifdef SR_ENTS_VISIBLE
+		hEnt = NULL;
+#else
+		hEnt.i = 0;
+#endif
 	}
 
 	int			id;				// Ordinal ID of this entity (used for entity <--> pointer conversions)
@@ -181,8 +186,7 @@ class CGameSaveRestoreInfo
 {
 public:
 	CGameSaveRestoreInfo()
-		: tableCount( 0 ), pTable( 0 ), m_pCurrentEntity( 0 )
-		, m_nEntityDataSize( 0 )
+		: tableCount( 0 ), pTable( 0 ), m_pCurrentEntity( 0 ), m_nEntityDataSize( 0 )
 	{
 		memset( &levelInfo, 0, sizeof( levelInfo ) );
 		modelSpaceOffset.Init( 0, 0, 0 );
@@ -271,7 +275,7 @@ public:
 
 	saverestorelevelinfo_t levelInfo;
 	Vector		modelSpaceOffset;			// used only for globaly entity brushes modelled in different coordinate systems.
-	int			m_nEntityDataSize;			// total size of entity savegame data (read by the retail engine)
+	int			m_nEntityDataSize;			// total size of entity savegame data
 	
 private:
 	int			tableCount;		// Number of elements in the entity table

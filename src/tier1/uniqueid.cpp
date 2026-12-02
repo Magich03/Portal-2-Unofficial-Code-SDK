@@ -9,8 +9,13 @@
 
 #include "tier0/platform.h"
 
+#include <assert.h>
+
 #ifdef IS_WINDOWS_PC
 #include <windows.h> // uuidcreate
+#elif defined( POSIX ) && !defined( DEDICATED )
+#include <uuid/uuid.h>
+#include "checksum_crc.h"
 #else
 #include "checksum_crc.h"
 #endif
@@ -30,6 +35,8 @@ void CreateUniqueId( UniqueId_t *pDest )
 #ifdef IS_WINDOWS_PC
 	Assert( sizeof( UUID ) == sizeof( *pDest ) );
 	UuidCreate( (UUID *)pDest );
+#elif defined( POSIX ) && !defined( DEDICATED )
+	uuid_generate( reinterpret_cast<unsigned char*>(pDest) );
 #else
 	// X360/linux TBD: Need a real UUID Implementation
 	Q_memset( pDest, 0, sizeof( UniqueId_t ) );

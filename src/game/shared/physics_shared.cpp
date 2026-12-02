@@ -15,10 +15,10 @@
 #include "vphysics/object_hash.h"
 #include "vphysics/friction.h"
 #include "coordsize.h"
-#include <KeyValues.h>
+#include <keyvalues.h>
 #include "decals.h"
-#include "IEffects.h"
-#include "SoundEmitterSystem/isoundemittersystembase.h"
+#include "ieffects.h"
+#include "soundemittersystem/isoundemittersystembase.h"
 #include "particle_parse.h"
 
 #include "physics_saverestore.h"
@@ -57,8 +57,10 @@ const objectparams_t g_PhysDefaultObjectParams =
 };
 
 PRECACHE_REGISTER_BEGIN( GLOBAL, PhysFrictionEffect )
+#ifndef DOTA_DLL
 	PRECACHE( PARTICLE_SYSTEM, "impact_physics_dust" )
 	PRECACHE( PARTICLE_SYSTEM, "impact_physics_sparks" )
+#endif
 PRECACHE_REGISTER_END()
 
 void CSolidSetDefaults::SetDefaults( void *pData )
@@ -497,10 +499,6 @@ void AddSurfacepropFile( const char *pFileName, IPhysicsSurfaceProps *pProps, IF
 
 		// read the file
 		int nBufSize = len+1;
-		if ( IsXbox() )
-		{
-			nBufSize = AlignValue( nBufSize , 512 );
-		}
 		char *buffer = (char *)stackalloc( nBufSize );
 		pFileSystem->ReadEx( buffer, nBufSize, len, file );
 		pFileSystem->Close( file );

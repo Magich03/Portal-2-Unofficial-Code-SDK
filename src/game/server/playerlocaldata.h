@@ -66,8 +66,13 @@ public:
 	// Base velocity that was passed in to server physics so 
 	//  client can predict conveyors correctly.  Server zeroes it, so we need to store here, too.
 	// auto-decaying view angle adjustment
+#if PREDICTION_ERROR_CHECK_LEVEL > 1
+	CNetworkQAngleXYZ( m_vecPunchAngle );		
+	CNetworkQAngleXYZ( m_vecPunchAngleVel );
+#else
 	CNetworkQAngle( m_vecPunchAngle );		
 	CNetworkQAngle( m_vecPunchAngleVel );
+#endif
 	// Draw view model for the player
 	CNetworkVar( bool, m_bDrawViewmodel );
 
@@ -87,7 +92,7 @@ public:
 	fogparams_t			m_fog;
 	// audio environment
 	CNetworkVarEmbedded( audioparams_t, m_audio );
-	
+
 	CNetworkVar( bool, m_bSlowMovement );
 	CNetworkVar( float, m_fTBeamEndTime );
 };

@@ -10,7 +10,7 @@
 #include "basecombatcharacter.h"
 #include "ai_basenpc.h"
 #include "decals.h"
-#include "IEffects.h"
+#include "ieffects.h"
 #include "ai_squad.h"
 #include "ai_utils.h"
 #include "ai_senses.h"
@@ -202,7 +202,8 @@ void CNPC_EnemyFinder::Spawn( void )
 
 	if ( HasSpawnFlags( SF_ENEMY_FINDER_SHORT_MEMORY ) )
 	{
-		GetEnemies()->SetEnemyDiscardTime( 0.2 );
+		GetEnemies()->SetFreeKnowledgeDuration( 0.1f );
+		GetEnemies()->SetEnemyDiscardTime( 0.2f );
 	}
 }
 
@@ -560,7 +561,7 @@ void CNPC_EnemyFinderCombineCannon::Spawn()
 		}
 		else
 		{
-			DevMsg( this, "Enemyfinder %s can't snap to %s because it doesn't exist\n", GetDebugName(), m_iszSnapToEnt );
+			DevMsg( this, "Enemyfinder %s can't snap to %s because it doesn't exist\n", GetDebugName(), m_iszSnapToEnt.ToCStr() );
 		}
 	}
 }

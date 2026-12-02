@@ -15,10 +15,10 @@
 #pragma once
 #endif
 
-#include "IGameSystem.h"
-#include "engine/IClientLeafSystem.h"
+#include "igamesystem.h"
+#include "engine/iclientleafsystem.h"
 #include "cdll_int.h"
-#include "IVRenderView.h"
+#include "ivrenderview.h"
 #include "tier1/mempool.h"
 #include "tier1/refcount.h"
 
@@ -74,6 +74,16 @@ class CClientRenderablesList : public CRefCounted<>
 	DECLARE_FIXEDSIZE_ALLOCATOR( CClientRenderablesList );
 
 public:
+	CClientRenderablesList()
+	{
+		int i;
+		for( i=0; i < RENDER_GROUP_COUNT; i++ )
+		{
+			m_RenderGroupCounts[i] = 0;
+		}
+		m_nBoneSetupDependencyCount = 0;
+	}
+
 	enum
 	{
 		MAX_GROUP_ENTITIES = 4096,
@@ -86,7 +96,7 @@ public:
 		unsigned short		m_iWorldListInfoLeaf; // NOTE: this indexes WorldListInfo_t's leaf list.
 		RenderableInstance_t m_InstanceData;
 		uint8				m_nModelType : 6;		// See RenderableModelType_t
-		uint8 m_bShadowDepthNoCache : 1;
+		uint8				m_bShadowDepthNoCache : 1;	// the renderable cannot be cached in shadow depth cache
 		uint8				m_TwoPass : 1;
 	};
 
@@ -98,7 +108,10 @@ public:
 	IClientRenderable	*m_pBoneSetupDependency[MAX_BONE_SETUP_DEPENDENCY];
 };
 
-
+struct ViewmodelRenderableInstance_t : public RenderableInstance_t
+{
+	uint8 m_bTwoPass;
+};
 //-----------------------------------------------------------------------------
 // Render list for viewmodels
 //-----------------------------------------------------------------------------
@@ -115,7 +128,7 @@ public:
 	struct CEntry
 	{
 		IClientRenderable	*m_pRenderable;
-		RenderableInstance_t m_InstanceData;
+		ViewmodelRenderableInstance_t m_InstanceData;
 	};
 
 	typedef CUtlVectorFixedGrowable< CEntry, 32 > RenderGroups_t;
@@ -140,13 +153,15 @@ struct SetupRenderInfo_t
 	int m_nViewID;
 	bool m_bDrawDetailObjects : 1;
 	bool m_bDrawTranslucentObjects : 1;
-	bool m_bFastEntityRendering : 1;
+	bool m_bFastEntityRendering: 1;
+	bool m_bDrawDepthViewNonCachedObjectsOnly : 1;
 
 	SetupRenderInfo_t()
 	{
 		m_bDrawDetailObjects = true;
 		m_bDrawTranslucentObjects = true;
 		m_bFastEntityRendering = false;
+		m_bDrawDepthViewNonCachedObjectsOnly = false;
 	}
 };
 
@@ -293,13 +308,20 @@ public:
 	// Warns about leaf reinsertion
 	virtual void DisableLeafReinsertion( bool bDisable ) = 0;
 
-	virtual bool IsRenderingInFastReflections( ClientRenderHandle_t handle ) const = 0;
-
 	//Assuming the renderable would be in a properly built render list, generate a render list entry
 	virtual RenderGroup_t GenerateRenderListEntry( IClientRenderable *pRenderable, CClientRenderablesList::CEntry &entryOut ) = 0; 
-	
+
 	// Get renderable that render bound intersect with the query box
 	virtual int GetEntitiesInBox( C_BaseEntity **pEntityList, int listMax, const Vector& vWorldSpaceMins, const Vector& vWorldSpaceMaxs ) = 0;
+
+	// Mark as rendering in the reflection
+	virtual bool IsRenderingInFastReflections( ClientRenderHandle_t handle ) const = 0;
+
+	// Enable/disable rendering into the shadow depth buffer
+	virtual void DisableShadowDepthRendering( ClientRenderHandle_t handle, bool bDisable ) = 0;
+
+	// Enable/disable caching in the shadow depth buffer
+	virtual void DisableShadowDepthCaching( ClientRenderHandle_t handle, bool bDisable ) = 0;
 };
 
 

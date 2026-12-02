@@ -5,17 +5,17 @@
 // $NoKeywords: $
 //
 //=============================================================================//
-#include "OptionsSubPortal.h"
-#include "CvarToggleCheckButton.h"
-#include "vgui_controls/ComboBox.h"
+#include "optionssubportal.h"
+#include "cvartogglecheckbutton.h"
+#include "vgui_controls/combobox.h"
 
-#include "EngineInterface.h"
+#include "engineinterface.h"
 
-#include <KeyValues.h>
-#include <vgui/IScheme.h>
+#include <keyvalues.h>
+#include <vgui/ischeme.h>
 #include "tier1/convar.h"
 #include <stdio.h>
-#include <vgui_controls/TextEntry.h>
+#include <vgui_controls/textentry.h>
 // memdbgon must be the last include file in a .cpp file!!!
 #include <tier0/memdbgon.h>
 

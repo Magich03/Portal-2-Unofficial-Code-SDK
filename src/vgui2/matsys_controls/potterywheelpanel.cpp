@@ -6,14 +6,14 @@
 
 #include "matsys_controls/potterywheelpanel.h"
 #include "matsys_controls/manipulator.h"
-#include "vgui/ISystem.h"
-#include "vgui/Cursor.h"
-#include "vgui/IVGui.h"
-#include "vgui/ISurface.h"
-#include "vgui/IInput.h"
-#include "VGuiMatSurface/IMatSystemSurface.h"
+#include "vgui/isystem.h"
+#include "vgui/cursor.h"
+#include "vgui/ivgui.h"
+#include "vgui/isurface.h"
+#include "vgui/iinput.h"
+#include "vguimatsurface/imatsystemsurface.h"
 #include "dmxloader/dmxelement.h"
-#include "vgui_controls/Frame.h"
+#include "vgui_controls/frame.h"
 #include "convar.h"
 #include "tier0/dbg.h"
 #include "matsys_controls/matsyscontrols.h"
@@ -25,8 +25,6 @@
 #include "tier1/keyvalues.h"
 #include "materialsystem/imesh.h"
 #include "shaderapi/ishaderapi.h"
-#include "view_shared.h"
-#include "ivrenderview.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -217,20 +215,19 @@ CPotteryWheelPanel::CPotteryWheelPanel( vgui::Panel *pParent, const char *pName 
 
 	m_vecCameraOffset.Init( 100.0f, 0.0f, 0.0f );
 		
-	m_Camera.m_origin.Init();
-	m_Camera.m_angles.Init();
-	m_Camera.m_flFOVX = 30.0f;
 	m_Camera.m_flZNear = 3.0f;
 	m_Camera.m_flZFar = 16384.0f * 1.73205080757f;
+	m_Camera.m_flFOVX = 30.0f;
 
-	KeyValues *pMaterialKeys = new KeyValues( "Wireframe", "$model", "1" );
-	pMaterialKeys->SetString( "$vertexcolor", "1" );
-	m_Wireframe.Init( "potterywheelpanelwireframe", pMaterialKeys );
-	
 	m_pCameraRotate = new CRotationManipulator( &m_CameraPivot );
 	m_pCameraRotate->SetDefaultValues();
 	m_pCameraTranslate = new CTranslationManipulator( &m_CameraPivot );
 	m_pCameraZoom = new CZoomManipulator( &m_vecCameraOffset.x );
+
+	KeyValues *pMaterialKeys = new KeyValues( "Wireframe", "$model", "1" );
+
+	pMaterialKeys->SetString( "$vertexcolor", "1" );
+	m_Wireframe.Init( "potterywheelpanelwireframe", pMaterialKeys );
 
 	SetKeyBoardInputEnabled( true );
 	UpdateCameraTransform();
@@ -241,9 +238,30 @@ CPotteryWheelPanel::CPotteryWheelPanel( vgui::Panel *pParent, const char *pName 
 
 CPotteryWheelPanel::~CPotteryWheelPanel()
 {
-	delete m_pCameraRotate;
-	delete m_pCameraZoom;
-	delete m_pCameraTranslate;
+	m_Wireframe.Shutdown();
+	m_LightProbeBackground.Shutdown();
+	m_LightProbeHDRBackground.Shutdown();
+	m_LightProbeCubemap.Shutdown();
+	m_LightProbeHDRCubemap.Shutdown();
+
+	if ( m_pCameraRotate )
+	{
+		delete m_pCameraRotate;
+		m_pCameraRotate = NULL;
+	}
+
+	if ( m_pCameraZoom )
+	{
+		delete m_pCameraZoom;
+		m_pCameraZoom = NULL;
+	}
+
+	if ( m_pCameraTranslate )
+	{
+		delete m_pCameraTranslate;
+		m_pCameraTranslate = NULL;
+	}
+
 	DestroyLights();
 }
 
@@ -268,6 +286,7 @@ void CPotteryWheelPanel::CreateDefaultLights()
 
 	m_pLightManip = new CPotteryWheelManip( &m_LightToWorld[0] );
 }
+
 
 void CPotteryWheelPanel::DestroyLights()
 {
@@ -313,6 +332,7 @@ void CPotteryWheelPanel::SetLightProbe( CDmxElement *pLightProbe )
 	m_LightProbeHDRBackground.Shutdown();
 	m_LightProbeCubemap.Shutdown();
 	m_LightProbeHDRCubemap.Shutdown();
+
 	DestroyLights();
 
 	m_bHasLightProbe = ( pLightProbe != NULL );
@@ -450,10 +470,26 @@ void CPotteryWheelPanel::SetCameraOffset( const Vector &vecOffset )
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
+void CPotteryWheelPanel::GetCameraOffset( Vector &vecOffset )
+{
+	vecOffset = m_vecCameraOffset;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
 void CPotteryWheelPanel::SetCameraPositionAndAngles( const Vector &vecPos, const QAngle &angDir )
 {
 	m_Camera.m_origin = vecPos;
 	m_Camera.m_angles = angDir;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
+void CPotteryWheelPanel::GetCameraPositionAndAngles( Vector &vecPos, QAngle &angDir )
+{
+	MatrixAngles( m_CameraPivot, angDir, vecPos );
 }
 
 //-----------------------------------------------------------------------------
@@ -711,7 +747,7 @@ void CPotteryWheelPanel::Paint()
 	{
 		pRenderContext->ClearColor4ub( m_ClearColor.r(), m_ClearColor.g(), m_ClearColor.b(), m_ClearColor.a() ); 
 	}
-	pRenderContext->ClearBuffers( true, true );
+	pRenderContext->ClearBuffers( true, true, true );
 
 	pRenderContext->CullMode( MATERIAL_CULLMODE_CCW );
 
@@ -724,12 +760,46 @@ void CPotteryWheelPanel::Paint()
 			Color( 255, 255, 255, 255 ), pMaterial, true );
 	}
 
+	ShaderStencilState_t stencilState;
+	stencilState.m_bEnable = true;
+	stencilState.m_nReferenceValue = 1;
+	stencilState.m_CompareFunc = SHADER_STENCILFUNC_ALWAYS;
+	stencilState.m_PassOp = SHADER_STENCILOP_SET_TO_REFERENCE;
+	stencilState.m_FailOp = SHADER_STENCILOP_KEEP;
+	stencilState.m_ZFailOp = SHADER_STENCILOP_SET_TO_REFERENCE;
+	pRenderContext->SetStencilState( stencilState );
+
 	OnPaint3D();
+
+	stencilState.m_bEnable = true;
+	stencilState.m_nWriteMask = 0x0; // We're not changing stencil
+	stencilState.m_nTestMask = 0xFF;
+	stencilState.m_nReferenceValue = 1;
+	stencilState.m_CompareFunc = SHADER_STENCILFUNC_EQUAL;
+	stencilState.m_PassOp = SHADER_STENCILOP_KEEP;
+	stencilState.m_FailOp = SHADER_STENCILOP_KEEP;
+	stencilState.m_ZFailOp = SHADER_STENCILOP_KEEP;
+	pRenderContext->SetStencilState( stencilState );
+
+	// Draw quad
+		
+	IMaterial *pMaterial = materials->FindMaterial( "dev/constant_color", TEXTURE_GROUP_OTHER, true );
+	if ( pMaterial )
+	{
+		pRenderContext->DrawScreenSpaceRectangle( pMaterial, 0, 0, screenw, screenh,
+			0.0f, 0.0f, 0.0f, 0.0f,
+			1,
+			1 );
+	}
+				
+	stencilState.m_bEnable = false;
+	pRenderContext->SetStencilState( stencilState );
 
 	pRenderContext->CullMode( MATERIAL_CULLMODE_CW );
 
-	vgui::MatSystemSurface()->End3DPaint( );
+	vgui::MatSystemSurface()->End3DPaint( false ); 
 }
+
 
 //-----------------------------------------------------------------------------
 // called when we're ticked...

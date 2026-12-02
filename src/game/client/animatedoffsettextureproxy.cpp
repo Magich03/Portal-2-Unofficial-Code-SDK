@@ -5,7 +5,7 @@
 //=============================================================================//
 
 #include "cbase.h"
-#include "BaseAnimatedTextureProxy.h"
+#include "baseanimatedtextureproxy.h"
 
 #include "imaterialproxydict.h"
 // memdbgon must be the last include file in a .cpp file!!!

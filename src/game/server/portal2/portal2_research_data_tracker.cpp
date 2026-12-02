@@ -1,228 +1,229 @@
-//===== Copyright ï¿½ 1996-2005, Valve Corporation, All rights reserved. ======//
+//========= Copyright © Valve Corporation, All rights reserved. ============//
 //
-//  Purpose: (IDA Pro + 2014 dev leak PDB = this file made from scratch)
+// Purpose: 
 //
-//===========================================================================//
+//==========================================================================//
 #include "cbase.h"
-#include "portal2_research_data_tracker.h"
-#include "portal_mp_gamerules.h"
-#include "filesystem.h"
-#include "keyvalues.h"
-#include "../../../public/tier0/platform.h" // TODO: Need to fix Plat_timegm definition
 
-// memdbgon must be the last include file in a .cpp file!!!
+#if !defined( _GAMECONSOLE )
+
+#include "portal2_research_data_tracker.h"
+#include "portal_player.h"
+
+// NOTE: This has to be the last file included!
 #include "tier0/memdbgon.h"
 
-#define RESEARCH_FILE "portal2_research_data.csv" // Custom define
-#if !defined( _GAMECONSOLE )
-ConVar record_research_data( "record_research_data", "0", FCVAR_NONE, "In challenge and editor maps, output research data to " RESEARCH_FILE " if enabled" );
+#define RESEARCH_FILE_NAME "portal2_research_data.csv"
+static ConVar record_research_data( "record_research_data", "0", FCVAR_NONE, "In challenge and editor maps, output research data to portal2_research_data.csv if enabled" );
 
-CPortal2ResearchDataTracker g_Portal2ResearchDataTracker; // This global is used in other files to write the statistics
-
-bool CPortal2ResearchDataTracker::Init() // Purpose: Completely restored
-{ // Line 23
-    if ( g_pMatchFramework && g_pMatchFramework->GetEventsSubscription() )
-    {
-        g_pMatchFramework->GetEventsSubscription()->Subscribe( this );
-    }
-
-    ResetResearchData();
-
-    return true;
-}
+CPortal2ResearchDataTracker g_Portal2ResearchDataTracker;
 
 
-void CPortal2ResearchDataTracker::Shutdown() // Purpose: Completely restored
-{ // Line 36
-    if ( g_pMatchFramework && g_pMatchFramework->GetEventsSubscription() ) // Line 37
-    {
-        g_pMatchFramework->GetEventsSubscription()->Unsubscribe( this ); // Line 39
-    }
-}
-
-
-void CPortal2ResearchDataTracker::LevelInitPostEntity() // Purpose: Completely restored
+bool CPortal2ResearchDataTracker::Init()
 {
-    BeginRecordResearchData(); // Line 46
+	if ( g_pMatchFramework && g_pMatchFramework->GetEventsSubscription())
+	{
+		g_pMatchFramework->GetEventsSubscription()->Subscribe( this );
+	}
+
+	ResetResearchData();
+
+	return true;
 }
 
 
-void CPortal2ResearchDataTracker::OnEvent( KeyValues *pEvent ) // Purpose: Completely restored (Hook to tell whether or not a player quit the map)
-{ // Line 51
-    const char* szEvent = pEvent->GetName(); // Line 52
-    const char* pzState = pEvent->GetString( "state", "" );
-    if ( !Q_stricmp( "OnMatchSessionUpdate", szEvent ) ) // Line 54
-    {
-
-        if ( !Q_stricmp( "closed", pzState ) )
-        {
-
-            Event_PlayerGaveUp();
-        }
-    }
-} // Line 63
-
-
-// Called through CPortal2ResearchDataTracker::OnEvent and CPortal_Player::ClientCommand "restart_level"
-void CPortal2ResearchDataTracker::Event_PlayerGaveUp() // Purpose: Completely restored
-{ // Line 68
-    WriteResearchDataToFile( false ); // Line 69
-    ResetResearchData(); // Line 70
-} // Line 71
-
-
-// Called through RequestMapRating and CPortal_UI_Controller::OnLevelEnd
-void CPortal2ResearchDataTracker::Event_LevelCompleted() // Purpose: Completely restored
-{ // Line 76
-    WriteResearchDataToFile( true ); // Line 77
-    ResetResearchData(); // Line 78
-} // Line 79
-
-// Called through CPortal_Player::IncrementPortalsPlaced
-void CPortal2ResearchDataTracker::IncrementPortalFired( CPortal_Player *pPortalPlayer ) // Purpose: Completely restored
-{ // Line 83
-    int nStatIndex = GetStatIndex( pPortalPlayer );
-    m_nPortalFired[ nStatIndex ]++;
-}
-
-// Called through CPortal_Player::IncrementStepsTaken
-void CPortal2ResearchDataTracker::IncrementStepsTaken( CPortal_Player *pPortalPlayer ) // Purpose: Completely restored
-{ // Line 90
-    int nStatIndex = GetStatIndex( pPortalPlayer );
-    m_nStepsTaken[ nStatIndex ]++;
-}
-
-// Called through CPortal_Player::Event_Killed
-void CPortal2ResearchDataTracker::IncrementDeath( CPortal_Player *pPortalPlayer ) // Purpose: Completely restored
-{ // Line 97
-    int nStatIndex = GetStatIndex( pPortalPlayer );
-    m_nDeaths[ nStatIndex ]++;
-}
-
-// Called through CPortal_Player::Spawn
-void CPortal2ResearchDataTracker::SetPlayerName( CPortal_Player *pPortalPlayer ) // Purpose: Completely restored
-{ // Line 104
-    int nStatIndex = GetStatIndex( pPortalPlayer );
-    Q_snprintf( m_pszName[ nStatIndex ], sizeof( m_pszName[ nStatIndex ] ), pPortalPlayer->GetPlayerName() );
+void CPortal2ResearchDataTracker::Shutdown( void )
+{
+	if ( g_pMatchFramework && g_pMatchFramework->GetEventsSubscription() )
+	{
+		g_pMatchFramework->GetEventsSubscription()->Unsubscribe( this );
+	}
 }
 
 
-//-----------------------------------------------------------------------------
-// Research data logic...
-//-----------------------------------------------------------------------------
-void CPortal2ResearchDataTracker::ResetResearchData() // Purpose: Completely restored (Linux)
-{ // Unknown line placement
-    Q_memset( m_nPortalFired, 0, sizeof( m_nPortalFired ) );
-    Q_memset( m_nStepsTaken, 0, sizeof( m_nStepsTaken ) );
-    Q_memset( m_nDeaths, 0, sizeof( m_nDeaths ) );
-    Q_memset( m_pszName, 0, sizeof( m_pszName ) );
-    Q_memset( m_pszName[ 1 ], 0, sizeof( m_pszName[ 1 ] ) ); // separate change for red name? maybe strings work a bit differently with this func
+void CPortal2ResearchDataTracker::LevelInitPostEntity()
+{
+	BeginRecordResearchData();
 }
 
 
+void CPortal2ResearchDataTracker::OnEvent( KeyValues *pEvent )
+{
+	char const *szEvent = pEvent->GetName();
 
-bool CPortal2ResearchDataTracker::ShouldResetStartTime() // Purpose: Completely restored (Linux)
-{ // Unknown line placement
-    if ( g_pGameRules->IsMultiplayer() )
-    {
-        if ( !m_nDeaths[ 0 ] && !m_nDeaths[ 1 ] )
-        {
-            return true; // We should reset the start time
-        }
-    }
-    else
-    {
-        if ( !m_nDeaths[ 0 ] ) // SP mode
-        {
-            return true;
-        }
-    }
-
-    return false;
+	if ( !Q_stricmp( "OnMatchSessionUpdate", szEvent ) )
+	{
+		// If state is 'closed' then the user is returning to the main menu, thus we need to end our current session
+		const char *pzState = pEvent->GetString( "state" );
+		if ( !Q_stricmp( "closed", pzState ) )
+		{
+			Event_PlayerGaveUp();
+		}
+	}
 }
 
 
-// A helper func that gets the index number for the member var arrays
-// depending on the player's team number for the portal player methods
-int CPortal2ResearchDataTracker::GetStatIndex( CPortal_Player *pPortalPlayer ) // Purpose: Completely restored (Linux)
-{ // Unknown line placement
-    if ( g_pGameRules->IsMultiplayer() )
-    {
-        return ( pPortalPlayer->GetTeamNumber() != TEAM_BLUE ); // Red player index
-    }
-
-    return 0; // Blue player index
+//Called when the player quit the level (only work for challenge and editor maps)
+void CPortal2ResearchDataTracker::Event_PlayerGaveUp()
+{
+	WriteResearchDataToFile( false );
+	ResetResearchData();
 }
 
 
-
-void CPortal2ResearchDataTracker::BeginRecordResearchData() // Purpose: Completely restored
-{ // Line 160
-    if ( ShouldResetStartTime() ) // If nobody died yet
-    {
-        Plat_GetLocalTime( &m_levelStartLocalTime ); // Set m_levelStartLocalTime
-    }
-
-    m_bWritten = false; // Line 166
-} // Line 167
+// Called when the player reaches the end of the level (only work for challenge and editor maps)
+void CPortal2ResearchDataTracker::Event_LevelCompleted()
+{
+	WriteResearchDataToFile( true );
+	ResetResearchData();
+}
 
 
+void CPortal2ResearchDataTracker::IncrementPortalFired( CPortal_Player* pPortalPlayer )
+{
+	int nStatIndex = GetStatIndex( pPortalPlayer );
+	m_nPortalFired[nStatIndex]++;
+}
 
-void CPortal2ResearchDataTracker::WriteResearchDataToFile( bool bLevelCompleted ) // Purpose: Completely restored
-{ // Line 172
-    if ( !record_research_data.GetBool() || m_bWritten ) // Line 173
-    {
-        return;
-    }
 
-    // Check if it already exists
-    bool bFileExists = g_pFullFileSystem->FileExists( RESEARCH_FILE ); // Line 179
+void CPortal2ResearchDataTracker::IncrementStepsTaken( CPortal_Player* pPortalPlayer )
+{
+	int nStatIndex = GetStatIndex( pPortalPlayer );
+	m_nStepsTaken[nStatIndex]++;
+}
 
-    // Get us at the file
-    FileHandle_t handle = g_pFullFileSystem->Open( RESEARCH_FILE, "a" ); // Line 182
-    if ( !g_pFullFileSystem->IsOk( handle ) ) // Line 183
-    {
-        Warning( "Failed to write to survey file '%s'\n", RESEARCH_FILE ); // Was written in a way that implied a #define (Line 185)
-        return;
-    }
 
-    if ( !bFileExists ) // Line 189
-    {
-        g_pFullFileSystem->FPrintf( handle, "Name,Date,Level,Completed Level,Start Time,End Time, Elapsed Time(seconds), Portals Fired, Steps Taken, Deaths\n" ); // Line 191
-    }
+void CPortal2ResearchDataTracker::IncrementDeath( CPortal_Player* pPortalPlayer )
+{
+	int nStatIndex = GetStatIndex( pPortalPlayer );
+	m_nDeaths[nStatIndex]++;
+}
 
-    char pszMap[ 64 ];
-    Q_FileBase( STRING( gpGlobals->mapname ), pszMap, sizeof( pszMap ) ); // Line 195
 
-    char pszDate[ 32 ];
-    Q_snprintf( pszDate, sizeof( pszDate ), "%02i-%02i-%i", m_levelStartLocalTime.tm_mon + 1, m_levelStartLocalTime.tm_mday, m_levelStartLocalTime.tm_year + 1900 ); // Line 198
+void CPortal2ResearchDataTracker::SetPlayerName( CPortal_Player* pPortalPlayer )
+{
+	int nStatIndex = GetStatIndex( pPortalPlayer );
+	Q_snprintf( m_pszName[nStatIndex], sizeof( m_pszName[nStatIndex] ), pPortalPlayer->GetPlayerName() );
+}
 
-    char pszStartTime[ 32 ];
-    Q_snprintf( pszStartTime, sizeof( pszStartTime ), "%02i:%02i:%02i", m_levelStartLocalTime.tm_hour, m_levelStartLocalTime.tm_min, m_levelStartLocalTime.tm_sec ); // Line 201
 
-    struct tm levelEndLocalTime;
-    Plat_GetLocalTime( &levelEndLocalTime ); // Line 204
-    char pszEndTime[ 32 ];
-    Q_snprintf( pszEndTime, sizeof( pszEndTime ), "%02i:%02i:%02i", levelEndLocalTime.tm_hour, levelEndLocalTime.tm_min, levelEndLocalTime.tm_sec ); // Line 206
+void CPortal2ResearchDataTracker::ResetResearchData()
+{
+	V_memset( m_nPortalFired, 0, sizeof( m_nPortalFired ) );
+	V_memset( m_nStepsTaken, 0, sizeof( m_nStepsTaken ) );
+	V_memset( m_nDeaths, 0, sizeof( m_nDeaths ) );
 
-    // Get the total time spent
-	int nElapsedTime = 1; //Plat_timegm( &levelEndLocalTime ) - Plat_timegm( &m_levelStartLocalTime ); // Line 209 // (TODO: Fix platform.h defs to make this work!!!)
+	// clear name
+	V_memset( m_pszName[0], 0, sizeof( m_pszName[0] ) );
+	V_memset( m_pszName[1], 0, sizeof( m_pszName[1] ) );
+}
 
-    for ( int i = 1; i <= gpGlobals->maxClients; ++i ) // Line 211
-    {
-        g_pFullFileSystem->FPrintf( handle, "%s,%s,%s,%i,%s,%s,%i,%i,%i,%i\n",
-                                            m_pszName,
-                                            pszDate,
-                                            pszMap, bLevelCompleted,
-                                            pszStartTime, pszEndTime, nElapsedTime,
-                                            m_nPortalFired,
-                                            m_nStepsTaken,
-                                            m_nDeaths ); // Line 220
-    }
 
-    g_pFullFileSystem->Close( handle ); // Line 223
+bool CPortal2ResearchDataTracker::ShouldResetStartTime()
+{
+	if ( GameRules()->IsMultiplayer() )
+	{
+		for ( int i=0; i<MAX_COOP_PLAYER_STATS; ++i )
+		{
+			if ( m_nDeaths[i] )
+			{
+				return false;
+			}
+		}
+	}
+	else
+	{
+		if ( m_nDeaths[0] )
+		{
+			return false;
+		}
+	}
 
-    m_bWritten = true; // Line 225
-} // Line 226
+	return true;
+}
+
+
+int CPortal2ResearchDataTracker::GetStatIndex( CPortal_Player* pPortalPlayer )
+{
+	if ( GameRules()->IsMultiplayer() )
+	{
+		return pPortalPlayer->GetTeamNumber() == TEAM_BLUE ? 0 : 1;
+	}
+	else
+	{
+		return 0;
+	}
+}
+
+
+void CPortal2ResearchDataTracker::BeginRecordResearchData()
+{
+	if ( ShouldResetStartTime() )
+	{
+		Plat_GetLocalTime( &m_levelStartLocalTime );
+	}
+
+	m_bWritten = false;
+}
+
+
+// output research data to portal2_research_data.csv
+void CPortal2ResearchDataTracker::WriteResearchDataToFile( bool bLevelCompleted )
+{
+	if ( !record_research_data.GetBool() || m_bWritten )
+	{
+		return;
+	}
+
+	const char* pFileName = RESEARCH_FILE_NAME;
+	bool bFileExists = g_pFullFileSystem->FileExists( pFileName );
+
+	// append this survey result as a row in the existing table
+	FileHandle_t handle = g_pFullFileSystem->Open( pFileName, "a" );
+	if ( g_pFullFileSystem->IsOk( handle ) == false )
+	{
+		Warning( "Failed to write to survey file '%s'\n", pFileName );
+		return;
+	}
+
+	if ( !bFileExists )
+	{
+		g_pFullFileSystem->FPrintf( handle, "Name,Date,Level,Completed Level,Start Time,End Time, Elapsed Time(seconds), Portals Fired, Steps Taken, Deaths\n" );
+	}
+
+	char pszMap[64];
+	Q_FileBase( STRING( gpGlobals->mapname ), pszMap, sizeof( pszMap ) );
+
+	char pszDate[32];
+	Q_snprintf( pszDate, sizeof( pszDate ), "%02i-%02i-%i", m_levelStartLocalTime.tm_mon + 1, m_levelStartLocalTime.tm_mday, m_levelStartLocalTime.tm_year + 1900 );
+
+	char pszStartTime[32];
+	Q_snprintf( pszStartTime, sizeof( pszStartTime ), "%02i:%02i:%02i", m_levelStartLocalTime.tm_hour, m_levelStartLocalTime.tm_min, m_levelStartLocalTime.tm_sec );
+
+	struct tm levelEndLocalTime;
+	Plat_GetLocalTime( &levelEndLocalTime );
+	char pszEndTime[32];
+	Q_snprintf( pszEndTime, sizeof( pszEndTime ), "%02i:%02i:%02i", levelEndLocalTime.tm_hour, levelEndLocalTime.tm_min, levelEndLocalTime.tm_sec );
+
+	// elapsed time in seconds
+	int nElapsedTime = int( Plat_timegm( &levelEndLocalTime ) - Plat_timegm( &m_levelStartLocalTime ) );
+
+	for( int i = 1; i <= gpGlobals->maxClients; ++i )
+	{
+		int nStatIndex = i-1;
+		const char* pName = m_pszName[nStatIndex];
+		int nPortalsFired = m_nPortalFired[nStatIndex];
+		int nStepsTaken = m_nStepsTaken[nStatIndex];
+		int nDeaths = m_nDeaths[nStatIndex];
+
+		// playername, mapname, date, time of submission, time played that bsp
+		g_pFullFileSystem->FPrintf( handle, "%s,%s,%s,%i,%s,%s,%i,%i,%i,%i\n", pName, pszDate, pszMap, bLevelCompleted, pszStartTime, pszEndTime, nElapsedTime, nPortalsFired, nStepsTaken, nDeaths );
+	}
+
+	g_pFullFileSystem->Close( handle );
+
+	m_bWritten = true;
+}
+
 
 #endif // !defined( _GAMECONSOLE )

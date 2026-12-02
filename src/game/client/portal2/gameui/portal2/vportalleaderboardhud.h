@@ -7,9 +7,6 @@
 #ifndef __VPORTALLEADERBOARDHUD_H__
 #define __VPORTALLEADERBOARDHUD_H__
 
-// FIXME: This won't work until portal2_leaderboard.cpp/h is RE'd
-#ifdef P2ASW_LEADERBOARDS
-
 #include "basemodui.h"
 #include "portal2_leaderboard.h"
 #include "vportalleaderboard.h"
@@ -95,7 +92,5 @@ private:
 };
 
 };
-
-#endif // 0
 
 #endif // __VSOUNDTEST_H__

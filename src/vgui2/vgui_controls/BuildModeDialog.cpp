@@ -1,4 +1,4 @@
-//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
+//========= Copyright ï¿½ 1996-2005, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: 
 //
@@ -9,27 +9,27 @@
 #include <stdio.h>
 #include <utlvector.h>
 
-#include <vgui/IInput.h>
-#include <vgui/ILocalize.h>
-#include <vgui/ISurface.h>
-#include <vgui/ISystem.h>
-#include <vgui/KeyCode.h>
+#include <vgui/iinput.h>
+#include <vgui/ilocalize.h>
+#include <vgui/isurface.h>
+#include <vgui/isystem.h>
+#include <vgui/keycode.h>
 #include <keyvalues.h>
-#include <vgui/MouseCode.h>
+#include <vgui/mousecode.h>
 
-#include <vgui_controls/BuildModeDialog.h>
-#include <vgui_controls/Label.h>
-#include <vgui_controls/TextEntry.h>
-#include <vgui_controls/Button.h>
-#include <vgui_controls/CheckButton.h>
-#include <vgui_controls/RadioButton.h>
-#include <vgui_controls/MenuButton.h>
-#include <vgui_controls/ComboBox.h>
-#include <vgui_controls/BuildGroup.h>
-#include <vgui_controls/MessageBox.h>
-#include <vgui_controls/Menu.h>
-#include <vgui_controls/Divider.h>
-#include <vgui_controls/PanelListPanel.h>
+#include <vgui_controls/buildmodedialog.h>
+#include <vgui_controls/label.h>
+#include <vgui_controls/textentry.h>
+#include <vgui_controls/button.h>
+#include <vgui_controls/checkbutton.h>
+#include <vgui_controls/radiobutton.h>
+#include <vgui_controls/menubutton.h>
+#include <vgui_controls/combobox.h>
+#include <vgui_controls/buildgroup.h>
+#include <vgui_controls/messagebox.h>
+#include <vgui_controls/menu.h>
+#include <vgui_controls/divider.h>
+#include <vgui_controls/panellistpanel.h>
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include <tier0/memdbgon.h>
@@ -594,14 +594,14 @@ const char *ParseTokenFromString( const char **string )
 
 	// find the first alnum character
 	const char *tok = *string;
-	while ( !V_isalnum(*tok) && *tok != 0 )
+	while ( !isalnum(*tok) && *tok != 0 )
 	{
 		tok++;
 	}
 
 	// read in all the alnum characters
 	int pos = 0;
-	while ( V_isalnum(tok[pos]) )
+	while ( isalnum(tok[pos]) )
 	{
 		buf[pos] = tok[pos];
 		pos++;
@@ -975,7 +975,7 @@ void BuildModeDialog::ApplyDataToControls()
 		{
 			char messageString[255];
 			Q_snprintf(messageString, sizeof( messageString ), "Fieldname is not unique: %s\nRename it and try again.", fieldName);
-			MessageBox *errorBox = new MessageBox("Cannot Apply", messageString );
+			MessageBox *errorBox = new MessageBox("Cannot Apply", messageString , NULL );
 			errorBox->DoModal();
 			UpdateControlData(m_pCurrentPanel);
 			m_pApplyButton->SetEnabled(false);

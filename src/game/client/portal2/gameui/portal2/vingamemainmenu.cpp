@@ -1,4 +1,4 @@
-//========= Copyright ï¿½ 1996-2008, Valve Corporation, All rights reserved. ============//
+//========= Copyright © 1996-2008, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: 
 //
@@ -6,37 +6,39 @@
 
 #include "cbase.h"
 
-#include "VInGameMainMenu.h"
-#include "VGenericConfirmation.h"
+#include "vingamemainmenu.h"
+#include "vgenericconfirmation.h"
 #include "vportalleaderboard.h"
-#include "VFooterPanel.h"
-#include "VFlyoutMenu.h"
-#include "VHybridButton.h"
-#include "EngineInterface.h"
+#include "vfooterpanel.h"
+#include "vflyoutmenu.h"
+#include "vhybridbutton.h"
+#include "engineinterface.h"
 #include "vpuzzlemakersavedialog.h"
 
 #include "fmtstr.h"
 
-#include "game/client/IGameClientExports.h"
-#include "GameUI_Interface.h"
+#include "game/client/igameclientexports.h"
+#include "gameui_interface.h"
 
-#include "vgui/ILocalize.h"
-#include "vgui_controls/Button.h"
-#include "vgui_controls/ImagePanel.h"
-#include "vgui/ISurface.h"
+#include "vgui/ilocalize.h"
+#include "vgui_controls/button.h"
+#include "vgui_controls/imagepanel.h"
+#include "vgui/isurface.h"
 
 #include "vratemapdialog.h"
-#include "VGenericWaitScreen.h"
+#include "vgenericwaitscreen.h"
 
 #include "materialsystem/materialsystem_config.h"
 #include "portal_gamerules.h"
 #include "portal_mp_gamerules.h"
 
+#include "puzzlemaker/puzzlemaker.h"
+
 #include "gameui_util.h"
+#include "inputsystem/iinputsystem.h"
 
 #ifdef PORTAL2_PUZZLEMAKER
 
-#include "puzzlemaker/puzzlemaker.h"
 #include "c_community_coop.h"
 
 #endif // PORTAL2_PUZZLEMAKER
@@ -157,6 +159,8 @@ InGameMainMenu::InGameMainMenu( Panel *parent, const char *panelName ):
 
 #endif // PORTAL2_PUZZLEMAKER
 
+	g_pInputSystem->ActivateSteamControllerActionSetForSlot( STEAM_CONTROLLER_HANDLE_ALL_CONTROLLERS, GAME_ACTION_SET_MENUCONTROLS );
+
 	SetFooterEnabled( true );
 	SetFooterState();
 }
@@ -198,6 +202,8 @@ static void LeaveGameConfirm()
 
 	BASEMODPANEL_SINGLETON.CloseAllWindows();
 	BASEMODPANEL_SINGLETON.OpenFrontScreen();
+
+	g_pInputSystem->ActivateSteamControllerActionSetForSlot( STEAM_CONTROLLER_HANDLE_ALL_CONTROLLERS, GAME_ACTION_SET_MENUCONTROLS );
 }
 
 void InGameMainMenu::MsgLeaveGameConfirm()
@@ -331,7 +337,7 @@ static void LoadLastSaveOkCallback()
 			pSelf->Close();
 		}
 
-		const char *szMostRecentSave = engine->GetMostRecentSaveGame( /*true*/ );
+		const char *szMostRecentSave = engine->GetMostRecentSaveGame( true );
 		CUIGameData::Get()->GameStats_ReportAction( "loadlast", engine->GetLevelNameShort(), !!( szMostRecentSave && szMostRecentSave[0] ) );
 
 		engine->ExecuteClientCmd( "load_recent_checkpoint" );
@@ -617,6 +623,8 @@ void InGameMainMenu::Activate()
 {
 	BaseClass::Activate();
 
+	g_pInputSystem->ActivateSteamControllerActionSetForSlot( STEAM_CONTROLLER_HANDLE_ALL_CONTROLLERS, GAME_ACTION_SET_MENUCONTROLS );
+
 	// the root ingame menu is the only menu allowed that ESC will return to game
 	GameUI().AllowEngineHideGameUI();	
 }
@@ -642,6 +650,15 @@ void InGameMainMenu::OnCommand( const char *command )
 	{
 		engine->ExecuteClientCmd( "gameui_hide" );
 		SetGameUIActiveSplitScreenPlayerSlot( iOldSlot );
+#if defined( PORTAL2_PUZZLEMAKER )
+		if ( g_pPuzzleMaker->GetActive() && g_pInputSystem->IsSteamControllerActive() )
+		{
+			g_pInputSystem->ActivateSteamControllerActionSetForSlot( STEAM_CONTROLLER_HANDLE_ALL_CONTROLLERS, GAME_ACTION_SET_PUZZLEMAKER );
+			int w, h;
+			engine->GetScreenSize( w, h );
+			g_pInputSystem->SetCursorPosition( w * 0.5, h >> 1 );
+		}
+#endif
 		return;
 	}
 	else if ( !V_stricmp( command, "GoIdle" ) )
@@ -698,7 +715,6 @@ void InGameMainMenu::OnCommand( const char *command )
 	else if ( char const *szLeaderboards = StringAfterPrefix( command, "Leaderboards_" ) )
 	{
 #ifdef PORTAL2
-#ifdef P2ASW_LEADERBOARDS
 		if ( CheckAndDisplayErrorIfNotLoggedIn() ||
 			CUIGameData::Get()->CheckAndDisplayErrorIfOffline( this,
 			"#PORTAL2_LeaderboardOnlineWarning" ) )
@@ -733,9 +749,7 @@ void InGameMainMenu::OnCommand( const char *command )
 			pLeaderboardValues->SetInt( "LevelState", (int)STATE_PAUSE_MENU );
 			BASEMODPANEL_SINGLETON.OpenWindow( BaseModUI::WT_PORTALLEADERBOARDHUD, this, true, pLeaderboardValues );
 		}
-#else
-		Assert(!"Leaderboards are not currently implemented");
-#endif
+
 		
 #else
 
@@ -1005,6 +1019,10 @@ void InGameMainMenu::OnCommand( const char *command )
 		engine->ExecuteClientCmd( "gameui_hide" );
 		engine->ExecuteClientCmd( "puzzlemaker_show 0" );
 		SetGameUIActiveSplitScreenPlayerSlot( iOldSlot );
+		if ( g_pInputSystem->IsSteamControllerActive() )
+		{
+			g_pInputSystem->ActivateSteamControllerActionSetForSlot( STEAM_CONTROLLER_HANDLE_ALL_CONTROLLERS, GAME_ACTION_SET_FPSCONTROLS );
+		}
 		return;
 	}
 	else if ( !V_stricmp( command, "SwitchToPuzzleMakerView" ) )
@@ -1012,10 +1030,27 @@ void InGameMainMenu::OnCommand( const char *command )
 		engine->ExecuteClientCmd( "gameui_hide" );
 		engine->ExecuteClientCmd( "puzzlemaker_show 1" );
 		SetGameUIActiveSplitScreenPlayerSlot( iOldSlot );
+		if ( g_pInputSystem->IsSteamControllerActive() )
+		{
+			g_pInputSystem->ActivateSteamControllerActionSetForSlot( STEAM_CONTROLLER_HANDLE_ALL_CONTROLLERS, GAME_ACTION_SET_PUZZLEMAKER );
+			int w, h;
+			engine->GetScreenSize( w, h );
+			g_pInputSystem->SetCursorPosition( w * 0.5, h >> 1 );
+		}
 		return;
 	}
 	else if ( !V_stricmp( command, "ExitPuzzleMaker" ) )
 	{
+		if ( g_pInputSystem->IsSteamControllerActive() )
+		{
+			g_pInputSystem->ActivateSteamControllerActionSetForSlot( STEAM_CONTROLLER_HANDLE_ALL_CONTROLLERS, GAME_ACTION_SET_MENUCONTROLS );
+			if ( !g_pPuzzleMaker->HasUnsavedChanges() )
+			{
+				int w, h;
+				engine->GetScreenSize( w, h );
+				g_pInputSystem->SetCursorPosition( w , h );
+			}
+		}
 		if ( g_pPuzzleMaker->HasUnsavedChanges() )
 		{
 			GameUI().PreventEngineHideGameUI();
@@ -1134,6 +1169,8 @@ void InGameMainMenu::OnKeyCodePressed( KeyCode code )
 	{
 	case KEY_XBUTTON_START:
 	case KEY_XBUTTON_B:
+	case STEAMCONTROLLER_START:
+	case STEAMCONTROLLER_B:
 		BASEMODPANEL_SINGLETON.PlayUISound( UISOUND_BACK );
 		OnCommand( "ReturnToGame" );
 		return;
@@ -1156,8 +1193,10 @@ void InGameMainMenu::OnKeyCodePressed( KeyCode code )
 		break;
 #endif
 
-#if !defined( _GAMECONSOLE )
-	case KEY_XBUTTON_LEFT_SHOULDER:
+#if !defined( _GAMECONSOLE ) 
+	// FIXME : Temporary change for GDC - Steamcontroller is falling into this UI and can't escape properly.
+	//case KEY_XBUTTON_LEFT_SHOULDER:
+	case STEAMCONTROLLER_LEFT_BUMPER:
 		engine->ExecuteClientCmd( "open_econui" );
 		return;
 #endif
@@ -1250,10 +1289,16 @@ void InGameMainMenu::OnOpen()
 		}
 	}
 }
-
+ 
 void InGameMainMenu::OnClose()
 {
 	Unpause();
+
+#if defined( PORTAL2_PUZZLEMAKER )
+	g_pInputSystem->ActivateSteamControllerActionSetForSlot( STEAM_CONTROLLER_HANDLE_ALL_CONTROLLERS, g_pPuzzleMaker->GetActive()?GAME_ACTION_SET_PUZZLEMAKER:GAME_ACTION_SET_FPSCONTROLS );
+#else
+	g_pInputSystem->ActivateSteamControllerActionSetForSlot( STEAM_CONTROLLER_HANDLE_ALL_CONTROLLERS, GAME_ACTION_SET_FPSCONTROLS );
+#endif
 
 	// During shutdown this calls delete this, so Unpause should occur before this call
 	BaseClass::OnClose();
@@ -1566,17 +1611,15 @@ void InGameMainMenu::SetFooterState()
 			}
 		}
 
-		if ( IsGameConsole() )
+		if ( IsGameConsole() || g_pInputSystem->IsSteamControllerActive() || g_pInputSystem->GetJoystickCount() > 0 )
 		{
 			visibleButtons |= FB_ABUTTON;
 		}
 
-#if !defined(NO_STEAM) && !defined(NO_STEAM_GAMECOORDINATOR)
 		if ( !IsGameConsole() && IsInCoopGame() )
 		{
 			visibleButtons |= FB_LSHOULDER;
 		}
-#endif
 
 		pFooter->SetButtons( visibleButtons );
 		pFooter->SetButtonText( FB_ABUTTON, "#L4D360UI_Select" );

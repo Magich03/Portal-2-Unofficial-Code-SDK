@@ -190,6 +190,9 @@ public:
 		return false;
 	}
 
+	virtual void					GetToolRecordingState( KeyValues *msg );
+	void RestoreToToolRecordedState( KeyValues *pKV );
+
 // Beam Data Elements
 private:
 	// Computes the bounding box of a beam local to the origin of the beam

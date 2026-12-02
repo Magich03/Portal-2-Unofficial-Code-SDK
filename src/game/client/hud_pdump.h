@@ -10,9 +10,9 @@
 #pragma once
 #endif
 
-#include <vgui_controls/Panel.h>
+#include <vgui_controls/panel.h>
 #include "hudelement.h"
-#include "tier1/UtlSortVector.h"
+#include "tier1/utlsortvector.h"
 
 namespace vgui
 {

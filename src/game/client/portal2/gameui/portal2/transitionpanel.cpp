@@ -1,20 +1,19 @@
-//========= Copyright ï¿½ 1996-2008, Valve Corporation, All rights reserved. ============//
+//========= Copyright © 1996-2008, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: 
 //
 //=====================================================================================//
 
 #include "transitionpanel.h"
-#include "vgui/IPanel.h"
-#include "vgui/ISurface.h"
+#include "vgui/ipanel.h"
+#include "vgui/isurface.h"
 #include "vgui/ilocalize.h"
 #include "vgui/iinput.h"
 #include "ienginevgui.h"
 #include "tier1/fmtstr.h"
-#include "materialsystem/IMesh.h"
+#include "materialsystem/imesh.h"
 #include "shaderapi/ishaderapi.h"
 #include "gameconsole.h"
-#include "IGameUIFuncs.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -23,9 +22,9 @@ using namespace BaseModUI;
 using namespace vgui;
 
 ConVar ui_transition_debug( "ui_transition_debug", "0", FCVAR_DEVELOPMENTONLY, "" );
-ConVar ui_transition_time( "ui_transition_time", IsGameConsole() ? "0.25" : "0.20", FCVAR_NONE, "" );
-ConVar ui_transition_delay( "ui_transition_delay", "0.3", FCVAR_NONE, "" );
-ConVar ui_transition_effect( "ui_transition_effect", "1", FCVAR_NONE, "" );
+ConVar ui_transition_time( "ui_transition_time", IsGameConsole() ? "0.25" : "0.20", FCVAR_DEVELOPMENTONLY, "" );
+ConVar ui_transition_delay( "ui_transition_delay", "0.3", FCVAR_DEVELOPMENTONLY, "" );
+ConVar ui_transition_effect( "ui_transition_effect", "1", FCVAR_DEVELOPMENTONLY, "" );
 
 #define TILE_NEAR_PLANE		1.0f
 #define TILE_FAR_PLANE		257.0f
@@ -88,11 +87,6 @@ void CBaseModTransitionPanel::ApplySchemeSettings( vgui::IScheme *pScheme )
 
 	SetPos( 0, 0 );
 	SetSize( screenWide, screenTall );
-
-	// Disable all input so it passes through to the actual UI
-	// Otherwise after we move it to the front it keeps absorbing input and you can't click anything
-	vgui::ipanel()->SetMouseInputEnabled(this->GetVPanel(), false);
-	vgui::ipanel()->SetKeyBoardInputEnabled(this->GetVPanel(), false);
 }
 
 void CBaseModTransitionPanel::OnKeyCodePressed( KeyCode keycode )
@@ -104,11 +98,8 @@ void CBaseModTransitionPanel::BuildTiles()
 	int screenWide, screenTall;
 	surface()->GetScreenSize( screenWide, screenTall );
 
-	// TODO: use materials->GetAspectRatioInfo() once IMaterialSystem has the Portal 2 declaration
-	//const AspectRatioInfo_t &aspectRatioInfo = materials->GetAspectRatioInfo();
-	//float flInverseAspect = 1.0f/aspectRatioInfo.m_flFrameBufferAspectRatio;
-
-	float flInverseAspect = (float)screenTall / (float)screenWide;
+	const AspectRatioInfo_t &aspectRatioInfo = materials->GetAspectRatioInfo();
+	float flInverseAspect = 1.0f/aspectRatioInfo.m_flFrameBufferAspectRatio;
 
 	m_nNumColumns = ( screenWide + m_nTileWidth - 1 ) / m_nTileWidth;
 	m_nNumRows = ( screenTall + m_nTileHeight - 1 ) / m_nTileHeight;
@@ -142,7 +133,7 @@ void CBaseModTransitionPanel::BuildTiles()
 			float flx = (float)(GRID_WIDTH_WC * x)/(float)screenWide - HALF_GRID_WIDTH_WC;
 			float fly = HALF_GRID_WIDTH_WC - (float)(GRID_WIDTH_WC * y)/(float)screenTall;
 
-			if ( IsX360() || IsPlatformWindowsPC() )
+			if ( IsX360() || IsPlatformWindowsPC() || IsPlatformLinux() )
 			{
 				// need to do 1/2 pixel push due to dx9 pixel centers
 				flx -= 0.5f/(float)screenWide * GRID_WIDTH_WC;
@@ -342,10 +333,9 @@ void CBaseModTransitionPanel::TerminateEffect()
 
 	m_Sounds.Purge();
 
-	// The panel is a child of the base mod panel
-	if ( GetVPanel() == vgui::input()->GetAppModalSurface() )
+	if ( GetVPanel() == vgui::input()->GetModalSubTree() )
 	{
-		vgui::input()->ReleaseAppModalSurface();
+		vgui::input()->ReleaseModalSubTree();
 	}
 }
 
@@ -436,9 +426,8 @@ void CBaseModTransitionPanel::ScanTilesForTransition()
 		{
 			m_nNumTransitions++;
 
-			// Keep the mouse visible without a modal subtree
-			vgui::input()->SetAppModalSurface( GetVPanel() );
-			// vgui::input()->SetModalSubTreeShowMouse( true );
+			vgui::input()->SetModalSubTree( GetVPanel(), GetVPanel(), true );
+			vgui::input()->SetModalSubTreeShowMouse( true );
 
 			// snap off the current expected direction
 			m_flDirection = m_bForwardHint ? 1.0f : -1.0f;
@@ -494,8 +483,8 @@ bool CBaseModTransitionPanel::IsEffectEnabled()
 		GameUI().IsInLevel() || 
 		engine->IsConnected() ||
 		CBaseModPanel::GetSingleton().IsLevelLoading() ||
-		( !IsGameConsole() && GameConsole().IsConsoleVisible() ) /*||
-		materials->IsStereoActiveThisFrame()*/ ) // Disable effect when in nvidia's stereo mode
+		( !IsGameConsole() && GameConsole().IsConsoleVisible() ) ||
+		materials->IsStereoActiveThisFrame() ) // Disable effect when in nvidia's stereo mode
 	{
 		// effect not allowed in game or loading into game
 		if ( m_bTransitionActive )
@@ -505,15 +494,6 @@ bool CBaseModTransitionPanel::IsEffectEnabled()
 		}
 
 		return false;
-	}
-
-	// Opening the console during the transition
-	// no longer works. This is expected behavior for some users, so do it manually here instead.
-	// NOTE: I tried using OnKeyCodePressed for this but it didn't work even after re-enabling keyboard input
-	KeyCode consoleKey = gameuifuncs->GetButtonCodeForBind("toggleconsole");
-	if (m_bTransitionActive && vgui::input()->IsKeyDown(consoleKey))
-	{
-		GameConsole().Activate();
 	}
 
 	return true;
@@ -602,10 +582,9 @@ void CBaseModTransitionPanel::DrawEffect()
 
 		m_Sounds.Purge();
 
-		// The panel is a child of the base mod panel
-		if ( GetVPanel() == vgui::input()->GetAppModalSurface() )
+		if ( GetVPanel() == vgui::input()->GetModalSubTree() )
 		{
-			vgui::input()->ReleaseAppModalSurface();
+			vgui::input()->ReleaseModalSubTree();
 		}
 	}
 }
@@ -617,9 +596,6 @@ void CBaseModTransitionPanel::Paint()
 	if ( m_bTransitionActive )
 	{
 		SaveCurrentScreen( m_pCurrentScreenRT );
-		// Move to front every frame
-		// Needed because this is a child of BaseModPanel
-		MoveToFront();
 		DrawEffect();
 	}
 }
@@ -650,14 +626,8 @@ void CBaseModTransitionPanel::StartPaint3D()
 	pRenderContext->PushMatrix();
 	pRenderContext->LoadIdentity();
 
-	//const AspectRatioInfo_t &aspectRatioInfo = materials->GetAspectRatioInfo();
-
-	// TODO: use materials->GetAspectRatioInfo() once IMaterialSystem has the Portal 2 declaration
-	int screenWide, screenTall;
-	surface()->GetScreenSize( screenWide, screenTall );
-	float aspectRatio = (float)screenWide/(float)screenTall;
-
-	pRenderContext->PerspectiveX( 90, aspectRatio, TILE_NEAR_PLANE, TILE_FAR_PLANE );
+	const AspectRatioInfo_t &aspectRatioInfo = materials->GetAspectRatioInfo();
+	pRenderContext->PerspectiveX( 90, aspectRatioInfo.m_flFrameBufferAspectRatio, TILE_NEAR_PLANE, TILE_FAR_PLANE );
 
 	pRenderContext->CullMode( MATERIAL_CULLMODE_CCW );
 
@@ -667,7 +637,7 @@ void CBaseModTransitionPanel::StartPaint3D()
 	pRenderContext->SetStencilState( state );
 
 	pRenderContext->ClearBuffers( false, true, true );
-	pRenderContext->OverrideDepthEnable( true, true/*, true*/ );
+	pRenderContext->OverrideDepthEnable( true, true, true );
 }
 
 void CBaseModTransitionPanel::EndPaint3D()
@@ -677,7 +647,7 @@ void CBaseModTransitionPanel::EndPaint3D()
 
 	if ( !IsGameConsole() )
 	{
-		pRenderContext->OverrideDepthEnable( false, true/*, true*/ );
+		pRenderContext->OverrideDepthEnable( false, true, true );
 	}
 
 	ShaderStencilState_t state;

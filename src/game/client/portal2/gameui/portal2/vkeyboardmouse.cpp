@@ -4,15 +4,15 @@
 //
 //=====================================================================================//
 
-#include "VKeyboardMouse.h"
-#include "VFooterPanel.h"
-#include "VDropDownMenu.h"
-#include "VSliderControl.h"
-#include "VHybridButton.h"
-#include "EngineInterface.h"
+#include "vkeyboardmouse.h"
+#include "vfooterpanel.h"
+#include "vdropdownmenu.h"
+#include "vslidercontrol.h"
+#include "vhybridbutton.h"
+#include "engineinterface.h"
 #include "gameui_util.h"
-#include "vgui/ISurface.h"
-#include "VGenericConfirmation.h"
+#include "vgui/isurface.h"
+#include "vgenericconfirmation.h"
 #include "materialsystem/materialsystem_config.h"
 
 #ifdef _X360
@@ -81,11 +81,10 @@ void KeyboardMouse::ApplySchemeSettings( vgui::IScheme *pScheme )
 		m_sldMouseSensitivity->Reset();
 	}
 
-#if 0 // m_rawinput is not implemented by this client yet
 	if ( m_drpRawMouse )
 	{
 		CGameUIConVarRef m_rawinput( "m_rawinput" );
-		if ( !m_rawinput.GetBool() || !IsPlatformWindowsPC() )
+		if ( !m_rawinput.GetBool() )
 		{
 			m_drpRawMouse->SetCurrentSelection( "#L4D360UI_Disabled" );
 		}
@@ -94,7 +93,6 @@ void KeyboardMouse::ApplySchemeSettings( vgui::IScheme *pScheme )
 			m_drpRawMouse->SetCurrentSelection( "#L4D360UI_Enabled" );
 		}
 	}
-#endif
 
 	if ( m_drpMouseAcceleration )
 	{
@@ -206,7 +204,6 @@ void KeyboardMouse::OnCommand( const char *pCommand )
 			m_bDirtyConfig = true;
 		}
 	}
-#if 0 // m_rawinput is not implemented by this client yet
 	else if ( !V_stricmp( "RawMouseEnabled", pCommand ) )
 	{
 		CGameUIConVarRef m_rawinput( "m_rawinput" );
@@ -219,7 +216,6 @@ void KeyboardMouse::OnCommand( const char *pCommand )
 		m_rawinput.SetValue( false );
 		m_bDirtyConfig = true;
 	}
-#endif
 	else if ( !V_stricmp( "MouseAccelerationEnabled", pCommand ) )
 	{
 		CGameUIConVarRef m_customaccel( "m_customaccel" );

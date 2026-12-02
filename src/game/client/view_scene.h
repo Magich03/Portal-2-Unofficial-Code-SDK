@@ -1,4 +1,4 @@
-//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
+	//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: 
 //
@@ -16,7 +16,7 @@
 #include "iviewrender.h"
 #include "view_shared.h"
 #include "rendertexture.h"
-#include "materialsystem/ITexture.h"
+#include "materialsystem/itexture.h"
 
 
 extern ConVar mat_wireframe;
@@ -58,12 +58,11 @@ inline void UpdateRefractTexture( int x, int y, int w, int h, bool bForceUpdate 
 		rect.y = y;
 		rect.width = w;
 		rect.height = h;
-		pRenderContext->CopyRenderTargetToTextureEx( pTexture, 0, &rect, NULL );
-		
+		pRenderContext->CopyRenderTargetToTextureEx( pTexture, 0, &rect, IsPC() ? NULL : &rect );
+
 #ifdef PORTAL2
 		g_nRefractUpdatePortalRender = g_nCurrentPortalRender;
 #endif
-
 		g_viewscene_refractUpdateFrame = gpGlobals->framecount;
 	}
 	pRenderContext->SetFrameBufferCopyTexture( pTexture );

@@ -20,13 +20,13 @@
 #include "c_entityflame.h"
 #include "c_fire_smoke.h"
 #include "c_entitydissolve.h"
-#include "engine/IEngineSound.h"
+#include "engine/ienginesound.h"
 #endif
 //SERVER
 #if !defined( CLIENT_DLL )
 #include "util.h"
-#include "EntityFlame.h"
-#include "EntityDissolve.h"
+#include "entityflame.h"
+#include "entitydissolve.h"
 #endif
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -154,6 +154,9 @@ static void RagdollAddSolids( IPhysicsEnvironment *pPhysEnv, ragdoll_t &ragdoll,
 	// now set from constraints
 	for ( int i = 0; i < constraintCount; i++ )
 	{
+		if ( pConstraints[i].childIndex < 0 || pConstraints[i].childIndex >= solidCount ||
+			 pConstraints[i].parentIndex < 0 || pConstraints[i].parentIndex >= solidCount )
+			continue;
 		// save parent index
 		ragdoll.list[pConstraints[i].childIndex].parentIndex = pConstraints[i].parentIndex;
 		MatrixGetColumn( pConstraints[i].constraintToAttached, 3, ragdoll.list[pConstraints[i].childIndex].originParentSpace );
@@ -169,7 +172,8 @@ static void RagdollAddSolids( IPhysicsEnvironment *pPhysEnv, ragdoll_t &ragdoll,
 		ragdoll.list[i].pObject->SetGameIndex( i );
 		int parentIndex = ragdoll.list[i].parentIndex;
 		MatrixCopy( params.pCurrentBones[ragdoll.boneIndex[i]], xform );
-		if ( parentIndex >= 0 )
+		// The parent must already exist (constraints come from untrusted model data).
+		if ( parentIndex >= 0 && parentIndex < i )
 		{
 			Assert(parentIndex<i);
 			ragdoll.list[parentIndex].pObject->LocalToWorld( &position, ragdoll.list[i].originParentSpace );
@@ -228,6 +232,11 @@ static cache_ragdoll_t *ParseRagdollIntoCache( CStudioHdr *pStudioHdr, vcollide_
 		if ( !strcmpi( pBlock, "solid" ) )
 		{
 			pParse->ParseSolid( &solid, &g_SolidSetup );
+			if ( solidCount >= RAGDOLL_MAX_ELEMENTS || solid.index < 0 || solid.index >= pCollide->solidCount )
+			{
+				Warning( "ParseRagdollIntoCache: invalid solid %d (count %d) in %s\n", solid.index, solidCount, pStudioHdr->pszName() );
+				continue;
+			}
 			cache_ragdollsolid_t *pSolid = &solidList[solidCount];
 			pSolid->boneIndex = Studio_BoneIndexByName( pStudioHdr, solid.name );
 			if ( pSolid->boneIndex >= 0 )
@@ -251,7 +260,8 @@ static cache_ragdoll_t *ParseRagdollIntoCache( CStudioHdr *pStudioHdr, vcollide_
 		{
 			constraint_ragdollparams_t constraint;
 			pParse->ParseRagdollConstraint( &constraint, NULL );
-			if( constraint.childIndex != constraint.parentIndex && constraint.childIndex >= 0 && constraint.parentIndex >= 0)
+			if( constraint.childIndex != constraint.parentIndex && constraint.childIndex >= 0 && constraint.parentIndex >= 0 &&
+				constraint.childIndex < solidCount && constraint.parentIndex < solidCount && constraintCount < RAGDOLL_MAX_ELEMENTS )
 			{
 				cache_ragdollconstraint_t *pOut = &constraintList[constraintCount];
 				constraintCount++;
@@ -286,15 +296,20 @@ static cache_ragdoll_t *ParseRagdollIntoCache( CStudioHdr *pStudioHdr, vcollide_
 
 static void RagdollCreateObjects( IPhysicsEnvironment *pPhysEnv, ragdoll_t &ragdoll, const ragdollparams_t &params )
 {
-	// Retail Portal 2 does use prop_ragdoll (e.g. the bts4 test dummy android).
-
 	ragdoll.listCount = 0;
 	ragdoll.pGroup = NULL;
 	ragdoll.allowStretch = params.allowStretch;
 	memset( ragdoll.list, 0, sizeof(ragdoll.list) );
 	memset( &ragdoll.animfriction, 0, sizeof(ragdoll.animfriction) );
 	
-	if ( !params.pCollide || params.pCollide->solidCount > RAGDOLL_MAX_ELEMENTS )
+	if ( !params.pCollide )
+	{
+		Warning( "Ragdoll has no pCollide!" );
+		Assert( false );
+		return;
+	}
+
+	if ( params.pCollide->solidCount > RAGDOLL_MAX_ELEMENTS )
 	{
 		Warning( "Ragdoll solid count %d exceeds maximum limit of %d - Ragdoll not created", params.pCollide->solidCount, RAGDOLL_MAX_ELEMENTS );
 		Assert( false );
@@ -664,7 +679,7 @@ void RagdollSolveSeparation( ragdoll_t &ragdoll, CBaseEntity *pEntity )
 			if ( dir.LengthSqr() > 1.0f )
 			{
 				// this fixes a bug in ep2 with antlion grubs, but causes problems in TF2 - revisit, but disable for TF now
-
+#if !defined(TF_CLIENT_DLL)
 				// heuristic: guess that anything separated and small mass ratio is in some state that's 
 				// keeping the solver from fixing it
 				float mass = element.pObject->GetMass();
@@ -678,7 +693,7 @@ void RagdollSolveSeparation( ragdoll_t &ragdoll, CBaseEntity *pEntity )
 					++fixCount;
 					continue;
 				}
-
+#endif
 
 				if ( PhysHasContactWithOtherInDirection(element.pObject, dir) )
 				{
@@ -724,12 +739,7 @@ void RagdollSolveSeparation( ragdoll_t &ragdoll, CBaseEntity *pEntity )
 //-----------------------------------------------------------------------------
 // LRU
 //-----------------------------------------------------------------------------
-#ifdef _XBOX
-// xbox defaults to 4 ragdolls max
-ConVar g_ragdoll_maxcount("g_ragdoll_maxcount", "4", FCVAR_REPLICATED );
-#else
 ConVar g_ragdoll_maxcount("g_ragdoll_maxcount", "8", FCVAR_REPLICATED );
-#endif
 ConVar g_debug_ragdoll_removal("g_debug_ragdoll_removal", "0", FCVAR_REPLICATED |FCVAR_CHEAT );
 
 CRagdollLRURetirement s_RagdollLRU( "CRagdollLRURetirement" );

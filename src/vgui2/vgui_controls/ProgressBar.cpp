@@ -9,12 +9,12 @@
 #include <math.h>
 #include <stdio.h>
 
-#include <vgui_controls/ProgressBar.h>
-#include <vgui_controls/Controls.h>
+#include <vgui_controls/progressbar.h>
+#include <vgui_controls/controls.h>
 
-#include <vgui/ILocalize.h>
-#include <vgui/IScheme.h>
-#include <vgui/ISurface.h>
+#include <vgui/ilocalize.h>
+#include <vgui/ischeme.h>
+#include <vgui/isurface.h>
 #include <keyvalues.h>
 
 // memdbgon must be the last include file in a .cpp file!!!

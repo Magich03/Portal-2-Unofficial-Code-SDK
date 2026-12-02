@@ -5,29 +5,29 @@
 // $NoKeywords: $
 //=============================================================================//
 
-#include "OptionsDialog.h"
+#include "optionsdialog.h"
 
-#include "vgui_controls/Button.h"
-#include "vgui_controls/CheckButton.h"
-#include "vgui_controls/PropertySheet.h"
-#include "vgui_controls/Label.h"
-#include "vgui_controls/QueryBox.h"
+#include "vgui_controls/button.h"
+#include "vgui_controls/checkbutton.h"
+#include "vgui_controls/propertysheet.h"
+#include "vgui_controls/label.h"
+#include "vgui_controls/querybox.h"
 
-#include "vgui/ILocalize.h"
-#include "vgui/ISurface.h"
-#include "vgui/ISystem.h"
-#include "vgui/IVGui.h"
+#include "vgui/ilocalize.h"
+#include "vgui/isurface.h"
+#include "vgui/isystem.h"
+#include "vgui/ivgui.h"
 
-#include "KeyValues.h"
-#include "OptionsSubKeyboard.h"
-#include "OptionsSubMouse.h"
-#include "OptionsSubAudio.h"
-#include "OptionsSubVideo.h"
-#include "OptionsSubVoice.h"
-#include "OptionsSubMultiplayer.h"
-#include "OptionsSubDifficulty.h"
-#include "OptionsSubPortal.h"
-#include "ModInfo.h"
+#include "keyvalues.h"
+#include "optionssubkeyboard.h"
+#include "optionssubmouse.h"
+#include "optionssubaudio.h"
+#include "optionssubvideo.h"
+#include "optionssubvoice.h"
+#include "optionssubmultiplayer.h"
+#include "optionssubdifficulty.h"
+#include "optionssubportal.h"
+#include "modinfo.h"
 
 using namespace vgui;
 

@@ -1,4 +1,4 @@
-//========== Copyright © 2008, Valve Corporation, All rights reserved. ========
+//========== Copyright ï¿½ 2008, Valve Corporation, All rights reserved. ========
 //
 // Purpose:
 //
@@ -8,7 +8,7 @@
 #define VSCRIPT_SERVER_H
 
 #include "vscript/ivscript.h"
-#include "tier1/KeyValues.h"
+#include "tier1/keyvalues.h"
 #include "vscript_shared.h"
 
 #if defined( _WIN32 )
@@ -38,7 +38,7 @@ bool IsEntityCreationAllowedInScripts( void );
 class CScriptKeyValues
 {
 public:
-	CScriptKeyValues( KeyValues *pKeyValues );
+	CScriptKeyValues( KeyValues *pKeyValues = NULL );
 	~CScriptKeyValues( );
 
 	HSCRIPT ScriptFindKey( const char *pszName );

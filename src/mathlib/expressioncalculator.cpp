@@ -1,189 +1,781 @@
-// Source implementation of the SDK expression calculator.
-#include "mathlib/expressioncalculator.h"
+//========= Copyright c 1996-2008, Valve Corporation, All rights reserved. ============//
+
+#include "tier0/platform.h"
+#include "tier0/dbg.h"
+
 #include "mathlib/mathlib.h"
 #include "mathlib/noise.h"
-#include <cmath>
-#include <cstdlib>
-#include <cstring>
-#include <cctype>
+#include "mathlib/vector.h"
 
-namespace
+#include "mathlib/expressioncalculator.h"
+
+#include <ctype.h>
+
+// memdbgon must be the last include file in a .cpp file!!!
+#include "tier0/memdbgon.h"
+
+
+
+//-----------------------------------------------------------------------------
+// Parsing helper methods
+//-----------------------------------------------------------------------------
+bool ParseLiteral( const char *&expr, float &value )
 {
-void Space(const char *&p) { while (*p && std::isspace(static_cast<unsigned char>(*p))) ++p; }
-bool Token(const char *&p, const char *token)
-{
-    const char *q=p; Space(q);
-    const size_t n=std::strlen(token);
-    if (V_strnicmp(q, token, static_cast<int>(n))) return false;
-    p=q+n; return true;
+	const char *startExpr = expr;
+	value = ( float )strtod( startExpr, const_cast< char** >( &expr ) );
+	return ( startExpr != expr );
 }
-float Ramp(float x,float a,float b) { return (x-a)/(b-a); }
-float Smooth(float x) { return x*x*(3.0f-2.0f*x); }
-float ClampUnit(float x) { return x<0 ? 0 : x>1 ? 1 : x; }
-struct Function { const char *name; int count; };
-const Function functions[] = {
-    {"abs",1},{"sqrt",1},{"sqr",1},{"sin",1},{"cos",1},{"tan",1},
-    {"asin",1},{"acos",1},{"exp",1},{"log",1},{"floor",1},{"ceiling",1},
-    {"round",1},{"sign",1},{"dtor",1},{"rtod",1},
-    {"min",2},{"max",2},{"atan2",2},{"pow",2},
-    {"clamp",3},{"lerp",3},{"elerp",3},{"clerp",3},{"ramp",3},{"cramp",3},
-    {"inrange",3},{"noise",3},{"rescale",5},{"crescale",5}
+
+bool ParseString( const char *&expr, const char *str )
+{
+	const char *startExpr = expr;
+	while ( ( *expr == ' ' ) || ( *expr == '\t' ) )
+		expr++; // skip whitespace
+
+	expr = StringAfterPrefix( expr, str );
+	if ( expr )
+		return true;
+
+	expr = startExpr;
+	return false;
+}
+
+bool ParseStringList( const char *&expr, const char **pOps, int &nOp )
+{
+	while ( nOp-- )
+	{
+		if ( ParseString( expr, pOps[ nOp ] ) )
+			return true;
+	}
+	return false;
+}
+
+bool ParseStringList( const char *&expr, const CUtlVector< CUtlString > &strings, int &nOp )
+{
+	while ( nOp-- )
+	{
+		if ( ParseString( expr, strings[ nOp ] ) )
+			return true;
+	}
+	return false;
+}
+
+int FindString( const CUtlVector< CUtlString > &strings, const char *str )
+{
+	uint sn = strings.Count();
+	for ( uint si = 0; si < sn; ++si )
+	{
+		if ( !Q_strcmp( str, strings[ si ] ) )
+			return si;
+	}
+	return -1;
+}
+
+class ParseState_t
+{
+public:
+	ParseState_t( const CUtlStack<float> &stack, const char *expr )
+		: m_stacksize( stack.Count() ), m_startingExpr( expr ) {}
+	void Reset( CUtlStack<float> &stack, const char *&expr )
+	{
+		Assert( m_stacksize <= stack.Count() );
+		stack.PopMultiple( stack.Count() - m_stacksize );
+		expr = m_startingExpr;
+	}
+
+private:
+	int m_stacksize;
+	const char* m_startingExpr;
 };
-float Apply(const char *name,const float *v)
+
+
+
+
+void CExpressionCalculator::SetVariable( int nVariableIndex, float value )
 {
-    const float a=v[0],b=v[1],c=v[2];
-    if (!std::strcmp(name,"abs")) return std::fabs(a);
-    if (!std::strcmp(name,"sqr")) return a*a;
-    if (!std::strcmp(name,"sqrt")) return std::sqrt(a);
-    if (!std::strcmp(name,"sin")) return std::sin(a);
-    if (!std::strcmp(name,"cos")) return std::cos(a);
-    if (!std::strcmp(name,"tan")) return std::tan(a);
-    if (!std::strcmp(name,"asin")) return std::asin(a);
-    if (!std::strcmp(name,"acos")) return std::acos(a);
-    if (!std::strcmp(name,"exp")) return std::exp(a);
-    if (!std::strcmp(name,"log")) return std::log(a);
-    if (!std::strcmp(name,"floor")) return std::floor(a);
-    if (!std::strcmp(name,"ceiling")) return std::ceil(a);
-    if (!std::strcmp(name,"round")) return std::floor(a+0.5f);
-    if (!std::strcmp(name,"sign")) return a<0 ? -1.0f : 1.0f;
-    if (!std::strcmp(name,"dtor")) return DEG2RAD(a);
-    if (!std::strcmp(name,"rtod")) return RAD2DEG(a);
-    if (!std::strcmp(name,"min")) return a<b ? a:b;
-    if (!std::strcmp(name,"max")) return a>b ? a:b;
-    if (!std::strcmp(name,"atan2")) return std::atan2(a,b);
-    if (!std::strcmp(name,"pow")) return std::pow(a,b);
-    if (!std::strcmp(name,"clamp")) return a<b ? b:a>c ? c:a;
-    if (!std::strcmp(name,"lerp")) return b+a*(c-b);
-    if (!std::strcmp(name,"elerp")) return b+Smooth(a)*(c-b);
-    if (!std::strcmp(name,"clerp")) return b+ClampUnit(a)*(c-b);
-    if (!std::strcmp(name,"ramp")) return Ramp(a,b,c);
-    if (!std::strcmp(name,"cramp")) return ClampUnit(Ramp(a,b,c));
-    if (!std::strcmp(name,"inrange")) return a>=b && a<=c;
-    if (!std::strcmp(name,"noise")) return ImprovedPerlinNoise(Vector(a,b,c));
-    float t=Ramp(a,b,c);
-    if (!std::strcmp(name,"crescale")) t=ClampUnit(t);
-    return v[3]+t*(v[4]-v[3]);
-}
+	m_varValues[ nVariableIndex ] = value;
 }
 
-int CExpressionCalculator::FindVariableIndex(const char *var)
+void CExpressionCalculator::SetVariable( const char *var, float value )
 {
-    for(int i=0;i<m_varNames.Count();++i) if(!std::strcmp(m_varNames[i].Get(),var)) return i;
-    return -1;
-}
-void CExpressionCalculator::SetVariable(const char *var,float value)
-{
-    int i=FindVariableIndex(var);
-    if(i<0) { i=m_varNames.AddToTail(CUtlString(var)); m_varValues.AddToTail(value); }
-    else m_varValues[i]=value;
-}
-void CExpressionCalculator::SetVariable(int i,float value)
-{
-    if(i>=0 && i<m_varValues.Count()) m_varValues[i]=value;
-}
-int CExpressionCalculator::VariableCount() { return m_varNames.Count(); }
-const char *CExpressionCalculator::VariableName(int i) { return m_varNames[i].Get(); }
-bool CExpressionCalculator::Evaluate(float &value)
-{
-    m_stack.PopMultiple(m_stack.Count()); m_bIsBuildingArgumentList=false; value=0;
-    const char *p=m_expr.Get();
-    if(!ParseExpr(p)) return false;
-    value=m_stack.Top(); return true;
-}
-bool CExpressionCalculator::BuildVariableListFromExpression()
-{
-    // Discovery appends new variables without invalidating existing bindings
-    // or indices retained by callers across SetExpression calls.
-    m_stack.PopMultiple(m_stack.Count());
-    m_bIsBuildingArgumentList=true;
-    const char *p=m_expr.Get();
-    bool ok=ParseExpr(p); m_bIsBuildingArgumentList=false; return ok;
-}
-float EvaluateExpression(const char *text,float fallback)
-{
-    CExpressionCalculator calc(text); float value;
-    return calc.Evaluate(value) ? value : fallback;
-}
-bool CExpressionCalculator::ParseExpr(const char *&p) { return ParseConditional(p); }
-bool CExpressionCalculator::ParseConditional(const char *&p)
-{
-    if(!ParseOr(p)) return false;
-    const char *saved=p; const int count=m_stack.Count();
-    if(Token(p,"?") && ParseConditional(p) && Token(p,":") && ParseConditional(p))
-    {
-        float no,yes,condition; m_stack.Pop(no);m_stack.Pop(yes);m_stack.Pop(condition);
-        m_stack.Push(condition ? yes:no); return true;
-    }
-    p=saved; m_stack.PopMultiple(m_stack.Count()-count); return true;
+	int vi = FindString( m_varNames, var );
+	if ( vi >= 0 )
+	{
+		m_varValues[ vi ] = value;
+	}
+	else
+	{
+		m_varNames.AddToTail( var );
+		m_varValues.AddToTail( value );
+	}
 }
 
-// An incomplete operation rolls back to its left operand, matching the SDK's
-// prefix-expression contract. Each lower precedence stage owns its checkpoint.
-#define BINARY_PARSER(method,next,operators,result) \
-bool CExpressionCalculator::method(const char *&p) { \
-    if(!next(p)) return false; \
-    for(;;) { const char *saved=p; int count=m_stack.Count(); int op=-1; \
-        operators \
-        if(op<0 || !method(p)) { p=saved; m_stack.PopMultiple(m_stack.Count()-count); return true; } \
-        float b,a; m_stack.Pop(b);m_stack.Pop(a); m_stack.Push(result); } }
-BINARY_PARSER(ParseOr,ParseAnd,if(Token(p,"||")) op=0;, (a!=0 || b!=0) ? 1.0f:0.0f)
-BINARY_PARSER(ParseAnd,ParseEquality,if(Token(p,"&&")) op=0;, (a!=0 && b!=0) ? 1.0f:0.0f)
-BINARY_PARSER(ParseEquality,ParseLessGreater,if(Token(p,"==")) op=0; else if(Token(p,"!=")) op=1;, (op==0 ? a==b:a!=b) ? 1.0f:0.0f)
-BINARY_PARSER(ParseLessGreater,ParseAddSub,if(Token(p,"<=")) op=0; else if(Token(p,">=")) op=1; else if(Token(p,"<")) op=2; else if(Token(p,">")) op=3;, (op==0 ? a<=b:op==1 ? a>=b:op==2 ? a<b:a>b) ? 1.0f:0.0f)
-BINARY_PARSER(ParseAddSub,ParseDivMul,if(Token(p,"+")) op=0; else if(Token(p,"-")) op=1;, op==0 ? a+b:a-b)
-BINARY_PARSER(ParseDivMul,ParseUnary,if(Token(p,"*")) op=0; else if(Token(p,"/")) op=1; else if(Token(p,"%")) op=2;, op==0 ? a*b:op==1 ? a/b:std::fmod(a,b))
-#undef BINARY_PARSER
-
-bool CExpressionCalculator::ParseUnary(const char *&p)
+int CExpressionCalculator::FindVariableIndex( const char *var )
 {
-    const char *saved=p; int op=-1;
-    if(Token(p,"+")) op=0; else if(Token(p,"-")) op=1; else if(Token(p,"!")) op=2;
-    if(op>=0 && ParseUnary(p)) { float &v=m_stack.Top(); if(op==1)v=-v; if(op==2)v=!v; return true; }
-    p=saved; return ParsePrimary(p);
+	return FindString( m_varNames, var );
 }
 
-// The function groups share the same parser, with a fixed arity per entry.
-#define FUNCTION_PARSER(method,arity) \
-bool CExpressionCalculator::method(const char *&p) { \
-    for(const Function &f:functions) { if(f.count!=arity) continue; \
-        const char *saved=p; int count=m_stack.Count(); int variables=m_varNames.Count(); \
-        if(!Token(p,f.name)) continue; \
-        if(!Token(p,"(")) return false; \
-        bool ok=true; \
-        for(int i=0;ok && i<arity;++i) ok=(i==0 || Token(p,",")) && ParseExpr(p); \
-        if(ok && Token(p,")")) { float v[5]={}; for(int i=arity-1;i>=0;--i)m_stack.Pop(v[i]); m_stack.Push(Apply(f.name,v)); return true; } \
-        p=saved; m_stack.PopMultiple(m_stack.Count()-count); \
-        m_varNames.RemoveMultipleFromTail(m_varNames.Count()-variables); \
-        m_varValues.RemoveMultipleFromTail(m_varValues.Count()-variables); return false; } return false; }
-FUNCTION_PARSER(Parse1ArgFunc,1)
-FUNCTION_PARSER(Parse2ArgFunc,2)
-FUNCTION_PARSER(Parse3ArgFunc,3)
-FUNCTION_PARSER(Parse5ArgFunc,5)
-#undef FUNCTION_PARSER
-
-bool CExpressionCalculator::ParsePrimary(const char *&p)
+bool CExpressionCalculator::Evaluate( float &value )
 {
-    Space(p); const char *saved=p; const int count=m_stack.Count();
-    if(Token(p,"(") && ParseExpr(p) && Token(p,")")) return true;
-    p=saved; m_stack.PopMultiple(m_stack.Count()-count);
-    char *end=nullptr; float number=static_cast<float>(std::strtod(p,&end));
-    if(end!=p) { p=end; m_stack.Push(number); return true; }
-    if(Parse1ArgFunc(p) || Parse2ArgFunc(p) || Parse3ArgFunc(p) || Parse5ArgFunc(p)) return true;
-    for(const Function &f:functions)
-    {
-        const char *q=p;
-        if(Token(q,f.name) && Token(q,"(")) return false;
-    }
-    if(!m_bIsBuildingArgumentList) p=saved;
-    // Last assignment wins when names differ only by case, as in the archive.
-    for(int i=m_varNames.Count()-1;i>=0;--i)
-    {
-        const char *q=p;
-        if(Token(q,m_varNames[i].Get())) { p=q; m_stack.Push(m_varValues[i]); return true; }
-    }
-    if(!m_bIsBuildingArgumentList) return false;
-    const char *endName=p;
-    while(std::isalnum(static_cast<unsigned char>(*endName)) || *endName=='_') ++endName;
-    CUtlString name; name.SetDirect(p, static_cast<int>(endName-p));
-    SetVariable(name.Get(),0); p=endName; m_stack.Push(0); return true;
+	m_bIsBuildingArgumentList = false;
+	m_stack.PopMultiple( m_stack.Count() );
+	const char *pExpr = m_expr.Get();
+	bool success = ParseExpr( pExpr );
+	if ( success && m_stack.Count() == 1 )
+	{
+		value = m_stack.Top();
+		return true;
+	}
+
+	value = 0.0f;
+	return false;
 }
+
+
+//-----------------------------------------------------------------------------
+// Builds a list of variable names from the expression
+//-----------------------------------------------------------------------------
+bool CExpressionCalculator::BuildVariableListFromExpression( )
+{
+	m_bIsBuildingArgumentList = true;
+	m_stack.PopMultiple( m_stack.Count() );
+	const char *pExpr = m_expr.Get();
+	bool bSuccess = ParseExpr( pExpr );
+	m_bIsBuildingArgumentList = false;
+	if ( !bSuccess || m_stack.Count() != 1 )
+	{
+		m_varNames.RemoveAll();
+		return false;
+	}
+	return true;
+}
+
+
+//-----------------------------------------------------------------------------
+// Iterate over variables
+//-----------------------------------------------------------------------------
+int CExpressionCalculator::VariableCount()
+{
+	return m_varNames.Count();
+}
+
+const char *CExpressionCalculator::VariableName( int nIndex )
+{
+	return m_varNames[nIndex];
+}
+
+
+
+bool CExpressionCalculator::ParseExpr( const char *&expr )
+{
+	return ( expr != NULL ) && ParseConditional( expr );
+}
+
+bool CExpressionCalculator::ParseConditional( const char *&expr )
+{
+	ParseState_t ps0( m_stack, expr );
+	if ( !ParseOr( expr ) )
+	{
+		ps0.Reset( m_stack, expr );
+		return false; // nothing matched
+	}
+
+	ParseState_t ps1( m_stack, expr );
+	if ( ParseString( expr, "?" ) &&
+		ParseExpr( expr ) &&
+		ParseString( expr, ":" ) &&
+		ParseExpr( expr ) )
+	{
+		float f3 = m_stack.Top();
+		m_stack.Pop();
+		float f2 = m_stack.Top();
+		m_stack.Pop();
+		float f1 = m_stack.Top();
+		m_stack.Pop();
+		m_stack.Push( f1 != 0.0f ? f2 : f3 );
+		return true; // and matched
+	}
+	ps1.Reset( m_stack, expr );
+	return true; // equality (or lower) matched
+}
+
+bool CExpressionCalculator::ParseOr( const char *&expr )
+{
+	ParseState_t ps0( m_stack, expr );
+	if ( !ParseAnd( expr ) )
+	{
+		ps0.Reset( m_stack, expr );
+		return false; // nothing matched
+	}
+
+	ParseState_t ps1( m_stack, expr );
+	if ( ParseString( expr, "||" ) &&
+		ParseOr( expr ) )
+	{
+		float f2 = m_stack.Top();
+		m_stack.Pop();
+		float f1 = m_stack.Top();
+		m_stack.Pop();
+		m_stack.Push( ( f1 != 0.0f ) || ( f2 != 0.0f ) ? 1 : 0 );
+		return true; // and matched
+	}
+	ps1.Reset( m_stack, expr );
+	return true; // equality (or lower) matched
+}
+
+bool CExpressionCalculator::ParseAnd( const char *&expr )
+{
+	ParseState_t ps0( m_stack, expr );
+	if ( !ParseEquality( expr ) )
+	{
+		ps0.Reset( m_stack, expr );
+		return false; // nothing matched
+	}
+
+	ParseState_t ps1( m_stack, expr );
+	if ( ParseString( expr, "&&" ) &&
+		ParseAnd( expr ) )
+	{
+		float f2 = m_stack.Top();
+		m_stack.Pop();
+		float f1 = m_stack.Top();
+		m_stack.Pop();
+		m_stack.Push( ( f1 != 0.0f ) && ( f2 != 0.0f ) ? 1 : 0 );
+		return true; // and matched
+	}
+	ps1.Reset( m_stack, expr );
+	return true; // equality (or lower) matched
+}
+
+bool CExpressionCalculator::ParseEquality( const char *&expr )
+{
+	ParseState_t ps0( m_stack, expr );
+	if ( !ParseLessGreater( expr ) )
+	{
+		ps0.Reset( m_stack, expr );
+		return false; // nothing matched
+	}
+
+	const char *pOps[] = { "==", "!=" };
+	int nOp = 2;
+
+	ParseState_t ps1( m_stack, expr );
+	if ( ParseStringList( expr, pOps, nOp ) &&
+		ParseEquality( expr ) )
+	{
+		float f2 = m_stack.Top();
+		m_stack.Pop();
+		float f1 = m_stack.Top();
+		m_stack.Pop();
+		switch ( nOp )
+		{
+		case 0: // ==
+			m_stack.Push( f1 == f2 ? 1 : 0 );
+			break;
+		case 1: // !=
+			m_stack.Push( f1 != f2 ? 1 : 0 );
+			break;
+		}
+		return true; // equality matched
+	}
+	ps1.Reset( m_stack, expr );
+	return true; // lessgreater (or lower) matched
+}
+
+bool CExpressionCalculator::ParseLessGreater( const char *&expr )
+{
+	ParseState_t ps0( m_stack, expr );
+	if ( !ParseAddSub( expr ) )
+	{
+		ps0.Reset( m_stack, expr );
+		return false; // nothing matched
+	}
+
+	const char *pOps[] = { "<", ">", "<=", ">=" };
+	int nOp = 4;
+
+	ParseState_t ps1( m_stack, expr );
+	if ( ParseStringList( expr, pOps, nOp ) &&
+		ParseLessGreater( expr ) )
+	{
+		float f2 = m_stack.Top();
+		m_stack.Pop();
+		float f1 = m_stack.Top();
+		m_stack.Pop();
+		switch ( nOp )
+		{
+		case 0: // <
+			m_stack.Push( f1 < f2 ? 1 : 0 );
+			break;
+		case 1: // >
+			m_stack.Push( f1 > f2 ? 1 : 0 );
+			break;
+		case 2: // <=
+			m_stack.Push( f1 <= f2 ? 1 : 0 );
+			break;
+		case 3: // >=
+			m_stack.Push( f1 >= f2 ? 1 : 0 );
+			break;
+		}
+		return true; // inequality matched
+	}
+	ps1.Reset( m_stack, expr );
+	return true; // addsub (or lower) matched
+}
+
+bool CExpressionCalculator::ParseAddSub( const char *&expr )
+{
+	ParseState_t ps0( m_stack, expr );
+	if ( !ParseDivMul( expr ) )
+	{
+		ps0.Reset( m_stack, expr );
+		return false; // nothing matched
+	}
+
+	const char *pOps[] = { "+", "-" };
+	int nOp = 2;
+
+	ParseState_t ps1( m_stack, expr );
+	if ( ParseStringList( expr, pOps, nOp ) &&
+		ParseAddSub( expr ) )
+	{
+		float f2 = m_stack.Top();
+		m_stack.Pop();
+		float f1 = m_stack.Top();
+		m_stack.Pop();
+		switch ( nOp )
+		{
+		case 0: // +
+			m_stack.Push( f1 + f2 );
+			break;
+		case 1: // -
+			m_stack.Push( f1 - f2 );
+			break;
+		}
+		return true; // addsub matched
+	}
+	ps1.Reset( m_stack, expr );
+	return true; // divmul (or lower) matched
+}
+
+bool CExpressionCalculator::ParseDivMul( const char *&expr )
+{
+	ParseState_t ps0( m_stack, expr );
+	if ( !ParseUnary( expr ) )
+	{
+		ps0.Reset( m_stack, expr );
+		return false; // nothing matched
+	}
+
+	const char *pOps[] = { "*", "/", "%" };
+	int nOp = 3;
+
+	ParseState_t ps1( m_stack, expr );
+	if ( ParseStringList( expr, pOps, nOp ) &&
+		ParseDivMul( expr ) )
+	{
+		float f2 = m_stack.Top();
+		m_stack.Pop();
+		float f1 = m_stack.Top();
+		m_stack.Pop();
+		switch ( nOp )
+		{
+		case 0: // *
+			m_stack.Push( f1 * f2 );
+			break;
+		case 1: // /
+			m_stack.Push( f1 / f2 );
+			break;
+		case 2: // %
+			m_stack.Push( fmod( f1, f2 ) );
+			break;
+		}
+		return true; // divmul matched
+	}
+	ps1.Reset( m_stack, expr );
+	return true; // unary (or lower) matched
+}
+
+bool CExpressionCalculator::ParseUnary( const char *&expr )
+{
+	ParseState_t ps( m_stack, expr );
+
+	const char *pOps[] = { "+", "-", "!" };
+	int nOp = 3;
+
+	if ( ParseStringList( expr, pOps, nOp ) &&
+		ParseUnary( expr ) )
+	{
+		float f1 = m_stack.Top();
+		m_stack.Pop();
+		switch ( nOp )
+		{
+		case 0: // +
+			m_stack.Push( f1 );
+			break;
+		case 1: // -
+			m_stack.Push( -f1 );
+			break;
+		case 2: // !
+			m_stack.Push( f1 == 0 ? 1 : 0 );
+			break;
+		}
+		return true;
+	}
+
+	ps.Reset( m_stack, expr );
+	if ( ParsePrimary( expr ) )
+		return true;
+
+	ps.Reset( m_stack, expr );
+	return false;
+}
+
+bool CExpressionCalculator::ParsePrimary( const char *&expr )
+{
+	ParseState_t ps( m_stack, expr );
+
+	float value = 0.0f;
+	if ( ParseLiteral( expr, value ) )
+	{
+		m_stack.Push( value );
+		return true;
+	}
+
+	ps.Reset( m_stack, expr );
+	int nVar = m_varNames.Count();
+	if ( ParseStringList( expr, m_varNames, nVar) )
+	{
+		m_stack.Push( m_varValues[ nVar ] );
+		return true;
+	}
+
+	ps.Reset( m_stack, expr );
+	if ( ParseString( expr, "(" ) &&
+		ParseExpr( expr ) &&
+		ParseString( expr, ")" ) )
+	{
+		return true;
+	}
+
+	ps.Reset( m_stack, expr );
+	if ( Parse1ArgFunc( expr ) ||
+		Parse2ArgFunc( expr ) ||
+		Parse3ArgFunc( expr ) ||
+//		Parse4ArgFunc( expr ) ||
+		Parse5ArgFunc( expr ) )
+	{
+		return true;
+	}
+
+	// If we're parsing it to discover names of variable names, add them here
+	if ( !m_bIsBuildingArgumentList )
+		return false;
+
+	// Variables can't start with a number
+	if ( isdigit( *expr ) )
+		return false;
+
+	const char *pStart = expr;
+	while ( isalnum( *expr ) || *expr == '_' )
+	{
+		++expr;
+	}
+
+	size_t nLen = (size_t)expr - (size_t)pStart;
+	char *pVariableName = (char*)stackalloc( nLen+1 );
+	memcpy( pVariableName, pStart, nLen );
+	pVariableName[nLen] = 0;
+
+	SetVariable( pVariableName, 0.0f );
+	m_stack.Push( 0.0f );
+	return true;
+}
+
+/*
+dtor(d) : converts degrees to radians
+rtod(r) : converts radians to degrees
+
+abs(a)     : absolute value
+floor(a)   : rounds down to the nearest integer
+ceiling(a) : rounds up to the nearest integer
+round(a)   : rounds to the nearest integer
+sgn(a)     : if a < 0 returns -1 else 1
+sqr(a)     : returns a * a
+sqrt(a)    : returns sqrt(a)
+
+sin(a)     : sin(a), a is in degrees
+asin(a)    : asin(a) returns degrees
+cos(a)     : cos(a), a is in degrees
+acos(a)    : acos(a) returns degrees
+tan(a)     : tan(a), a is in degrees
+
+exp(a)   : returns the exponential function of a
+log(a)   : returns the natural logaritm of a
+*/
+bool CExpressionCalculator::Parse1ArgFunc( const char *&expr )
+{
+	ParseState_t ps( m_stack, expr );
+
+	const char *pFuncs[] = 
+	{
+		"abs", "sqr", "sqrt", "sin", "asin", "cos", "acos", "tan",
+		"exp", "log", "dtor", "rtod", "floor", "ceiling", "round", "sign"
+	};
+	int nFunc = 16;
+
+	if ( ParseStringList( expr, pFuncs, nFunc ) &&
+		ParseString( expr, "(" ) &&
+		ParseExpr( expr ) &&
+		ParseString( expr, ")" ) )
+	{
+		float f1 = m_stack.Top();
+		m_stack.Pop();
+		switch ( nFunc )
+		{
+		case 0: // abs
+			m_stack.Push( fabs( f1 ) );
+			break;
+		case 1: // sqr
+			m_stack.Push( f1 * f1 );
+			break;
+		case 2: // sqrt
+			m_stack.Push( sqrt( f1 ) );
+			break;
+		case 3: // sin
+			m_stack.Push( sin( f1 ) );
+			break;
+		case 4: // asin
+			m_stack.Push( asin( f1 ) );
+			break;
+		case 5: // cos
+			m_stack.Push( cos( f1 ) );
+			break;
+		case 6: // acos
+			m_stack.Push( acos( f1 ) );
+			break;
+		case 7: // tan
+			m_stack.Push( tan( f1 ) );
+			break;
+		case 8: // exp
+			m_stack.Push( exp( f1 ) );
+			break;
+		case 9: // log
+			m_stack.Push( log( f1 ) );
+			break;
+		case 10: // dtor
+			m_stack.Push( DEG2RAD( f1 ) );
+			break;
+		case 11: // rtod
+			m_stack.Push( RAD2DEG( f1 ) );
+			break;
+		case 12: // floor
+			m_stack.Push( floor( f1 ) );
+			break;
+		case 13: // ceiling
+			m_stack.Push( ceil( f1 ) );
+			break;
+		case 14: // round
+			m_stack.Push( floor( f1 + 0.5f ) );
+			break;
+		case 15: // sign
+			m_stack.Push( f1 >= 0.0f ? 1.0f : -1.0f );
+			break;
+		}
+		return true;
+	}
+	return false;
+}
+
+/*
+min(a,b)     : if a<b returns a else b
+max(a,b)     : if a>b returns a else b
+atan2(a,b) : atan2(a/b) returns degrees
+pow(a,b) : function returns a raised to the power of b
+*/
+bool CExpressionCalculator::Parse2ArgFunc( const char *&expr )
+{
+	ParseState_t ps( m_stack, expr );
+
+	const char *pFuncs[] = { "min", "max", "atan2", "pow" };
+	int nFunc = 4;
+
+	if ( ParseStringList( expr, pFuncs, nFunc ) &&
+		ParseString( expr, "(" ) &&
+		ParseExpr( expr ) &&
+		ParseString( expr, "," ) &&
+		ParseExpr( expr ) &&
+		ParseString( expr, ")" ) )
+	{
+		float f2 = m_stack.Top();
+		m_stack.Pop();
+		float f1 = m_stack.Top();
+		m_stack.Pop();
+		switch ( nFunc )
+		{
+		case 0: // min
+			m_stack.Push( MIN( f1, f2 ) );
+			break;
+		case 1: // max
+			m_stack.Push( MAX( f1, f2 ) );
+			break;
+		case 2: // atan2
+			m_stack.Push( atan2( f1, f2 ) );
+			break;
+		case 3: // pow
+			m_stack.Push( pow( f1, f2 ) );
+			break;
+		}
+		return true;
+	}
+	return false;
+}
+
+/*
+inrange(x,a,b) : if x is between a and b, returns 1 else returns 0
+clamp(x,a,b)   : see bound() above
+
+ramp(value,a,b)        : returns 0 -> 1 as value goes from a to b
+lerp(factor,a,b)       : returns a -> b as value goes from 0 to 1
+
+cramp(value,a,b)        : clamp(ramp(value,a,b),0,1)
+clerp(factor,a,b)       : clamp(lerp(factor,a,b),a,b)
+
+elerp(x,a,b)         : ramp( 3*x*x - 2*x*x*x, a, b)
+//elerp(factor,a,b)    : lerp(lerp(sind(clerp(factor,-90,90)),0.5,1.0),a,b)
+
+noise(a,b,c) : { solid noise pattern (improved perlin noise) indexed with three numbers }
+*/
+
+float ramp( float x, float a, float b )
+{
+	return ( x - a ) / ( b - a );
+}
+
+float lerp( float x, float a, float b )
+{
+	return a + x * ( b - a );
+}
+
+float smoothstep( float x )
+{
+	return 3*x*x - 2*x*x*x;
+}
+
+bool CExpressionCalculator::Parse3ArgFunc( const char *&expr )
+{
+	ParseState_t ps( m_stack, expr );
+
+	const char *pFuncs[] = { "inrange", "clamp", "ramp", "lerp", "cramp", "clerp", "elerp", "noise" };
+	int nFunc = 8;
+
+	if ( ParseStringList( expr, pFuncs, nFunc ) &&
+		ParseString( expr, "(" ) &&
+		ParseExpr( expr ) &&
+		ParseString( expr, "," ) &&
+		ParseExpr( expr ) &&
+		ParseString( expr, "," ) &&
+		ParseExpr( expr ) &&
+		ParseString( expr, ")" ) )
+	{
+		float f3 = m_stack.Top();
+		m_stack.Pop();
+		float f2 = m_stack.Top();
+		m_stack.Pop();
+		float f1 = m_stack.Top();
+		m_stack.Pop();
+		switch ( nFunc )
+		{
+		case 0: // inrange
+			m_stack.Push( ( f1 >= f2 ) && ( f1 <= f3 ) ? 1.0f : 0.0f );
+			break;
+		case 1: // clamp
+			m_stack.Push( clamp( f1, f2, f3 ) );
+			break;
+		case 2: // ramp
+			m_stack.Push( ramp( f1, f2, f3 ) );
+			break;
+		case 3: // lerp
+			m_stack.Push( lerp( f1, f2, f3 ) );
+			break;
+		case 4: // cramp
+			m_stack.Push( clamp( ramp( f1, f2, f3 ), 0, 1 ) );
+			break;
+		case 5: // clerp
+			m_stack.Push( clamp( lerp( f1, f2, f3 ), f2, f3 ) );
+			break;
+		case 6: // elerp
+			m_stack.Push( lerp( smoothstep( f1 ), f2, f3 ) );
+			break;
+		case 7: // noise
+			m_stack.Push( ImprovedPerlinNoise( Vector( f1, f2, f3 ) ) );
+			break;
+		}
+		return true;
+	}
+	return false;
+}
+
+//bool CExpressionCalculator::Parse4ArgFunc( const char *&expr );
+
+/*
+rescale (X,Xa,Xb,Ya,Yb) : lerp(ramp(X,Xa,Xb),Ya,Yb)
+crescale(X,Xa,Xb,Ya,Yb) : clamp(rescale(X,Xa,Xb,Ya,Yb),Ya,Yb)
+*/
+float rescale( float x, float a, float b, float c, float d )
+{
+	return lerp( ramp( x, a, b ), c, d );
+}
+
+bool CExpressionCalculator::Parse5ArgFunc( const char *&expr )
+{
+	ParseState_t ps( m_stack, expr );
+
+	const char *pFuncs[] = { "rescale", "crescale" };
+	int nFunc = 2;
+
+	if ( ParseStringList( expr, pFuncs, nFunc ) &&
+		ParseString( expr, "(" ) &&
+		ParseExpr( expr ) &&
+		ParseString( expr, "," ) &&
+		ParseExpr( expr ) &&
+		ParseString( expr, "," ) &&
+		ParseExpr( expr ) &&
+		ParseString( expr, "," ) &&
+		ParseExpr( expr ) &&
+		ParseString( expr, "," ) &&
+		ParseExpr( expr ) &&
+		ParseString( expr, ")" ) )
+	{
+		float f5 = m_stack.Top();
+		m_stack.Pop();
+		float f4 = m_stack.Top();
+		m_stack.Pop();
+		float f3 = m_stack.Top();
+		m_stack.Pop();
+		float f2 = m_stack.Top();
+		m_stack.Pop();
+		float f1 = m_stack.Top();
+		m_stack.Pop();
+		switch ( nFunc )
+		{
+		case 0: // rescale
+			m_stack.Push( rescale( f1, f2, f3, f4, f5 ) );
+			break;
+		case 1: // crescale
+			m_stack.Push( clamp( rescale( f1, f2, f3, f4, f5 ), f4, f5 ) );
+			break;
+		}
+		return true;
+	}
+	return false;
+}
+
+float EvaluateExpression( char const *pExpr, float flValueToReturnIfFailure )
+{
+	CExpressionCalculator myEvaluator( pExpr );
+	float flResult;
+	bool bSuccess = myEvaluator.Evaluate( flResult );
+	return ( bSuccess ) ? flResult : flValueToReturnIfFailure;
+}
+

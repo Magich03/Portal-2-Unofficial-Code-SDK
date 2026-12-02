@@ -1,47 +1,48 @@
-//========= Copyright ï¿½ 1996-2008, Valve Corporation, All rights reserved. ============//
+//========= Copyright © 1996-2008, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: 
 //
 //=====================================================================================//
 
-#include "VMainMenu.h"
-#include "EngineInterface.h"
-#include "VFooterPanel.h"
-#include "VHybridButton.h"
-#include "VFlyoutMenu.h"
-#include "VGenericConfirmation.h"
-#include "VGenericWaitScreen.h"
-#include "VQuickJoin.h"
+#include "vmainmenu.h"
+#include "engineinterface.h"
+#include "vfooterpanel.h"
+#include "vhybridbutton.h"
+#include "vflyoutmenu.h"
+#include "vgenericconfirmation.h"
+#include "vgenericwaitscreen.h"
+#include "vquickjoin.h"
 #include "basemodpanel.h"
-#include "UIGameData.h"
-#include "VGameSettings.h"
-#include "VSteamCloudConfirmation.h"
+#include "uigamedata.h"
+#include "vgamesettings.h"
+#include "vsteamcloudconfirmation.h"
 #include "vaddonassociation.h"
 
-#include "VSignInDialog.h"
-#include "VGuiSystemModuleLoader.h"
-#include "VAttractScreen.h"
+#include "vsignindialog.h"
+#include "vguisystemmoduleloader.h"
+#include "vattractscreen.h"
 #include "gamemodes.h"
 #include "transitionpanel.h"
 
-#include "vgui/ILocalize.h"
-#include "vgui_controls/Label.h"
-#include "vgui_controls/Button.h"
-#include "vgui_controls/Tooltip.h"
-#include "vgui_controls/ImagePanel.h"
-#include "vgui_controls/Image.h"
+#include "vgui/ilocalize.h"
+#include "vgui_controls/label.h"
+#include "vgui_controls/button.h"
+#include "vgui_controls/tooltip.h"
+#include "vgui_controls/imagepanel.h"
+#include "vgui_controls/image.h"
 
 #include "filesystem.h"
-#include "cegclientwrapper.h"
+#include "CegClientWrapper.h"
 
 #ifndef NO_STEAM
 #include "steam/isteamremotestorage.h"
 #endif
 #include "materialsystem/materialsystem_config.h"
 
-#include "vgui/ISurface.h"
+#include "vgui/isurface.h"
 #include "tier0/icommandline.h"
 #include "fmtstr.h"
+#include "inputsystem/iinputsystem.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -834,6 +835,16 @@ CEG_NOINLINE void MainMenu::OnKeyCodePressed( KeyCode code )
 	BaseModUI::CBaseModPanel::GetSingleton().ResetAttractDemoTimeout();
 
 	int userId = GetJoystickForCode( code );
+
+	// If we're using a controller, get the cursor out of the way, so it doesn't
+	// fight with menu position.  
+	if ( IsPC() && IsJoystickCode( code ) )
+	{
+		int w, h;
+		engine->GetScreenSize( w, h );
+		g_pInputSystem->SetCursorPosition( w, h );
+	}
+
 	BaseModUI::CBaseModPanel::GetSingleton().SetLastActiveUserId( userId );
 
 	CEG_PROTECT_VIRTUAL_FUNCTION( MainMenu_OnKeyCodePressed );
@@ -927,9 +938,11 @@ void MainMenu::OnThink()
 		}
 	}
 
-	// Need to keep updating since attract movie and controller mode can change state
-	// this is kind of stinky but they got away with it on xbox so I guess it's fine
-	SetFooterState();
+	if ( IsGameConsole() )
+	{
+		// Need to keep updating since attract movie panel can change state
+		SetFooterState();
+	}
 
 	BaseClass::OnThink();
 }
@@ -958,6 +971,13 @@ void MainMenu::OnOpen()
 	BaseClass::OnOpen();
 
 	SetFooterState();
+
+#ifndef NO_STEAM
+	if ( g_pInputSystem->IsSteamControllerActive() )
+	{
+		g_pInputSystem->ActivateSteamControllerActionSetForSlot( STEAM_CONTROLLER_HANDLE_ALL_CONTROLLERS, GAME_ACTION_SET_MENUCONTROLS );
+	}
+#endif
 
 #if !defined( _GAMECONSOLE ) && !defined( PORTAL2 )
 	// Portal 2 clouds config by default
@@ -1008,6 +1028,19 @@ CEG_NOINLINE void MainMenu::Activate()
 		}
 		firstPanel->NavigateTo();
 	}
+
+#ifndef NO_STEAM
+	if ( g_pInputSystem->IsSteamControllerActive() )
+	{
+		g_pInputSystem->ActivateSteamControllerActionSetForSlot( STEAM_CONTROLLER_HANDLE_ALL_CONTROLLERS, GAME_ACTION_SET_MENUCONTROLS );
+	}
+	else
+	{
+		Msg( "Didn't find Active Steam Controller to Load Menu Controls\n");
+
+	}
+#endif
+
 }
 
 //=============================================================================
@@ -1028,7 +1061,7 @@ void MainMenu::SetFooterState()
 
 		FooterButtons_t buttons = 0;
 			
-		if ( BASEMODPANEL_SINGLETON.IsControllerActive() )
+		if ( IsGameConsole() )
 		{
 			buttons |= FB_ABUTTON;
 		}

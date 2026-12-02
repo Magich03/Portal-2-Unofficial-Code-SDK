@@ -16,7 +16,7 @@
 #include <utlvector.h>
 #include <utlrbtree.h>
 #include <vgui/vgui.h>
-#include <vgui_controls/Panel.h>
+#include <vgui_controls/panel.h>
 
 class KeyValues;
 
@@ -49,7 +49,7 @@ public:
 	}
 
 	KeyValues		*kv;
-	uintp 			userData;
+	unsigned int 	userData;
 	KeyValues		*m_pDragData;
 	bool			m_bImage;
 	int				m_nImageIndex;
@@ -116,7 +116,7 @@ public:
 	// data->GetName() is used to uniquely identify an item
 	// data sub items are matched against column header name to be used in the table
 	// Makes a copy of the data for use in the table. Returns the index the item is at.
-	virtual int AddItem(const KeyValues *data, uintp userData, bool bScrollToItem, bool bSortOnAdd); 
+	virtual int AddItem(const KeyValues *data, unsigned int userData, bool bScrollToItem, bool bSortOnAdd); 
 	// Unlike AddItem, this takes ownership of the KeyValues * and stores it in the list. Used when dragging from the table. Only used if the caller enables drag support
 	void SetItemDragData( int itemID, const KeyValues *data ); 
 	virtual int	GetItemCount( void );			// returns the number of VISIBLE items
@@ -124,10 +124,10 @@ public:
 	virtual KeyValues *GetItem(int itemID); // returns pointer to data the row holds
 	virtual int GetItemCurrentRow(int itemID);		// returns -1 if invalid index or item not visible
 	virtual int GetItemIDFromRow(int currentRow);			// returns -1 if invalid row
-	virtual uintp GetItemUserData(int itemID);
+	virtual unsigned int GetItemUserData(int itemID);
 	virtual ListPanelItem *GetItemData(int itemID);
-	virtual void SetUserData( int itemID, uintp userData );
-	virtual int GetItemIDFromUserData( uintp userData );
+	virtual void SetUserData( int itemID, unsigned int userData );
+	virtual int GetItemIDFromUserData( unsigned int userData );
 	virtual void ApplyItemChanges(int itemID); // applies any changes to the data, performed by modifying the return of GetItem() above
 	virtual void RemoveItem(int itemID); // removes an item from the table (changing the indices of all following items)
 	virtual void RereadAllItems(); // updates the view with the new data
@@ -135,7 +135,7 @@ public:
 	virtual void RemoveAll();		// clears and deletes all the memory used by the data items
 	virtual void DeleteAllItems();	// obselete, use RemoveAll();
 
-	virtual void GetCellText(int itemID, int column, OUT_Z_BYTECAP(bufferSize) wchar_t *buffer, int bufferSize); // returns the data held by a specific cell
+	virtual void GetCellText(int itemID, int column, wchar_t *buffer, int bufferSize); // returns the data held by a specific cell
 	virtual IImage *GetCellImage(int itemID, int column); //, ImagePanel *&buffer); // returns the image held by a specific cell
 
 	// Use these until they return InvalidItemID to iterate all the items.

@@ -12,10 +12,6 @@
 #include "hl2_playerlocaldata.h"
 #include "simtimer.h"
 #include "soundenvelope.h"
-#ifdef HL2_PLAYERANIMSTATE
-#include "hl2_playeranimstate.h"
-#endif
-#include "multiplayer/basenetworkedplayer.h"
 
 class CAI_Squad;
 class CPropCombineBall;
@@ -77,10 +73,12 @@ public:
 //=============================================================================
 // >> HL2_PLAYER
 //=============================================================================
-class CHL2_Player : public CBaseNetworkedPlayer
+class CHL2_Player : public CBasePlayer
 {
 public:
-	DECLARE_CLASS( CHL2_Player, CBaseNetworkedPlayer);
+	DECLARE_CLASS( CHL2_Player, CBasePlayer );
+
+#ifndef PORTAL2
 
 	CHL2_Player();
 	~CHL2_Player( void );
@@ -108,8 +106,6 @@ public:
 	virtual void		StopLoopingSounds( void );
 	virtual void		Splash( void );
 	virtual void 		ModifyOrAppendPlayerCriteria( AI_CriteriaSet& set );
-
-	virtual bool ShouldRegenerateOriginFromCellBits() const{return true;}
 
 	void				DrawDebugGeometryOverlays(void);
 
@@ -184,9 +180,9 @@ public:
 	bool IsZooming( void );
 	void CheckSuitZoom( void );
 
-	virtual bool				FlashlightTurnOn( bool );
-	virtual void				FlashlightTurnOff( bool );
-	virtual CBaseEntity*		GetHeldObject( void );
+#ifdef HL2_EP3
+	void UpdateWooshSounds( void );
+#endif
 
 	// Walking
 	void StartWalking( void );
@@ -233,12 +229,8 @@ public:
 	// Flashlight Device
 	void				CheckFlashlight( void );
 	int					FlashlightIsOn( void );
-	//virtual bool 		FlashlightTurnOn( bool playSound = false );
-	//virtual void		FlashlightTurnOff( bool playSound = false );
-
-	void				FirePlayerProxyOutput( const char *pszOutputName, variant_t variant, CBaseEntity *pActivator, CBaseEntity *pCaller );
-	CLogicPlayerProxy	*GetPlayerProxy( void );
-
+	virtual bool 		FlashlightTurnOn( bool playSound = false );
+	virtual void		FlashlightTurnOff( bool playSound = false );
 	bool				IsIlluminatedByFlashlight( CBaseEntity *pEntity, float *flReturnDot );
 	void				SetFlashlightPowerDrainScale( float flScale ) { m_flFlashlightPowerDrainScale = flScale; }
 
@@ -270,8 +262,8 @@ public:
 	void  HandleAdmireGlovesAnimation( void );
 	void  StartAdmireGlovesAnimation( void );
 
-	//virtual void				SetActiveSpecialSuitAbility( CBaseCombatWeapon *pAbility );
-	//virtual CBaseCombatWeapon	*GetActiveSpecialSuitAbility( void ) const;
+	virtual void				SetActiveSpecialSuitAbility( CBaseCombatWeapon *pAbility );
+	virtual CBaseCombatWeapon	*GetActiveSpecialSuitAbility( void ) const;
 	
 	void  HandleSpeedChanges( void );
 
@@ -305,7 +297,7 @@ protected:
 	virtual void		UpdateWeaponPosture( void );
 
 	virtual void		ItemPostFrame();
-	//virtual void		SpecialSuitAbilityPostFrame();
+	virtual void		SpecialSuitAbilityPostFrame();
 	virtual void		PlayUseDenySound();
 
 private:
@@ -324,25 +316,18 @@ private:
 	CNetworkVar( bool, m_fIsSprinting );
 	CNetworkVarForDerived( bool, m_fIsWalking );
 
-#ifdef HL2_PLAYERANIMSTATE
-	CNetworkQAngle(m_angEyeAngles);
-	CHL2PlayerAnimState*   m_PlayerAnimState;
-	void DoAnimationEvent(PlayerAnimEvent_t event, int nData);
-	virtual void SetAnimation(PLAYER_ANIM playerAnim);
-	void SetupBones(matrix3x4_t *pBoneToWorld, int boneMask);
-#endif
-
 protected:	// Jeep: Portal_Player needs access to this variable to overload PlayerUse for picking up objects through portals
-	bool				m_bPlayUseDenySound;		// Signaled by PlayerUse, but can be unset by HL2 ladder code...
-
-protected:
 	// This player's HL2 specific data that should only be replicated to 
 	//  the player and not to other players.
 	CNetworkVarEmbedded( CHL2PlayerLocalData, m_HL2Local );
 
+	bool				m_bPlayUseDenySound;		// Signaled by PlayerUse, but can be unset by HL2 ladder code...
+
 private:
 
-
+#ifdef HL2_EP3
+	CSoundPatch			*m_pWooshSound;
+#endif
 
 	CAI_Squad *			m_pPlayerAISquad;
 	CSimpleSimTimer		m_CommanderUpdateTimer;
@@ -391,6 +376,7 @@ private:
 	float				m_flTimeNextLadderHint;	// Next time we're eligible to display a HUD hint about a ladder.
 	
 	friend class CHL2GameMovement;
+
 };
 
 
@@ -408,6 +394,24 @@ void CHL2_Player::DisableCappedPhysicsDamage()
 {
 	m_bUseCappedPhysicsDamageTable = false;
 }
+
+
+
+#else
+	// Stubs here for PORTAL2
+
+	LadderMove_t		*GetLadderMove() { return &m_HL2Local.m_LadderMove; }
+	bool IsWeaponLowered( void ) { return m_HL2Local.m_bWeaponLowered; }
+	CHL2PlayerLocalData m_HL2Local;
+
+	bool IsSprinting( void ) { return false; }
+
+	virtual void				SetActiveSpecialSuitAbility( CBaseCombatWeapon *pAbility ) {}
+	virtual bool				Weapon_Lower( void ) { return true; }
+
+};
+#endif // !PORTAL2
+
 
 
 #endif	//HL2_PLAYER_H

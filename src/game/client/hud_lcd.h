@@ -10,9 +10,9 @@
 #pragma once
 #endif
 
-#include "tier1/UtlVector.h"
-#include "tier1/UtlString.h"
-#include "tier1/UtlDict.h"
+#include "tier1/utlvector.h"
+#include "tier1/utlstring.h"
+#include "tier1/utldict.h"
 
 #include "ihudlcd.h"
 

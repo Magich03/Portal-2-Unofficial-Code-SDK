@@ -10,7 +10,7 @@
 #pragma once
 #endif
 
-#include "sharedInterface.h"
+#include "sharedinterface.h"
 #include "vphysics_interface.h"
 #include "predictable_entity.h"
 #include "soundflags.h"
@@ -19,13 +19,10 @@
 #include "weapon_proficiency.h"
 
 #if defined( CLIENT_DLL )
+#undef CBaseCombatWeapon
 #define CBaseCombatWeapon C_BaseCombatWeapon
+class C_CombatWeaponClone;
 #endif
-
-// Hacky
-#if defined ( USES_PERSISTENT_ITEMS )
-#include "item_base.h"
-#endif // USES_PERSISTENT_ITEMS
 
 #if !defined( CLIENT_DLL )
 extern void OnBaseCombatWeaponCreated( CBaseCombatWeapon * );
@@ -38,9 +35,7 @@ class CBasePlayer;
 class CBaseCombatCharacter;
 class IPhysicsConstraint;
 class CUserCmd;
-#ifdef CLIENT_DLL
-class C_CombatWeaponClone;
-#endif
+
 // How many times to display altfire hud hints (per weapon)
 #define WEAPON_ALTFIRE_HUD_HINT_COUNT	1
 #define WEAPON_RELOAD_HUD_HINT_COUNT	1
@@ -123,11 +118,7 @@ namespace vgui2
 // Purpose: Base weapon class, shared on client and server
 //-----------------------------------------------------------------------------
 
-#if defined USES_PERSISTENT_ITEMS
-#define BASECOMBATWEAPON_DERIVED_FROM		CBaseAttributableItem
-#else 
 #define BASECOMBATWEAPON_DERIVED_FROM		CBaseAnimating
-#endif 
 
 //-----------------------------------------------------------------------------
 // Purpose: Client side rep of CBaseTFCombatWeapon 
@@ -426,6 +417,7 @@ public:
 	virtual void			SetDormant( bool bDormant );
 	virtual void			OnDataChanged( DataUpdateType_t updateType );
 	virtual void			OnRestore();
+	virtual void			UpdateOnRemove( void );
 
 	virtual void			Redraw(void);
 	virtual void			ViewModelDrawn( int nFlags, CBaseViewModel *pViewModel );
@@ -460,41 +452,23 @@ public:
 
 	virtual void			GetToolRecordingState( KeyValues *msg );
 	void					EnsureCorrectRenderingModel();
-
-	// Combat Weapon Clone Code
-	//{
+	bool					ShouldDrawThisOrWorldModelClone( void ); //either this model or the world clone should be drawn
 	bool					IsFirstPersonSpectated( void ); //true if the weapon is held by someone we're spectating in first person
-
-	virtual void			UpdateOnRemove();
-	void					NotifyWorldModelCloneReleased();
-	bool					ShouldDrawThisOrWorldModelClone();
-	C_CombatWeaponClone *m_pWorldModelClone;
-	
-	virtual bool	GetAttachment( int number, Vector &origin );
-	virtual bool	GetAttachment( int number, Vector &origin, QAngle &angles );
-	virtual bool	GetAttachment( int number, matrix3x4_t &matrix );
-	
-	virtual bool	GetAttachmentVelocity( int number, Vector &originVel, Quaternion &angleVel );
-
-	virtual void	InvalidateAttachments( void );
-
-	virtual const Vector& GetRenderOrigin( void );
-	virtual const QAngle& GetRenderAngles( void );
-
-	virtual bool	ComputeStencilState( ShaderStencilState_t *pStencilState );
-
-	//}
-
-	virtual void			GetWeaponCrosshairScale( float &flScale ) { flScale = 1.f; }
+	void					NotifyWorldModelCloneReleased( void );
+	virtual bool			GetAttachment( int number, Vector &origin );
+	virtual bool			GetAttachment( int number, Vector &origin, QAngle &angles );
+	virtual bool			GetAttachment( int number, matrix3x4_t &matrix );
+	virtual bool			GetAttachmentVelocity( int number, Vector &originVel, Quaternion &angleVel );
+	virtual void			InvalidateAttachments();
+	virtual const Vector&	GetRenderOrigin( void );
+	virtual const QAngle&	GetRenderAngles( void );
 
 	virtual void			GetToolViewModelState( KeyValues *msg ) {} // this is just a stub for viewmodels to request recording of weapon-specific effects, etc
 
-#if !defined ( USES_PERSISTENT_ITEMS )
 	// Viewmodel overriding
 	virtual bool			IsOverridingViewmodel( void ) { return false; };
 	virtual int				DrawOverriddenViewmodel( C_BaseViewModel *pViewmodel, int flags, const RenderableInstance_t &instance ) { return 0; };
 	bool					WantsToOverrideViewmodelAttachments( void ) { return false; }
-#endif
 
 	virtual IClientModelRenderable*	GetClientModelRenderable();
 
@@ -506,7 +480,7 @@ public:
 
 	// Is the carrier alive?
 	bool					IsCarrierAlive() const;
-
+	virtual bool			IsAlwaysActive( void ) { return false; }
 
 	virtual bool			CanLower( void ) { return false; }
 	virtual bool			Ready( void ) { return false; }
@@ -591,7 +565,9 @@ public:
 	float					m_flUnlockTime;
 	EHANDLE					m_hLocker;				// Who locked this weapon.
 
-
+#if defined(CSTRIKE_DLL) && defined(CLIENT_DLL)
+	bool					m_bInReloadAnimation;
+#endif
 	
 	IPhysicsConstraint		*GetConstraint() { return m_pConstraint; }
 
@@ -617,12 +593,16 @@ private:
 
 #else // Client .dll only
 	bool					m_bJustRestored;
+	C_CombatWeaponClone		*m_pWorldModelClone; //A copy of weapon model, but using the world model instead of view model where applicable.
 
 	// Allow weapons resource to access m_hWeaponFileInfo directly
 	friend class			WeaponsResource;
 
 protected:	
 	int						m_iOldState;
+
+public:
+	friend class C_CombatWeaponClone;
 
 #endif // End Client .dll only
 };

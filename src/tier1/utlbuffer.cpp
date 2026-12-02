@@ -1,4 +1,4 @@
-//========= Copyright Valve Corporation, All rights reserved. ============//
+//===== Copyright © 1996-2005, Valve Corporation, All rights reserved. ======//
 //
 // $Header: $
 // $NoKeywords: $
@@ -14,7 +14,6 @@
 #include <ctype.h>
 #include <stdlib.h>
 #include <limits.h>
-#include <algorithm>
 #include "tier1/strtools.h"
 #include "tier1/characterset.h"
 
@@ -93,14 +92,14 @@ CUtlCStringConversion::CUtlCStringConversion( char nEscapeChar, const char *pDel
 	memset( m_pConversion, 0x0, sizeof(m_pConversion) );
 	for ( int i = 0; i < nCount; ++i )
 	{
-		m_pConversion[ (unsigned char) pArray[i].m_pReplacementString[0] ] = pArray[i].m_nActualChar;
+		m_pConversion[ (unsigned char)(pArray[i].m_pReplacementString[0]) ] = pArray[i].m_nActualChar;
 	}
 }
 
 // Finds a conversion for the passed-in string, returns length
 char CUtlCStringConversion::FindConversion( const char *pString, int *pLength )
 {
-	char c = m_pConversion[ (unsigned char) pString[0] ];
+	char c = m_pConversion[ (unsigned char)( pString[0] ) ];
 	*pLength = (c != '\0') ? 1 : 0;
 	return c;
 }
@@ -115,7 +114,7 @@ CUtlCharConversion::CUtlCharConversion( char nEscapeChar, const char *pDelimiter
 	m_nEscapeChar = nEscapeChar;
 	m_pDelimiter = pDelimiter;
 	m_nCount = nCount;
-	m_nDelimiterLength = Q_strlen( pDelimiter );
+	m_nDelimiterLength = V_strlen( pDelimiter );
 	m_nMaxConversionLength = 0;
 
 	memset( m_pReplacements, 0, sizeof(m_pReplacements) );
@@ -123,10 +122,10 @@ CUtlCharConversion::CUtlCharConversion( char nEscapeChar, const char *pDelimiter
 	for ( int i = 0; i < nCount; ++i )
 	{
 		m_pList[i] = pArray[i].m_nActualChar;
-		ConversionInfo_t &info = m_pReplacements[ (unsigned char) m_pList[i] ];
+		ConversionInfo_t &info = m_pReplacements[ (unsigned char)( m_pList[i] ) ];
 		Assert( info.m_pReplacementString == 0 );
 		info.m_pReplacementString = pArray[i].m_pReplacementString;
-		info.m_nLength = Q_strlen( info.m_pReplacementString );
+		info.m_nLength = V_strlen( info.m_pReplacementString );
 		if ( info.m_nLength > m_nMaxConversionLength )
 		{
 			m_nMaxConversionLength = info.m_nLength;
@@ -159,12 +158,12 @@ int CUtlCharConversion::GetDelimiterLength() const
 //-----------------------------------------------------------------------------
 const char *CUtlCharConversion::GetConversionString( char c ) const
 {
-	return m_pReplacements[ (unsigned char) c ].m_pReplacementString;
+	return m_pReplacements[ (unsigned char)c ].m_pReplacementString;
 }
 
 int CUtlCharConversion::GetConversionLength( char c ) const
 {
-	return m_pReplacements[ (unsigned char) c ].m_nLength;
+	return m_pReplacements[ (unsigned char)c ].m_nLength;
 }
 
 int CUtlCharConversion::MaxConversionLength() const
@@ -180,9 +179,9 @@ char CUtlCharConversion::FindConversion( const char *pString, int *pLength )
 {
 	for ( int i = 0; i < m_nCount; ++i )
 	{
-		if ( !Q_strcmp( pString, m_pReplacements[ (unsigned char) m_pList[i] ].m_pReplacementString ) )
+		if ( !V_strcmp( pString, m_pReplacements[ (unsigned char)( m_pList[i] ) ].m_pReplacementString ) )
 		{
-			*pLength = m_pReplacements[ (unsigned char) m_pList[i] ].m_nLength;
+			*pLength = m_pReplacements[ (unsigned char)( m_pList[i] ) ].m_nLength;
 			return m_pList[i];
 		}
 	}
@@ -208,7 +207,7 @@ CUtlBuffer::CUtlBuffer( int growSize, int initSize, int nFlags ) :
 	if ( (initSize != 0) && !IsReadOnly() )
 	{
 		m_nMaxPut = -1;
-		AddNullTermination();
+		AddNullTermination( m_Put );
 	}
 	else
 	{
@@ -229,12 +228,12 @@ CUtlBuffer::CUtlBuffer( const void *pBuffer, int nSize, int nFlags ) :
 	m_Flags = nFlags;
 	if ( IsReadOnly() )
 	{
-		m_nMaxPut = nSize;
+		m_nMaxPut = m_Put = nSize;
 	}
 	else
 	{
 		m_nMaxPut = -1;
-		AddNullTermination();
+		AddNullTermination( m_Put );
 	}
 	SetOverflowFuncs( &CUtlBuffer::GetOverflow, &CUtlBuffer::PutOverflow );
 }
@@ -304,7 +303,7 @@ void CUtlBuffer::SetExternalBuffer( void* pMemory, int nSize, int nInitialPut, i
 	m_nOffset = 0;
 	m_Flags = nFlags;
 	m_nMaxPut = -1;
-	AddNullTermination();
+	AddNullTermination( m_Put );
 }
 
 //-----------------------------------------------------------------------------
@@ -322,8 +321,9 @@ void CUtlBuffer::AssumeMemory( void *pMemory, int nSize, int nInitialPut, int nF
 	m_nOffset = 0;
 	m_Flags = nFlags;
 	m_nMaxPut = -1;
-	AddNullTermination();
+	AddNullTermination( m_Put );
 }
+
 
 //-----------------------------------------------------------------------------
 // Allows the caller to control memory
@@ -371,10 +371,7 @@ void CUtlBuffer::Get( void* pMem, int size )
 {
 	if ( size > 0 && CheckGet( size ) )
 	{
-		int Index = m_Get - m_nOffset;
-		Assert( m_Memory.IsIdxValid( Index ) && m_Memory.IsIdxValid( Index + size - 1 ) );
-
-		memcpy( pMem, &m_Memory[ Index ], size );
+		memcpy( pMem, &m_Memory[m_Get - m_nOffset], size );
 		m_Get += size;
 	}
 }
@@ -388,10 +385,7 @@ int CUtlBuffer::GetUpTo( void *pMem, int nSize )
 {
 	if ( CheckArbitraryPeekGet( 0, nSize ) )
 	{
-		int Index = m_Get - m_nOffset;
-		Assert( m_Memory.IsIdxValid( Index ) && m_Memory.IsIdxValid( Index + nSize - 1 ) );
-
-		memcpy( pMem, &m_Memory[ Index ], nSize );
+		memcpy( pMem, &m_Memory[m_Get - m_nOffset], nSize );
 		m_Get += nSize;
 		return nSize;
 	}
@@ -408,7 +402,7 @@ void CUtlBuffer::EatWhiteSpace()
 	{
 		while ( CheckGet( sizeof(char) ) )
 		{
-			if ( !isspace( *(const unsigned char*)PeekGet() ) )
+			if ( !V_isspace( *(const unsigned char*)PeekGet() ) )
 				break;
 			m_Get += sizeof(char);
 		}
@@ -453,7 +447,7 @@ int CUtlBuffer::PeekWhiteSpace( int nOffset )
 
 	while ( CheckPeekGet( nOffset, sizeof(char) ) )
 	{
-		if ( !isspace( *(unsigned char*)PeekGet( nOffset ) ) )
+		if ( !V_isspace( *(unsigned char*)PeekGet( nOffset ) ) )
 			break;
 		nOffset += sizeof(char);
 	}
@@ -507,7 +501,7 @@ int	CUtlBuffer::PeekStringLength()
 			for ( int i = 0; i < nPeekAmount; ++i )
 			{
 				// The +1 here is so we eat the terminating 0
-				if ( isspace((unsigned char)pTest[i]) || (pTest[i] == 0) )
+				if ( V_isspace((unsigned char)pTest[i]) || (pTest[i] == 0) )
 					return (i + nOffset - nStartingOffset + 1);
 			}
 		}
@@ -566,7 +560,7 @@ bool CUtlBuffer::PeekStringMatch( int nOffset, const char *pString, int nLen )
 {
 	if ( !CheckPeekGet( nOffset, nLen ) )
 		return false;
-	return !Q_strncmp( (const char*)PeekGet(nOffset), pString, nLen );
+	return !V_strncmp( (const char*)PeekGet(nOffset), pString, nLen );
 }
 
 
@@ -623,22 +617,17 @@ int CUtlBuffer::PeekDelimitedStringLength( CUtlCharConversion *pConv, bool bActu
 //-----------------------------------------------------------------------------
 // Reads a null-terminated string
 //-----------------------------------------------------------------------------
-void CUtlBuffer::GetString( char *pString, int nMaxChars )
+void CUtlBuffer::GetString( char* pString, int nMaxChars )
 {
-	const size_t maxLenInChars = nMaxChars == 0 ? INT_MAX : nMaxChars;
-	if ( !IsValid() )
+	if (!IsValid())
 	{
 		*pString = 0;
 		return;
 	}
 
-	// This can legitimately be zero if we were told that the buffer is zero length, and
-	// we're asking to duplicate the buffer, so let that pass, too.
-	Assert( maxLenInChars != 0 || PeekStringLength() == 0 );
-
-	if ( maxLenInChars == 0 )
+	if ( nMaxChars == 0 )
 	{
-		return;
+		nMaxChars = INT_MAX;
 	}
 
 	// Remember, this *includes* the null character
@@ -650,21 +639,26 @@ void CUtlBuffer::GetString( char *pString, int nMaxChars )
 		EatWhiteSpace();
 	}
 
-	if ( nLen <= 0 )
+	if ( nLen == 0 )
 	{
 		*pString = 0;
 		m_Error |= GET_OVERFLOW;
 		return;
 	}
-
-	const size_t nCharsToRead = std::min( (size_t)nLen, maxLenInChars ) - 1;
-
-	Get( pString, (int) nCharsToRead );
-	pString[nCharsToRead] = 0;
-
-	if ( (size_t)nLen > (nCharsToRead + 1) )
+	
+	// Strip off the terminating NULL
+	if ( nLen <= nMaxChars )
 	{
-		SeekGet( SEEK_CURRENT, (int)( nLen - (nCharsToRead + 1) ) );
+		Get( pString, nLen - 1 );
+		pString[ nLen - 1 ] = 0;
+	}
+	else
+	{
+		Get( pString, nMaxChars - 1 );
+		pString[ nMaxChars - 1 ] = 0;
+		// skip the remaining characters, EXCEPT the terminating null
+		// thus it's ( nLen - ( nMaxChars - 1 ) - 1 )
+		SeekGet( SEEK_CURRENT, nLen - nMaxChars );
 	}
 
 	// Read the terminating NULL in binary formats
@@ -875,11 +869,7 @@ const void* CUtlBuffer::PeekGet( int nMaxSize, int nOffset )
 {
 	if ( !CheckPeekGet( nOffset, nMaxSize ) )
 		return NULL;
-
-	int Index = m_Get + nOffset - m_nOffset;
-	Assert( m_Memory.IsIdxValid( Index ) && m_Memory.IsIdxValid( Index + nMaxSize - 1 ) );
-
-	return &m_Memory[ Index ];
+	return &m_Memory[ m_Get + nOffset - m_nOffset ];
 }
 
 
@@ -931,10 +921,8 @@ int CUtlBuffer::VaScanf( const char* pFmt, va_list list )
 		return 0;
 	
 	int numScanned = 0;
-	int nLength;
 	char c;
-	char* pEnd;
-	while ( (c = *pFmt++) )
+	while ( c = *pFmt++ )
 	{
 		// Stop if we hit the end of the buffer
 		if ( m_Get >= TellMaxPut() )
@@ -973,93 +961,105 @@ int CUtlBuffer::VaScanf( const char* pFmt, va_list list )
 							return numScanned;
 						}
 					}
-				break;
+					break;
+
+				case 'h':
+					{
+						if ( *pFmt == 'd' || *pFmt == 'i' )
+						{
+							if ( !GetTypeText( *va_arg( list, int16 * ) ) )
+								return numScanned; // only support short ints, don't bother with hex
+						}
+						else if ( *pFmt == 'u' )
+						{
+							if ( !GetTypeText( *va_arg( list, uint16 * ) ) )
+								return numScanned;
+						}
+						else
+							return numScanned;
+						++pFmt;
+					}
+					break;
+
+				case 'I':
+					{
+						if ( *pFmt++ != '6' || *pFmt++ != '4' )
+							return numScanned; // only support "I64d" and "I64u"
+
+						if ( *pFmt == 'd' )
+						{
+							if ( !GetTypeText( *va_arg( list, int64 * ) ) )
+								return numScanned;
+						}
+						else if ( *pFmt == 'u' )
+						{
+							if ( !GetTypeText( *va_arg( list, uint64 * ) ) )
+								return numScanned;
+						}
+						else
+						{
+							return numScanned;
+						}
+
+						++pFmt;
+					}
+					break;
 
 				case 'i':
 				case 'd':
 					{
-						int* i = va_arg( list, int * );
-
-						// NOTE: This is not bullet-proof; it assumes numbers are < 128 characters
-						nLength = 128;
-						if ( !CheckArbitraryPeekGet( 0, nLength ) )
-						{
-							*i = 0;
+						int32 *pArg = va_arg( list, int32 * );
+						if ( !GetTypeText( *pArg ) )
 							return numScanned;
-						}
-
-						*i = strtol( (char*)PeekGet(), &pEnd, 10 );
-						int nBytesRead = (int)( pEnd - (char*)PeekGet() );
-						if ( nBytesRead == 0 )
-							return numScanned;
-						m_Get += nBytesRead;
 					}
 					break;
-				
+
 				case 'x':
 					{
-						int* i = va_arg( list, int * );
-
-						// NOTE: This is not bullet-proof; it assumes numbers are < 128 characters
-						nLength = 128;
-						if ( !CheckArbitraryPeekGet( 0, nLength ) )
-						{
-							*i = 0;
+						uint32 *pArg = va_arg( list, uint32 * );
+						if ( !GetTypeText( *pArg, 16 ) )
 							return numScanned;
-						}
-
-						*i = strtol( (char*)PeekGet(), &pEnd, 16 );
-						int nBytesRead = (int)( pEnd - (char*)PeekGet() );
-						if ( nBytesRead == 0 )
-							return numScanned;
-						m_Get += nBytesRead;
 					}
 					break;
-					
+
 				case 'u':
 					{
-						unsigned int* u = va_arg( list, unsigned int *);
-
-						// NOTE: This is not bullet-proof; it assumes numbers are < 128 characters
-						nLength = 128;
-						if ( !CheckArbitraryPeekGet( 0, nLength ) )
-						{
-							*u = 0;
+						uint32 *pArg = va_arg( list, uint32 * );
+						if ( !GetTypeText( *pArg ) )
 							return numScanned;
-						}
-
-						*u = strtoul( (char*)PeekGet(), &pEnd, 10 );
-						int nBytesRead = (int)( pEnd - (char*)PeekGet() );
-						if ( nBytesRead == 0 )
-							return numScanned;
-						m_Get += nBytesRead;
 					}
 					break;
-					
+
+				case 'l':
+					{
+						// we currently support %lf and %lld
+						if ( *pFmt == 'f' )
+						{
+							if ( !GetTypeText( *va_arg( list, double * ) ) )
+								return numScanned;
+						}
+						else if ( *pFmt == 'l' && *++pFmt == 'd' )
+						{
+							if ( !GetTypeText( *va_arg( list, int64 * ) ) )
+								return numScanned;
+						}
+						else
+							return numScanned;
+					}
+					break;
+
 				case 'f':
 					{
-						float* f = va_arg( list, float *);
-
-						// NOTE: This is not bullet-proof; it assumes numbers are < 128 characters
-						nLength = 128;
-						if ( !CheckArbitraryPeekGet( 0, nLength ) )
-						{
-							*f = 0.0f;
+						float *pArg = va_arg( list, float * );
+						if ( !GetTypeText( *pArg ) )
 							return numScanned;
-						}
-
-						*f = (float)strtod( (char*)PeekGet(), &pEnd );
-						int nBytesRead = (int)( pEnd - (char*)PeekGet() );
-						if ( nBytesRead == 0 )
-							return numScanned;
-						m_Get += nBytesRead;
 					}
 					break;
-					
+
 				case 's':
 					{
 						char* s = va_arg( list, char * );
-						GetString( s, 256 );
+						GetString( s );
 					}
 					break;
 
@@ -1118,39 +1118,53 @@ bool CUtlBuffer::GetToken( const char *pToken )
 	// Look for the token
 	int nLen = V_strlen( pToken );
 
-	int nSizeToCheck = Size() - TellGet() - m_nOffset;
+	// First time through on streaming, check what we already have loaded
+	// if we have enough loaded to do the check
+	int nMaxSize = Size() - ( TellGet() - m_nOffset );
+	if ( nMaxSize <= nLen )
+	{
+		nMaxSize = Size();
+	}
+	int nSizeRemaining = TellMaxPut() - TellGet();
 
 	int nGet = TellGet();
-	do
+	while ( nSizeRemaining >= nLen )
 	{
-		int nMaxSize = TellMaxPut() - TellGet();
-		if ( nMaxSize < nSizeToCheck )
-		{
-			nSizeToCheck = nMaxSize;
-		}
-		if ( nLen > nSizeToCheck )
-			break;
-
+		bool bOverFlow = ( nSizeRemaining > nMaxSize );
+		int nSizeToCheck = bOverFlow ? nMaxSize : nSizeRemaining;
 		if ( !CheckPeekGet( 0, nSizeToCheck ) )
 			break;
 
 		const char *pBufStart = (const char*)PeekGet();
-		const char *pFoundEnd = Q_strnistr( pBufStart, pToken, nSizeToCheck );
-		if ( pFoundEnd )
+		const char *pFoundEnd = V_strnistr( pBufStart, pToken, nSizeToCheck );
+
+		// Time to be careful: if we are in a state of overflow
+		// (namely, there's more of the buffer beyond the current window)
+		// we could be looking for 'foo' for example, and find 'foobar'
+		// if 'foo' happens to be the last 3 characters of the current window
+		size_t nOffset = (size_t)pFoundEnd - (size_t)pBufStart;
+		bool bPotentialMismatch = ( bOverFlow && ( (int)nOffset == Size() - nLen ) );
+		if ( !pFoundEnd || bPotentialMismatch )
 		{
-			size_t nOffset = (size_t)pFoundEnd - (size_t)pBufStart;
-			SeekGet( CUtlBuffer::SEEK_CURRENT, (int)( nOffset + nLen ) );
-			return true;
+			nSizeRemaining -= nSizeToCheck;
+			if ( !pFoundEnd && ( nSizeRemaining < nLen ) )
+				break;
+
+			// Second time through, stream as much in as possible
+			// But keep the last portion of the current buffer
+			// since we couldn't check it against stuff outside the window
+			nSizeRemaining += nLen;
+			nMaxSize = Size();
+			SeekGet( CUtlBuffer::SEEK_CURRENT, nSizeToCheck - nLen );
+			continue;
 		}
 
-		// Retain only the bytes that could start a token crossing the next
-		// window. The previous subtraction could move backward or stall when
-		// a missing delimiter left a window of nLen or nLen + 1 bytes.
-		SeekGet( CUtlBuffer::SEEK_CURRENT, nSizeToCheck - ( nLen - 1 ) );
-		nSizeToCheck = Size() - (nLen-1);
+		// Seek past the end of the found string
+		SeekGet( CUtlBuffer::SEEK_CURRENT, (int)( nOffset + nLen ) );
+		return true;
+	}
 
-	} while ( true );
-
+	// Didn't find a match, leave the get index where it was to start with
 	SeekGet( CUtlBuffer::SEEK_HEAD, nGet );
 	return false;
 }
@@ -1181,7 +1195,7 @@ bool CUtlBuffer::ParseToken( const char *pStartingDelim, const char *pEndingDeli
 
 	// Ending delimiter is not
 	Assert( pEndingDelim && pEndingDelim[0] );
-	nEndingDelimLen = Q_strlen( pEndingDelim );
+	nEndingDelimLen = V_strlen( pEndingDelim );
 
 	int nStartGet = TellGet();
 	char nCurrChar;
@@ -1190,7 +1204,7 @@ bool CUtlBuffer::ParseToken( const char *pStartingDelim, const char *pEndingDeli
 	while ( *pStartingDelim )
 	{
 		nCurrChar = *pStartingDelim++;
-		if ( !isspace((unsigned char)nCurrChar) )
+		if ( !V_isspace((unsigned char)nCurrChar) )
 		{
 			if ( tolower( GetChar() ) != tolower( nCurrChar ) )
 				goto parseFailed;
@@ -1223,7 +1237,7 @@ bool CUtlBuffer::ParseToken( const char *pStartingDelim, const char *pEndingDeli
 		// Eat trailing whitespace
 		for ( ; nCharsToCopy > 0; --nCharsToCopy )
 		{
-			if ( !isspace( (unsigned char)pString[ nCharsToCopy-1 ] ) )
+			if ( !V_isspace( (unsigned char)pString[ nCharsToCopy-1 ] ) )
 				break;
 		}
 	}
@@ -1339,15 +1353,10 @@ void CUtlBuffer::Put( const void *pMem, int size )
 {
 	if ( size && CheckPut( size ) )
 	{
-		int Index = m_Put - m_nOffset;
-		Assert( m_Memory.IsIdxValid( Index ) && m_Memory.IsIdxValid( Index + size - 1 ) );
-		if( Index >= 0 )
-		{
-			memcpy( &m_Memory[ Index ], pMem, size );
-			m_Put += size;
+		memcpy( &m_Memory[m_Put - m_nOffset], pMem, size );
+		m_Put += size;
 
-			AddNullTermination();
-		}
+		AddNullTermination( m_Put );
 	}
 }
 
@@ -1362,7 +1371,7 @@ void CUtlBuffer::PutString( const char* pString )
 		if ( pString )
 		{
 			// Not text? append a null at the end.
-			int nLen = V_strlen( pString ) + 1;
+			int nLen = (int)V_strlen( pString ) + 1;
 			Put( pString, nLen * sizeof(char) );
 			return;
 		}
@@ -1398,7 +1407,7 @@ void CUtlBuffer::PutString( const char* pString )
 				}
 			}
 		}
-		int nLen = V_strlen( pString );
+		int nLen = (int)V_strlen( pString );
 		if ( nLen )
 		{
 			Put( pString, nLen * sizeof(char) );
@@ -1450,7 +1459,7 @@ void CUtlBuffer::PutDelimitedString( CUtlCharConversion *pConv, const char *pStr
 	}
 	Put( pConv->GetDelimiter(), pConv->GetDelimiterLength() );
 
-	int nLen = pString ? Q_strlen( pString ) : 0;
+	int nLen = pString ? V_strlen( pString ) : 0;
 	for ( int i = 0; i < nLen; ++i )
 	{
 		PutDelimitedCharInternal( pConv, pString[i] );
@@ -1466,12 +1475,9 @@ void CUtlBuffer::PutDelimitedString( CUtlCharConversion *pConv, const char *pStr
 
 void CUtlBuffer::VaPrintf( const char* pFmt, va_list list )
 {
-	char temp[2048];
-#ifdef DBGFLAG_ASSERT	
-	int nLen = 
-#endif
-		Q_vsnprintf( temp, sizeof( temp ), pFmt, list );
-	Assert( nLen < 2048 );
+	char temp[8192];
+	int nLen = V_vsnprintf( temp, sizeof( temp ), pFmt, list );
+	ErrorIfNot( nLen < sizeof( temp ), ( "CUtlBuffer::VaPrintf: String overflowed buffer [%d]\n", sizeof( temp ) ) );
 	PutString( temp );
 }
 
@@ -1583,7 +1589,7 @@ void CUtlBuffer::SeekPut( SeekType_t type, int offset )
 	OnPutOverflow( -nNextPut-1 );
 	m_Put = nNextPut;
 
-	AddNullTermination();
+	AddNullTermination( m_Put );
 }
 
 
@@ -1605,22 +1611,19 @@ bool CUtlBuffer::IsBigEndian( void )
 
 //-----------------------------------------------------------------------------
 // null terminate the buffer
+// NOTE: Pass in nPut here even though it is just a copy of m_Put.  This is almost always called immediately 
+// after modifying m_Put and this lets it stay in a register and avoid LHS on PPC.
 //-----------------------------------------------------------------------------
-void CUtlBuffer::AddNullTermination( void )
+void CUtlBuffer::AddNullTermination( int nPut )
 {
-	if ( m_Put > m_nMaxPut )
+	if ( nPut > m_nMaxPut )
 	{
 		if ( !IsReadOnly() && ((m_Error & PUT_OVERFLOW) == 0)  )
 		{
 			// Add null termination value
 			if ( CheckPut( 1 ) )
 			{
-				int Index = m_Put - m_nOffset;
-				Assert( m_Memory.IsIdxValid( Index ) );
-				if( Index >= 0 )
-				{
-					m_Memory[ Index ] = 0;
-				}
+				m_Memory[nPut - m_nOffset] = 0;
 			}
 			else
 			{
@@ -1628,7 +1631,7 @@ void CUtlBuffer::AddNullTermination( void )
 				m_Error &= ~PUT_OVERFLOW;
 			}
 		}
-		m_nMaxPut = m_Put;
+		m_nMaxPut = nPut;
 	}		
 }
 
@@ -1666,7 +1669,7 @@ bool CUtlBuffer::ConvertCRLF( CUtlBuffer &outBuf )
 		const char *pCurr = &pBase[nCurrGet];
 		if ( bFromCRLF )
 		{
-			const char *pNext = Q_strnistr( pCurr, "\r\n", nInCount - nCurrGet );
+			const char *pNext = V_strnistr( pCurr, "\r\n", nInCount - nCurrGet );
 			if ( !pNext )
 			{
 				outBuf.Put( pCurr, nInCount - nCurrGet );
@@ -1688,7 +1691,7 @@ bool CUtlBuffer::ConvertCRLF( CUtlBuffer &outBuf )
 		}
 		else
 		{
-			const char *pNext = Q_strnchr( pCurr, '\n', nInCount - nCurrGet );
+			const char *pNext = V_strnchr( pCurr, '\n', nInCount - nCurrGet );
 			if ( !pNext )
 			{
 				outBuf.Put( pCurr, nInCount - nCurrGet );
@@ -1719,6 +1722,7 @@ bool CUtlBuffer::ConvertCRLF( CUtlBuffer &outBuf )
 	return true;
 }
 
+
 //---------------------------------------------------------------------------
 // Implementation of CUtlInplaceBuffer
 //---------------------------------------------------------------------------
@@ -1726,6 +1730,7 @@ bool CUtlBuffer::ConvertCRLF( CUtlBuffer &outBuf )
 CUtlInplaceBuffer::CUtlInplaceBuffer( int growSize /* = 0 */, int initSize /* = 0 */, int nFlags /* = 0 */ ) :
 	CUtlBuffer( growSize, initSize, nFlags )
 {
+	NULL;
 }
 
 bool CUtlInplaceBuffer::InplaceGetLinePtr( char **ppszInBufferPtr, int *pnLineLength )
@@ -1788,4 +1793,3 @@ char * CUtlInplaceBuffer::InplaceGetLinePtr( void )
 
 	return pszLine;
 }
-

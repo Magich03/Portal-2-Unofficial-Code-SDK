@@ -11,7 +11,7 @@
 #include "vphysics_interface.h"
 #include "physics.h"
 #include "portal_shareddefs.h"
-#include "StaticCollisionPolyhedronCache.h"
+#include "staticcollisionpolyhedroncache.h"
 #include "model_types.h"
 #include "filesystem.h"
 #include "collisionutils.h"
@@ -37,115 +37,6 @@
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
-
-static_assert( sizeof( convertconvexparams_t ) == 16, "Portal 2 convex conversion ABI mismatch" );
-static_assert( offsetof( convertconvexparams_t, dragAreaEpsilon ) == 8, "Portal 2 convex epsilon offset mismatch" );
-static_assert( offsetof( convertconvexparams_t, pForcedOuterHull ) == 12, "Portal 2 convex hull offset mismatch" );
-//-----------------------------------------------------------------------------
-// ClipPolyhedron can loop forever on degenerate input (seen while carving
-// wall brushes for a new portal). Validate inputs first and skip anything
-// that could not produce a sane result.
-//-----------------------------------------------------------------------------
-static bool NativePlanesAreSane( const float *pPlanes, int iPlaneCount )
-{
-	for ( int i = 0; i < iPlaneCount; ++i )
-	{
-		const float *p = &pPlanes[i * 4];
-		if ( !IsFinite( p[0] ) || !IsFinite( p[1] ) || !IsFinite( p[2] ) || !IsFinite( p[3] ) )
-			return false;
-		const float flLenSqr = p[0] * p[0] + p[1] * p[1] + p[2] * p[2];
-		if ( flLenSqr < 0.98f || flLenSqr > 1.02f || fabsf( p[3] ) > 1.0e6f )
-			return false;
-	}
-	return true;
-}
-
-// Thinnest extent of the polyhedron measured along its own face normals. Clipping
-// leaves slivers (e.g. 0.0005 units thick) that the old ClipLinkedGeometry never
-// finishes cutting; they are meaningless for collision.
-#define NATIVE_POLYHEDRON_MIN_WIDTH ( 1.0f / 32.0f )
-static float NativePolyhedronMinWidth( const CPolyhedron *pPolyhedron )
-{
-	float flMinWidth = FLT_MAX;
-	for ( int i = 0; i < pPolyhedron->iPolygonCount; ++i )
-	{
-		const Vector &n = pPolyhedron->pPolygons[i].polyNormal;
-		float flMin = FLT_MAX, flMax = -FLT_MAX;
-		for ( int j = 0; j < pPolyhedron->iVertexCount; ++j )
-		{
-			const float d = n.Dot( pPolyhedron->pVertices[j] );
-			flMin = MIN( flMin, d );
-			flMax = MAX( flMax, d );
-		}
-		flMinWidth = MIN( flMinWidth, flMax - flMin );
-	}
-	return flMinWidth;
-}
-
-static bool NativePolyhedronIsSane( const CPolyhedron *pPolyhedron )
-{
-	if ( !pPolyhedron || pPolyhedron->iVertexCount < 4 || pPolyhedron->iPolygonCount < 4 || pPolyhedron->iLineCount < 6 )
-		return false;
-	for ( int i = 0; i < pPolyhedron->iVertexCount; ++i )
-	{
-		const Vector &v = pPolyhedron->pVertices[i];
-		if ( !v.IsValid() || fabsf( v.x ) > 1.0e6f || fabsf( v.y ) > 1.0e6f || fabsf( v.z ) > 1.0e6f )
-			return false;
-		for ( int j = 0; j < i; ++j )
-		{
-			if ( v.DistToSqr( pPolyhedron->pVertices[j] ) < NATIVE_POLYHEDRON_MIN_WIDTH * NATIVE_POLYHEDRON_MIN_WIDTH )
-				return false; // (nearly) coincident vertices: degenerate edge
-		}
-	}
-	for ( int i = 0; i < pPolyhedron->iPolygonCount; ++i )
-	{
-		if ( !pPolyhedron->pPolygons[i].polyNormal.IsValid() || pPolyhedron->pPolygons[i].iIndexCount < 3 )
-			return false;
-	}
-	return NativePolyhedronMinWidth( pPolyhedron ) >= NATIVE_POLYHEDRON_MIN_WIDTH;
-}
-
-static CPolyhedron *NativeSafeClipPolyhedron( const CPolyhedron *pExistingPolyhedron, const float *pOutwardFacingPlanes, int iPlaneCount, float fOnPlaneEpsilon, bool bUseTemporaryMemory = false )
-{
-	if ( !pExistingPolyhedron )
-		return NULL;
-	const bool bPolySane = NativePolyhedronIsSane( pExistingPolyhedron );
-	const bool bPlanesSane = !pOutwardFacingPlanes || NativePlanesAreSane( pOutwardFacingPlanes, iPlaneCount );
-	if ( !bPolySane || !bPlanesSane )
-		return NULL;
-	CPolyhedron *pResult = ClipPolyhedron( pExistingPolyhedron, pOutwardFacingPlanes, iPlaneCount, fOnPlaneEpsilon, bUseTemporaryMemory );
-	if ( pResult && !NativePolyhedronIsSane( pResult ) && NativePolyhedronMinWidth( pResult ) >= NATIVE_POLYHEDRON_MIN_WIDTH )
-	{
-		// Clipping can leave duplicate/very short edges in a full-sized convex
-		// (e.g. walkway_t's floor). Rebuild its hull instead of deleting solid
-		// geometry. The native physics hull builder removes redundant vertices.
-		CUtlVector<Vector *> vertices;
-		for ( int i = 0; i < pResult->iVertexCount; ++i )
-			vertices.AddToTail( &pResult->pVertices[i] );
-		CPhysConvex *pHull = physcollision->ConvexFromVerts( vertices.Base(), vertices.Count() );
-		if ( pHull )
-		{
-			CPolyhedron *pClean = physcollision->PolyhedronFromConvex( pHull, bUseTemporaryMemory );
-			physcollision->ConvexFree( pHull );
-			if ( pClean && NativePolyhedronIsSane( pClean ) )
-			{
-				pResult->Release();
-				pResult = pClean;
-			}
-			else if ( pClean )
-				pClean->Release();
-		}
-	}
-	if ( pResult && !NativePolyhedronIsSane( pResult ) )
-	{
-		// Don't keep slivers around: later clips of them are what hang.
-		pResult->Release();
-		return NULL;
-	}
-	return pResult;
-}
-#define ClipPolyhedron NativeSafeClipPolyhedron
-
 
 #if defined( CLIENT_DLL )
 #define s_szDLLName "client"
@@ -209,7 +100,7 @@ static int s_iPortalSimulatorGUID = 0; //used in standalone function that have n
 #define TABSPACING
 #endif
 
-static void ConvertBrushListToClippedPolyhedronList( const int *pBrushes, int iBrushCount, const float *pOutwardFacingClipPlanes, int iClipPlaneCount, float fClipEpsilon, CUtlVector<CPolyhedron *> *pPolyhedronList );
+static void ConvertBrushListToClippedPolyhedronList( const uint32 *pBrushes, int iBrushCount, const float *pOutwardFacingClipPlanes, int iClipPlaneCount, float fClipEpsilon, CUtlVector<CPolyhedron *> *pPolyhedronList );
 static void ClipPolyhedrons( CPolyhedron * const *pExistingPolyhedrons, int iPolyhedronCount, const float *pOutwardFacingClipPlanes, int iClipPlaneCount, float fClipEpsilon, CUtlVector<CPolyhedron *> *pPolyhedronList );
 static inline CPolyhedron *TransformAndClipSinglePolyhedron( CPolyhedron *pExistingPolyhedron, const VMatrix &Transform, const float *pOutwardFacingClipPlanes, int iClipPlaneCount, float fCutEpsilon, bool bUseTempMemory );
 static int GetEntityPhysicsObjects( IPhysicsEnvironment *pEnvironment, CBaseEntity *pEntity, IPhysicsObject **pRetList, int iRetListArraySize );
@@ -511,7 +402,7 @@ void CPortalSimulator::MoveTo( const Vector &ptCenter, const QAngle &angles )
 
 extern ConVar sv_portal_new_player_trace;
 
-void CPortalSimulator::MovedOrResized( const Vector &ptCenter, const QAngle &qAngles, float fHalfWidth, float fHalfHeight )
+CEG_NOINLINE void CPortalSimulator::MovedOrResized( const Vector &ptCenter, const QAngle &qAngles, float fHalfWidth, float fHalfHeight )
 {
 	if( (fHalfWidth == 0.0f) || (fHalfHeight == 0.0f) || !ptCenter.IsValid() )
 	{
@@ -622,7 +513,7 @@ void CPortalSimulator::MovedOrResized( const Vector &ptCenter, const QAngle &qAn
 			convertconvexparams_t params;
 			params.Defaults();
 			params.buildOptimizedTraceTables = true;
-			//params.bUseFastApproximateInertiaTensor = true;
+			params.bUseFastApproximateInertiaTensor = true;
 			m_InternalData.Placement.pHoleShapeCollideable = physcollision->ConvertConvexToCollideParams( &pConvex, 1, params );
 		}
 
@@ -653,7 +544,7 @@ void CPortalSimulator::MovedOrResized( const Vector &ptCenter, const QAngle &qAn
 			fFarDists[3] = m_InternalData.Placement.vRight.Dot( m_InternalData.Placement.ptCenter + (m_InternalData.Placement.vRight * kReallyFar) );
 
 #ifdef CLIENT_DLL
-			//CEG_PROTECT_MEMBER_FUNCTION( CPortalSimulator_MovedOrResized );
+			CEG_PROTECT_MEMBER_FUNCTION( CPortalSimulator_MovedOrResized );
 #endif
 
 			const float kInnerCarve = 0.1f;
@@ -783,7 +674,7 @@ void CPortalSimulator::MovedOrResized( const Vector &ptCenter, const QAngle &qAn
 			convertconvexparams_t params;
 			params.Defaults();
 			params.buildOptimizedTraceTables = true;
-			//params.bUseFastApproximateInertiaTensor = true;
+			params.bUseFastApproximateInertiaTensor = true;
 			m_InternalData.Placement.pInvHoleShapeCollideable = physcollision->ConvertConvexToCollideParams( pInvHoleConvexes, 4, params );
 		
 			//m_InternalData.Placement.pAABBAngleTransformCollideable = physcollision->ConvertConvexToCollide( pAABBTransformConvexes, 4 );
@@ -1272,29 +1163,15 @@ static void CarveEntity( PS_PlacementData_t &PlacementData, PS_SD_Dynamic_Carved
 	}
 	else if( solidType == SOLID_BSP )
 	{
-		CCollisionProperty *pPropProperty = dynamic_cast<CCollisionProperty*>( pProp );
-
-		Vector vAABBMins;
-		Vector vAABBMaxs;
-		if ( pPropProperty )
-		{
-			pPropProperty->WorldSpaceAABB( &vAABBMins, &vAABBMaxs );
-		}
-		else
-		{
-			vAABBMins = pProp->OBBMins();
-			vAABBMaxs = pProp->OBBMaxs();
-		}
-
-		CBrushQuery WorldBrushes;
-		enginetrace->GetBrushesInAABB( vAABBMins, vAABBMaxs, WorldBrushes, MASK_SOLID_BRUSHONLY|CONTENTS_PLAYERCLIP|CONTENTS_MONSTERCLIP );
-		//enginetrace->GetBrushesInCollideable( pProp, brushQuery );
+		CBrushQuery brushQuery;
+		//enginetrace->GetBrushesInAABB( vAABBMins, vAABBMaxs, WorldBrushes, MASK_SOLID_BRUSHONLY|CONTENTS_PLAYERCLIP|CONTENTS_MONSTERCLIP );
+		enginetrace->GetBrushesInCollideable( pProp, brushQuery );
 
 		//create locally clipped polyhedrons for the world
 		{
 			CarvedRepresentation.UncarvedPolyhedronGroup.iStartIndex = CarvedEntities.Polyhedrons.Count();
-			const int *pBrushList = (const int *)WorldBrushes.Base();
-			int iBrushCount = WorldBrushes.Count();
+			uint32 *pBrushList = brushQuery.Base();
+			int iBrushCount = brushQuery.Count();
 			ConvertBrushListToClippedPolyhedronList( pBrushList, iBrushCount, NULL, 0, PORTAL_POLYHEDRON_CUT_EPSILON, &CarvedEntities.Polyhedrons );
 			CarvedRepresentation.UncarvedPolyhedronGroup.iNumPolyhedrons = CarvedEntities.Polyhedrons.Count() - CarvedRepresentation.UncarvedPolyhedronGroup.iStartIndex;
 		}
@@ -1365,7 +1242,7 @@ static void DestroyCollideable( CPhysCollide **ppCollide )
 	if ( *ppCollide )
 	{
 #if defined( GAME_DLL )
-		physcollision->DestroyCollide( *ppCollide );
+		physenv->DestroyCollideOnDeadObjectFlush( *ppCollide );
 #else
 		physcollision->DestroyCollide( *ppCollide );
 #endif
@@ -1414,7 +1291,7 @@ void CPortalSimulator::AddCarvedEntity( CBaseEntity *pEntity )
 	convertconvexparams_t params;
 	params.Defaults();
 	params.buildOptimizedTraceTables = true;
-	//params.bUseFastApproximateInertiaTensor = true;
+	params.bUseFastApproximateInertiaTensor = true;
 	//some immediate setup may be required
 	if( IsCollisionGenerationEnabled() && m_InternalData.Simulation.Dynamic.CarvedEntities.bCollisionExists )
 	{
@@ -3031,7 +2908,6 @@ void CPortalSimulator::CreateLocalCollision( void )
 	// Displacements
 	if ( portal_clone_displacements.GetBool() )
 	{
-#if 1
 		VPlane displacementRejectRegions[6];
 		displacementRejectRegions[0].m_Normal = -m_InternalData.Placement.vForward;
 		displacementRejectRegions[0].m_Dist = displacementRejectRegions[0].m_Normal.Dot( m_InternalData.Placement.ptCenter );
@@ -3049,11 +2925,9 @@ void CPortalSimulator::CreateLocalCollision( void )
 		CREATEDEBUGTIMER( dispTimer );
 		STARTDEBUGTIMER( dispTimer );
 		Assert( m_InternalData.Simulation.Static.World.Displacements.pCollideable == NULL );
+		virtualmeshlist_t DisplacementMeshes[32];
 
-		//int iMeshes = enginetrace->GetMeshesFromDisplacementsInAABB( m_InternalData.Placement.vecCurAABBMins, m_InternalData.Placement.vecCurAABBMaxs, DisplacementMeshes, ARRAYSIZE(DisplacementMeshes) );
-		
-		int iMeshes = enginetrace->GetNumDisplacements();
-		
+		int iMeshes = enginetrace->GetMeshesFromDisplacementsInAABB( m_InternalData.Placement.vecCurAABBMins, m_InternalData.Placement.vecCurAABBMaxs, DisplacementMeshes, ARRAYSIZE(DisplacementMeshes) );
 		if( iMeshes > 0 )
 		{
 			CPhysPolysoup *pDispCollideSoup = physcollision->PolysoupCreate();
@@ -3063,10 +2937,7 @@ void CPortalSimulator::CreateLocalCollision( void )
 
 			for( int i = 0; (i != iMeshes) && (iTriCount < 65535); ++i )
 			{
-				virtualmeshlist_t DisplacementMeshes;
-				enginetrace->GetDisplacementMesh( i, &DisplacementMeshes );
-				
-				virtualmeshlist_t *pMesh = &DisplacementMeshes;
+				virtualmeshlist_t *pMesh = &DisplacementMeshes[i];
 
 				for ( int j = 0; j < pMesh->indexCount; j+=3 )
 				{
@@ -3186,14 +3057,14 @@ void CPortalSimulator::CreateLocalCollision( void )
 
 				}// triangle loop
 			}
+
 			m_InternalData.Simulation.Static.World.Displacements.pCollideable = physcollision->ConvertPolysoupToCollide( pDispCollideSoup, false );
 
 			// clean up poly soup
 			physcollision->PolysoupDestroy( pDispCollideSoup );
 		}
-#else
-		m_InternalData.Simulation.Static.World.Displacements.pCollideable = enginetrace->GetCollidableFromDisplacementsInAABB( m_InternalData.Placement.vecCurAABBMins, m_InternalData.Placement.vecCurAABBMaxs );
-#endif
+
+		//m_InternalData.Simulation.Static.World.Displacements.pCollideable = enginetrace->GetCollidableFromDisplacementsInAABB( m_InternalData.Placement.vecCurAABBMins, m_InternalData.Placement.vecCurAABBMaxs );
 		STOPDEBUGTIMER( dispTimer );
 		DEBUGTIMERONLY( DevMsg( 2, "[PSDT:%d] %sDisplacement Surfaces=%fms\n", GetPortalSimulatorGUID(), TABSPACING, dispTimer.GetDuration().GetMillisecondsF() ); );
 	}
@@ -3539,12 +3410,13 @@ void CPortalSimulator::CreatePolyhedrons( void )
 		{
 			Assert( m_InternalData.Simulation.Static.World.Brushes.BrushSets[iBrushSet].Polyhedrons.Count() == 0 );
 
+			//CUtlVector<int> WorldBrushes;
 			CBrushQuery WorldBrushes;
 			enginetrace->GetBrushesInAABB( vAABBMins, vAABBMaxs, WorldBrushes, m_InternalData.Simulation.Static.World.Brushes.BrushSets[iBrushSet].iSolidMask );
 
 			//create locally clipped polyhedrons for the world
 			{
-				const int *pBrushList = (const int *)WorldBrushes.Base();
+				uint32 *pBrushList = WorldBrushes.Base();
 				int iBrushCount = WorldBrushes.Count();
 				ConvertBrushListToClippedPolyhedronList( pBrushList, iBrushCount, (float *)collisionClip, ARRAYSIZE( collisionClip ), PORTAL_POLYHEDRON_CUT_EPSILON, &m_InternalData.Simulation.Static.World.Brushes.BrushSets[iBrushSet].Polyhedrons );
 			}
@@ -3741,12 +3613,13 @@ void CPortalSimulator::CreatePolyhedrons( void )
 		{
 			Assert( m_InternalData.Simulation.Static.Wall.Local.Brushes.BrushSets[iBrushSet].Polyhedrons.Count() == 0 );
 
+			//CUtlVector<int> WallBrushes;
 			CBrushQuery WallBrushes;
-
+			
 			enginetrace->GetBrushesInAABB( vAABBMins, vAABBMaxs, WallBrushes, m_InternalData.Simulation.Static.Wall.Local.Brushes.BrushSets[iBrushSet].iSolidMask );
 
 			if( WallBrushes.Count() != 0 )
-				ConvertBrushListToClippedPolyhedronList( (const int *)WallBrushes.Base(), WallBrushes.Count(), (float *)collisionClip, ARRAYSIZE( collisionClip ), PORTAL_POLYHEDRON_CUT_EPSILON, &WallBrushPolyhedrons_ClippedToWall );
+				ConvertBrushListToClippedPolyhedronList( WallBrushes.Base(), WallBrushes.Count(), (float *)collisionClip, ARRAYSIZE( collisionClip ), PORTAL_POLYHEDRON_CUT_EPSILON, &WallBrushPolyhedrons_ClippedToWall );
 			
 			CarveWallBrushes_Sub( fPlanes, WallBrushPolyhedrons_ClippedToWall, m_InternalData, m_InternalData.Simulation.Static.Wall.Local.Brushes.BrushSets[iBrushSet].Polyhedrons, fFarRightPlaneDistance, fFarLeftPlaneDistance, vLeft, vDown );
 
@@ -3809,15 +3682,12 @@ void CPortalSimulator::CreatePolyhedrons( void )
 								}
 							}
 							else if( solidType == SOLID_BSP )
-							{																
-								for( int iBrushSet = 0; iBrushSet != ARRAYSIZE( m_InternalData.Simulation.Static.Wall.Local.Brushes.BrushSets ); ++iBrushSet )
-								{
-									CBrushQuery WallBrushes;						
-									enginetrace->GetBrushesInAABB( vAABBMins, vAABBMaxs, WallBrushes, m_InternalData.Simulation.Static.Wall.Local.Brushes.BrushSets[iBrushSet].iSolidMask );
-									
-									if( WallBrushes.Count() != 0 )
-										ConvertBrushListToClippedPolyhedronList( (const int *)WallBrushes.Base(), WallBrushes.Count(), (float *)collisionClip, ARRAYSIZE( collisionClip ), PORTAL_POLYHEDRON_CUT_EPSILON, &WallBrushPolyhedrons_ClippedToWall );
-								}
+							{
+								CBrushQuery brushQuery;
+								enginetrace->GetBrushesInCollideable( pProp, brushQuery );
+
+								if( brushQuery.Count() != 0 )
+									ConvertBrushListToClippedPolyhedronList( brushQuery.Base(), brushQuery.Count(), (float *)collisionClip, ARRAYSIZE( collisionClip ), PORTAL_POLYHEDRON_CUT_EPSILON, &WallBrushPolyhedrons_ClippedToWall );
 							}
 						}
 					}
@@ -4543,7 +4413,7 @@ bool CPortalSimulator::CreatedPhysicsObject( const IPhysicsObject *pObject, PS_P
 
 
 
-static void ConvertBrushListToClippedPolyhedronList( const int *pBrushes, int iBrushCount, const float *pOutwardFacingClipPlanes, int iClipPlaneCount, float fClipEpsilon, CUtlVector<CPolyhedron *> *pPolyhedronList )
+static void ConvertBrushListToClippedPolyhedronList( const uint32 *pBrushes, int iBrushCount, const float *pOutwardFacingClipPlanes, int iClipPlaneCount, float fClipEpsilon, CUtlVector<CPolyhedron *> *pPolyhedronList )
 {
 	if( pPolyhedronList == NULL )
 		return;
@@ -4637,7 +4507,6 @@ static CPhysCollide *ConvertPolyhedronsToCollideable( CPolyhedron **pPolyhedrons
 		convertconvexparams_t params;
 		params.Defaults();
 		params.buildOptimizedTraceTables = true;
-		// Match the reference Portal 2 polyhedron collision compiler.
 		params.bUseFastApproximateInertiaTensor = true;
 		params.bBuildAABBTree = true;
 		pReturn = physcollision->ConvertConvexToCollideParams( pConvexes, iConvexCount, params );

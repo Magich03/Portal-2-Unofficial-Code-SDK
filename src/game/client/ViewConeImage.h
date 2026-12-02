@@ -10,7 +10,7 @@
 #define VIEWCONEIMAGE_H
 
 #include "shareddefs.h"
-#include "VGUI_BitmapImage.h"
+#include "vgui_bitmapimage.h"
 
 namespace vgui
 {

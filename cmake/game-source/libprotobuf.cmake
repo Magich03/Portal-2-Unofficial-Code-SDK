@@ -1,0 +1,62 @@
+set(P2_SOURCES
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/protobuf-2.3.0/src/google/protobuf/io/coded_stream.cc"
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/protobuf-2.3.0/src/google/protobuf/stubs/common.cc"
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/protobuf-2.3.0/src/google/protobuf/descriptor.cc"
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/protobuf-2.3.0/src/google/protobuf/descriptor.pb.cc"
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/protobuf-2.3.0/src/google/protobuf/descriptor_database.cc"
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/protobuf-2.3.0/src/google/protobuf/dynamic_message.cc"
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/protobuf-2.3.0/src/google/protobuf/extension_set.cc"
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/protobuf-2.3.0/src/google/protobuf/extension_set_heavy.cc"
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/protobuf-2.3.0/src/google/protobuf/generated_message_reflection.cc"
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/protobuf-2.3.0/src/google/protobuf/generated_message_util.cc"
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/protobuf-2.3.0/src/google/protobuf/io/gzip_stream.cc"
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/protobuf-2.3.0/src/google/protobuf/stubs/hash.cc"
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/protobuf-2.3.0/src/google/protobuf/compiler/importer.cc"
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/protobuf-2.3.0/src/google/protobuf/message.cc"
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/protobuf-2.3.0/src/google/protobuf/message_lite.cc"
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/protobuf-2.3.0/src/google/protobuf/stubs/once.cc"
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/protobuf-2.3.0/src/google/protobuf/compiler/parser.cc"
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/protobuf-2.3.0/src/google/protobuf/io/printer.cc"
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/protobuf-2.3.0/src/google/protobuf/reflection_ops.cc"
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/protobuf-2.3.0/src/google/protobuf/repeated_field.cc"
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/protobuf-2.3.0/src/google/protobuf/service.cc"
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/protobuf-2.3.0/src/google/protobuf/stubs/structurally_valid.cc"
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/protobuf-2.3.0/src/google/protobuf/stubs/strutil.cc"
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/protobuf-2.3.0/src/google/protobuf/stubs/substitute.cc"
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/protobuf-2.3.0/src/google/protobuf/text_format.cc"
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/protobuf-2.3.0/src/google/protobuf/io/tokenizer.cc"
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/protobuf-2.3.0/src/google/protobuf/unknown_field_set.cc"
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/protobuf-2.3.0/src/google/protobuf/wire_format.cc"
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/protobuf-2.3.0/src/google/protobuf/wire_format_lite.cc"
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/protobuf-2.3.0/src/google/protobuf/io/zero_copy_stream.cc"
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/protobuf-2.3.0/src/google/protobuf/io/zero_copy_stream_impl.cc"
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/protobuf-2.3.0/src/google/protobuf/io/zero_copy_stream_impl_lite.cc"
+)
+set(P2_INCLUDES
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/protobuf-2.3.0/src"
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/protobuf-2.3.0/generated_include"
+)
+set(P2_DEFINITIONS
+    "WIN32"
+    "_WINDOWS"
+    "NDEBUG"
+    "_CRT_SECURE_NO_WARNINGS"
+    "_SILENCE_STDEXT_HASH_DEPRECATION_WARNINGS"
+    "CMAKE_INTDIR=\"Release\""
+)
+set(P2_LIBRARIES
+)
+set(P2_OPTIONS
+    "/W3"
+    "/MP2"
+    "/fp:fast"
+    "/GR"
+    "/arch:SSE2"
+    "/Gy"
+    "/Gw"
+    "/Zc:forScope"
+    "/wd4316"
+)
+set(P2_NO_PCH
+)
+

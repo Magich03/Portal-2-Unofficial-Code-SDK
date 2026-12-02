@@ -3,7 +3,7 @@
 //
 //
 //==================================================================================================
-#include "meshutils/mesh.h"
+#include "mesh.h"
 #include "tier1/mempool.h"
 #include "utlintrusivelist.h"
 #include "mathlib/ssemath.h"
@@ -781,7 +781,7 @@ fltx4 CSGInsidePoint_SIMD( fltx4 *pPlanes, int nPlaneCount )
 		// if ( d < 0 )
 		//	point -= d * pPlanes[i].m_Normal;
 		fltx4 offset = MulSIMD( result, planeValue );				// XYZ has d * normal, and W as garbage
-		fltx4 mask = CmpLtSIMD( result, Four_Zeros );				// (d < 0) ? 0xffffffff : 0
+		bi32x4 mask = CmpLtSIMD( result, Four_Zeros );				// (d < 0) ? 0xffffffff : 0
 		point = SubSIMD( point, MaskedAssign( mask, offset, Four_Zeros ) );	// point will have garbage W, but this has no impact
 																			// (as we use Dot3 product).
 	}

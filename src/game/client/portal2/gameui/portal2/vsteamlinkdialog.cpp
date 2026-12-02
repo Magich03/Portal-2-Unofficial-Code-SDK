@@ -5,16 +5,16 @@
 //=====================================================================================//
 
 #include "vsteamlinkdialog.h"
-#include "VAttractScreen.h"
-#include "VFooterPanel.h"
-#include "tier1/KeyValues.h"
+#include "vattractscreen.h"
+#include "vfooterpanel.h"
+#include "tier1/keyvalues.h"
 
-#include "vgui_controls/Label.h"
-#include "vgui_controls/Button.h"
-#include "vgui_controls/ImagePanel.h"
+#include "vgui_controls/label.h"
+#include "vgui_controls/button.h"
+#include "vgui_controls/imagepanel.h"
 
-#include "vgui/ILocalize.h"
-#include "vgui/ISurface.h"
+#include "vgui/ilocalize.h"
+#include "vgui/isurface.h"
 
 #include "vhybridbutton.h"
 #include "vgenericconfirmation.h"

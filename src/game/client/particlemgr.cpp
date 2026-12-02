@@ -27,7 +27,6 @@
 #include "particle_parse.h"
 #include "model_types.h"
 #include "tier0/icommandline.h"
-#include "portal2_native_particle_ops.h"
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
@@ -42,7 +41,7 @@ ConVar cl_particles_show_bbox( "cl_particles_show_bbox", "0", FCVAR_CHEAT );
 ConVar cl_particle_fallback_multiplier( "cl_particle_fallback_multiplier", "1", FCVAR_NONE, "Multiplier for falling back to cheaper effects under load." ); 
 ConVar cl_particle_fallback_base( "cl_particle_fallback_base", "0", FCVAR_NONE, "Base for falling back to cheaper effects under load." ); 
 
-#ifdef _X360 
+#ifdef _GAMECONSOLE 
 
 // This is how long simulation has to take before we start going to fallback particle definitions
 static ConVar cl_particle_sim_fallback_threshold_ms( "cl_particle_sim_fallback_threshold_ms", "4.0", FCVAR_NONE, "Amount of simulation time that can elapse before new systems start falling back to cheaper versions" );
@@ -980,12 +979,31 @@ bool CParticleMgr::Init(unsigned long count, IMaterialSystem *pMaterials)
 	// tell particle mgr to add the default simulation + rendering ops
 	g_pParticleSystemMgr->AddBuiltinSimulationOperators();
 	g_pParticleSystemMgr->AddBuiltinRenderingOperators();
-	NativeRegisterPortal2ParticleOperators();
 
 	// Send true to load the sheets
 	ParseParticleEffects( true );
 
+#ifdef TF_CLIENT_DLL
+	if ( IsGameConsole() )
+	{
+		//m_pThreadPool[0] = CreateNewThreadPool();
+		m_pThreadPool[1] = CreateNewThreadPool();
 
+		ThreadPoolStartParams_t startParams;
+		startParams.nThreads = 3;
+		startParams.nStackSize = 128*1024;
+		startParams.fDistribute = TRS_TRUE;
+		startParams.bUseAffinityTable = true;    
+		startParams.iAffinityTable[0] = XBOX_PROCESSOR_1;
+		startParams.iAffinityTable[1] = XBOX_PROCESSOR_3;
+		startParams.iAffinityTable[2] = XBOX_PROCESSOR_5;
+		//m_pThreadPool[0]->Start( startParams );
+
+		startParams.nThreads = 2;
+		startParams.iAffinityTable[1] = CommandLine()->FindParm( "-swapcores" ) ? XBOX_PROCESSOR_5 : XBOX_PROCESSOR_3;
+		m_pThreadPool[1]->Start( startParams, "Particle" );
+	}
+#endif
 
 	return true;
 }
@@ -1163,6 +1181,9 @@ void CParticleMgr::AddEffect( CNewParticleEffect *pEffect )
 		}
 		ClientLeafSystem()->CreateRenderableHandle( pEffect, pEffect->m_pDef->IsViewModelEffect(), nType, RENDERABLE_MODEL_ENTITY );
 		ClientLeafSystem()->EnableBloatedBounds( pEffect->RenderHandle(), true );
+
+		CBaseEntity *pOwner = pEffect->GetOwner();
+		ClientLeafSystem()->RenderInFastReflections( pEffect->RenderHandle(), pOwner ? pOwner->IsRenderingInFastReflections() : false );
 #endif
 	}
 }
@@ -1420,7 +1441,7 @@ void BeginSimulateParticles( void )
 	g_flStartSimTime = Plat_FloatTime();
 }
 
-static ConVar r_particle_sim_spike_threshold_ms( "r_particle_sim_spike_threshold_ms", "5" );
+static ConVar r_particle_sim_spike_threshold_ms( "r_particle_sim_spike_threshold_ms", "0" );
 
 void EndSimulateParticles( void )
 {
@@ -1451,6 +1472,7 @@ static void PostProcessPSystem()
 	mdlcache->EndLock();
 	mdlcache->EndCoarseLock();
 }
+
 static void ProcessPSystem( CNewParticleEffect *&pNewEffect )
 {
 	// If this is a new effect, then update its bbox so it goes in the
@@ -1481,7 +1503,7 @@ static void ProcessPSystem( CNewParticleEffect *&pNewEffect )
 	}
 	else if ( pNewEffect->ShouldSimulate() )
 	{
-		pNewEffect->Simulate(s_flThreadedPSystemTimeStep);
+		pNewEffect->Simulate( s_flThreadedPSystemTimeStep );
 	}
 
 	if ( pNewEffect->IsFinished() )
@@ -1763,7 +1785,10 @@ void CParticleMgr::SpewActiveParticleSystems( )
 
 void CParticleMgr::UpdateNewEffects( float flTimeDelta )
 {
-
+// #ifdef TF_CLIENT_DLL
+// 	extern bool g_bDontMakeSkipToTimeTakeForever;
+// 	g_bDontMakeSkipToTimeTakeForever = true;
+// #endif
 	flTimeDelta *= r_particle_timescale.GetFloat();
 	VPROF_BUDGET( "CParticleMSG::UpdateNewEffects", "Particle Simulation" );
 
@@ -1811,7 +1836,7 @@ void CParticleMgr::UpdateNewEffects( float flTimeDelta )
 		}
 		else
 		{
-			int nAltCore = IsX360() && particle_sim_alt_cores.GetInt();
+			int nAltCore = IsGameConsole() && particle_sim_alt_cores.GetInt();
 			if ( !m_pThreadPool[1] || nAltCore == 0 )
 			{
 				ParallelProcess( particlesToSimulate.Base(), nCount, ProcessPSystem, PreProcessPSystem, PostProcessPSystem );
@@ -2145,7 +2170,8 @@ void CParticleMgr::SpewInfo( bool bDetail )
 	DevMsg( "Particle Effect Systems:\n" );
 	FOR_EACH_LL( m_Effects, i )
 	{
-		const char *pEffectName = m_Effects[i]->m_pSim->GetEffectName();
+		const char *pEffectName;
+		pEffectName = m_Effects[i]->m_pSim->GetEffectName();
 		DevMsg( "%3d: NumActive: %3d, AutoBBox: %3s \"%s\" \n", i, m_Effects[i]->m_nActiveParticles, m_Effects[i]->GetAutoUpdateBBox() ? "on" : "off", pEffectName );
 	}
 }
@@ -2183,7 +2209,7 @@ float Helper_GetTime()
 float Helper_RandomFloat( float minVal, float maxVal )
 {
 #if defined( PARTICLEPROTOTYPE_APP )
-	return Lerp( (float)rand() / RAND_MAX, minVal, maxVal );
+	return Lerp( (float)rand() / VALVE_RAND_MAX, minVal, maxVal );
 #else
 	return random->RandomFloat( minVal, maxVal );
 #endif
@@ -2193,7 +2219,7 @@ float Helper_RandomFloat( float minVal, float maxVal )
 int Helper_RandomInt( int minVal, int maxVal )
 {
 #if defined( PARTICLEPROTOTYPE_APP )
-	return minVal + (rand() * (maxVal - minVal)) / RAND_MAX;
+	return minVal + (rand() * (maxVal - minVal)) / VALVE_RAND_MAX;
 #else
 	return random->RandomInt( minVal, maxVal );
 #endif

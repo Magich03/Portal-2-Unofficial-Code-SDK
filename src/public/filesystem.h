@@ -1,4 +1,4 @@
-//===== Copyright (c) 1996-2005, Valve Corporation, All rights reserved. ======//
+//===== Copyright © 1996-2005, Valve Corporation, All rights reserved. ======//
 //
 // Purpose: 
 //
@@ -23,8 +23,15 @@
 #include "tier1/functors.h" 
 #include "tier1/checksum_crc.h"
 #include "tier1/utlqueue.h"
-#include "appframework/IAppSystem.h"
+#include "appframework/iappsystem.h"
 #include "tier2/tier2.h"
+#ifdef _PS3
+#include <sysutil/sysutil_syscache.h>
+#include <sysutil/sysutil_gamecontent.h>
+struct HddCacheFileStatus;
+extern char gSrcGameDataPath[];
+class CFileGroupSystem;
+#endif
 
 //-----------------------------------------------------------------------------
 // Forward declarations
@@ -92,9 +99,11 @@ enum FileWarningLevel_t
 // search path filtering
 enum PathTypeFilter_t
 {
-	FILTER_NONE        = 0,	// no filtering, all search path types match
-	FILTER_CULLPACK    = 1,	// pack based search paths are culled (maps and zips)
-	FILTER_CULLNONPACK = 2,	// non-pack based search paths are culled
+	FILTER_NONE               = 0,	// no filtering, all search path types match
+	FILTER_CULLPACK           = 1,	// pack based search paths are culled (maps and zips)
+	FILTER_CULLNONPACK        = 2,	// non-pack based search paths are culled
+	FILTER_CULLLOCALIZED      = 3,	// Ignore localized paths, assumes CULLNONPACK
+	FILTER_CULLLOCALIZED_ANY  = 4,	// Ignore any localized paths
 };
 
 // search path querying (bit flags)
@@ -117,6 +126,33 @@ enum DVDMode_t
 	DVDMODE_DEV    = 2, // dev mode, mutiple devices ok
 	DVDMODE_DEV_VISTA = 3, // dev mode from a vista host, mutiple devices ok
 };
+
+#ifdef _PS3
+
+enum FsState_t
+{
+    FS_STATE_INIT = 0,
+    FS_STATE_LEVEL_LOAD = 1,
+    FS_STATE_LEVEL_RUN = 2,
+    FS_STATE_LEVEL_RESTORE = 3,
+    FS_STATE_LEVEL_LOAD_END = 4,
+    FS_STATE_EXITING = 5
+};
+
+enum Ps3FileType_t
+{
+    PS3_FILETYPE_WAV,
+    PS3_FILETYPE_ANI,
+    PS3_FILETYPE_BSP,
+    PS3_FILETYPE_VMT,
+    PS3_FILETYPE_QPRE,
+    PS3_FILETYPE_OTHER,
+    PS3_FILETYPE_DIR,
+    PS3_FILETYPE_UNKNOWN
+};
+
+
+#endif
 
 // In non-retail builds, enable the file blocking access tracking stuff...
 #if defined( TRACK_BLOCKING_IO )
@@ -332,7 +368,6 @@ typedef void (*FSAsyncCallbackFunc_t)(const FileAsyncRequest_t &request, int nBy
 typedef void (*FSAsyncScanAddFunc_t)( void* pContext, char* pFoundPath, char* pFoundFile );
 typedef void (*FSAsyncScanCompleteFunc_t)( void* pContext, FSAsyncStatus_t err );
 
-
 //---------------------------------------------------------
 // Description of an async request
 //---------------------------------------------------------
@@ -426,6 +461,30 @@ public:
 	virtual bool			UnzipFile( const char *pFileName, const char *pPath, const char *pDestination ) = 0;
 };
 
+abstract_class IIoStats
+{
+public:
+	virtual void OnFileSeek( int nTimeInMs ) = 0;
+	virtual void OnFileRead( int nTimeInMs, int nBytesRead ) = 0;
+	virtual void OnFileOpen( const char * pFileName ) = 0;
+
+	virtual int GetNumberOfFileSeeks() = 0;
+	virtual int GetTimeInFileSeek() = 0;
+
+	virtual int GetNumberOfFileReads() = 0;
+	virtual int GetTimeInFileReads() = 0;
+	virtual int GetFileReadTotalSize() = 0;
+
+	virtual int GetNumberOfFileOpens() = 0;
+
+	virtual void Reset() = 0;
+
+protected:
+	virtual ~IIoStats()
+	{
+		// Do nothing...
+	}
+};
 
 //-----------------------------------------------------------------------------
 // Main file system interface
@@ -475,7 +534,10 @@ public:
 
 	// converts a partial path into a full path
 	virtual const char		*RelativePathToFullPath( const char *pFileName, const char *pPathID, char *pLocalPath, int localPathBufferSize, PathTypeFilter_t pathFilter = FILTER_NONE, PathTypeQuery_t *pPathType = NULL ) = 0;
-
+#if IsGameConsole()
+	// Given a relative path, gets the PACK file that contained this file and its offset and size. Can be used to prefetch a file to a HDD for caching reason.
+	virtual bool            GetPackFileInfoFromRelativePath( const char *pFileName, const char *pPathID, char *pPackPath, int nPackPathBufferSize, int64 &nPosition, int64 &nLength ) = 0;
+#endif
 	// Returns the search path, each path is separated by ;s. Returns the length of the string returned
 	virtual int				GetSearchPath( const char *pathID, bool bGetPackFiles, char *pPath, int nMaxLen ) = 0;
 
@@ -537,6 +599,10 @@ public:
 		const char *pPathID,
 		FileFindHandle_t *pHandle
 		) = 0;
+
+	// Searches for a file in all paths and results absolute path names for the file, works in pack files (zip and vpk) too
+	// Lets you search for something like sound/sound.cache and get a list of every sound cache
+	virtual void			FindFileAbsoluteList( CUtlVector< CUtlString > &outAbsolutePathNames, const char *pWildCard, const char *pPathID ) = 0;
 
 	//--------------------------------------------------------
 	// File name and directory operations
@@ -636,6 +702,28 @@ public:
 	// Returns the file system statistics retreived by the implementation.  Returns NULL if not supported.
 	virtual const FileSystemStatistics *GetFilesystemStatistics() = 0;
 
+#if defined( _PS3 )
+	// EA cruft not used:   virtual Ps3FileType_t GetPs3FileType(const char* path) = 0;
+	virtual void LogFileAccess( const char *pFullFileName ) = 0;
+
+	// Prefetches a full file in the HDD cache.
+	virtual bool PrefetchFile( const char *pFileName, int nPriority, bool bPersist ) = 0;
+	// Prefetches a file portion in the HDD cache.
+	virtual bool PrefetchFile( const char *pFileName, int nPriority, bool bPersist, int64 nOffset, int64 nSize ) = 0;
+	// Flushes the HDD cache.
+	virtual void FlushCache() = 0;
+	// Suspends all prefetches (like when the game is doing a file intensive operation not controlled by the HDD cache, like Bink movies).
+	virtual void SuspendPrefetches( const char *pWhy ) = 0;
+	// Resumes prefetches. This function has to to be called as many time as SuspendPrefetches() to effectively resumes prefetches.
+	virtual void ResumePrefetches( const char * pWhy ) = 0;
+
+	// Gets called when we are starting / ending a save (it allows the file system to reduce its HDD usage and use BluRay instead).
+	virtual void OnSaveStateChanged( bool bSaving ) = 0;
+
+	// Returns the prefetching state. If true, everything has been prefetched on the HDD.
+	virtual bool IsPrefetchingDone() = 0;
+
+#endif //_PS3
 	//--------------------------------------------------------
 	// Start of new functions after Lost Coast release (7/05)
 	//--------------------------------------------------------
@@ -664,6 +752,7 @@ public:
 		TYPE_VMT,
 		TYPE_SOUNDEMITTER,
 		TYPE_SOUNDSCAPE,
+		TYPE_SOUNDOPERATORS,
 		NUM_PRELOAD_TYPES
 	};
 
@@ -788,11 +877,15 @@ public:
 	virtual bool			GetAnyCorruptDLCInfo( int iCorruptDLC, wchar_t *pTitleBuff, int nOutTitleSize ) = 0;
 	virtual bool			AddDLCSearchPaths() = 0;
 	virtual bool			IsSpecificDLCPresent( unsigned int nDLCPackage ) = 0;
-
+	
 	// call this to look for CPU-hogs during loading processes. When you set this, a breakpoint
 	// will be issued whenever the indicated # of seconds go by without an i/o request.  Passing
 	// 0.0 will turn off the functionality.
 	virtual void            SetIODelayAlarm( float flThreshhold ) = 0;
+
+	virtual bool			AddXLSPUpdateSearchPath( const void *pData, int nSize ) = 0;
+	
+	virtual IIoStats		*GetIoStats() = 0;
 
 };
 

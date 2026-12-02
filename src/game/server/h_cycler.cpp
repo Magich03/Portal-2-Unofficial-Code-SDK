@@ -11,7 +11,7 @@
 #include "animation.h"
 #include "vstdlib/random.h"
 #include "h_cycler.h"
-#include "Sprite.h"
+#include "sprite.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -180,7 +180,7 @@ int CCycler::OnTakeDamage( const CTakeDamageInfo &info )
 		m_flPlaybackRate = 1.0;
 		StudioFrameAdvance ();
 		m_flPlaybackRate = 0;
-		Msg( "sequence: %d, frame %.0f\n", GetSequence(), m_flCycle );
+		Msg( "sequence: %d, frame %.0f\n", GetSequence(), m_flCycle.Get() );
 	}
 
 	return 0;

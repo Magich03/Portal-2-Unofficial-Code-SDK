@@ -1,13 +1,14 @@
-//========= Copyright Valve Corporation, All rights reserved. ============//
+//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: Generic CRC functions
 //
 //=============================================================================//
 
-#include "basetypes.h"
+#include "tier0/platform.h"
 #include "commonmacros.h"
 #include "checksum_crc.h"
-static_assert(sizeof(CRC32_t) == 4, "Native CRC ABI requires 32-bit CRC32_t");
+
+
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -148,7 +149,7 @@ JustAfew:
     // The low-order two bits of pb and nBuffer in total control the
     // upfront work.
     //
-    nFront = ((uintp)pb) & 3;
+    nFront = ((unsigned int)pb) & 3;
     nBuffer -= nFront;
     switch (nFront)
     {

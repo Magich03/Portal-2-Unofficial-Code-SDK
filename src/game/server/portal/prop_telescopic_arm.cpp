@@ -8,10 +8,10 @@
 #include "baseentity.h"
 #include "rotorwash.h"
 #include "soundenvelope.h"
-#include "engine/IEngineSound.h"
+#include "engine/ienginesound.h"
 #include "te_effect_dispatch.h"
 #include "point_posecontroller.h"
-#include "prop_portal_shared.h"
+#include "portal_base2d_shared.h"
 
 
 #define TELESCOPE_ENABLE_TIME 1.0f
@@ -52,7 +52,7 @@ public:
 private:
 
 	Vector FindTargetAimPoint( void );
-	Vector FindAimPointThroughPortal ( const CPortal_Base2D* pPortal );
+	Vector FindAimPointThroughPortal ( const CPortal_Base2D *pPortal );
 	
 	bool m_bEnabled;
 	bool m_bCanSeeTarget;
@@ -334,7 +334,7 @@ Vector CPropTelescopicArm::FindTargetAimPoint( void )
 // Input  : pPortal - The portal to look through
 // Output : Vector& output point in world space where the target *appears* to be as seen through the portal
 //-----------------------------------------------------------------------------
-Vector CPropTelescopicArm::FindAimPointThroughPortal( const CPortal_Base2D* pPortal )
+Vector CPropTelescopicArm::FindAimPointThroughPortal( const CPortal_Base2D *pPortal )
 { 
 	if ( pPortal && pPortal->IsActive() )
 	{
@@ -383,7 +383,7 @@ void CPropTelescopicArm::AimAt( Vector vTarget )
 	Vector vNormalToTarget = vTarget - vFaceOrigin;
 	VectorNormalize( vNormalToTarget );
 
-	VMatrix vWorldToLocalRotation = EntityToWorldTransform();
+	VMatrix vWorldToLocalRotation( EntityToWorldTransform() );
 	vNormalToTarget = vWorldToLocalRotation.InverseTR().ApplyRotation( vNormalToTarget );
 
 	Vector vUp;

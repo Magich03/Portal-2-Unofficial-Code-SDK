@@ -5,11 +5,11 @@
 // $NoKeywords: $
 //=============================================================================//
 #include "cbase.h"
-#include "sharedInterface.h"
-#include "materialsystem/IMaterial.h"
-#include <KeyValues.h>
-#include "materialsystem/IMaterialVar.h"
-#include "FunctionProxy.h"
+#include "sharedinterface.h"
+#include "materialsystem/imaterial.h"
+#include <keyvalues.h>
+#include "materialsystem/imaterialvar.h"
+#include "functionproxy.h"
 
 #include "imaterialproxydict.h"
 // memdbgon must be the last include file in a .cpp file!!!

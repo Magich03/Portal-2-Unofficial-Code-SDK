@@ -410,6 +410,7 @@ DEFINE_KEYFIELD( m_fFilterMass,	FIELD_FLOAT,	"filtermass" ),
 
 END_DATADESC()
 
+
 // ###################################################################
 //	> FilterDamageType
 // ###################################################################
@@ -470,13 +471,12 @@ private:
 	bool	PassesSizeFilter( CBaseEntity *pEnemy );
 #endif // PORTAL2
 
-
 	string_t	m_iszEnemyName;				// Name or classname
 	float		m_flRadius;					// Radius (enemies are acquired at this range)
 	float		m_flOuterRadius;			// Outer radius (enemies are LOST at this range)
 	int			m_nMaxSquadmatesPerEnemy;	// Maximum number of squadmates who may share the same enemy
 	string_t	m_iszPlayerName;			// "!player"
-	
+
 #ifdef PORTAL2
 	int			m_nObjectSize;				// Size the object must be
 #endif // PORTAL2
@@ -505,7 +505,7 @@ bool CFilterEnemy::PassesFilterImpl( CBaseEntity *pCaller, CBaseEntity *pEntity 
 	// NOTE: This can result in some weird NPC behavior if used improperly
 	if ( PassesMobbedFilter( pCaller, pEntity ) == false )
 		return false;
-	
+
 #ifdef PORTAL2
 	if ( PassesSizeFilter( pEntity ) == false )
 		return false;
@@ -716,7 +716,6 @@ BEGIN_DATADESC( CFilterEnemy )
 	DEFINE_KEYFIELD( m_nObjectSize, FIELD_INTEGER, "filter_object_size" ),
 #endif // PORTAL2
 END_DATADESC()
-
 
 #ifdef PORTAL2
 

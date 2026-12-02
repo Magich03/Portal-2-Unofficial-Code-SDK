@@ -10,7 +10,7 @@
 #pragma once
 #endif
 
-#include "appframework/IAppSystem.h"
+#include "appframework/iappsystem.h"
 #include "tier1/iconvar.h"
 #include "tier1/utlvector.h"
 
@@ -100,7 +100,7 @@ public:
 	// well after ICVar, so we can't use the standard connect pattern
 	virtual void			InstallCVarQuery( ICvarQuery *pQuery ) = 0;
 
-#if defined( _X360 )
+#if defined( USE_VXCONSOLE )
 	virtual void			PublishToVXConsole( ) = 0;
 #endif
 
@@ -144,10 +144,10 @@ public:
 	public:
 		inline Iterator(ICvar *icvar);
 		inline ~Iterator(void);
-		inline void		SetFirst( void );
-		inline void		Next( void );
-		inline bool		IsValid( void );
-		inline ConCommandBase *Get( void );
+		inline void		SetFirst( void ) RESTRICT;
+		inline void		Next( void ) RESTRICT;
+		inline bool		IsValid( void ) RESTRICT;
+		inline ConCommandBase *Get( void ) RESTRICT;
 	private:
 		ICVarIteratorInternal *m_pIter;
 	};
@@ -157,13 +157,11 @@ protected:
 	class ICVarIteratorInternal
 	{
 	public:
-		// The retail Portal 2 vstdlib iterator is deleted through its virtual
-		// destructor, which comes first in the table.
 		virtual ~ICVarIteratorInternal() {}
-		virtual void		SetFirst( void ) = 0;
-		virtual void		Next( void ) = 0;
-		virtual	bool		IsValid( void ) = 0;
-		virtual ConCommandBase *Get( void ) = 0;
+		virtual void		SetFirst( void ) RESTRICT = 0;
+		virtual void		Next( void ) RESTRICT = 0;
+		virtual	bool		IsValid( void ) RESTRICT = 0;
+		virtual ConCommandBase *Get( void ) RESTRICT = 0;
 	};
 
 	virtual ICVarIteratorInternal	*FactoryInternalIterator( void ) = 0;
@@ -180,22 +178,22 @@ inline ICvar::Iterator::~Iterator( void )
 	delete m_pIter;
 }
 
-inline void ICvar::Iterator::SetFirst( void )
+inline void ICvar::Iterator::SetFirst( void ) RESTRICT
 {
 	m_pIter->SetFirst();
 }
 
-inline void ICvar::Iterator::Next( void )
+inline void ICvar::Iterator::Next( void ) RESTRICT
 {
 	m_pIter->Next();
 }
 
-inline bool ICvar::Iterator::IsValid( void )
+inline bool ICvar::Iterator::IsValid( void ) RESTRICT
 {
 	return m_pIter->IsValid();
 }
 
-inline ConCommandBase * ICvar::Iterator::Get( void )
+inline ConCommandBase * ICvar::Iterator::Get( void ) RESTRICT
 {
 	return m_pIter->Get();
 }

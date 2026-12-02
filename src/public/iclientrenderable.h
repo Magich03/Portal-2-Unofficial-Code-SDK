@@ -1,4 +1,4 @@
-//===== Copyright ï¿½ 1996-2005, Valve Corporation, All rights reserved. ======//
+//===== Copyright © 1996-2005, Valve Corporation, All rights reserved. ======//
 //
 // Purpose: 
 //
@@ -152,7 +152,6 @@ public:
 	// Returns the shadow cast type
 	virtual ShadowType_t ShadowCastType() = 0;
 
-	// Portal 2 vtable slot, never called by the engine.
 	virtual void Unused2() {}
 
 	// Create/get/destroy model instance
@@ -191,15 +190,8 @@ public:
 	// computed in OverrideAlphaModulation
 	virtual uint8	OverrideShadowAlphaModulation( uint8 nAlpha ) = 0;
 
-	// Portal 2 declares this here rather than on IClientUnknown.
-	virtual IClientModelRenderable*	GetClientModelRenderable() { return 0; }
+	virtual IClientModelRenderable*	GetClientModelRenderable() = 0;
 };
-
-inline IClientModelRenderable* IClientUnknown::GetClientModelRenderable()
-{
-	IClientRenderable *pRenderable = GetClientRenderable();
-	return pRenderable ? pRenderable->GetClientModelRenderable() : 0;
-}
 
 
 //-----------------------------------------------------------------------------
@@ -317,6 +309,7 @@ public:
 	virtual bool	ShouldDrawForSplitScreenUser( int nSlot ) { return true; }
 	virtual uint8	OverrideAlphaModulation( uint8 nAlpha ) { return nAlpha; }
 	virtual uint8	OverrideShadowAlphaModulation( uint8 nAlpha ) { return nAlpha; }
+	virtual IClientModelRenderable*	GetClientModelRenderable()	{ return 0; }
 
 // IClientUnknown implementation.
 public:
@@ -330,7 +323,6 @@ public:
 	virtual IClientEntity*		GetIClientEntity()		{ return 0; }
 	virtual C_BaseEntity*		GetBaseEntity()			{ return 0; }
 	virtual IClientThinkable*	GetClientThinkable()	{ return 0; }
-	virtual IClientModelRenderable*	GetClientModelRenderable()	{ return 0; }
 	virtual IClientAlphaProperty*	GetClientAlphaProperty() { return 0; }
 
 public:

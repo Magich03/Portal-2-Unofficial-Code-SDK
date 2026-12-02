@@ -6,7 +6,7 @@
 // $Date:         $
 // $NoKeywords: $
 //=============================================================================//
-#if defined( WIN32 ) && !defined( _X360 )
+#ifdef IS_WINDOWS_PC
 #include <windows.h>
 #endif
 
@@ -37,14 +37,14 @@
 #include "vgui/cursor.h"
 #include "tier0/icommandline.h"
 #include "inputsystem/iinputsystem.h"
-#include "inputsystem/ButtonCode.h"
+#include "inputsystem/buttoncode.h"
 #include "math.h"
 #include "tier1/convar_serverbounded.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
-#if defined( WIN32 ) && !defined( _X360 )
+#ifdef IS_WINDOWS_PC
 #include "npsclient.h"
 
 #define TIR_MAX_VALUE   	    16383
@@ -107,7 +107,7 @@ HWND CreateHiddenWindow()
 //-----------------------------------------------------------------------------
 void CInput::Init_TrackIR( void ) 
 { 
-#if defined( WIN32 ) && !defined( _X360 )
+#ifdef IS_WINDOWS_PC
 	if ( !IsHeadTrackingEnabled() )
 		return;
 
@@ -129,7 +129,7 @@ void CInput::Init_TrackIR( void )
 //-----------------------------------------------------------------------------
 void CInput::Shutdown_TrackIR( void ) 
 {
-#if defined( WIN32 ) && !defined( _X360 )
+#ifdef IS_WINDOWS_PC
 	if ( !IsHeadTrackingEnabled() )
 		return;
 
@@ -146,7 +146,7 @@ void CInput::Shutdown_TrackIR( void )
 //-----------------------------------------------------------------------------
 void CInput::TrackIRMove( float frametime, CUserCmd *cmd )
 {
-#if defined( WIN32 ) && !defined( _X360 )
+#ifdef IS_WINDOWS_PC
 	if ( !IsHeadTrackingEnabled() )
 		return;
 

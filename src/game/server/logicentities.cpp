@@ -47,7 +47,7 @@ public:
 				{ 
 					local ent = Entities.FindByName( null, name );
 					EntityGroup.append( ent );
-					if ( ent != 0 )
+					if ( ent != null )
 					{
 						ent.ValidateScriptScope();
 						ent.GetScriptScope().EntityGroup <- EntityGroup;
@@ -1627,7 +1627,6 @@ void CMultiSource::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE 
 
 	// CONSIDER: a Use input to the multisource always toggles.  Could check useType for ON/OFF/TOGGLE
 
-	Assert(i > 0);
 	m_rgTriggered[i-1] ^= 1;
 
 	// 
@@ -2792,6 +2791,12 @@ END_DATADESC()
 //-----------------------------------------------------------------------------
 void CLogicAutosave::InputSave( inputdata_t &inputdata )
 {
+
+	if ( !GameRules()->IsSavingAllowed() )
+	{
+		return;
+	}
+
 	if ( m_bForceNewLevelUnit )
 	{
 		engine->ClearSaveDir();
@@ -2809,6 +2814,11 @@ void CLogicAutosave::InputSaveDangerous( inputdata_t &inputdata )
 
 	if ( !pPlayer ) 
 		return;
+
+	if ( !GameRules()->IsSavingAllowed() )
+	{
+		return;
+	}
 
 	if ( g_ServerGameDLL.m_fAutoSaveDangerousTime != 0.0f && g_ServerGameDLL.m_fAutoSaveDangerousTime >= gpGlobals->curtime )
 	{

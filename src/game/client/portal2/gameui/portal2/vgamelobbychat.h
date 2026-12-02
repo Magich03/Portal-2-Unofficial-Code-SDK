@@ -9,9 +9,9 @@
 
 #include "basemodui.h"
 
-#include "vgui_controls/TextEntry.h"
-#include "vgui_controls/Panel.h"
-#include "vgui_controls/RichText.h"
+#include "vgui_controls/textentry.h"
+#include "vgui_controls/panel.h"
+#include "vgui_controls/richtext.h"
 
 namespace BaseModUI {
 

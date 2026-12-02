@@ -24,6 +24,15 @@ CPolygonButton::CPolygonButton( vgui::Panel *parent, const char *panelName )
 	vgui::surface()->DrawSetTextureFile( m_nWhiteMaterial, "vgui/white" , true, false );
 }
 
+CPolygonButton::~CPolygonButton()
+{
+	if ( vgui::surface() && m_nWhiteMaterial != -1 )
+	{
+		vgui::surface()->DestroyTextureID( m_nWhiteMaterial );
+		m_nWhiteMaterial = -1;
+	}
+}
+
 //--------------------------------------------------------------------------------------------------------
 void CPolygonButton::ApplySettings( KeyValues *data )
 {

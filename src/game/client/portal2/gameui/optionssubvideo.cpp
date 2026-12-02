@@ -5,27 +5,27 @@
 // $NoKeywords: $
 //=======================================================================================//
 
-#include "OptionsSubVideo.h"
-#include "CvarSlider.h"
-#include "EngineInterface.h"
-#include "BasePanel.h"
+#include "optionssubvideo.h"
+#include "cvarslider.h"
+#include "engineinterface.h"
+#include "basepanel.h"
 #include "igameuifuncs.h"
 #include "modes.h"
 #include "materialsystem/materialsystem_config.h"
 #include "filesystem.h"
-#include "GameUI_Interface.h"
-#include "vgui_controls/CheckButton.h"
-#include "vgui_controls/ComboBox.h"
-#include "vgui_controls/Frame.h"
-#include "vgui_controls/QueryBox.h"
-#include "CvarToggleCheckButton.h"
-#include "tier1/KeyValues.h"
-#include "vgui/IInput.h"
-#include "vgui/ILocalize.h"
-#include "vgui/ISystem.h"
-#include "tier0/ICommandLine.h"
+#include "gameui_interface.h"
+#include "vgui_controls/checkbutton.h"
+#include "vgui_controls/combobox.h"
+#include "vgui_controls/frame.h"
+#include "vgui_controls/querybox.h"
+#include "cvartogglecheckbutton.h"
+#include "tier1/keyvalues.h"
+#include "vgui/iinput.h"
+#include "vgui/ilocalize.h"
+#include "vgui/isystem.h"
+#include "tier0/icommandline.h"
 #include "tier1/convar.h"
-#include "ModInfo.h"
+#include "modinfo.h"
 
 #include "inetchannelinfo.h"
 
@@ -177,7 +177,7 @@ public:
 	void OnKeyCodeTyped(KeyCode code)
 	{
 		// force ourselves to be closed if the escape key it pressed
-		if (code == KEY_ESCAPE)
+		if (code == KEY_ESCAPE || code == STEAMCONTROLLER_B || code == STEAMCONTROLLER_START )
 		{
 			Close();
 		}
@@ -893,7 +893,7 @@ public:
 	void OnKeyCodeTyped(KeyCode code)
 	{
 		// force ourselves to be closed if the escape key it pressed
-		if (code == KEY_ESCAPE)
+		if (code == KEY_ESCAPE || code == STEAMCONTROLLER_B || code == STEAMCONTROLLER_START )
 		{
 			Close();
 		}
@@ -1374,7 +1374,7 @@ void COptionsSubVideoThirdPartyCreditsDlg::Activate()
 void COptionsSubVideoThirdPartyCreditsDlg::OnKeyCodeTyped(KeyCode code)
 {
 	// force ourselves to be closed if the escape key it pressed
-	if (code == KEY_ESCAPE)
+	if (code == KEY_ESCAPE || code == STEAMCONTROLLER_B || code == STEAMCONTROLLER_START )
 	{
 		Close();
 	}

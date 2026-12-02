@@ -25,18 +25,15 @@ extern ConVar cam_idealdist;
 extern ConVar cam_idealdistright;
 extern ConVar cam_idealdistup;
 
-void CAM_ToThirdPerson(void);
-void CAM_ToFirstPerson(void);
-
 void ToggleThirdPerson( bool bValue )
 {
 	if ( bValue == true )
 	{
-		CAM_ToThirdPerson();
+		input->CAM_ToThirdPerson();
 	}
 	else
 	{
-		CAM_ToFirstPerson();
+		input->CAM_ToFirstPerson();
 	}
 }
 
@@ -47,7 +44,7 @@ void ThirdPersonChange( IConVar *pConVar, const char *pOldValue, float flOldValu
 	ToggleThirdPerson( var.GetBool() );
 }
 
-ConVar cl_thirdperson( "cl_thirdperson", "0", FCVAR_NOT_CONNECTED | FCVAR_ARCHIVE | FCVAR_DEVELOPMENTONLY, "Enables/Disables third person", ThirdPersonChange  );
+ConVar cl_thirdperson( "cl_thirdperson", "0", FCVAR_NOT_CONNECTED | FCVAR_USERINFO | FCVAR_ARCHIVE | FCVAR_DEVELOPMENTONLY, "Enables/Disables third person", ThirdPersonChange  );
 
 #endif
 
@@ -57,8 +54,9 @@ CThirdPersonManager::CThirdPersonManager( void )
 
 void CThirdPersonManager::Init( void )
 {
+	m_bUseCameraOffsets = false;
+
 	m_bOverrideThirdPerson = false;
-	m_bForced = false;
 	m_flUpFraction = 0.0f;
 	m_flFraction = 1.0f;
 
@@ -82,12 +80,10 @@ void CThirdPersonManager::Update( void )
 		sv_cheats = cvar->FindVar( "sv_cheats" );
 	}
 
-	bool bIsThirdPerson = input->CAM_IsThirdPerson() != 0;
-
 	// If cheats have been disabled, pull us back out of third-person view.
 	if ( sv_cheats && !sv_cheats->GetBool() && GameRules() && GameRules()->AllowThirdPersonCamera() == false )
 	{
-		if ( bIsThirdPerson )
+		if ( input->CAM_IsThirdPerson() )
 		{
 			input->CAM_ToFirstPerson();
 		}
@@ -96,10 +92,9 @@ void CThirdPersonManager::Update( void )
 
 	if ( IsOverridingThirdPerson() == false )
 	{
-		
-		if ( bIsThirdPerson != ( cl_thirdperson.GetBool() || m_bForced ) && GameRules() && GameRules()->AllowThirdPersonCamera() == true )
+		if ( input->CAM_IsThirdPerson() != cl_thirdperson.GetInt() && GameRules() && GameRules()->AllowThirdPersonCamera() == true )
 		{
-			ToggleThirdPerson( m_bForced || cl_thirdperson.GetBool() );
+			ToggleThirdPerson( cl_thirdperson.GetBool() );
 		}
 	}
 #endif
@@ -173,7 +168,7 @@ void CThirdPersonManager::PositionCamera( CBasePlayer *pPlayer, QAngle angles )
 		origin += pPlayer->GetViewOffset();
 
 		AngleVectors( angles, &camForward, &camRight, &camUp );
-
+	
 		Vector endPos = origin;
 
 		Vector vecCamOffset = endPos + (camForward * - GetDesiredCameraOffset()[DIST_FORWARD]) + (camRight * GetDesiredCameraOffset()[ DIST_RIGHT ]) + (camUp * GetDesiredCameraOffset()[ DIST_UP ] );
@@ -181,7 +176,7 @@ void CThirdPersonManager::PositionCamera( CBasePlayer *pPlayer, QAngle angles )
 		// use our previously #defined hull to collision trace
 		CTraceFilterSimple traceFilter( pPlayer, COLLISION_GROUP_NONE );
 		UTIL_TraceHull( endPos, vecCamOffset, CAM_HULL_MIN, CAM_HULL_MAX, MASK_SOLID & ~CONTENTS_MONSTER, &traceFilter, &trace );
-
+		
 		if ( trace.fraction != m_flTargetFraction )
 		{
 			m_flLerpTime = gpGlobals->curtime;
@@ -196,7 +191,7 @@ void CThirdPersonManager::PositionCamera( CBasePlayer *pPlayer, QAngle angles )
 			m_flFraction = m_flTargetFraction;
 			m_flLerpTime = gpGlobals->curtime;
 		}
-
+	
 
 		// move the camera closer if it hit something
 		if( trace.fraction < 1.0  )

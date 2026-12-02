@@ -13,9 +13,9 @@
 #endif
 
 #include "tier1/interface.h"
-#include <vgui/VGUI.h>
+#include <vgui/vgui.h>
 
-#include "appframework/IAppSystem.h"
+#include "appframework/iappsystem.h"
 
 class KeyValues;
 

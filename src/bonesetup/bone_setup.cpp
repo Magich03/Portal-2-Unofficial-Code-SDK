@@ -23,7 +23,7 @@
 #include "vphysics_interface.h"
 #include "datacache/idatacache.h"
 #include "posedebugger.h"
-//#include "mathlib/softbody.h"
+
 #include "tier0/miniprofiler.h"
 
 #ifdef CLIENT_DLL
@@ -40,44 +40,27 @@
 //-----------------------------------------------------------------------------
 void InitPose(
 	const CStudioHdr *pStudioHdr,
-	BoneVector pos[], 
-	BoneQuaternionAligned q[],
+	Vector pos[], 
+	QuaternionAligned q[],
 	int boneMask 
 	)
 {
 	// const fltx4 zeroQ = Four_Origin;
 	BONE_PROFILE_FUNC();
 
-	if( mstudiolinearbone_t *pLinearBones = pStudioHdr->pLinearBones() )
+	if ( mstudiolinearbone_t *pLinearBones = pStudioHdr->pLinearBones() )
 	{
 		int numBones = pStudioHdr->numbones();
-
-		Assert( sizeof(Quaternion) == sizeof(BoneQuaternion) );
+		memcpy( pos, (((byte *)pLinearBones) + pLinearBones->posindex), sizeof( Vector ) * numBones );
 		memcpy( q, (((byte *)pLinearBones) + pLinearBones->quatindex), sizeof( Quaternion ) * numBones );
-
-		if( sizeof(Vector) == sizeof(BoneVector) )
-		{
-			memcpy( pos, (((byte *)pLinearBones) + pLinearBones->posindex), sizeof( Vector ) * numBones );
-		}
-		else
-		{
-			Vector *pSrcPos = (Vector *)(((byte *)pLinearBones) + pLinearBones->posindex);
-			for( int i = 0; i < pStudioHdr->numbones(); i++ )
-			{
-				//if( pStudioHdr->boneFlags(  i ) & boneMask ) 
-				{
-					pos[i] = pSrcPos[i];
-				}
-			}
-		}
 	}
 	else
 	{
-		for( int i = 0; i < pStudioHdr->numbones(); i++ )
+		for (int i = 0; i < pStudioHdr->numbones(); i++)
 		{
-			if( pStudioHdr->boneFlags(  i ) & boneMask )  
+			if (pStudioHdr->boneFlags(  i ) & boneMask ) 
 			{
-				const mstudiobone_t *pbone = pStudioHdr->pBone( i );
+				mstudiobone_t *pbone = pStudioHdr->pBone( i );
 				pos[i] = pbone->pos;
 				q[i] = pbone->quat;
 			}
@@ -202,8 +185,8 @@ void Calc3WayBlendIndices( int i0, int i1, float s0, float s1, const mstudioseqd
 //-----------------------------------------------------------------------------
 bool CalcPoseSingle(
 	const CStudioHdr *pStudioHdr,
-	BoneVector pos[], 
-	BoneQuaternionAligned q[], 
+	Vector pos[], 
+	QuaternionAligned q[], 
 	mstudioseqdesc_t &seqdesc,
 	int sequence, 
 	float cycle,
@@ -213,30 +196,24 @@ bool CalcPoseSingle(
 	)
 {
 	BONE_PROFILE_FUNC(); // ex: x360: up to 1.3ms
-
 	bool bResult = true;
 	
-	BoneVector *pos2 = g_VectorPool.Alloc();
-	BoneQuaternionAligned *q2 = g_QuaternionPool.Alloc();
-	BoneVector *pos3 = g_VectorPool.Alloc();
-	BoneQuaternionAligned *q3 = g_QuaternionPool.Alloc();
+	Vector *pos2 = g_VectorPool.Alloc();
+	QuaternionAligned *q2 = g_QuaternionPool.Alloc();
+	Vector *pos3 = g_VectorPool.Alloc();
+	QuaternionAligned *q3 = g_QuaternionPool.Alloc();
 
-
-	if ( sequence < 0 || sequence >= pStudioHdr->GetNumSeq()) 
+	if (sequence >= pStudioHdr->GetNumSeq()) 
 	{
-		AssertMsg( false, "Trying to CalcPoseSingle with an out-of-range sequence!\n" );
-		return false;
-
-		//sequence = 0;
-		//seqdesc = ((CStudioHdr *)pStudioHdr)->pSeqdesc( sequence );
+		sequence = 0;
+		seqdesc = ((CStudioHdr *)pStudioHdr)->pSeqdesc( sequence );
 	}
 
 
 	float s0 = 0, s1 = 0;
-	int i0, i1;
 
-	Studio_LocalPoseParameter( pStudioHdr, poseParameter, seqdesc, sequence, 0, s0, i0 );
-	Studio_LocalPoseParameter( pStudioHdr, poseParameter, seqdesc, sequence, 1, s1, i1 );
+	int i0 = Studio_LocalPoseParameter( pStudioHdr, poseParameter, seqdesc, sequence, 0, s0 );
+	int i1 = Studio_LocalPoseParameter( pStudioHdr, poseParameter, seqdesc, sequence, 1, s1 );
 
 
 	if (seqdesc.flags & STUDIO_REALTIME)
@@ -410,8 +387,8 @@ bool CalcPoseSingle(
 //			adds autolayers, runs local ik rukes
 //-----------------------------------------------------------------------------
 void CBoneSetup::AddSequenceLayers(
-	BoneVector pos[], 
-	BoneQuaternion q[], 
+	Vector pos[], 
+	Quaternion q[], 
 	mstudioseqdesc_t &seqdesc,
 	int sequence, 
 	float cycle,
@@ -421,7 +398,6 @@ void CBoneSetup::AddSequenceLayers(
 	)
 {
 	BONE_PROFILE_FUNC(); // ex: x360: 1.84ms
-
 	for (int i = 0; i < seqdesc.numautolayers; i++)
 	{
 		mstudioautolayer_t *pLayer = seqdesc.pAutolayer( i );
@@ -472,7 +448,7 @@ void CBoneSetup::AddSequenceLayers(
 
 			if (pLayer->flags & STUDIO_AL_SPLINE)
 			{
-				s = clamp( SimpleSpline( s ), 0, 1 ); // SimpleSpline imprecision can push some float values outside 0..1
+				s = SimpleSpline( s );
 			}
 
 			if ((pLayer->flags & STUDIO_AL_XFADE) && (index > pLayer->tail))
@@ -493,27 +469,6 @@ void CBoneSetup::AddSequenceLayers(
 				layerCycle = (cycle - pLayer->start) / (pLayer->end - pLayer->start);
 			}
 		}
-		else if ( pLayer->start == 0 && pLayer->end == 0 && (pLayer->flags & STUDIO_AL_POSE) )
-		{
-			int iSequence = m_pStudioHdr->iRelativeSeq( sequence, pLayer->iSequence );
-			int iPose = m_pStudioHdr->GetSharedPoseParameter( iSequence, pLayer->iPose );
-			if (iPose == -1)
-				continue;
-			
-			const mstudioposeparamdesc_t &Pose = ((CStudioHdr *)m_pStudioHdr)->pPoseParameter( iPose );
-			float s = m_flPoseParameter[ iPose ] * (Pose.end - Pose.start) + Pose.start;
-
-			Assert( (pLayer->tail - pLayer->peak) != 0 );
-
-			s = clamp( (s - pLayer->peak) / (pLayer->tail - pLayer->peak), 0, 1 );
-
-			if (pLayer->flags & STUDIO_AL_SPLINE)
-			{
-				s = clamp( SimpleSpline( s ), 0, 1 ); // SimpleSpline imprecision can push some float values outside 0..1
-			}
-
-			layerWeight = flWeight * s;			
-		}
 
 		int iSequence = m_pStudioHdr->iRelativeSeq( sequence, pLayer->iSequence );
 		AccumulatePose( pos, q, iSequence, layerCycle, layerWeight, flTime, pIKContext );
@@ -526,8 +481,8 @@ void CBoneSetup::AddSequenceLayers(
 //			adds autolayers, runs local ik rukes
 //-----------------------------------------------------------------------------
 void CBoneSetup::AddLocalLayers(
-	BoneVector pos[], 
-	BoneQuaternion q[], 
+	Vector pos[], 
+	Quaternion q[], 
 	mstudioseqdesc_t &seqdesc,
 	int sequence, 
 	float cycle,
@@ -537,7 +492,6 @@ void CBoneSetup::AddLocalLayers(
 	)
 {
 	BONE_PROFILE_FUNC();
-
 	if (!(seqdesc.flags & STUDIO_LOCAL))
 	{
 		return;
@@ -614,23 +568,23 @@ IBoneSetup::~IBoneSetup( void )
 	}
 }
 
-void IBoneSetup::InitPose( BoneVector pos[], BoneQuaternionAligned q[] )
+void IBoneSetup::InitPose( Vector pos[], QuaternionAligned q[] )
 {
 	::InitPose( m_pBoneSetup->m_pStudioHdr, pos, q, m_pBoneSetup->m_boneMask );
 }
 
-void IBoneSetup::AccumulatePose( BoneVector pos[], BoneQuaternion q[], int sequence, float cycle, float flWeight, float flTime, CIKContext *pIKContext )
+void IBoneSetup::AccumulatePose( Vector pos[], Quaternion q[], int sequence, float cycle, float flWeight, float flTime, CIKContext *pIKContext )
 {
 	m_pBoneSetup->AccumulatePose( pos, q, sequence, cycle, flWeight, flTime, pIKContext );
 }
 
-void IBoneSetup::CalcAutoplaySequences(	BoneVector pos[], BoneQuaternion q[], float flRealTime, CIKContext *pIKContext )
+void IBoneSetup::CalcAutoplaySequences(	Vector pos[], Quaternion q[], float flRealTime, CIKContext *pIKContext )
 {
 	m_pBoneSetup->CalcAutoplaySequences( pos, q, flRealTime, pIKContext );
 }
 
 // takes a "controllers[]" array normalized to 0..1 and adds in the adjustments to pos[], and q[].
-void IBoneSetup::CalcBoneAdj( BoneVector pos[], BoneQuaternion q[], const float controllers[] )
+void IBoneSetup::CalcBoneAdj( Vector pos[], Quaternion q[], const float controllers[] )
 {
 	::CalcBoneAdj( m_pBoneSetup->m_pStudioHdr, pos, q, controllers, m_pBoneSetup->m_boneMask );
 }
@@ -657,8 +611,8 @@ CBoneSetup::CBoneSetup( const CStudioHdr *pStudioHdr, int boneMask, const float 
 void CalcPose(
 	const CStudioHdr *pStudioHdr,
 	CIKContext *pIKContext,
-	BoneVector pos[], 
-	BoneQuaternionAligned q[], 
+	Vector pos[], 
+	QuaternionAligned q[], 
 	int sequence, 
 	float cycle,
 	const float poseParameter[],
@@ -704,8 +658,8 @@ extern ConVar cl_use_simd_bones;
 //			adds autolayers, runs local ik rukes
 //-----------------------------------------------------------------------------
 void CBoneSetup::AccumulatePose(
-	BoneVector pos[], 
-	BoneQuaternion q[], 
+	Vector pos[], 
+	Quaternion q[], 
 	int sequence, 
 	float cycle,
 	float flWeight,
@@ -719,9 +673,8 @@ void CBoneSetup::AccumulatePose(
 #endif
 
 	VPROF( "AccumulatePose" );
-
 	// Check alignment.
-	if ( cl_use_simd_bones.GetBool() && (!  (reinterpret_cast<uintp>(q) & 0x0F) == 0 ) )
+	if ( cl_use_simd_bones.GetBool() && (!  (reinterpret_cast<unsigned int>(q) & 0x0F) == 0 ) )
 	{
 		DebuggerBreakIfDebugging();
 		AssertMsg(false,
@@ -733,17 +686,14 @@ void CBoneSetup::AccumulatePose(
 	// This shouldn't be necessary, but the Assert should help us catch whoever is screwing this up
 	flWeight = clamp( flWeight, 0.0f, 1.0f );
 
-	if ( sequence < 0 || sequence >= m_pStudioHdr->GetNumSeq() )
-	{
-		AssertMsg( false, "Trying to AccumulatePose with an out-of-range sequence!\n" );
+	if ( sequence < 0 )
 		return;
-	}
 
 	// This should help re-use the memory for vectors/quaternions
-	// 	BoneVector		pos2[MAXSTUDIOBONES];
-	// 	BoneQuaternion	q2[MAXSTUDIOBONES];
-	BoneVector *pos2 = g_VectorPool.Alloc();
-	BoneQuaternionAligned * q2 = ( BoneQuaternionAligned * ) g_QuaternionPool.Alloc();
+	// 	Vector		pos2[MAXSTUDIOBONES];
+	// 	QuaternionAligned	q2[MAXSTUDIOBONES];
+	Vector *pos2 = g_VectorPool.Alloc();
+	QuaternionAligned * q2 = ( QuaternionAligned * ) g_QuaternionPool.Alloc();
 
 	PREFETCH360( pos2, 0 );
 	PREFETCH360( q2, 0 );
@@ -764,13 +714,13 @@ void CBoneSetup::AccumulatePose(
 		seq_ik.AddSequenceLocks( seqdesc, pos, q );
 	}
 
-	if ((seqdesc.flags & STUDIO_LOCAL) )
+	if (seqdesc.flags & STUDIO_LOCAL)
 	{
 		::InitPose( m_pStudioHdr, pos2, q2, m_boneMask );
 	}
 
 	if (CalcPoseSingle( m_pStudioHdr, pos2, q2, seqdesc, sequence, cycle, m_flPoseParameter, m_boneMask, flTime ))
-	{		
+	{
 		// this weight is wrong, the IK rules won't composite at the correct intensity
 		AddLocalLayers( pos2, q2, seqdesc, sequence, cycle, 1.0, flTime, pIKContext );
 		SlerpBones( m_pStudioHdr, q, pos, seqdesc, sequence, q2, pos2, flWeight, m_boneMask );
@@ -799,8 +749,8 @@ void CBoneSetup::AccumulatePose(
 //-----------------------------------------------------------------------------
 void CalcBoneAdj(
 	const CStudioHdr *pStudioHdr,
-	BoneVector pos[], 
-	BoneQuaternion q[], 
+	Vector pos[], 
+	Quaternion q[], 
 	const float controllers[],
 	int boneMask
 	)
@@ -904,8 +854,8 @@ void CalcBoneVelocityFromDerivative( const QAngle &vecAngles, Vector &velocity, 
 // Purpose: run all animations that automatically play and are driven off of poseParameters
 //-----------------------------------------------------------------------------
 void CBoneSetup::CalcAutoplaySequences(
-	BoneVector pos[], 
-	BoneQuaternion q[], 
+	Vector pos[], 
+	Quaternion q[], 
 	float flRealTime,
 	CIKContext *pIKContext
 	)
@@ -950,8 +900,8 @@ void Studio_BuildMatrices(
 	const CStudioHdr *pStudioHdr,
 	const QAngle& angles, 
 	const Vector& origin, 
-	const BoneVector pos[],
-	const BoneQuaternion q[],
+	const Vector pos[],
+	const Quaternion q[],
 	int iBone,
 	float flScale,
 	matrix3x4a_t bonetoworld[MAXSTUDIOBONES],
@@ -961,7 +911,7 @@ void Studio_BuildMatrices(
 	BONE_PROFILE_FUNC();
 	int i, j;
 
-	int					chain[MAXSTUDIOBONES] = {};
+	int					chain[MAXSTUDIOBONES];
 	int					chainlength = 0;
 
 	if (iBone < -1 || iBone >= pStudioHdr->numbones())
@@ -1059,7 +1009,7 @@ void Studio_BuildMatrices(
 //-----------------------------------------------------------------------------
 
 void DoAxisInterpBone(
-	const mstudiobone_t		*pbones,
+	mstudiobone_t		*pbones,
 	int	ibone,
 	CBoneAccessor &bonetoworld
 	)
@@ -1174,7 +1124,7 @@ void DoAxisInterpBone(
 //			local transformation matches a set of target orientations.
 //-----------------------------------------------------------------------------
 void DoQuatInterpBone(
-	const mstudiobone_t		*pbones,
+	mstudiobone_t		*pbones,
 	int	ibone,
 	CBoneAccessor &bonetoworld
 	)
@@ -1212,7 +1162,7 @@ void DoQuatInterpBone(
 
 		if (scale <= 0.001)  // EPSILON?
 		{
-			AngleMatrix( RadianEuler(pProc->pTrigger( 0 )->quat), pProc->pTrigger( 0 )->pos, bonematrix );
+			AngleMatrix( pProc->pTrigger( 0 )->quat, pProc->pTrigger( 0 )->pos, bonematrix );
 			ConcatTransforms ( bonetoworld.GetBone( pbones[ibone].parent ), bonematrix, bonetoworld.GetBoneForWrite( ibone ) );
 			return;
 		}
@@ -1261,7 +1211,7 @@ static ConVar aim_constraint( "aim_constraint", "1", FCVAR_REPLICATED, "Toggle <
 //			another point on the model
 //-----------------------------------------------------------------------------
 void DoAimAtBone(
-	const mstudiobone_t *pBones,
+	mstudiobone_t *pBones,
 	int	iBone,
 	CBoneAccessor &bonetoworld,
 	const CStudioHdr *pStudioHdr
@@ -1340,7 +1290,7 @@ void DoAimAtBone(
 	// The aim and up data is relative to this bone, not the parent bone
 	matrix3x4a_t bonematrix;
 	matrix3x4a_t boneLocalToWorld;
-	AngleMatrix( RadianEuler(pBones[iBone].quat), pProc->basepos, bonematrix );
+	AngleMatrix( pBones[iBone].quat, pProc->basepos, bonematrix );
 	ConcatTransforms_Aligned( bonetoworld.GetBone( pProc->parent ), bonematrix, boneLocalToWorld );
 
 	Vector aimVector;
@@ -1408,9 +1358,8 @@ void DoAimAtBone(
 //-----------------------------------------------------------------------------
 // Purpose: Run the twist bone constraint code
 //-----------------------------------------------------------------------------
-static ConVar anim_twistbones_enabled( "anim_twistbones_enabled", "0", FCVAR_CHEAT | FCVAR_REPLICATED, "Enable procedural twist bones." );
 void DoTwistBones(
-	const mstudiobone_t *pBones,
+	mstudiobone_t *pBones,
 	int	iBone,
 	CBoneAccessor &bonetoworld,
 	const CStudioHdr *pStudioHdr )
@@ -1458,13 +1407,12 @@ void DoTwistBones(
 
 	V_memcpy( pqTwists, pqTwistBases, pProc->m_nTargetCount * sizeof( Quaternion ) );
 
-	if ( anim_twistbones_enabled.GetBool() )
-		ComputeTwistBones( pqTwists, pProc->m_nTargetCount, pProc->m_bInverse, pProc->m_vUpVector, qParent, mChild, pProc->m_qBaseInv, pflWeights, pqTwistBases );
+	ComputeTwistBones( pqTwists, pProc->m_nTargetCount, pProc->m_bInverse, pProc->m_vUpVector, qParent, mChild, pProc->m_qBaseInv, pflWeights, pqTwistBases );
 
 	for ( int i = 0; i < pProc->m_nTargetCount; ++i )
 	{
 		const mstudiotwistbonetarget_t *pTwistTarget = pProc->pTarget( i );
-		AngleMatrix( RadianEuler(pqTwists[i]), pTwistTarget->m_vBaseTranslate, mTmp );
+		AngleMatrix( pqTwists[i], pTwistTarget->m_vBaseTranslate, mTmp );
 		ConcatTransforms_Aligned( mParentToWorld, mTmp, bonetoworld.GetBoneForWrite( pTwistTarget->m_nBone ) );
 	}
 }
@@ -1480,9 +1428,9 @@ bool CalcProceduralBone(
 	CBoneAccessor &bonetoworld
 	)
 {
-	const mstudiobone_t		*pbones = pStudioHdr->pBone( 0 );
+	mstudiobone_t		*pbones = pStudioHdr->pBone( 0 );
 
-	if ( pStudioHdr->boneFlags( iBone ) & BONE_ALWAYS_PROCEDURAL )
+	if ( pStudioHdr->boneFlags(iBone) & BONE_ALWAYS_PROCEDURAL )
 	{
 		switch( pbones[iBone].proctype )
 		{

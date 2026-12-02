@@ -4,18 +4,18 @@
 //
 //=====================================================================================//
 
-#include "VMultiplayer.h"
-#include "VFooterPanel.h"
-#include "VDropDownMenu.h"
-#include "VSliderControl.h"
-#include "VHybridButton.h"
+#include "vmultiplayer.h"
+#include "vfooterpanel.h"
+#include "vdropdownmenu.h"
+#include "vslidercontrol.h"
+#include "vhybridbutton.h"
 #include "vgui_controls/fileopendialog.h"
 #include "vgui_controls/textentry.h"
 #include "vgui_controls/combobox.h"
 #include "vgui_controls/imagepanel.h"
 #include "gameui_util.h"
-#include "vgui/ISurface.h"
-#include "EngineInterface.h"
+#include "vgui/isurface.h"
+#include "engineinterface.h"
 #include "filesystem.h"
 #include "fmtstr.h"
 
@@ -318,6 +318,7 @@ void Multiplayer::OnKeyCodePressed(KeyCode code)
 	switch ( GetBaseButtonCode( code ) )
 	{
 	case KEY_XBUTTON_B:
+	case STEAMCONTROLLER_B:
 		// nav back
 		BaseClass::OnKeyCodePressed(code);
 		break;

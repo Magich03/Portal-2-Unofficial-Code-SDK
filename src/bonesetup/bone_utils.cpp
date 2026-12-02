@@ -24,15 +24,12 @@
 #include "tier0/tslist.h"
 #include "vphysics_interface.h"
 #include "datacache/idatacache.h"
-//#include "mathlib/capsule.h"
 
 #include "tier0/miniprofiler.h"
 
 #ifdef CLIENT_DLL
 	#include "posedebugger.h"
 #endif
-
-#include "engine/ivdebugoverlay.h"
 
 #include "bone_utils.h"
 
@@ -41,8 +38,8 @@
 
 // -----------------------------------------------------------------
 
-CBoneSetupMemoryPool<BoneQuaternionAligned> g_QuaternionPool;
-CBoneSetupMemoryPool<BoneVector> g_VectorPool;
+CBoneSetupMemoryPool<QuaternionAligned> g_QuaternionPool;
+CBoneSetupMemoryPool<Vector> g_VectorPool;
 CBoneSetupMemoryPool<matrix3x4a_t> g_MatrixPool;
 
 // -----------------------------------------------------------------
@@ -67,11 +64,10 @@ CBoneCache *CBoneCache::CreateResource( const bonecacheparams_t &params )
 	int tableSizeStudio = sizeof(short) * params.pStudioHdr->numbones();
 	int tableSizeCached = sizeof(short) * cachedBoneCount;
 	int matrixSize = sizeof(matrix3x4_t) * cachedBoneCount;
-	size_t size = AlignValue( sizeof(CBoneCache) + tableSizeStudio + tableSizeCached, 16 ) + matrixSize;
+	int size = AlignValue( sizeof(CBoneCache) + tableSizeStudio + tableSizeCached, 16 ) + matrixSize;
 	
 	CBoneCache *pMem = (CBoneCache *)MemAlloc_AllocAligned( size, 16 );
 	Construct( pMem );
-	Assert( size == ( uint )size ); // make sure we're not trimming the int in 64bit
 	pMem->Init( params, size, studioToCachedIndex, cachedToStudioIndex, cachedBoneCount );
 	return pMem;
 }
@@ -114,7 +110,7 @@ void CBoneCache::Init( const bonecacheparams_t &params, unsigned int size, short
 	UpdateBones( params.pBoneToWorld, params.pStudioHdr->numbones(), params.curtime );
 }
 
-void CBoneCache::UpdateBones( const matrix3x4_t *pBoneToWorld, int numbones, float curtime )
+void CBoneCache::UpdateBones( const matrix3x4a_t *pBoneToWorld, int numbones, float curtime )
 {
 	BONE_PROFILE_FUNC();
 	matrix3x4a_t *pBones = BoneArray();
@@ -149,7 +145,7 @@ matrix3x4a_t *CBoneCache::GetCachedBone( int studioIndex )
 	return NULL;
 }
 
-void CBoneCache::ReadCachedBones( matrix3x4_t *pBoneToWorld )
+void CBoneCache::ReadCachedBones( matrix3x4a_t *pBoneToWorld )
 {
 	BONE_PROFILE_FUNC();
 	matrix3x4a_t *pBones = BoneArray();
@@ -249,16 +245,6 @@ void Studio_DestroyBoneCache( memhandle_t cacheHandle )
 	g_StudioBoneCache.DestroyResource( cacheHandle );
 }
 
-// This function was restored with the help of IDA and the "Studio_InvalidateBoneCacheIfNotMatching" function.
-void Studio_InvalidateBoneCache( memhandle_t cacheHandle )
-{
-	AUTO_LOCK( g_StudioBoneCache.AccessMutex() );
-	
-	CBoneCache *pCache = g_StudioBoneCache.GetResource_NoLock( cacheHandle );
-	if ( pCache )
-		pCache->m_timeValid = -1.0f;
-}
-
 void Studio_InvalidateBoneCacheIfNotMatching( memhandle_t cacheHandle, float flTimeValid )
 {
 	AUTO_LOCK( g_StudioBoneCache.AccessMutex() );
@@ -276,8 +262,8 @@ void Studio_InvalidateBoneCacheIfNotMatching( memhandle_t cacheHandle, float flT
 void BuildBoneChain(
 	const CStudioHdr *pStudioHdr,
 	const matrix3x4a_t &rootxform,
-	const BoneVector pos[], 
-	const BoneQuaternion q[], 
+	const Vector pos[], 
+	const Quaternion q[], 
 	int	iBone,
 	matrix3x4a_t *pBoneToWorld )
 {
@@ -294,8 +280,8 @@ void BuildBoneChain(
 void BuildBoneChain(
 	const CStudioHdr *pStudioHdr,
 	const matrix3x4a_t &rootxform,
-	const BoneVector pos[], 
-	const BoneQuaternion q[], 
+	const Vector pos[], 
+	const Quaternion q[], 
 	int	iBone,
 	matrix3x4a_t *pBoneToWorld,
 	CBoneBitList &boneComputed )
@@ -307,8 +293,8 @@ void BuildBoneChain(
 void BuildBoneChainPartial(
 	const CStudioHdr *pStudioHdr,
 	const matrix3x4_t &rootxform,
-	const BoneVector pos[], 
-	const BoneQuaternion q[], 
+	const Vector pos[], 
+	const Quaternion q[], 
 	int	iBone,
 	matrix3x4_t *pBoneToWorld,
 	CBoneBitList &boneComputed,
@@ -436,12 +422,12 @@ FORCEINLINE fltx4 QuaternionAccumulateSIMD( const fltx4 &p, float s, const fltx4
 
 void WorldSpaceSlerp(
 	const CStudioHdr *pStudioHdr,
-	BoneQuaternion q1[MAXSTUDIOBONES], 
-	BoneVector pos1[MAXSTUDIOBONES], 
+	Quaternion q1[MAXSTUDIOBONES], 
+	Vector pos1[MAXSTUDIOBONES], 
 	mstudioseqdesc_t &seqdesc, 
 	int sequence, 
-	const BoneQuaternion q2[MAXSTUDIOBONES], 
-	const BoneVector pos2[MAXSTUDIOBONES], 
+	const Quaternion q2[MAXSTUDIOBONES], 
+	const Vector pos2[MAXSTUDIOBONES], 
 	float s,
 	int boneMask )
 {
@@ -471,7 +457,7 @@ void WorldSpaceSlerp(
 		pSeqGroup = pVModel->pSeqGroup( sequence );
 	}
 
-	const mstudiobone_t *pbone = pStudioHdr->pBone( 0 );
+	mstudiobone_t *pbone = pStudioHdr->pBone( 0 );
 
 	for (i = 0; i < pStudioHdr->numbones(); i++)
 	{
@@ -508,7 +494,12 @@ void WorldSpaceSlerp(
 			}
 		}
 
-		if ( s2 > 0.0 || s1 > 0.0 )
+		if (s1 == 1.0 && s2 == 1.0)
+		{
+			pos1[i] = pos2[i];
+			q1[i] = q2[i];
+		}
+		else if (s2 > 0.0)
 		{
 			Quaternion srcQ, destQ;
 			Vector srcPos, destPos;
@@ -523,7 +514,7 @@ void WorldSpaceSlerp(
 			MatrixAngles( srcBoneToWorld[i], srcQ, srcPos );
 
 			QuaternionSlerp( destQ, srcQ, s2, targetQ );
-			AngleMatrix( RadianEuler(targetQ), destPos, targetBoneToWorld[i] );
+			AngleMatrix( targetQ, destPos, targetBoneToWorld[i] );
 
 			// back solve
 			if (n == -1)
@@ -540,8 +531,7 @@ void WorldSpaceSlerp(
 				MatrixAngles( local, q1[i], tmp );
 
 				// blend bone lengths (local space)
-				//pos1[i] = Lerp( s2, pos1[i], pos2[i] );
-				pos1[i] = pos1[i] + (pos2[i] - pos1[i]) * s2;
+				pos1[i] = Lerp( s2, pos1[i], pos2[i] );
 			}
 		}
 	}
@@ -564,12 +554,12 @@ static ConVar cl_simdbones( "cl_simdbones", "0", FCVAR_REPLICATED, "Use SIMD bon
 #endif
 void SlerpBonesSpeedy( 
 					  const CStudioHdr *pStudioHdr,
-					  BoneQuaternionAligned q1[MAXSTUDIOBONES], 
-					  BoneVector pos1[MAXSTUDIOBONES], 
+					  QuaternionAligned q1[MAXSTUDIOBONES], 
+					  Vector pos1[MAXSTUDIOBONES], 
 					  mstudioseqdesc_t &seqdesc,  // source of q2 and pos2
 					  int sequence, 
-					  const BoneQuaternionAligned q2[MAXSTUDIOBONES], 
-					  const BoneVector pos2[MAXSTUDIOBONES], 
+					  const QuaternionAligned q2[MAXSTUDIOBONES], 
+					  const Vector pos2[MAXSTUDIOBONES], 
 					  float s,
 					  int boneMask );
 volatile int iForBreakpoint;
@@ -585,12 +575,12 @@ void SlerpBonesSlow(
 void SlerpBones( 
 #endif
 	const CStudioHdr *pStudioHdr,
-	BoneQuaternion * RESTRICT q1, 
-	BoneVector * RESTRICT pos1, 
+	Quaternion * RESTRICT q1, 
+	Vector * RESTRICT pos1, 
 	mstudioseqdesc_t &seqdesc,  // source of q2 and pos2
 	int sequence, 
-	const BoneQuaternionAligned * RESTRICT q2, // [MAXSTUDIOBONES], 
-	const BoneVector * RESTRICT pos2, // [MAXSTUDIOBONES], 
+	const QuaternionAligned * RESTRICT q2, // [MAXSTUDIOBONES], 
+	const Vector * RESTRICT pos2, // [MAXSTUDIOBONES], 
 	float s,
 	int boneMask )
 {
@@ -599,25 +589,25 @@ void SlerpBones(
 	// copy off the input arrays so we can do them twice
 	static CThreadFastMutex m_mutex;
 	AUTO_LOCK( m_mutex );
-	static BoneQuaternionAligned doublecheckQuat[MAXSTUDIOBONES];
-	static BoneQuaternionAligned doublecheckOriginalQuat[MAXSTUDIOBONES];
-	static BoneVector doublecheckPos[MAXSTUDIOBONES];
-	static BoneVector doublecheckOriginalPos[MAXSTUDIOBONES];
+	static QuaternionAligned doublecheckQuat[MAXSTUDIOBONES];
+	static QuaternionAligned doublecheckOriginalQuat[MAXSTUDIOBONES];
+	static Vector doublecheckPos[MAXSTUDIOBONES];
+	static Vector doublecheckOriginalPos[MAXSTUDIOBONES];
 #if ( PARANOID_SIMD_DOUBLECHECK == 2 )
-	BoneVector *originalPosPointer = pos1;
-	BoneQuaternion *originalQuatPointer = q1;
+	Vector *originalPosPointer = pos1;
+	Quaternion *originalQuatPointer = q1;
 #endif
 	{
-		memcpy( doublecheckQuat, q1, MAXSTUDIOBONES * sizeof(BoneQuaternionAligned) );
-		memcpy( doublecheckOriginalQuat, q1, MAXSTUDIOBONES * sizeof(BoneQuaternionAligned) );
-		memcpy( doublecheckPos, pos1, MAXSTUDIOBONES * sizeof(BoneVector) );
-		memcpy( doublecheckOriginalPos, pos1, MAXSTUDIOBONES * sizeof(BoneVector) );
+		memcpy( doublecheckQuat, q1, MAXSTUDIOBONES * sizeof(QuaternionAligned) );
+		memcpy( doublecheckOriginalQuat, q1, MAXSTUDIOBONES * sizeof(QuaternionAligned) );
+		memcpy( doublecheckPos, pos1, MAXSTUDIOBONES * sizeof(Vector) );
+		memcpy( doublecheckOriginalPos, pos1, MAXSTUDIOBONES * sizeof(Vector) );
 	}
 #endif
 
 	// Test for 16-byte alignment, and if present, use the speedy SIMD version.
-	if ( (reinterpret_cast<uintp>(q1) & 0x0F) == 0 && 
-		 (reinterpret_cast<uintp>(q2) & 0x0F) == 0 )
+	if ( (reinterpret_cast<unsigned int>(q1) & 0x0F) == 0 && 
+		 (reinterpret_cast<unsigned int>(q2) & 0x0F) == 0 )
 	{
 		// Msg("Aligned\n");
 		if ( cl_simdbones.GetBool() 
@@ -632,7 +622,7 @@ void SlerpBones(
 			// then do things the ordinary way 
 			// then check up at the end.
 			SlerpBonesSpeedy(pStudioHdr,
-				reinterpret_cast<BoneQuaternionAligned *>(doublecheckQuat),
+				reinterpret_cast<QuaternionAligned *>(doublecheckQuat),
 				doublecheckPos,
 				seqdesc,
 				sequence,
@@ -646,7 +636,7 @@ void SlerpBones(
 			// then do things the ordinary way 
 			// then check up at the end.
 			SlerpBonesSpeedy(pStudioHdr,
-				reinterpret_cast<BoneQuaternionAligned *>(q1),
+				reinterpret_cast<QuaternionAligned *>(q1),
 				pos1,
 				seqdesc,
 				sequence,
@@ -659,7 +649,7 @@ void SlerpBones(
 			q1 = doublecheckQuat;
 #else
 			return SlerpBonesSpeedy(pStudioHdr,
-				reinterpret_cast<BoneQuaternionAligned *>(q1),
+				reinterpret_cast<QuaternionAligned *>(q1),
 				pos1,
 				seqdesc,
 				sequence,
@@ -683,12 +673,10 @@ void SlerpBones(
 		s = 1.0f;		
 	}
 
-	if ( (seqdesc.flags & STUDIO_WORLD) )
+	if (seqdesc.flags & STUDIO_WORLD)
 	{
 		WorldSpaceSlerp( pStudioHdr, q1, pos1, seqdesc, sequence, q2, pos2, s, boneMask );
-		
-		if (seqdesc.flags & STUDIO_WORLD)
-			return;
+		return;
 	}
 
 	int			i, j;
@@ -774,7 +762,7 @@ void SlerpBones(
 		return;
 	}
 
-	BoneQuaternionAligned q3;
+	QuaternionAligned q3;
 	for (i = 0; i < nBoneCount; i++)
 	{
 		s2 = pS2[i];
@@ -879,7 +867,7 @@ void SlerpBones(
 				if ( !(QuaternionDotProduct(doublecheckQuat[i], q1[i])  > 0.99f) &&
 					 !(QuaternionDotProduct(doublecheckQuat[i], q1[i]) < -0.99f)  )
 				{
-					BoneQuaternionAligned ORIGINAL_Q1, SCALAR_Q1, SIMD_Q1, Q2;
+					QuaternionAligned ORIGINAL_Q1, SCALAR_Q1, SIMD_Q1, Q2;
 	#if ( PARANOID_SIMD_DOUBLECHECK == 2 )
 					SCALAR_Q1 = doublecheckQuat[i];
 					SIMD_Q1 = q1[i];
@@ -894,11 +882,10 @@ void SlerpBones(
 				}
 
 				// test positions, unless they were slerped from opposite directions
-				BoneVector posDiff;
-				posDiff = pos1[i] - doublecheckPos[i];
+				Vector posDiff = pos1[i] - doublecheckPos[i];
 				if ( !posDiff.IsZero() )
 				{
-					BoneVector ORIGINAL_V1, SCALAR_V1, SIMD_V1, V2;
+					Vector ORIGINAL_V1, SCALAR_V1, SIMD_V1, V2;
 	#if ( PARANOID_SIMD_DOUBLECHECK == 2 )
 					SCALAR_V1 = doublecheckPos[i];
 					SIMD_V1 = pos1[i];
@@ -916,12 +903,12 @@ void SlerpBones(
 		// compare the slack space in the array -- did we overwrite unused bones?
 		for ( i ; i < MAXSTUDIOBONES ; ++ i)
 		{
-			if ( memcmp(pos1+i, doublecheckOriginalPos+i, sizeof(BoneVector)) != 0)
+			if ( memcmp(pos1+i, doublecheckOriginalPos+i, sizeof(Vector)) != 0)
 			{
 				AssertMsg(false, "slack positions overwritten\n");
 				++iForBreakpoint;
 			}
-			if ( memcmp(q1+i, doublecheckOriginalQuat+i, sizeof(BoneVector)) != 0)
+			if ( memcmp(q1+i, doublecheckOriginalQuat+i, sizeof(Vector)) != 0)
 			{
 				AssertMsg(false, "slack quats overwritten\n");
 				++iForBreakpoint;
@@ -930,10 +917,10 @@ void SlerpBones(
 
 	#if ( PARANOID_SIMD_DOUBLECHECK == 1 )
 		// dupe SIMD version back over, becaus ewe wrote it into this other array
-		memcpy(q1, doublecheckQuat, nBoneCount * sizeof(BoneQuaternionAligned) );
-		memcpy(pos1, doublecheckPos, nBoneCount * sizeof(BoneVector) );
+		memcpy(q1, doublecheckQuat, nBoneCount * sizeof(QuaternionAligned) );
+		memcpy(pos1, doublecheckPos, nBoneCount * sizeof(Vector) );
 	#elif ( PARANOID_SIMD_DOUBLECHECK == 2 )
-		memcpy(pos1, doublecheckPos, nBoneCount * sizeof(BoneVector) );
+		memcpy(pos1, doublecheckPos, nBoneCount * sizeof(Vector) );
 	#endif
 	}
 #endif
@@ -947,20 +934,20 @@ ConVar cl_use_simd_bones( "cl_use_simd_bones", "1", FCVAR_REPLICATED, "1 use SIM
 //-----------------------------------------------------------------------------
 void SlerpBonesSpeedy( 
 				const CStudioHdr * RESTRICT pStudioHdr,
-				BoneQuaternionAligned q1[MAXSTUDIOBONES], 
-				BoneVector pos1[MAXSTUDIOBONES], 
+				QuaternionAligned q1[MAXSTUDIOBONES], 
+				Vector pos1[MAXSTUDIOBONES], 
 				mstudioseqdesc_t &seqdesc,  // source of q2 and pos2
 				int sequence, 
-				const BoneQuaternionAligned q2[MAXSTUDIOBONES], 
-				const BoneVector pos2[MAXSTUDIOBONES], 
+				const QuaternionAligned q2[MAXSTUDIOBONES], 
+				const Vector pos2[MAXSTUDIOBONES], 
 				float s,
 				int boneMask )
 {
 	BONE_PROFILE_FUNC(); // ex: x360: 1.2ms
 	// Assert 16-byte alignment of in and out arrays.
 	AssertMsg( 
-		((reinterpret_cast<uintp>(q1)   & 0x0F)==0) &&
-		((reinterpret_cast<uintp>(q2)   & 0x0F)==0) ,
+		((reinterpret_cast<unsigned int>(q1)   & 0x0F)==0) &&
+		((reinterpret_cast<unsigned int>(q2)   & 0x0F)==0) ,
 		"Input arrays to SlerpBones are not aligned! Catastrophe is inevitable.\n"); 
 
 	// Test for overlapping buffers
@@ -991,12 +978,10 @@ void SlerpBonesSpeedy(
 		s = 1.0f;		
 	}
 
-	if ( (seqdesc.flags & STUDIO_WORLD) )
+	if (seqdesc.flags & STUDIO_WORLD)
 	{
 		WorldSpaceSlerp( pStudioHdr, q1, pos1, seqdesc, sequence, q2, pos2, s, boneMask );
-		
-		if (seqdesc.flags & STUDIO_WORLD)
-			return;
+		return;
 	}
 
 	// haul the input arrays into cache if they're not there already
@@ -1203,7 +1188,7 @@ void SlerpBonesSpeedy(
 	int numBonesSlerpAlign = 0;
 	int numBonesSlerpNoAlign = 0;
 	
-	// BoneQuaternionAligned * RESTRICT testOutput = (BoneQuaternionAligned *)stackalloc(nBoneCount * sizeof(BoneQuaternionAligned));
+	// QuaternionAligned * RESTRICT testOutput = (QuaternionAligned *)stackalloc(nBoneCount * sizeof(QuaternionAligned));
 
 	// sweep forward through the array and determine where to corral each bone.
 	for ( i = 0 ; i < nBoneCount ; ++i )
@@ -1301,7 +1286,7 @@ void SlerpBonesSpeedy(
 		result = q2four.Slerp(q1four, oneMinusWeight);
 #else
 		// force the quaternions to be the same sign (< 180 degree separation)
-		BoneQuaternionAligned q20, q21, q22, q23;
+		QuaternionAligned q20, q21, q22, q23;
 		QuaternionAlign( q1[aBonesSlerpAlign[i+0]], q2[aBonesSlerpAlign[i+0]], q20 );
 		QuaternionAlign( q1[aBonesSlerpAlign[i+1]], q2[aBonesSlerpAlign[i+1]], q21 );
 		QuaternionAlign( q1[aBonesSlerpAlign[i+2]], q2[aBonesSlerpAlign[i+2]], q22 );
@@ -1324,7 +1309,7 @@ void SlerpBonesSpeedy(
 	// handle stragglers
 	for ( i ; i < numBonesSlerpAlign ; ++i )
 	{
-		BoneQuaternionAligned q3;
+		QuaternionAligned q3;
 		weight = aBonesSlerpAlignWeights[i];
 		int k = aBonesSlerpAlign[i];
 
@@ -1429,7 +1414,7 @@ void SlerpBonesSpeedy(
 #endif
 
 #ifndef _X360
-		BoneQuaternionAligned q3;
+		QuaternionAligned q3;
 		QuaternionSlerpNoAlign( q2[k], q1[k], s1, q3 );
 #else
 		result = QuaternionSlerpNoAlignSIMD( q2simd, q1simd, s1 );
@@ -1458,26 +1443,26 @@ static ConVar cl_bones_simd_timing_iter( "cl_bones_simd_timing_iter", "100", FCV
 void SlerpBones( 
 				const CStudioHdr *pStudioHdr,
 				Quaternion q1[MAXSTUDIOBONES], 
-				BoneVector pos1[MAXSTUDIOBONES], 
+				Vector pos1[MAXSTUDIOBONES], 
 				mstudioseqdesc_t &seqdesc,  // source of q2 and pos2
 				int sequence, 
-				const BoneQuaternionAligned q2[MAXSTUDIOBONES], 
-				const BoneVector pos2[MAXSTUDIOBONES], 
+				const QuaternionAligned q2[MAXSTUDIOBONES], 
+				const Vector pos2[MAXSTUDIOBONES], 
 				float s,
 				int boneMask )
 {
 	BONE_PROFILE_FUNC();
 	// copy off the input arrays for safety
 	int numBones =  pStudioHdr->numbones();
-	BoneQuaternionAligned fake_q1[MAXSTUDIOBONES];
-	BoneVector fake_pos1[MAXSTUDIOBONES];
+	QuaternionAligned fake_q1[MAXSTUDIOBONES];
+	Vector fake_pos1[MAXSTUDIOBONES];
 	bool version = cl_bones_simd_timing_version.GetBool();
 
 	// fruitlessly run as many times as specified
 	for (int i = cl_bones_simd_timing_iter.GetInt() ; i > 0 ; --i )
 	{
 		memcpy( fake_q1, q1, numBones * sizeof(Quaternion) );
-		memcpy( fake_pos1, pos1, numBones * sizeof(BoneVector) );
+		memcpy( fake_pos1, pos1, numBones * sizeof(Vector) );
 
 		if (version) // 1 = simd  0 = scalar
 		{
@@ -1512,7 +1497,7 @@ void SlerpBones(
 	if (version) // 1 = simd  0 = scalar
 	{
 		SlerpBonesSpeedy(pStudioHdr,
-			static_cast<BoneQuaternionAligned *>(q1),
+			static_cast<QuaternionAligned *>(q1),
 			pos1,
 			seqdesc,
 			sequence,
@@ -1604,16 +1589,16 @@ FORCEINLINE fltx4 BoneQuaternionNormalizeSIMD( const fltx4 &q )
 
 void BlendBones( 
 	const CStudioHdr *pStudioHdr,
-	BoneQuaternionAligned q1[MAXSTUDIOBONES],
-	BoneVector pos1[MAXSTUDIOBONES], 
+	QuaternionAligned q1[MAXSTUDIOBONES],
+	Vector pos1[MAXSTUDIOBONES], 
 	mstudioseqdesc_t &seqdesc, 
 	int sequence,
-	const BoneQuaternionAligned q2[MAXSTUDIOBONES], 
-	const BoneVector pos2[MAXSTUDIOBONES], 
+	const QuaternionAligned q2[MAXSTUDIOBONES], 
+	const Vector pos2[MAXSTUDIOBONES], 
 	float s,
 	int boneMask )
 {
-	AlwaysAssert(0 == ((uintp(q1)|uintp(pos1)|uintp(q2)|uintp(pos2)) & 0xF));
+	AlwaysAssert(0 == ((uint(q1)|uint(pos1)|uint(q2)|uint(pos2)) & 0xF));
 	BONE_PROFILE_FUNC(); // in: x360: up to 1.67 ms
 	int			i, j;
 	Quaternion		q3;
@@ -1844,15 +1829,15 @@ void BlendBones(
 				{
 					int nBoneA = p[0], nBoneB = p[1], nBoneC = p[2], nBoneD = p[3];
 
-					BoneQuaternionAligned *RESTRICT pq1A = &q1[nBoneA]; 
-					BoneQuaternionAligned *RESTRICT pq1B = &q1[nBoneB]; 
-					BoneQuaternionAligned *RESTRICT pq1C = &q1[nBoneC]; 
-					BoneQuaternionAligned *RESTRICT pq1D = &q1[nBoneD]; 
+					QuaternionAligned *RESTRICT pq1A = &q1[nBoneA]; 
+					QuaternionAligned *RESTRICT pq1B = &q1[nBoneB]; 
+					QuaternionAligned *RESTRICT pq1C = &q1[nBoneC]; 
+					QuaternionAligned *RESTRICT pq1D = &q1[nBoneD]; 
 
-					const BoneQuaternionAligned *RESTRICT pq2A = &q2[nBoneA]; 
-					const BoneQuaternionAligned *RESTRICT pq2B = &q2[nBoneB]; 
-					const BoneQuaternionAligned *RESTRICT pq2C = &q2[nBoneC]; 
-					const BoneQuaternionAligned *RESTRICT pq2D = &q2[nBoneD]; 
+					const QuaternionAligned *RESTRICT pq2A = &q2[nBoneA]; 
+					const QuaternionAligned *RESTRICT pq2B = &q2[nBoneB]; 
+					const QuaternionAligned *RESTRICT pq2C = &q2[nBoneC]; 
+					const QuaternionAligned *RESTRICT pq2D = &q2[nBoneD]; 
 
 					float *pp1A = pos1[nBoneA].Base();
 					float *pp1B = pos1[nBoneB].Base();
@@ -2011,8 +1996,8 @@ void BlendBones(
 //-----------------------------------------------------------------------------
 void ScaleBones( 
 	const CStudioHdr *pStudioHdr,
-	BoneQuaternion q1[MAXSTUDIOBONES], 
-	BoneVector pos1[MAXSTUDIOBONES], 
+	Quaternion q1[MAXSTUDIOBONES], 
+	Vector pos1[MAXSTUDIOBONES], 
 	int sequence,
 	float s,
 	int boneMask )
@@ -2061,7 +2046,7 @@ void ScaleBones(
 //-----------------------------------------------------------------------------
 // Purpose: resolve a global pose parameter to the specific setting for this sequence
 //-----------------------------------------------------------------------------
-void Studio_LocalPoseParameter( const CStudioHdr *pStudioHdr, const float poseParameter[], mstudioseqdesc_t &seqdesc, int iSequence, int iLocalIndex, float &flSetting, int &index )
+int Studio_LocalPoseParameter( const CStudioHdr *pStudioHdr, const float poseParameter[], mstudioseqdesc_t &seqdesc, int iSequence, int iLocalIndex, float &flSetting )
 {
 	BONE_PROFILE_FUNC();
 	int iPose = pStudioHdr->GetSharedPoseParameter( iSequence, seqdesc.paramindex[iLocalIndex] );
@@ -2069,8 +2054,7 @@ void Studio_LocalPoseParameter( const CStudioHdr *pStudioHdr, const float posePa
 	if (iPose == -1)
 	{
 		flSetting = 0;
-		index = 0;
-		return;
+		return 0;
 	}
 
 	const mstudioposeparamdesc_t &Pose = ((CStudioHdr *)pStudioHdr)->pPoseParameter( iPose );
@@ -2145,12 +2129,12 @@ void Studio_LocalPoseParameter( const CStudioHdr *pStudioHdr, const float posePa
 		if (flSetting > 1.0f)
 			flSetting = 1.0f;
 	}
-	index = nIndex;
+	return nIndex;
 }
 
 void Studio_CalcBoneToBoneTransform( const CStudioHdr *pStudioHdr, int inputBoneIndex, int outputBoneIndex, matrix3x4_t& matrixOut )
 {
-	const mstudiobone_t *pbone = pStudioHdr->pBone( inputBoneIndex );
+	mstudiobone_t *pbone = pStudioHdr->pBone( inputBoneIndex );
 
 	matrix3x4a_t inputToPose;
 	MatrixInvert( pbone->poseToBone, inputToPose );
@@ -2341,6 +2325,7 @@ float Studio_GetPoseParameter( const CStudioHdr *pStudioHdr, int iParameter, flo
 
 #pragma warning (disable : 4701)
 
+
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
@@ -2348,7 +2333,6 @@ static int ClipRayToHitbox( const Ray_t &ray, mstudiobbox_t *pbox, matrix3x4_t& 
 {
 	const float flProjEpsilon = 0.01f;
 	BONE_PROFILE_FUNC();
-
 	// scale by current t so hits shorten the ray and increase the likelihood of early outs
 	Vector delta2;
 	VectorScale( ray.m_Delta, (0.5f * tr.fraction), delta2 );
@@ -2624,6 +2608,7 @@ bool TraceToStudio( IPhysicsSurfaceProps *pProps, const Ray_t& ray, CStudioHdr *
 	return false;
 }
 
+
 //-----------------------------------------------------------------------------
 /**
  * TERROR: Version of TraceToStudio that favors certain high-damage hitgroups such as the head
@@ -2731,10 +2716,9 @@ void Studio_SeqAnims( const CStudioHdr *pStudioHdr, mstudioseqdesc_t &seqdesc, i
 	}
 
 	float s0 = 0, s1 = 0;
-	int i0, i1;
 	
-	Studio_LocalPoseParameter( pStudioHdr, poseParameter, seqdesc, iSequence, 0, s0, i0 );
-	Studio_LocalPoseParameter( pStudioHdr, poseParameter, seqdesc, iSequence, 1, s1, i1 );
+	int i0 = Studio_LocalPoseParameter( pStudioHdr, poseParameter, seqdesc, iSequence, 0, s0 );
+	int i1 = Studio_LocalPoseParameter( pStudioHdr, poseParameter, seqdesc, iSequence, 1, s1 );
 
 	panim[0] = &((CStudioHdr *)pStudioHdr)->pAnimdesc( ((CStudioHdr *)pStudioHdr)->iRelativeAnim( iSequence, seqdesc.anim( i0  , i1 ) ) );
 	weight[0] = (1 - s0) * (1 - s1);
@@ -2826,62 +2810,6 @@ float Studio_CPS( const CStudioHdr *pStudioHdr, mstudioseqdesc_t &seqdesc, int i
 			t += (panim[i]->fps / (panim[i]->numframes - 1)) * weight[i];
 		}
 	}
-
-	// FIXME: add support for more than just start 0 and end 0 pose param layers
-	for (int j = 0; j < seqdesc.numautolayers; j++)
-	{
-		mstudioautolayer_t *pLayer = seqdesc.pAutolayer( j );
-
-		if (pLayer->flags & STUDIO_AL_LOCAL)
-			continue;
-
-		float layerWeight = 0;
-
-		int iSequenceLocal = pStudioHdr->iRelativeSeq( iSequence, pLayer->iSequence );
-
-		if ( pLayer->start == 0 && pLayer->end == 0 && (pLayer->flags & STUDIO_AL_POSE) )
-		{
-			int iPose = pStudioHdr->GetSharedPoseParameter( iSequenceLocal, pLayer->iPose );
-			if (iPose == -1)
-				continue;
-			
-			const mstudioposeparamdesc_t &Pose = ((CStudioHdr *)pStudioHdr)->pPoseParameter( iPose );
-			float s = poseParameter[ iPose ] * (Pose.end - Pose.start) + Pose.start;
-
-			Assert( (pLayer->tail - pLayer->peak) != 0 );
-
-			s = clamp( (s - pLayer->peak) / (pLayer->tail - pLayer->peak), 0, 1 );
-
-			if (pLayer->flags & STUDIO_AL_SPLINE)
-			{
-				s = SimpleSpline( s );
-			}
-
-			layerWeight = seqdesc.weight(0) * s;
-		}
-
-		if ( layerWeight )
-		{
-			mstudioseqdesc_t &seqdescLocal = ((CStudioHdr *)pStudioHdr)->pSeqdesc( iSequenceLocal );
-			Studio_SeqAnims( pStudioHdr, seqdescLocal, iSequenceLocal, poseParameter, panim, weight );
-
-			float flLocalT = 0;
-
-			for (int i = 0; i < 4; i++)
-			{
-				if (weight[i] > 0 && panim[i]->numframes > 1)
-				{
-					flLocalT += (panim[i]->fps / (panim[i]->numframes - 1)) * weight[i];
-				}
-			}
-
-			if ( flLocalT )
-			{
-				t = Lerp( layerWeight, t, flLocalT );
-			}
-		}
-	}
-
 	return t;
 }
 
@@ -3110,80 +3038,6 @@ bool Studio_SeqMovement( const CStudioHdr *pStudioHdr, int iSequence, float flCy
 			}
 		}
 	}
-
-	// FIXME: add support for more than just start 0 and end 0 pose param layers (currently no cycle handling or angular delta)
-	for (int j = 0; j < seqdesc.numautolayers; j++)
-	{
-		mstudioautolayer_t *pLayer = seqdesc.pAutolayer( j );
-
-		if (pLayer->flags & STUDIO_AL_LOCAL)
-			continue;
-
-		float layerWeight = 0;
-
-		int iSequenceLocal = pStudioHdr->iRelativeSeq( iSequence, pLayer->iSequence );
-
-		if ( pLayer->start == 0 && pLayer->end == 0 && (pLayer->flags & STUDIO_AL_POSE) )
-		{
-			int iPose = pStudioHdr->GetSharedPoseParameter( iSequenceLocal, pLayer->iPose );
-			if (iPose == -1)
-				continue;
-			
-			const mstudioposeparamdesc_t &Pose = ((CStudioHdr *)pStudioHdr)->pPoseParameter( iPose );
-			float s = poseParameter[ iPose ] * (Pose.end - Pose.start) + Pose.start;
-
-			Assert( (pLayer->tail - pLayer->peak) != 0 );
-
-			s = clamp( (s - pLayer->peak) / (pLayer->tail - pLayer->peak), 0, 1 );
-
-			if (pLayer->flags & STUDIO_AL_SPLINE)
-			{
-				s = SimpleSpline( s );
-			}
-
-			layerWeight = seqdesc.weight(0) * s;
-		}
-
-		if ( layerWeight )
-		{
-			Vector layerPos;
-			//QAngle layerAngles;
-		
-			layerPos.Init();
-			//layerAngles.Init();
-
-			bool bLayerFound = false;
-
-			mstudioseqdesc_t &seqdescLocal = ((CStudioHdr *)pStudioHdr)->pSeqdesc( iSequenceLocal );
-			Studio_SeqAnims( pStudioHdr, seqdescLocal, iSequenceLocal, poseParameter, panim, weight );
-
-			for (int i = 0; i < 4; i++)
-			{
-				if (weight[i])
-				{
-					Vector localPos;
-					QAngle localAngles;
-
-					localPos.Init();
-					//localAngles.Init();
-
-					if ( Studio_AnimMovement( panim[i], flCycleFrom, flCycleTo, localPos, localAngles ) )
-					{
-						bLayerFound = true;
-						layerPos = layerPos + localPos * weight[i];
-						// FIXME: do angles
-						//layerAngles = layerAngles + localAngles * weight[i];
-					}
-				}
-			}
-
-			if ( bLayerFound )
-			{
-				deltaPos = Lerp( layerWeight, deltaPos, layerPos );
-			}
-		}
-	}
-
 	return found;
 }
 
@@ -3344,7 +3198,7 @@ int Studio_BoneIndexByName( const CStudioHdr *pStudioHdr, const char *pName )
 	// binary search for the bone matching pName
 	int start = 0, end = pStudioHdr->numbones()-1;
 	const byte *pBoneTable = pStudioHdr->GetBoneTableSortedByName();
-	const mstudiobone_t *pbones = pStudioHdr->pBone( 0 );
+	mstudiobone_t *pbones = pStudioHdr->pBone( 0 );
 	while (start <= end)
 	{
 		int mid = (start + end) >> 1;
@@ -3493,4 +3347,3 @@ void Studio_RunBoneFlexDrivers( float *pflFlexControllerWeights, const CStudioHd
 		}
 	}
 }
-

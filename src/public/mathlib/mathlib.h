@@ -14,16 +14,19 @@
 #include "tier0/dbg.h"
 
 #include "mathlib/math_pfns.h"
+#include "mathlib/fltx4.h"
+
 #ifndef ALIGN8_POST
 #define ALIGN8_POST
 #endif
 
-enum Sides
-{
-	OR_SIDE_FRONT	=	1,
-	OR_SIDE_BACK	=	2,
-	OR_SIDE_ON		=	4,
-};
+#if defined(_PS3)
+
+#include <ppu_intrinsics.h>
+#include <altivec.h>
+#include <vectormath/c/vectormath_soa.h>
+
+#endif
 
 // plane_t structure
 // !!! if this is changed, it must be changed in asm code too !!!
@@ -45,14 +48,6 @@ private:
 	cplane_t(const cplane_t& vOther);
 #endif
 };
-
-// P2ASW: For Portal 2 / CSGO compatibility
-// Converts cplane_t to Vector4D and vice versa
-//{
-class Vector4D;
-void Vector4DPlane( const Vector4D &v4D, cplane_t *plane );
-void PlaneVector4D( const cplane_t plane, Vector4D *v4D );
-//}
 
 // structure offset for asm code
 #define CPLANE_NORMAL_X			0
@@ -160,8 +155,6 @@ struct matrix3x4_t
 			}
 		}
 	}
-	
-	inline void TransformPlane( const cplane_t &inPlane, cplane_t &outPlane ) const;
 
 	float *operator[]( int i )				{ Assert(( i >= 0 ) && ( i < 3 )); return m_flMatVal[i]; }
 	const float *operator[]( int i ) const	{ Assert(( i >= 0 ) && ( i < 3 )); return m_flMatVal[i]; }
@@ -171,8 +164,6 @@ struct matrix3x4_t
 	float m_flMatVal[3][4];
 };
 
-//extern void MatrixTransformPlane( const matrix3x4_t &src, const cplane_t &inPlane, cplane_t &outPlane );
-
 class ALIGN16 matrix3x4a_t : public matrix3x4_t
 {
 public:
@@ -180,7 +171,7 @@ public:
 	matrix3x4a_t() { if (((size_t)Base()) % 16 != 0) { Error( "matrix3x4a_t missaligned" ); } }
 	*/
 	matrix3x4a_t& operator=( const matrix3x4_t& src ) { memcpy( Base(), src.Base(), sizeof( float ) * 3 * 4 ); return *this; };
-};
+} ALIGN16_POST;
 
 #ifndef M_PI
 	#define M_PI		3.14159265358979323846	// matches value in gcc v2 math.h
@@ -202,6 +193,15 @@ public:
 #define	SIDE_BACK	1
 #define	SIDE_ON		2
 #define SIDE_CROSS  -2      // necessary for polylib.c
+
+// Use different side values (1, 2, 4) instead of (0, 1, 2) so we can '|' and '&' them, and quickly determine overall clipping
+// without having to maintain counters and read / write memory.
+enum Sides
+{
+	OR_SIDE_FRONT	=	1,
+	OR_SIDE_BACK	=	2,
+	OR_SIDE_ON		=	4,
+};
 
 #define ON_VIS_EPSILON  0.01    // necessary for vvis (flow.c) -- again look into moving later!
 #define	EQUAL_EPSILON	0.001   // necessary for vbsp (faces.c) -- should look into moving it there?
@@ -332,10 +332,46 @@ inline vec_t RoundInt (vec_t in)
 size_t Q_log2( unsigned int val );
 
 // Math routines done in optimized assembly math package routines
-void inline SinCos( float radians, float *sine, float *cosine )
+void inline SinCos( float radians, float * RESTRICT sine, float * RESTRICT cosine )
 {
 #if defined( _X360 )
 	XMScalarSinCos( sine, cosine, radians );
+#elif defined( _PS3 )
+#if ( __GNUC__ == 4 ) && ( __GNUC_MINOR__ == 1 ) && ( __GNUC_PATCHLEVEL__ == 1 )
+	vector_float_union s;
+	vector_float_union c;
+
+	vec_float4 rad = vec_splats( radians );
+	vec_float4 sin;
+	vec_float4 cos;
+
+	sincosf4( rad, &sin, &cos );
+
+	vec_st( sin, 0, s.f );
+	vec_st( cos, 0, c.f );
+
+	*sine   = s.f[0];
+	*cosine = c.f[0];
+#else //__GNUC__ == 4 && __GNUC_MINOR__ == 1 && __GNUC_PATCHLEVEL__ == 1
+	vector_float_union r;
+	vector_float_union s;
+	vector_float_union c;
+
+	vec_float4 rad;
+	vec_float4 sin;
+	vec_float4 cos;
+
+	r.f[0] = radians;
+	rad = vec_ld( 0, r.f );
+
+	sincosf4( rad, &sin, &cos );
+
+	vec_st( sin, 0, s.f );
+	vec_st( cos, 0, c.f );
+
+	*sine   = s.f[0];
+	*cosine = c.f[0];
+#endif //__GNUC__ == 4 && __GNUC_MINOR__ == 1 && __GNUC_PATCHLEVEL__ == 1
 #elif defined( COMPILER_MSVC32 )
 	_asm
 	{
@@ -350,7 +386,7 @@ void inline SinCos( float radians, float *sine, float *cosine )
 	}
 #elif defined( GNUC )
 	register double __cosr, __sinr;
- 	__asm __volatile__ ("fsincos" : "=t" (__cosr), "=u" (__sinr) : "0" (radians));
+ 	__asm __volatile__ ("fsincos" : "=t" (__cosr), "=u" (__sinr) : "0" (double(radians)));
 
   	*sine = __sinr;
   	*cosine = __cosr;
@@ -396,6 +432,10 @@ FORCEINLINE T Square( T const &a )
 	return a * a;
 }
 
+FORCEINLINE bool IsPowerOfTwo( uint x )
+{
+	return ( x & ( x - 1 ) ) == 0;
+}
 
 // return the smallest power of two >= x.
 // returns 0 if x == 0 or x > 0x80000000 (ie numbers that would be negative if x was signed)
@@ -475,6 +515,10 @@ inline void MatrixMultiply ( const matrix3x4_t &in1, const matrix3x4_t &in2, mat
 	ConcatTransforms( in1, in2, out );
 }
 
+void QuaternionExp( const Quaternion &p, Quaternion &q );
+void QuaternionLn( const Quaternion &p, Quaternion &q );
+void QuaternionAverageExponential( Quaternion &q, int nCount, const Quaternion *pQuaternions, const float *pflWeights = NULL );
+void QuaternionLookAt( const Vector &vecForward, const Vector &referenceUp, Quaternion &q );
 void QuaternionSlerp( const Quaternion &p, const Quaternion &q, float t, Quaternion &qt );
 void QuaternionSlerpNoAlign( const Quaternion &p, const Quaternion &q, float t, Quaternion &qt );
 void QuaternionBlend( const Quaternion &p, const Quaternion &q, float t, Quaternion &qt );
@@ -489,10 +533,6 @@ void QuaternionInvert( const Quaternion &p, Quaternion &q );
 float QuaternionNormalize( Quaternion &q );
 void QuaternionAdd( const Quaternion &p, const Quaternion &q, Quaternion &qt );
 void QuaternionMult( const Quaternion &p, const Quaternion &q, Quaternion &qt );
-void QuaternionExp( const Quaternion &p, Quaternion &q );
-void QuaternionLn( const Quaternion &p, Quaternion &q );
-void QuaternionAverageExponential( Quaternion &q, int nCount, const Quaternion *pQuaternions, const float *pflWeights = NULL );
-void QuaternionLookAt( const Vector &vecForward, const Vector &referenceUp, Quaternion &q );
 void QuaternionMatrix( const Quaternion &q, matrix3x4_t &matrix );
 void QuaternionMatrix( const Quaternion &q, const Vector &pos, matrix3x4_t &matrix );
 void QuaternionAngles( const Quaternion &q, QAngle &angles );
@@ -524,6 +564,75 @@ inline float anglemod(float a)
 	a = (360.f/65536) * ((int)(a*(65536.f/360.0f)) & 65535);
 	return a;
 }
+
+//// CLAMP
+#if defined(__cplusplus) && defined(PLATFORM_PPC)
+
+#ifdef _X360
+#define __fsels __fsel
+#endif
+
+template< >
+inline double clamp( double const &val, double const &minVal, double const &maxVal )
+{
+	float diffmin = val - minVal;
+	float diffmax = maxVal - val;
+	float r;
+	r = __fsel(diffmin, val, minVal);
+	r = __fsel(diffmax, r, maxVal);
+	return r;
+}
+
+template< >
+inline double clamp( double const &val, float const &minVal, float const &maxVal )
+{
+	// these typecasts are actually free since all FPU regs are 64 bit on PPC anyway
+	return clamp ( val, (double) minVal, (double) maxVal );
+}
+template< >
+inline double clamp( double const &val, float const &minVal, double const &maxVal )
+{
+	return clamp ( val, (double) minVal, (double) maxVal );
+}
+template< >
+inline double clamp( double const &val, double const &minVal, float const &maxVal )
+{
+	return clamp ( val, (double) minVal, (double) maxVal );
+}
+
+template< >
+inline float clamp( float const &val, float const &minVal, float const &maxVal )
+{
+	float diffmin = val - minVal;
+	float diffmax = maxVal - val;
+	float r;
+	r = __fsels(diffmin, val, minVal);
+	r = __fsels(diffmax, r, maxVal);
+	return r;
+}
+
+template< >
+inline float clamp( float const &val, double const &minVal, double const &maxVal )
+{
+	float diffmin = val - minVal;
+	float diffmax = maxVal - val;
+	float r;
+	r = __fsels(diffmin, val, minVal);
+	r = __fsels(diffmax, r, maxVal);
+	return r;
+}
+template< >
+inline float clamp( float const &val, double const &minVal, float const &maxVal )
+{
+	return clamp ( val, (float) minVal, maxVal );
+}
+template< >
+inline float clamp( float const &val, float const &minVal, double const &maxVal )
+{
+	return clamp ( val, minVal, (float) maxVal );
+}
+
+#endif
 
 // Remap a value in the range [A,B] to [C,D].
 inline float RemapVal( float val, float A, float B, float C, float D)
@@ -649,10 +758,8 @@ template <class T> FORCEINLINE T AVG(T a, T b)
 // XYZ macro, for printf type functions - ex printf("%f %f %f",XYZ(myvector));
 #define XYZ(v) (v).x,(v).y,(v).z
 
-//
-// Returns a clamped value in the range [min, max].
-//
-#define clamp(val, min, max) (((val) > (max)) ? (max) : (((val) < (min)) ? (min) : (val)))
+
+
 
 inline float Sign( float x )
 {
@@ -736,6 +843,15 @@ void VectorVectors( const Vector &forward, Vector &right, Vector &up );
 void SetIdentityMatrix( matrix3x4_t &mat );
 void SetScaleMatrix( float x, float y, float z, matrix3x4_t &dst );
 void MatrixBuildRotationAboutAxis( const Vector &vAxisOfRot, float angleDegrees, matrix3x4_t &dst );
+
+inline bool MatrixIsIdentity( const matrix3x4_t &m )
+{
+	return 
+		m.m_flMatVal[0][0] == 1.0f && m.m_flMatVal[0][1] == 0.0f && m.m_flMatVal[0][2] == 0.0f && m.m_flMatVal[0][3] == 0.0f &&
+		m.m_flMatVal[1][0] == 0.0f && m.m_flMatVal[1][1] == 1.0f && m.m_flMatVal[1][2] == 0.0f && m.m_flMatVal[1][3] == 0.0f &&
+		m.m_flMatVal[2][0] == 0.0f && m.m_flMatVal[2][1] == 0.0f && m.m_flMatVal[2][2] == 1.0f && m.m_flMatVal[2][3] == 0.0f;
+}
+
 
 inline void SetScaleMatrix( float flScale, matrix3x4_t &dst )
 {
@@ -1131,6 +1247,8 @@ FORCEINLINE int RoundFloatToInt(float f)
 	};
 	flResult = __fctiw( f );
 	return pResult[1];
+#elif defined ( _PS3 )
+	return  __fctiw( f );
 #else // !X360
 	int nResult;
 #if defined( COMPILER_MSVC32 )
@@ -1168,6 +1286,8 @@ FORCEINLINE unsigned char RoundFloatToByte(float f)
 #endif
 	return pResult[7];
 
+#elif defined ( _PS3 )
+	return __fctiw( f );
 #else // !X360
 	
 	int nResult;
@@ -1209,6 +1329,8 @@ FORCEINLINE unsigned long RoundFloatToUnsignedLong(float f)
 	flResult = __fctiw( f );
 	Assert( pIntResult[1] >= 0 );
 	return pResult[1];
+#elif defined ( _PS3 )
+	return __fctiw( f );
 #else  // !X360
 	
 #if defined( COMPILER_MSVC32 )
@@ -1248,6 +1370,8 @@ FORCEINLINE int Float2Int( float a )
 	};
 	flResult = __fctiwz( a );
 	return pResult[1];
+#elif defined ( _PS3 )
+	return __fctiwz( a );
 #else  // !X360
 	
 	int RetVal;
@@ -1280,7 +1404,7 @@ inline int Floor2Int( float a )
 {
    int RetVal;
 
-#if defined( _X360 )
+#if defined( PLATFORM_PPC )
 	RetVal = (int)floor( a );
 #elif defined( COMPILER_MSVC32 )
    int CtrlwdHolder;
@@ -1315,7 +1439,7 @@ FORCEINLINE unsigned char FastFToC( float c )
 	dc = c * 255.0f + (float)(1 << 23);
 	
 	// return the lsb
-#if defined( _X360 )
+#if defined( _X360 ) || defined( _PS3 )
 	return ((unsigned char*)&dc)[3];
 #else
 	return *(unsigned char*)&dc;
@@ -1338,7 +1462,7 @@ inline int Ceil2Int( float a )
 {
    int RetVal;
 
-#if defined( _X360 )
+#if defined( PLATFORM_PPC )
 	RetVal = (int)ceil( a );
 #elif defined( COMPILER_MSVC32 )
    int CtrlwdHolder;
@@ -1788,9 +1912,6 @@ bool AnglesAreEqual( float a, float b, float tolerance = 0.0f );
 void RotationDeltaAxisAngle( const QAngle &srcAngles, const QAngle &destAngles, Vector &deltaAxis, float &deltaAngle );
 void RotationDelta( const QAngle &srcAngles, const QAngle &destAngles, QAngle *out );
 
-typedef __m128 fltx4;
-typedef fltx4 bi32x4;
-
 //-----------------------------------------------------------------------------
 // Clips a line segment such that only the portion in the positive half-space
 // of the plane remains.  If the segment is entirely clipped, the vectors
@@ -1800,14 +1921,10 @@ typedef fltx4 bi32x4;
 // results in a more inclusive positive half-space, while a negative bias
 // results in a more exclusive positive half-space.
 //-----------------------------------------------------------------------------
-// Three-float vector transform entry points; input/output must not overlap.
-void VectorTransformSSE(const float *input, const matrix3x4_t &matrix, float *output);
-void VectorRotateSSE(const float *input, const matrix3x4_t &matrix, float *output);
-
 void ClipLineSegmentToPlane( const Vector &vNormal, const Vector &vPlanePoint, Vector *p1, Vector *p2, float flBias = 0.0f );
 
 void ComputeTrianglePlane( const Vector& v1, const Vector& v2, const Vector& v3, Vector& normal, float& intercept );
-int PolyFromPlane( Vector *outVerts, const Vector& normal, float dist, float fHalfScale = 9000.0f );
+int PolyFromPlane( Vector *pOutVerts, const Vector& normal, float dist, float fHalfScale = 9000.0f );
 void PolyFromPlane_SIMD( fltx4 *pOutVerts, const fltx4 & plane, float fHalfScale = 9000.0f );
 int ClipPolyToPlane( Vector *inVerts, int vertCount, Vector *outVerts, const Vector& normal, float dist, float fOnPlaneEpsilon = 0.1f );
 int ClipPolyToPlane_SIMD( fltx4 *pInVerts, int vertCount, fltx4 *pOutVerts, const fltx4& plane, float fOnPlaneEpsilon = 0.1f );
@@ -1910,6 +2027,7 @@ FORCEINLINE float * UnpackNormal_HEND3N( const unsigned int *pPackedNormal, floa
 	return pNormal;
 }
 
+
 FORCEINLINE unsigned int * PackNormal_HEND3N( const float *pNormal, unsigned int *pPackedNormal )
 {
 	int temp[3];
@@ -1930,6 +2048,7 @@ FORCEINLINE unsigned int * PackNormal_HEND3N( const float *pNormal, unsigned int
 	return pPackedNormal;
 }
 
+
 FORCEINLINE unsigned int * PackNormal_HEND3N( float nx, float ny, float nz, unsigned int *pPackedNormal )
 {
 	int temp[3];
@@ -1949,6 +2068,8 @@ FORCEINLINE unsigned int * PackNormal_HEND3N( float nx, float ny, float nz, unsi
                      ( ( temp[0] & 0x7ff ) << 0L );
 	return pPackedNormal;
 }
+
+
 
 FORCEINLINE float * UnpackNormal_SHORT2( const unsigned int *pPackedNormal, float *pNormal, bool bIsTangent = FALSE )
 {
@@ -2206,11 +2327,18 @@ void HSVtoRGB( const Vector &hsv, Vector &rgb );
 //-----------------------------------------------------------------------------
 // Fast version of pow and log
 //-----------------------------------------------------------------------------
-
+#ifndef _PS3 // these actually aren't fast (or correct) on the PS3
 float FastLog2(float i);			// log2( i )
 float FastPow2(float i);			// 2^i
 float FastPow(float a, float b);	// a^b
 float FastPow10( float i );			// 10^i
+#else
+inline float FastLog2(float i) {return logbf(i);}			// log2( i )
+inline float FastPow2(float i) {return exp2f(i);}			// 2^i
+inline float FastPow(float a, float b) {return powf(a,b);}	// a^b
+#define LOGBASE2OF10 3.3219280948873623478703194294893901758648313930
+inline float FastPow10( float i ) { return exp2f( i * LOGBASE2OF10 ); }			// 10^i, transform to base two, so log2(10^y) = y log2(10) . log2(10) = 3.3219280948873623478703194294893901758648313930
+#endif
 
 //-----------------------------------------------------------------------------
 // For testing float equality
@@ -2248,7 +2376,7 @@ inline float Approach( float target, float value, float speed )
 {
 	float delta = target - value;
 
-#if defined(_X360) || defined( PS3 ) // use conditional move for speed on 360
+#if defined(_X360) || defined( _PS3 ) // use conditional move for speed on 360
 
 	return fsel( delta-speed,	// delta >= speed ?
 				 value + speed,	// if delta == speed, then value + speed == value + delta == target  
@@ -2271,5 +2399,27 @@ inline float Approach( float target, float value, float speed )
 #endif
 }
 
+// on PPC we can do this truncate without converting to int
+#if defined(_X360) || defined(_PS3)
+inline double TruncateFloatToIntAsFloat( double flVal )
+{
+#if defined(_X360)
+	double flIntFormat = __fctiwz( flVal );
+	return __fcfid( flIntFormat );
+#elif defined(_PS3)
+	double flIntFormat = __builtin_fctiwz( flVal );
+	return __builtin_fcfid( flIntFormat );
+#endif
+}
+#endif
+
+inline double SubtractIntegerPart( double flVal )
+{
+#if defined(_X360) || defined(_PS3)
+	return flVal - TruncateFloatToIntAsFloat(flVal);
+#else
+	return flVal - int(flVal);
+#endif
+}
 #endif	// MATH_BASE_H
 

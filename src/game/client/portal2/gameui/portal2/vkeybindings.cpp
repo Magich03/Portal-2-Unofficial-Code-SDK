@@ -5,31 +5,31 @@
 //=====================================================================================//
 
 #include "vkeybindings.h"
-#include "VFooterPanel.h"
-#include "VHybridButton.h"
-#include "EngineInterface.h"
+#include "vfooterpanel.h"
+#include "vhybridbutton.h"
+#include "engineinterface.h"
 #include "gameui_util.h"
-#include "vgui/ISurface.h"
-#include "VGenericConfirmation.h"
+#include "vgui/isurface.h"
+#include "vgenericconfirmation.h"
 #include "materialsystem/materialsystem_config.h"
-#include "VControlsListPanel.h"
-#include "VGenericConfirmation.h"
+#include "vcontrolslistpanel.h"
+#include "vgenericconfirmation.h"
 #include "vcontrolleroptionsbuttons.h"
 
-#include "vgui/Cursor.h"
-#include "vgui/IVGui.h"
-#include "vgui/ISurface.h"
-#include "tier1/KeyValues.h"
+#include "vgui/cursor.h"
+#include "vgui/ivgui.h"
+#include "vgui/isurface.h"
+#include "tier1/keyvalues.h"
 #include "tier1/convar.h"
-#include "vgui/KeyCode.h"
-#include "vgui/MouseCode.h"
-#include "vgui/ISystem.h"
-#include "vgui/IInput.h"
+#include "vgui/keycode.h"
+#include "vgui/mousecode.h"
+#include "vgui/isystem.h"
+#include "vgui/iinput.h"
 
-#include "FileSystem.h"
-#include "tier1/UtlBuffer.h"
+#include "filesystem.h"
+#include "tier1/utlbuffer.h"
 #include "igameuifuncs.h"
-#include "vstdlib/IKeyValuesSystem.h"
+#include "vstdlib/ikeyvaluessystem.h"
 #include "tier2/tier2.h"
 #include "inputsystem/iinputsystem.h"
 #include "gameui_util.h"
@@ -510,7 +510,7 @@ void CKeyBindings::FillInCurrentBindings( void )
 	{
 		ButtonCode_t bc = ( ButtonCode_t )i;
 
-		bool bIsJoystickCode = IsJoystickCode( bc );
+		bool bIsJoystickCode = IsJoystickCode( bc ) || IsSteamControllerCode( bc );
 		// Skip Joystick buttons for the "other" user
 		if ( bIsJoystickCode && GetJoystickForCode( bc ) != m_nSplitScreenUser )
 			continue;
@@ -534,7 +534,7 @@ void CKeyBindings::FillInCurrentBindings( void )
 				ButtonCode_t currentBC = (ButtonCode_t)gameuifuncs->GetButtonCodeForBind( currentKey );
 
 				// only interested in keyboard bindings
-				bool bShouldOverride = !( bIsJoystickCode || IsJoystickCode( currentBC ) );
+				bool bShouldOverride = !( bIsJoystickCode || IsJoystickCode( currentBC ) || IsSteamControllerCode( currentBC ) );
 				if ( !bShouldOverride )
 					continue;
 
@@ -644,7 +644,7 @@ void CKeyBindings::ApplyAllBindings( void )
 		if ( keyname && keyname[ 0 ] )
 		{
 			ButtonCode_t code = g_pInputSystem->StringToButtonCode( keyname );
-			if ( IsJoystickCode( code ) )
+			if ( IsJoystickCode( code ) || IsSteamControllerCode( code ) )
 			{
 				code = ButtonCodeToJoystickButtonCode( code, m_nSplitScreenUser );
 			}
@@ -911,6 +911,7 @@ void CKeyBindings::OnKeyCodePressed( vgui::KeyCode code )
 	switch ( GetBaseButtonCode( code ) )
 	{
 	case KEY_XBUTTON_A:
+	case STEAMCONTROLLER_A:
 		// accept
 		if ( m_bDirtyValues )
 		{
@@ -920,6 +921,7 @@ void CKeyBindings::OnKeyCodePressed( vgui::KeyCode code )
 		break;
 
 	case KEY_XBUTTON_B:
+	case STEAMCONTROLLER_B:
 		if ( m_bDirtyValues )
 		{
 			CBaseModPanel::GetSingleton().PlayUISound( UISOUND_ACCEPT );
@@ -944,11 +946,13 @@ void CKeyBindings::OnKeyCodePressed( vgui::KeyCode code )
 		break;
 
 	case KEY_XBUTTON_X:
+	case STEAMCONTROLLER_X:
 		// edit key
 		OnEnterEditKeyMode();
 		break;
 
 	case KEY_XBUTTON_Y:
+	case STEAMCONTROLLER_Y:
 		// clear key
 		if ( !m_pKeyBindList->IsCapturing() )
 		{
@@ -958,6 +962,7 @@ void CKeyBindings::OnKeyCodePressed( vgui::KeyCode code )
 		break;
 
 	case KEY_XBUTTON_LEFT_SHOULDER:
+	case STEAMCONTROLLER_LEFT_BUMPER:
 		// use defaults
 		{
 			CBaseModPanel::GetSingleton().PlayUISound( UISOUND_ACCEPT );

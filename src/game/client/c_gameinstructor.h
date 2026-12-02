@@ -8,7 +8,7 @@
 #define _C_GAMEINSTRUCTOR_H_
 
 
-#include "GameEventListener.h"
+#include "gameeventlistener.h"
 #include "vgui_controls/phandle.h"
 
 class CBaseLesson;
@@ -34,7 +34,6 @@ public:
 		m_nSplitScreenSlot = -1;
 
 		m_bHasLoadedSaveData = false;
-		m_bDirtySaveData = false;
 	}
 
 	void SetSlot( int nSlot ) { m_nSplitScreenSlot = nSlot; }
@@ -54,8 +53,13 @@ public:
 	const CBaseLesson * GetLesson( const char *pchLessonName );
 	bool IsLessonOfSameTypeOpen( const CBaseLesson *pLesson ) const;
 
+	// Save / Restore
+	void SaveGameBlock( ISave *pSave );
+	void RestoreGameBlock( IRestore *pRestore, bool );
+
 	bool ReadSaveData( void );
 	bool WriteSaveData( void );
+	void KeyValueBuilder( KeyValues *pKeyValues );
 	void RefreshDisplaysAndSuccesses( void );
 	void ResetDisplaysAndSuccesses( void );
 	void MarkDisplayed( const char *pchLessonName );
@@ -109,13 +113,10 @@ private:
 	int		m_nSplitScreenSlot;
 
 	bool	m_bHasLoadedSaveData;
-	bool	m_bDirtySaveData;
 };
 
-C_GameInstructor &GetGameInstructor();
 
-void GameInstructor_Init();
-void GameInstructor_Shutdown();
+C_GameInstructor &GetGameInstructor();
 
 
 #endif // _C_GAMEINSTRUCTOR_H_

@@ -1,0 +1,46 @@
+set(P2_SOURCES
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/libpng-1.5.2/png.c"
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/libpng-1.5.2/pngerror.c"
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/libpng-1.5.2/pngget.c"
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/libpng-1.5.2/pngmem.c"
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/libpng-1.5.2/pngpread.c"
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/libpng-1.5.2/pngread.c"
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/libpng-1.5.2/pngrio.c"
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/libpng-1.5.2/pngrtran.c"
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/libpng-1.5.2/pngrutil.c"
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/libpng-1.5.2/pngset.c"
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/libpng-1.5.2/pngtrans.c"
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/libpng-1.5.2/pngwio.c"
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/libpng-1.5.2/pngwrite.c"
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/libpng-1.5.2/pngwtran.c"
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/libpng-1.5.2/pngwutil.c"
+)
+set(P2_INCLUDES
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/libpng-1.5.2"
+    "${PROJECT_SOURCE_DIR}/src/thirdparty/zlib-1.2.5"
+)
+set(P2_DEFINITIONS
+    "WIN32"
+    "_WINDOWS"
+    "NDEBUG"
+    "_CRT_SECURE_NO_WARNINGS"
+    "_CRT_NONSTDC_NO_DEPRECATE"
+    "CMAKE_INTDIR=\"Release\""
+)
+set(P2_LIBRARIES
+    "zlib"
+)
+set(P2_OPTIONS
+    "/W3"
+    "/MP2"
+    "/fp:fast"
+    "/GR"
+    "/arch:SSE2"
+    "/Gy"
+    "/Gw"
+    "/Zc:forScope"
+    "/wd4316"
+)
+set(P2_NO_PCH
+)
+

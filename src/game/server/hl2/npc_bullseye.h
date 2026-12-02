@@ -1,4 +1,4 @@
-//========= Copyright Â© 1996-2005, Valve Corporation, All rights reserved. ============//
+//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: 
 //
@@ -51,7 +51,8 @@ public:
 	bool	CanBecomeServerRagdoll( void ) { return false;	}
 
 	bool	CanBeAnEnemyOf( CBaseEntity *pEnemy );
-	int		UpdateTransmitState();
+
+	virtual int UpdateTransmitState();
 
 
 protected:
@@ -63,9 +64,10 @@ protected:
 	float			m_fAutoaimRadius;	// How much to influence player's autoaim.
 	float			m_flMinDistValidEnemy;
 	bool			m_bAlwaysTransmitToClient;
-	int				m_nTargetObjectSize;
 
-
+#ifdef PORTAL2
+	int				m_nTargetObjectSize;	// Size an object must be to care about this bullseye
+#endif // PORTAL2
 
 	DECLARE_DATADESC();
 };

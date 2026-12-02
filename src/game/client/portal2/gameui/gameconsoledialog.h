@@ -12,10 +12,10 @@
 #endif
 
 #include "vgui_controls/consoledialog.h"
-#include <Color.h>
-#include "UtlVector.h"
-#include "EngineInterface.h"
-#include "vgui_controls/Frame.h"
+#include <color.h>
+#include "utlvector.h"
+#include "engineinterface.h"
+#include "vgui_controls/frame.h"
 
 
 //-----------------------------------------------------------------------------
@@ -33,7 +33,6 @@ private:
 	MESSAGE_FUNC_CHARPTR( OnCommandSubmitted, "CommandSubmitted", command );
 
 	virtual void OnKeyCodeTyped( vgui::KeyCode code );
-	virtual void OnKeyCodePressed( vgui::KeyCode code );
 	virtual void OnCommand( const char *command );
 };
 

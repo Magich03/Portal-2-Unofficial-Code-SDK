@@ -1,4 +1,4 @@
-//========= Copyright © 1996-2008, Valve Corporation, All rights reserved. ============//
+//========= Copyright (c) 1996-2005, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: 
 //
@@ -16,18 +16,15 @@
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
+// preload up to 1 second worth of blocks ahead.
+ConVar mod_load_preload( "mod_load_preload", IsGameConsole() ? "1.0" : "1.0", 0, "Indicates how far ahead in seconds to preload animations." );
 
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
 
-mstudioanimdesc_t &studiohdr_t::pAnimdesc( int i ) const
+mstudioanimdesc_t &studiohdr_t::pAnimdesc_Internal( int i ) const
 { 
-	if (numincludemodels == 0)
-	{
-		return *pLocalAnimdesc( i );
-	}
-
 	virtualmodel_t *pVModel = (virtualmodel_t *)GetVirtualModel();
 	Assert( pVModel );
 
@@ -42,7 +39,7 @@ mstudioanimdesc_t &studiohdr_t::pAnimdesc( int i ) const
 // Purpose:
 //-----------------------------------------------------------------------------
 
-byte *mstudioanimdesc_t::pAnimBlock( int block, int index ) const
+byte *mstudioanimdesc_t::pAnimBlock( int block, int index, bool preloadIfMissing ) const
 {
 	if (block == -1)
 	{
@@ -53,7 +50,7 @@ byte *mstudioanimdesc_t::pAnimBlock( int block, int index ) const
 		return (((byte *)this) + index);
 	}
 
-	byte *pAnimBlock = pStudiohdr()->GetAnimBlock( block );
+	byte *pAnimBlock = pStudiohdr()->GetAnimBlock( block, preloadIfMissing );
 	if ( pAnimBlock )
 	{
 		return pAnimBlock + index;
@@ -63,13 +60,22 @@ byte *mstudioanimdesc_t::pAnimBlock( int block, int index ) const
 }
 
 //-----------------------------------------------------------------------------
+// Purpose: Indicates if the block has been preloaded already.
+//			Returns true if the block is in memory, or is asynchronously loading.
+//-----------------------------------------------------------------------------
+bool mstudioanimdesc_t::hasAnimBlockBeenPreloaded( int block ) const
+{
+	return pStudiohdr()->hasAnimBlockBeenPreloaded( block );
+}
+
+//-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
 
 static ConVar mod_load_showstall( "mod_load_showstall", "0", 0, "1 - show hitches , 2 - show stalls" );
 byte *mstudioanimdesc_t::pAnim( int *piFrame ) const
 {
-	float flStall;
+	float flStall = 0;
 	return pAnim( piFrame, flStall );
 }
 
@@ -107,16 +113,27 @@ byte *mstudioanimdesc_t::pAnim( int *piFrame, float &flStall ) const
 
 	panim = pAnimBlock( block, index );
 
-	// force a preload on the next block
+	// force a preload of future animations
 	if ( sectionframes != 0 )
 	{
-		int count = ( numframes / sectionframes) + 2;
-		for ( int i = section + 1; i < count; i++ )
+		// calc how many sections ahead to try looking
+		int maxSection = MIN( section + (mod_load_preload.GetFloat() * fps / sectionframes), (numframes / sectionframes) ) + 1;
+		int prevBlock = block;
+
+		for ( int i = section + 1; i <= maxSection; i++ )
 		{
-			if ( pSection( i )->animblock != block )
+			// if this is a new block, preload it
+			if ( pSection( i )->animblock != prevBlock )
 			{
-				pAnimBlock( pSection( i )->animblock, pSection( i )->animindex );
-				break;
+				bool preloaded = hasAnimBlockBeenPreloaded( pSection( i )->animblock );
+				if ( preloaded == false )
+				{
+					// This will preload the block
+					pAnimBlock( pSection( i )->animblock, pSection( i )->animindex, true );
+					// Msg( "[%8.3f] precaching %s:%s:%d:%d.\n",  Plat_FloatTime(), pStudiohdr()->pszName(), pszName(), i, pSection( i )->animblock );
+				}
+
+				prevBlock = pSection( i )->animblock;
 			}
 		}
 	}
@@ -127,12 +144,13 @@ byte *mstudioanimdesc_t::pAnim( int *piFrame, float &flStall ) const
 		{
 			Msg("[%8.3f] hitch on %s:%s:%d:%d\n", Plat_FloatTime(), pStudiohdr()->pszName(), pszName(), section, block );
 		}
+
 		// back up until a previously loaded block is found
 		while (--section >= 0)
 		{
 			block = pSection( section )->animblock;
 			index = pSection( section )->animindex;
-			panim = pAnimBlock( block, index );
+			panim = pAnimBlock( block, index, false );
 			if (panim)
 			{
 				// set it to the last frame in the last valid section
@@ -248,13 +266,8 @@ bool studiohdr_t::SequencesAvailable() const
 // Purpose:
 //-----------------------------------------------------------------------------
 
-int studiohdr_t::GetNumSeq( void ) const
+int studiohdr_t::GetNumSeq_Internal( void ) const
 {
-	if (numincludemodels == 0)
-	{
-		return numlocalseq;
-	}
-
 	virtualmodel_t *pVModel = (virtualmodel_t *)GetVirtualModel();
 	Assert( pVModel );
 	return pVModel->m_seq.Count();
@@ -264,13 +277,8 @@ int studiohdr_t::GetNumSeq( void ) const
 // Purpose:
 //-----------------------------------------------------------------------------
 
-mstudioseqdesc_t &studiohdr_t::pSeqdesc( int i ) const
+mstudioseqdesc_t &studiohdr_t::pSeqdesc_Internal( int i ) const
 {
-	if (numincludemodels == 0)
-	{
-		return *pLocalSeqdesc( i );
-	}
-
 	virtualmodel_t *pVModel = (virtualmodel_t *)GetVirtualModel();
 	Assert( pVModel );
 
@@ -290,13 +298,8 @@ mstudioseqdesc_t &studiohdr_t::pSeqdesc( int i ) const
 // Purpose:
 //-----------------------------------------------------------------------------
 
-int studiohdr_t::iRelativeAnim( int baseseq, int relanim ) const
+int studiohdr_t::iRelativeAnim_Internal( int baseseq, int relanim ) const
 {
-	if (numincludemodels == 0)
-	{
-		return relanim;
-	}
-
 	virtualmodel_t *pVModel = (virtualmodel_t *)GetVirtualModel();
 	Assert( pVModel );
 
@@ -309,13 +312,8 @@ int studiohdr_t::iRelativeAnim( int baseseq, int relanim ) const
 // Purpose:
 //-----------------------------------------------------------------------------
 
-int studiohdr_t::iRelativeSeq( int baseseq, int relseq ) const
+int studiohdr_t::iRelativeSeq_Internal( int baseseq, int relseq ) const
 {
-	if (numincludemodels == 0)
-	{
-		return relseq;
-	}
-
 	virtualmodel_t *pVModel = (virtualmodel_t *)GetVirtualModel();
 	Assert( pVModel );
 
@@ -736,6 +734,7 @@ void CStudioHdr::Init( const studiohdr_t *pStudioHdr, IMDLCache *mdlcache )
 {
 	m_pStudioHdr = pStudioHdr;
 
+	m_pActivityToSequence = NULL;
 	m_pVModel = NULL;
 	m_pStudioHdrCache.RemoveAll();
 
@@ -838,7 +837,8 @@ const studiohdr_t *CStudioHdr::GroupStudioHdr( int i )
 
 	if ( !m_pStudioHdrCache.IsValidIndex( i ) )
 	{
-		const char *pszName = ( m_pStudioHdr ) ? m_pStudioHdr->pszName() : "<<null>>";
+		const char *pszName;
+		pszName = ( m_pStudioHdr ) ? m_pStudioHdr->pszName() : "<<null>>";
 		ExecuteNTimes( 5, Warning( "Invalid index passed to CStudioHdr(%s)::GroupStudioHdr(): %d [%d]\n", pszName, i, m_pStudioHdrCache.Count() ) );
 		DebuggerBreakIfDebugging();
 		return m_pStudioHdr; // return something known to probably exist, certainly things will be messed up, but hopefully not crash before the warning is noticed
@@ -888,13 +888,8 @@ const studiohdr_t *CStudioHdr::pAnimStudioHdr( int animation )
 
 
 
-mstudioanimdesc_t &CStudioHdr::pAnimdesc( int i )
+mstudioanimdesc_t &CStudioHdr::pAnimdesc_Internal( int i )
 { 
-	if (m_pVModel == NULL)
-	{
-		return *m_pStudioHdr->pLocalAnimdesc( i );
-	}
-
 	const studiohdr_t *pStudioHdr = GroupStudioHdr( m_pVModel->m_anim[i].group );
 
 	return *pStudioHdr->pLocalAnimdesc( m_pVModel->m_anim[i].index );
@@ -904,13 +899,8 @@ mstudioanimdesc_t &CStudioHdr::pAnimdesc( int i )
 // Purpose:
 //-----------------------------------------------------------------------------
 
-int CStudioHdr::GetNumSeq( void ) const
+int CStudioHdr::GetNumSeq_Internal( void ) const
 {
-	if (m_pVModel == NULL)
-	{
-		return m_pStudioHdr->numlocalseq;
-	}
-
 	return m_pVModel->m_seq.Count();
 }
 
@@ -918,7 +908,7 @@ int CStudioHdr::GetNumSeq( void ) const
 // Purpose:
 //-----------------------------------------------------------------------------
 
-mstudioseqdesc_t &CStudioHdr::pSeqdesc( int i )
+mstudioseqdesc_t &CStudioHdr::pSeqdesc_Internal( int i )
 {
 	Assert( i >= 0 && i < GetNumSeq() );
 	if ( i < 0 || i >= GetNumSeq() )
@@ -927,11 +917,6 @@ mstudioseqdesc_t &CStudioHdr::pSeqdesc( int i )
 		i = 0;
 	}
 	
-	if (m_pVModel == NULL)
-	{
-		return *m_pStudioHdr->pLocalSeqdesc( i );
-	}
-
 	const studiohdr_t *pStudioHdr = GroupStudioHdr( m_pVModel->m_seq[i].group );
 
 	return *pStudioHdr->pLocalSeqdesc( m_pVModel->m_seq[i].index );
@@ -941,13 +926,8 @@ mstudioseqdesc_t &CStudioHdr::pSeqdesc( int i )
 // Purpose:
 //-----------------------------------------------------------------------------
 
-int CStudioHdr::iRelativeAnim( int baseseq, int relanim ) const
+int CStudioHdr::iRelativeAnim_Internal( int baseseq, int relanim ) const
 {
-	if (m_pVModel == NULL)
-	{
-		return relanim;
-	}
-
 	virtualgroup_t *pGroup = &m_pVModel->m_group[ m_pVModel->m_seq[baseseq].group ];
 
 	return pGroup->masterAnim[ relanim ];
@@ -980,7 +960,10 @@ int	CStudioHdr::GetNumPoseParameters( void ) const
 {
 	if (m_pVModel == NULL)
 	{
-		return m_pStudioHdr->numlocalposeparameters;
+		if ( m_pStudioHdr )
+			return m_pStudioHdr->numlocalposeparameters;
+		else
+			return 0;
 	}
 
 	Assert( m_pVModel );
@@ -1888,6 +1871,7 @@ void CStudioHdr::CActivityToSequenceMapping::Initialize( const CStudioHdr * __re
 				HashValueType * __restrict toUpdate = &m_ActToSeqHash.Element(handle);
 				toUpdate->count += 1;
 				toUpdate->totalWeight += iabs(seqdesc.actweight);
+				Assert( toUpdate->totalWeight > 0 );
 			}
 			else
 			{
@@ -1971,6 +1955,13 @@ void CStudioHdr::CActivityToSequenceMapping::Initialize( const CStudioHdr * __re
 			// don't! the tuple list is marked __restrict above.
 			(tupleList + element.startingIdx + tupleOffset)->seqnum = i; // store sequence number
 			(tupleList + element.startingIdx + tupleOffset)->weight = iabs(seqdesc.actweight);
+
+			// We can't have weights of 0
+			// Assert( (tupleList + element.startingIdx + tupleOffset)->weight > 0 );
+			if ( (tupleList + element.startingIdx + tupleOffset)->weight == 0 )
+			{
+				(tupleList + element.startingIdx + tupleOffset)->weight = 1;
+			}
 
 			seqsPerAct[seqdesc.activity] += 1;
 		}

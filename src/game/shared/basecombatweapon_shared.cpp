@@ -6,9 +6,9 @@
 //=============================================================================//
 #include "cbase.h"
 #include "in_buttons.h"
-#include "engine/IEngineSound.h"
+#include "engine/ienginesound.h"
 #include "ammodef.h"
-#include "SoundEmitterSystem/isoundemittersystembase.h"
+#include "soundemittersystem/isoundemittersystembase.h"
 #include "physics_saverestore.h"
 #include "datacache/imdlcache.h"
 #include "tier0/vprof.h"
@@ -68,7 +68,9 @@ CBaseCombatWeapon::CBaseCombatWeapon()
 
 	m_hWeaponFileInfo = GetInvalidWeaponInfoHandle();
 
-
+#if defined( TF_DLL )
+	UseClientSideAnimation();
+#endif
 }
 
 //-----------------------------------------------------------------------------
@@ -156,7 +158,7 @@ void CBaseCombatWeapon::Spawn( void )
 		SetAIAddOn( AllocPooledString( GetWpnData().szAIAddOn ) );
 	}
 
-	if( IsX360() )
+	if( IsGameConsole() )
 	{
 		AddEffects( EF_ITEM_BLINK );
 	}
@@ -953,12 +955,22 @@ void CBaseCombatWeapon::Equip( CBaseCombatCharacter *pOwner )
 }
 
 void CBaseCombatWeapon::SetActivity( Activity act, float duration ) 
-{	
+{ 
+	//Adrian: Oh man...
+#if !defined( CLIENT_DLL ) && defined( PORTAL )
+	SetModel( GetWorldModel() );
+#endif
+	
 	int sequence = SelectWeightedSequence( act ); 
 	
 	// FORCE IDLE on sequences we don't have (which should be many)
 	if ( sequence == ACTIVITY_NOT_AVAILABLE )
 		sequence = SelectWeightedSequence( ACT_VM_IDLE );
+
+	//Adrian: Oh man again...
+#if !defined( CLIENT_DLL ) && defined( PORTAL )
+	SetModel( GetViewModel() );
+#endif
 
 	if ( sequence != ACTIVITY_NOT_AVAILABLE )
 	{
@@ -971,7 +983,7 @@ void CBaseCombatWeapon::SetActivity( Activity act, float duration )
 		{
 			// FIXME: does this even make sense in non-shoot animations?
 			m_flPlaybackRate = SequenceDuration( sequence ) / duration;
-			m_flPlaybackRate = fpmin( m_flPlaybackRate, 12.0);  // FIXME; magic number!, network encoding range
+			m_flPlaybackRate = fpmin( m_flPlaybackRate, 12.0f);  // FIXME; magic number!, network encoding range
 			Assert( IsFinite( m_flPlaybackRate ) );
 		}
 		else
@@ -988,7 +1000,7 @@ int CBaseCombatWeapon::UpdateClientData( CBasePlayer *pPlayer )
 {
 	int iNewState = WEAPON_IS_CARRIED_BY_PLAYER;
 
-	if ( pPlayer->GetActiveWeapon() == this )
+	if ( pPlayer->GetActiveWeapon() == this || IsAlwaysActive() )
 	{
 		iNewState = WEAPON_IS_ACTIVE;
 	}
@@ -1476,7 +1488,7 @@ void CBaseCombatWeapon::ItemPreFrame( void )
 
 #ifndef CLIENT_DLL
 #ifndef HL2_EPISODIC
-	if ( IsX360() )
+	if ( IsGameConsole() )
 #endif
 	{
 		// If we haven't displayed the hint enough times yet, it's time to try to 
@@ -1555,7 +1567,7 @@ void CBaseCombatWeapon::ItemPostFrame( void )
 			// stops the crossbow from firing on the 360 if the player chooses to hold down their
 			// zoom button. (sjb) Orange Box 7/25/2007
 #if !defined(CLIENT_DLL)
-			if( !IsX360() || !ClassMatches("weapon_crossbow") )
+			if( !IsGameConsole() || !ClassMatches("weapon_crossbow") )
 #endif
 			{
 				bFired = true;
@@ -2577,7 +2589,9 @@ BEGIN_NETWORK_TABLE_NOBASE( CBaseCombatWeapon, DT_LocalActiveWeaponData )
 	SendPropInt( SENDINFO( m_nNextThinkTick ) ),
 	SendPropTime( SENDINFO( m_flTimeWeaponIdle ) ),
 
-
+#if defined( TF_DLL )
+	SendPropExclude( "DT_AnimTimeMustBeFirst" , "m_flAnimTime" ),
+#endif
 
 #else
 	RecvPropTime( RECVINFO( m_flNextPrimaryAttack ) ),
@@ -2599,7 +2613,9 @@ BEGIN_NETWORK_TABLE_NOBASE( CBaseCombatWeapon, DT_LocalWeaponData )
 
 	SendPropInt( SENDINFO( m_nViewModelIndex ), VIEWMODEL_INDEX_BITS, SPROP_UNSIGNED ),
 
-
+#if defined( TF_DLL )
+	SendPropExclude( "DT_AnimTimeMustBeFirst" , "m_flAnimTime" ),
+#endif
 
 #else
 	RecvPropIntWithMinusOneFlag( RECVINFO(m_iClip1 )),

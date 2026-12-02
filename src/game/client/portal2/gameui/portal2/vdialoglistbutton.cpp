@@ -7,18 +7,18 @@
 #include "cbase.h"
 #include "vdialoglistbutton.h"
 #include "basemodpanel.h"
-#include "VFooterPanel.h"
-//#include "VFlyoutMenu.h"
-#include "EngineInterface.h"
-#include "vgui/ISurface.h"
-#include "vgui_controls/Tooltip.h"
-#include "vgui/IVgui.h"
-#include "tier1/KeyValues.h"
+#include "vfooterpanel.h"
+//#include "vflyoutmenu.h"
+#include "engineinterface.h"
+#include "vgui/isurface.h"
+#include "vgui_controls/tooltip.h"
+#include "vgui/ivgui.h"
+#include "tier1/keyvalues.h"
 #include "vgui/ilocalize.h"
-#include "vgui/IInput.h"
+#include "vgui/iinput.h"
 #include "vgui_controls/imagepanel.h"
-//#include "VDropDownMenu.h"
-#include "VSliderControl.h"
+//#include "vdropdownmenu.h"
+#include "vslidercontrol.h"
 #include "gamemodes.h"
 
 #ifndef _X360
@@ -754,7 +754,7 @@ void CDialogListButton::OnKeyCodePressed( vgui::KeyCode code )
 
 	KeyCode localCode = GetBaseButtonCode( code );
 
-	if ( ( localCode == KEY_XBUTTON_A ) )
+	if ( ( localCode == KEY_XBUTTON_A ) || ( localCode == STEAMCONTROLLER_A ) )
 	{
 		bool bEnabled = true;
 		if ( !IsEnabled() )
@@ -779,6 +779,10 @@ void CDialogListButton::OnKeyCodePressed( vgui::KeyCode code )
 	case KEY_XSTICK2_LEFT:
 	case KEY_XBUTTON_LEFT:
 	case KEY_XBUTTON_LEFT_SHOULDER:
+	case STEAMCONTROLLER_DPAD_LEFT:
+	case STEAMCONTROLLER_LEFT_PAD_LEFT:
+	case STEAMCONTROLLER_RIGHT_PAD_LEFT:
+	case STEAMCONTROLLER_LEFT_BUMPER:
 	case KEY_LEFT:
 		ChangeDialogListSelection( SELECT_PREV );
 		break;
@@ -787,6 +791,10 @@ void CDialogListButton::OnKeyCodePressed( vgui::KeyCode code )
 	case KEY_XSTICK2_RIGHT:
 	case KEY_XBUTTON_RIGHT:
 	case KEY_XBUTTON_RIGHT_SHOULDER:
+	case STEAMCONTROLLER_DPAD_RIGHT:
+	case STEAMCONTROLLER_LEFT_PAD_RIGHT:
+	case STEAMCONTROLLER_RIGHT_PAD_RIGHT:
+	case STEAMCONTROLLER_RIGHT_BUMPER:
 	case KEY_RIGHT:
 		ChangeDialogListSelection( SELECT_NEXT );
 		break;
@@ -800,6 +808,13 @@ void CDialogListButton::OnKeyCodePressed( vgui::KeyCode code )
 	case KEY_XSTICK2_UP:
 	case KEY_XSTICK2_DOWN:
 	case KEY_XBUTTON_A:
+	case STEAMCONTROLLER_DPAD_DOWN:
+	case STEAMCONTROLLER_DPAD_UP:
+	case STEAMCONTROLLER_LEFT_PAD_DOWN:
+	case STEAMCONTROLLER_LEFT_PAD_UP:
+	case STEAMCONTROLLER_RIGHT_PAD_DOWN:
+	case STEAMCONTROLLER_RIGHT_PAD_UP:
+	case STEAMCONTROLLER_A:
 	case KEY_ENTER:
 		GetParent()->OnKeyCodePressed( code );
 		break;

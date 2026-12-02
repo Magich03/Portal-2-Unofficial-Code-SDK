@@ -10,8 +10,8 @@
 #pragma once
 #endif
 
-#include "vgui_controls/ImageList.h"
-#include "vgui_controls/Frame.h"
+#include "vgui_controls/imagelist.h"
+#include "vgui_controls/frame.h"
 #include "datacache/imdlcache.h"
 #include "matsys_controls/mdlpanel.h"
 

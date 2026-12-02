@@ -110,6 +110,14 @@ void UnlinkFromParent( CBaseEntity *pRemove )
 		pRemove->SetLocalOrigin(vecAbsOrigin);
 		pRemove->SetLocalAngles(angAbsRotation);
 		pRemove->SetLocalVelocity(vecAbsVelocity);
+
+		// objects with physics need to know that they got teleported. Otherwise physics will tell us where to go later.
+		IPhysicsObject *pObject = pRemove->VPhysicsGetObject();
+		if( pObject )
+		{
+			pObject->SetPosition( vecAbsOrigin, angAbsRotation, true );
+		}
+
 //		pRemove->SetLocalAngularVelocity(vecAbsAngVelocity);
 		if ( pRemove->GetMoveType() != MOVETYPE_NONE && pRemove->GetMoveType() != MOVETYPE_VPHYSICS )
 		{

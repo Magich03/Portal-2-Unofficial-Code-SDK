@@ -10,11 +10,11 @@
 //===========================================================================//
 
 #include "cbase.h"
-#include "RagdollBoogie.h"
+#include "ragdollboogie.h"
 #include "physics_prop_ragdoll.h"
 #include "effect_dispatch_data.h"
 #include "te_effect_dispatch.h"
-#include "IEffects.h"
+#include "ieffects.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -265,7 +265,6 @@ void CRagdollBoogie::BoogieThink( void )
 		flMagnitude = SimpleSplineRemapVal( dt, 0.0f, m_flBoogieLength, m_flMagnitude, 0.0f ); 
 	}
 
-#ifndef _XBOX
 	if ( m_nSuppressionCount == 0 )
 	{
 		ragdoll_t *pRagdollPhys = pRagdoll->GetRagdoll( );
@@ -279,7 +278,6 @@ void CRagdollBoogie::BoogieThink( void )
 			pRagdollPhys->list[j].pObject->ApplyForceCenter( vecForce ); 
 		}
 	}
-#endif // !_XBOX
 
 	SetNextThink( gpGlobals->curtime + random->RandomFloat( 0.1, 0.2f ) );
 }

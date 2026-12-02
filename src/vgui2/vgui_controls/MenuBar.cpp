@@ -5,18 +5,18 @@
 // $NoKeywords: $
 //=============================================================================//
 
-#include <vgui/IInput.h>
-#include <vgui/IPanel.h>
-#include <vgui/IScheme.h>
-#include <vgui/IBorder.h>
-#include <vgui/ISurface.h>
-#include <vgui/KeyCode.h>
+#include <vgui/iinput.h>
+#include <vgui/ipanel.h>
+#include <vgui/ischeme.h>
+#include <vgui/iborder.h>
+#include <vgui/isurface.h>
+#include <vgui/keycode.h>
 #include <keyvalues.h>
 
-#include <vgui_controls/MenuBar.h>
-#include <vgui_controls/MenuButton.h>
-#include <vgui_controls/Label.h>
-#include <vgui_controls/Controls.h>
+#include <vgui_controls/menubar.h>
+#include <vgui_controls/menubutton.h>
+#include <vgui_controls/label.h>
+#include <vgui_controls/controls.h>
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include <tier0/memdbgon.h>

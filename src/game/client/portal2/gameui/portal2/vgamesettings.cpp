@@ -4,22 +4,22 @@
 //
 //=====================================================================================//
 
-#include "VGameSettings.h"
-#include "KeyValues.h"
+#include "vgamesettings.h"
+#include "keyvalues.h"
 
 #include <ctype.h>
 #include <vstdlib/random.h>
 
-#include "VDropDownMenu.h"
-#include "VHybridButton.h"
-#include "VFooterPanel.h"
-#include "vgui/ISurface.h"
-#include "EngineInterface.h"
-#include "VLoadingProgress.h"
-#include "VGenericConfirmation.h"
+#include "vdropdownmenu.h"
+#include "vhybridbutton.h"
+#include "vfooterpanel.h"
+#include "vgui/isurface.h"
+#include "engineinterface.h"
+#include "vloadingprogress.h"
+#include "vgenericconfirmation.h"
 
-#include "vgui_controls/ImagePanel.h"
-#include "vgui_controls/Button.h"
+#include "vgui_controls/imagepanel.h"
+#include "vgui_controls/button.h"
 
 #include "fmtstr.h"
 #include "smartptr.h"
@@ -646,6 +646,7 @@ void GameSettings::OnKeyCodePressed(KeyCode code)
 	switch( GetBaseButtonCode( code ) )
 	{
 	case KEY_XBUTTON_B:
+	case STEAMCONTROLLER_B:
 		{
 			CBaseModPanel::GetSingleton().PlayUISound( UISOUND_BACK );
 

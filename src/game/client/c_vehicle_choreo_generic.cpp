@@ -7,9 +7,9 @@
 #include "cbase.h"
 #include "hud.h"		
 #include "c_props.h"
-#include "IClientVehicle.h"
-#include <vgui_controls/Controls.h>
-#include <Color.h>
+#include "iclientvehicle.h"
+#include <vgui_controls/controls.h>
+#include <color.h>
 #include "vehicle_choreo_generic_shared.h"
 #include "vehicle_viewblend_shared.h"
 
@@ -76,11 +76,12 @@ public:
 	virtual bool IsSelfAnimating() { return false; };
 
 private:
-	void UpdateViewClamps();
-	float m_flPitchMaxCurrent;
-	float m_flPitchMinCurrent;
-	float m_flYawMaxCurrent;
-	float m_flYawMinCurrent;
+	void UpdateViewClamps( void );
+	float				m_flPitchMaxCurrent;
+	float				m_flPitchMinCurrent;
+	float				m_flYawMaxCurrent;
+	float				m_flYawMinCurrent;
+
 	CHandle<C_BasePlayer>	m_hPlayer;
 	CHandle<C_BasePlayer>	m_hPrevPlayer;
 
@@ -151,6 +152,14 @@ void C_PropVehicleChoreoGeneric::PostDataUpdate( DataUpdateType_t updateType )
 {
 	BaseClass::PostDataUpdate( updateType );
 
+	if ( updateType == DATA_UPDATE_CREATED )
+	{
+		m_flPitchMaxCurrent = m_vehicleView.flPitchMax;
+		m_flPitchMinCurrent = m_vehicleView.flPitchMin;
+		m_flYawMaxCurrent	= m_vehicleView.flYawMax;
+		m_flYawMinCurrent	= m_vehicleView.flYawMin;
+	}
+
 	if ( !m_hPlayer && m_hPrevPlayer )
 	{
 		// They have just exited the vehicle.
@@ -202,7 +211,7 @@ void C_PropVehicleChoreoGeneric::GetVehicleViewPosition( int nRole, Vector *pAbs
 								m_bEnterAnimOn, m_bExitAnimOn, 
 								m_vecEyeExitEndpoint, 
 								&m_ViewSmoothingData, 
-								pFOV );
+								pFOV, m_bForceEyesToAttachment );
 }
 
 
@@ -222,12 +231,12 @@ void C_PropVehicleChoreoGeneric::UpdateViewAngles( C_BasePlayer *pLocalPlayer, C
 
 	// Limit the yaw.
 	float flAngleDiff = AngleDiff( pCmd->viewangles.y, vehicleEyeAngles.y );
-	flAngleDiff = clamp( flAngleDiff, m_vehicleView.flYawMin, m_vehicleView.flYawMax );
+	flAngleDiff = clamp( flAngleDiff, m_flYawMinCurrent, m_flYawMaxCurrent );
 	pCmd->viewangles.y = vehicleEyeAngles.y + flAngleDiff;
 
 	// Limit the pitch -- don't let them look down into the empty pod!
 	flAngleDiff = AngleDiff( pCmd->viewangles.x, vehicleEyeAngles.x );
-	flAngleDiff = clamp( flAngleDiff, m_vehicleView.flPitchMin, m_vehicleView.flPitchMax );
+	flAngleDiff = clamp( flAngleDiff, m_flPitchMinCurrent, m_flPitchMaxCurrent );
 	pCmd->viewangles.x = vehicleEyeAngles.x + flAngleDiff;
 }
 
@@ -249,12 +258,12 @@ void C_PropVehicleChoreoGeneric::DrawHudElements( )
 {
 }
 
-float InterpolateViewClamp(float flValue, float flDesired)
+float InterpolateViewClamp( float flValue, float flDesired )
 {
-	if (CloseEnough(flValue, flDesired, 1e-3) == false)
+	if ( CloseEnough ( flValue, flDesired, 1e-3 ) == false ) 
 	{
 		float delta = flDesired - flValue;
-		delta = delta * ExponentialDecay(0.2, 0.5, gpGlobals->frametime);
+		delta = delta * ExponentialDecay( 0.2, 0.5, gpGlobals->frametime );
 		return flDesired - delta;
 	}
 	else
@@ -263,10 +272,11 @@ float InterpolateViewClamp(float flValue, float flDesired)
 	}
 }
 
-void C_PropVehicleChoreoGeneric::UpdateViewClamps(void)
+void C_PropVehicleChoreoGeneric::UpdateViewClamps( void )
 {
-	m_flPitchMaxCurrent = InterpolateViewClamp(m_flPitchMaxCurrent, m_vehicleView.flPitchMax);
-	m_flPitchMinCurrent = InterpolateViewClamp(m_flPitchMinCurrent, m_vehicleView.flPitchMin);
-	m_flYawMaxCurrent = InterpolateViewClamp(m_flYawMaxCurrent, m_vehicleView.flYawMax);
-	m_flYawMinCurrent = InterpolateViewClamp(m_flYawMinCurrent, m_vehicleView.flYawMin);
+	m_flPitchMaxCurrent = InterpolateViewClamp( m_flPitchMaxCurrent, m_vehicleView.flPitchMax );
+	m_flPitchMinCurrent = InterpolateViewClamp( m_flPitchMinCurrent, m_vehicleView.flPitchMin );
+	m_flYawMaxCurrent = InterpolateViewClamp( m_flYawMaxCurrent, m_vehicleView.flYawMax );
+	m_flYawMinCurrent = InterpolateViewClamp( m_flYawMinCurrent, m_vehicleView.flYawMin );
 }
+

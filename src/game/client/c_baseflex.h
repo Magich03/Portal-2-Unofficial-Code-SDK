@@ -16,7 +16,7 @@
 #include "c_baseanimatingoverlay.h"
 #include "sceneentity_shared.h"
 
-#include "UtlVector.h"
+#include "utlvector.h"
 
 //-----------------------------------------------------------------------------
 // Purpose: Item in list of loaded scene files
@@ -67,8 +67,16 @@ public:
 
 	// model specific
 	virtual void BuildTransformations( CStudioHdr *pStudioHdr, Vector *pos, Quaternion q[], const matrix3x4_t& cameraTransform, int boneMask, CBoneBitList &boneComputed );
+	static void		LinkToGlobalFlexControllers( CStudioHdr *hdr );
 	virtual	void	SetupWeights( const matrix3x4_t *pBoneToWorld, int nFlexWeightCount, float *pFlexWeights, float *pFlexDelayedWeights );
+	virtual	bool	SetupGlobalWeights( const matrix3x4_t *pBoneToWorld, int nFlexWeightCount, float *pFlexWeights, float *pFlexDelayedWeights );
+	static void		RunFlexDelay( int nFlexWeightCount, float *pFlexWeights, float *pFlexDelayedWeights, float &flFlexDelayTime );
+	virtual	void	SetupLocalWeights( const matrix3x4_t *pBoneToWorld, int nFlexWeightCount, float *pFlexWeights, float *pFlexDelayedWeights );
 	virtual bool	UsesFlexDelayedWeights();
+
+	static	void	RunFlexRules( CStudioHdr *pStudioHdr, float *dest );
+
+	virtual Vector	SetViewTarget( CStudioHdr *pStudioHdr );
 
 	virtual bool	GetSoundSpatialization( SpatializationInfo_t& info );
 
@@ -136,8 +144,6 @@ public:
 	bool				IsFlexCacheValid() const;
 
 private:
-	Vector	SetViewTarget( CStudioHdr *pStudioHdr, const float *pGlobalFlexWeight );
-	void	RunFlexRules( CStudioHdr *pStudioHdr, const float *pGlobalFlexWeight, float *dest );
 
 	// Manipulation of events for the object
 	// Should be called by think function to process all scene events
@@ -223,6 +229,7 @@ private:
 	LocalFlexController_t	m_iEyeRightleft;
 	int				m_iMouthAttachment;
 
+	float			m_flFlexDelayTime;
 	float			*m_flFlexDelayedWeight;
 
 	int					m_iMostRecentFlexCounter;
@@ -233,7 +240,7 @@ private:
 	// shared flex controllers
 	static int		g_numflexcontrollers;
 	static char		*g_flexcontroller[MAXSTUDIOFLEXCTRL*4]; // room for global set of flexcontrollers
-	static float	s_pGlobalFlexWeight[MAXSTUDIOFLEXCTRL*4];
+	static float	g_flexweight[MAXSTUDIOFLEXCTRL*4];
 
 protected:
 

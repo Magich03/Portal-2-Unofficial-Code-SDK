@@ -1,0 +1,56 @@
+set(P2_SOURCES
+    "${PROJECT_SOURCE_DIR}/src/game/shared/choreoactor.cpp"
+    "${PROJECT_SOURCE_DIR}/src/game/shared/choreochannel.cpp"
+    "${PROJECT_SOURCE_DIR}/src/game/shared/choreoevent.cpp"
+    "${PROJECT_SOURCE_DIR}/src/game/shared/choreoscene.cpp"
+    "${PROJECT_SOURCE_DIR}/src/common/debug_lib_check.cpp"
+    "${PROJECT_SOURCE_DIR}/src/game/shared/sceneimage.cpp"
+)
+set(P2_INCLUDES
+    "${PROJECT_SOURCE_DIR}/src/common"
+    "${PROJECT_SOURCE_DIR}/src/public"
+    "${PROJECT_SOURCE_DIR}/src/public/tier0"
+    "${PROJECT_SOURCE_DIR}/src/public/tier1"
+    "${PROJECT_SOURCE_DIR}/src/game/shared"
+    "${PROJECT_SOURCE_DIR}/src/utils/common"
+)
+set(P2_DEFINITIONS
+    "WIN32"
+    "_WIN32"
+    "NDEBUG"
+    "_LIB"
+    "_CRT_SECURE_NO_DEPRECATE"
+    "_CRT_NONSTDC_NO_DEPRECATE"
+    "COMPILER_MSVC32"
+    "COMPILER_MSVC"
+    "_DLL_EXT=.dll"
+    "LIBNAME=choreoobjects"
+    "BINK_VIDEO"
+    "AVI_VIDEO"
+    "WMV_VIDEO"
+    "_EXTERNAL_DLL_EXT=.dll"
+    "VPCGAMECAPS=PORTAL2"
+    "PROJECTDIR=${PROJECT_SOURCE_DIR}/src/choreoobjects"
+    "SOURCE1=1"
+    "VPCGAME=portal2"
+    "USE_SLOWTIME=1"
+)
+set(P2_LIBRARIES
+)
+set(P2_OPTIONS
+    "/W3"
+    "/MP2"
+    "/fp:fast"
+    "/GR"
+    "/arch:SSE2"
+    "/Gy"
+    "/Gw"
+    "/Zc:forScope"
+    "/wd4316"
+    "/GS-"
+    "/TP"
+)
+set(P2_NO_PCH
+    "${PROJECT_SOURCE_DIR}/src/common/debug_lib_check.cpp"
+)
+

@@ -70,8 +70,8 @@ namespace BaseModUI {
 		void OnPublishedFileDeleted( bool bError, PublishedFileId_t nID );
 		void UseInEditorFooter();
 
-		void ScreenshotLoaded( const FileAsyncRequest_t &asyncRequest, int nNumReadBytes, FSAsyncStatus_t err );
-		void ReadPuzzleInfoFromBuffer( const FileAsyncRequest_t &asyncRequest, int nNumReadBytes, FSAsyncStatus_t err );
+		void ScreenshotLoaded( CUtlBuffer& srcBuf );
+		void ReadPuzzleInfoFromBuffer( const char* pszFilename, const CUtlBuffer &buffer );
 
 		virtual void PaintBackground();
 		MESSAGE_FUNC_CHARPTR( OnItemSelected, "OnItemSelected", pPanelName );

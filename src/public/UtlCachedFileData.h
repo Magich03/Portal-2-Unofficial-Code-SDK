@@ -15,7 +15,7 @@
 #include "filesystem.h" // FileNameHandle_t
 #include "utlrbtree.h"
 #include "utlbuffer.h"
-#include "UtlSortVector.h"
+#include "utlsortvector.h"
 #include "tier1/strtools.h"
 
 #include "tier0/memdbgon.h"
@@ -555,6 +555,13 @@ void CUtlCachedFileData<T>::InitLargeBuffer( FileHandle_t& fh, bool& deleteFile 
 					g_pFullFileSystem->Read( &bufsize, sizeof( bufsize ), fh );
 
 					Assert( bufsize < 1000000 );
+					if ( bufsize > 1000000 )
+					{
+						Msg( "Discarding repository '%s' due to corruption\n", m_sRepositoryFileName.String() );
+						deleteFile = true;
+						break;
+					}
+
 
 					buf.Clear();
 					buf.EnsureCapacity( bufsize );
@@ -669,6 +676,22 @@ bool CUtlCachedFileData<T>::Init()
 	CheckDiskInfo( false, fileTime );
 	return true;
 }
+
+class CSortedCacheFile
+{
+public:
+	FileNameHandle_t	handle;
+	int					index;
+
+	bool Less( const CSortedCacheFile &file0, const CSortedCacheFile &file1, void * )
+	{
+		char name0[ 512 ];
+		char name1[ 512 ];
+		g_pFullFileSystem->String( file0.handle, name0, sizeof( name0 ) );
+		g_pFullFileSystem->String( file1.handle, name1, sizeof( name1 ) );
+		return Q_stricmp( name0, name1 ) < 0 ? true : false;
+	}
+};
 
 template <class T>
 void CUtlCachedFileData<T>::Save()
@@ -961,22 +984,6 @@ void CUtlCachedFileData<T>::ForceRecheckDiskInfo()
 		element.diskfileinfo = UTL_CACHED_FILE_DATA_UNDEFINED_DISKINFO;
 	}
 }
-
-class CSortedCacheFile
-{
-public:
-	FileNameHandle_t	handle;
-	int					index;
-
-	 bool Less( const CSortedCacheFile &file0, const CSortedCacheFile &file1, void * )
-	 {
-		 char name0[ 512 ];
-		 char name1[ 512 ];
-		 g_pFullFileSystem->String( file0.handle, name0, sizeof( name0 ) );
-		 g_pFullFileSystem->String( file1.handle, name1, sizeof( name1 ) );
-		 return Q_stricmp( name0, name1 ) < 0 ? true : false;
-	 }
-};
 
 // Iterates all entries and causes rebuild on any existing items which are out of date
 template <class T>

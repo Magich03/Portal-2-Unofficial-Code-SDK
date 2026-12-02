@@ -8,7 +8,7 @@
 #include "cbase.h"
 #include "c_smoke_trail.h"
 #include "fx.h"
-#include "engine/IVDebugOverlay.h"
+#include "engine/ivdebugoverlay.h"
 #include "engine/ienginesound.h"
 #include "c_te_effect_dispatch.h"
 #include "glow_overlay.h"
@@ -1403,7 +1403,7 @@ void C_SporeTrail::GetAimEntOrigin( IClientEntity *pAttachedTo, Vector *pAbsOrig
 
 	AngleMatrix( *pAbsAngles, *pAbsOrigin, matrix );
 
-	m_mAttachmentMatrix = matrix;
+	m_mAttachmentMatrix.Init( matrix );
 }
 
 //==================================================

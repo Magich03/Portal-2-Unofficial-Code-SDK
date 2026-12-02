@@ -8,9 +8,7 @@
 #include "props.h"
 #include "triggers.h"
 #include "prop_weightedcube.h"
-
 #include "portal_mp_gamerules.h"
-
 #include "prop_monster_box.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -263,13 +261,12 @@ void CPropFloorButton::AnimateThink( void )
  
 void CPropFloorButton::PressingBoxHasSetteledThink( void )
 {
-	/*
 	if ( gpGlobals->maxClients == 1 && (V_strcmp( gpGlobals->mapname.ToCStr(), "sp_a2_bts1" ) != 0) 
 									&& (V_strcmp( gpGlobals->mapname.ToCStr(), "mp_coop_catapult_1" ) != 0) )
 	{
 		UTIL_RecordAchievementEvent( "ACH.BOX_HOLE_IN_ONE" );
 	}
-	*/
+
 	SetContextThink( NULL, gpGlobals->curtime, s_pszPressingBoxHasSetteledThinkContext );
 }
 
@@ -301,7 +298,7 @@ const char *CPropFloorButton::GetButtonModelName()
 //-----------------------------------------------------------------------------
 // Purpose: Press the button
 //-----------------------------------------------------------------------------
-void CPropFloorButton::Press( CBaseEntity *pActivator )
+CEG_NOINLINE void CPropFloorButton::Press( CBaseEntity *pActivator )
 {
 	// play the down sequence
 	ResetSequence( m_DownSequence );
@@ -311,6 +308,7 @@ void CPropFloorButton::Press( CBaseEntity *pActivator )
 
 	// Change the skin
 	SetSkin( button_on_skin );
+	CEG_PROTECT_MEMBER_FUNCTION( CPropFloorButton_Press );
 
 	// call the function that fires the OnPressed output
 	OnPressed( pActivator );
@@ -394,13 +392,12 @@ void CPropFloorButton::OnPressed( CBaseEntity* pActivator )
 //-----------------------------------------------------------------------------
 void CPropFloorButton::OnUnPressed( CBaseEntity* pActivator )
 {
-#if 1
 	if( pActivator && FClassnameIs( pActivator, "prop_monster_box" ) )
 	{
 		CPropMonsterBox* pMonsterBox = static_cast<CPropMonsterBox*>( pActivator );
 		pMonsterBox->BecomeMonster( false );
 	}
-#endif
+
 
 	SetContextThink( NULL, gpGlobals->curtime, s_pszPressingBoxHasSetteledThinkContext );
 

@@ -159,10 +159,7 @@ public:
 
 	virtual void ConstructInPlace( void* pMemory ) const
 	{
-		Assert(0);
-#ifndef DEBUG
 		new(pMemory) TSchemaClass;
-#endif
 	}
 
 	virtual void DestructInPlace( void* pMemory ) const

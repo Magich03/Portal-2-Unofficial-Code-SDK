@@ -1,4 +1,4 @@
-//========= Copyright Â© 1996-2005, Valve Corporation, All rights reserved. ============//
+//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: 
 //
@@ -33,7 +33,8 @@ public:
 	void	ShutDownLightHandle( void );
 
 	virtual bool Simulate();
-	bool ShouldUpdate();
+
+	bool	ShouldUpdate( void );
 	void	UpdateLight( void );
 
 	C_EnvProjectedTexture();
@@ -63,7 +64,6 @@ private:
 	bool		m_bLightWorld;
 	bool		m_bCameraSpace;
 	float		m_flBrightnessScale;
-
 	color32		m_LightColor;
 	Vector		m_CurrentLinearFloatLightColor;
 	float		m_flCurrentLinearFloatLightAlpha;

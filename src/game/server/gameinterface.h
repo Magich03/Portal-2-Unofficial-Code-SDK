@@ -93,9 +93,7 @@ public:
 	virtual void			PreSave( CSaveRestoreData * );
 	virtual void			Save( CSaveRestoreData * );
 	virtual void			GetSaveComment( char *comment, int maxlength, float flMinutes, float flSeconds, bool bNoTime = false );
-#ifdef _XBOX
-	virtual void			GetTitleName( const char *pMapName, char* pTitleBuff, int titleBuffSize );
-#endif
+
 	virtual void			WriteSaveHeaders( CSaveRestoreData * );
 
 	virtual void			ReadRestoreHeaders( CSaveRestoreData * );
@@ -131,23 +129,12 @@ public:
 
 	virtual bool			ShouldPreferSteamAuth();
 
-	virtual void			GetMatchmakingGameData( char *buf, size_t bufSize );
-
-	// does this game support randomly generated maps?
-	virtual bool			SupportsRandomMaps();
-
-	// return true to disconnect client due to timeout (used to do stricter timeouts when the game is sure the client isn't loading a map)
-	virtual bool			ShouldTimeoutClient( int nUserID, float flTimeSinceLastReceived );
-
 	float	m_fAutoSaveDangerousTime;
 	float	m_fAutoSaveDangerousMinHealthToCommit;
 	bool	m_bIsHibernating;
 
 	// Called after the steam API has been activated post-level startup
 	virtual void			GameServerSteamAPIActivated( void );
-
-protected:
-	KeyValues*				FindLaunchOptionByValue( KeyValues *pLaunchOptions, char const *szLaunchOption );
 
 private:
 

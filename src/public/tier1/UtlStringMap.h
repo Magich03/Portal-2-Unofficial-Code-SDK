@@ -16,7 +16,9 @@ template <class T>
 class CUtlStringMap
 {
 public:
-	CUtlStringMap( bool caseInsensitive = true ) : m_SymbolTable( 0, 32, caseInsensitive )
+	CUtlStringMap( bool caseInsensitive = true, int initsize = 32 ) : 
+	  m_SymbolTable( 0, 32, caseInsensitive ),
+		  m_Vector( initsize )
 	{
 	}
 
@@ -70,6 +72,19 @@ public:
 	{
 		return UTL_INVAL_SYMBOL;
 	}
+
+	// iterators (for uniformity with other map types)
+	inline UtlSymId_t Head() const
+	{
+		return m_SymbolTable.GetNumStrings() > 0 ? 0 : InvalidIndex();
+	}
+
+	inline UtlSymId_t Next( const UtlSymId_t &i ) const
+	{
+		UtlSymId_t n = i+1;
+		return n < m_SymbolTable.GetNumStrings() ? n : InvalidIndex();
+	}
+
 
 	int GetNumStrings( void ) const
 	{

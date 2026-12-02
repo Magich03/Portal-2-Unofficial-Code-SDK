@@ -106,6 +106,7 @@ IMPLEMENT_CLIENTCLASS_DT( C_BeamSpotLight, DT_BeamSpotlight, CBeamSpotlight )
 	RecvPropFloat( RECVINFO(m_flRotationSpeed) ),
 END_RECV_TABLE()
 
+
 LINK_ENTITY_TO_CLASS( beam_spotlight, C_BeamSpotLight );
 
 //-----------------------------------------------------------------------------

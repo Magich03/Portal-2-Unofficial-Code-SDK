@@ -33,23 +33,22 @@
 #include "init_factory.h"
 #include "vstdlib/random.h"
 #include "env_wind_shared.h"
-#include "engine/IEngineSound.h"
+#include "engine/ienginesound.h"
 #include "ispatialpartition.h"
 #include "textstatsmgr.h"
 #include "bitbuf.h"
 #include "saverestoretypes.h"
 #include "physics_saverestore.h"
-#include "achievement_saverestore.h"
 #include "tier0/vprof.h"
 #include "effect_dispatch_data.h"
-#include "engine/IStaticPropMgr.h"
-#include "TemplateEntities.h"
+#include "engine/istaticpropmgr.h"
+#include "templateentities.h"
 #include "ai_speech.h"
 #include "soundenvelope.h"
 #include "usermessages.h"
 #include "physics.h"
 #include "igameevents.h"
-#include "EventLog.h"
+#include "eventlog.h"
 #include "datacache/idatacache.h"
 #include "engine/ivdebugoverlay.h"
 #include "shareddefs.h"
@@ -61,9 +60,9 @@
 #if defined( REPLAY_ENABLED )
 #include "replaydirector.h"
 #endif
-#include "SoundEmitterSystem/isoundemittersystembase.h"
+#include "soundemittersystem/isoundemittersystembase.h"
 #include "nav_mesh.h"
-#include "AI_ResponseSystem.h"
+#include "ai_responsesystem.h"
 #include "saverestore_stringtable.h"
 #include "util.h"
 #include "tier0/icommandline.h"
@@ -72,22 +71,21 @@
 #include "env_debughistory.h"
 #include "util_shared.h"
 #include "player_voice_listener.h"
-#include "bone_setup.h"
 
 #ifdef _WIN32
 #include "ienginevgui.h"
 #include "vgui_gamedll_int.h"
-#include "vgui_controls/AnimationController.h"
+#include "vgui_controls/animationcontroller.h"
 #endif
 
 #include "ragdoll_shared.h"
 #include "toolframework/iserverenginetools.h"
 #include "sceneentity.h"
-#include "appframework/IAppSystemGroup.h"
-#include "scenefilecache/ISceneFileCache.h"
+#include "appframework/iappsystemgroup.h"
+#include "scenefilecache/iscenefilecache.h"
 #include "tier2/tier2.h"
 #include "particles/particles.h"
-#include "GameStats.h"
+#include "gamestats.h"
 #include "ixboxsystem.h"
 #include "matchmaking/imatchframework.h"
 #include "querycache.h"
@@ -100,7 +98,7 @@
 #include "entity_tools_server.h"
 #include "foundry/iserverfoundry.h"
 #include "point_template.h"
-#include "../../engine/iblackbox.h"
+#include "engine/iblackbox.h"
 #include "vstdlib/jobthread.h"
 #include "vscript_server.h"
 #include "tier2/tier2_logging.h"
@@ -108,29 +106,34 @@
 
 #ifdef INFESTED_DLL
 #include "missionchooser/iasw_mission_chooser.h"
-#include "missionchooser/iasw_mission_chooser_source.h"
-#include "asw_gamerules.h"
-#endif
-
-#if defined ( INFESTED_DLL ) || defined ( PORTAL2 )
 #include "matchmaking/swarm/imatchext_swarm.h"
 #endif
 
+#ifdef CSTRIKE_DLL // BOTPORT: TODO: move these ifdefs out
+#include "bot/bot.h"
+#endif
+
 #ifdef PORTAL
-#include "prop_portal_shared.h"
+#include "portal_base2d_shared.h"
 #include "portal_player.h"
 #endif
 
 #ifdef PORTAL2
 #include "info_placement_helper.h"
-#include "paint/paint_saverestore.h"
+#include "paint_saverestore.h"
 #include "prop_portal_shared.h"
 #include "portal_shareddefs.h"
 #endif // PORTAL2
 
-#ifdef _WIN32
-#include "IGameUIFuncs.h"
+#ifdef DOTA_DLL
+#include "dota/dota_bot_commander.h"
 #endif
+
+#ifdef _WIN32
+#include "igameuifuncs.h"
+#endif
+
+#include "CegClientWrapper.h"
 
 extern IToolFrameworkServer *g_pToolFrameworkServer;
 extern IParticleSystemQuery *g_pParticleSystemQuery;
@@ -153,8 +156,6 @@ CSteamGameServerAPIContext *steamgameserverapicontext = &s_SteamGameServerAPICon
 IUploadGameStats *gamestatsuploader = NULL;
 
 // memdbgon must be the last include file in a .cpp file!!!
-#include "portal2_native/native_abi.h"
-
 #include "tier0/memdbgon.h"
 
 CTimedEventMgr g_NetworkPropertyEventMgr;
@@ -200,9 +201,6 @@ IBlackBox *blackboxrecorder = NULL;
 
 #ifdef INFESTED_DLL
 IASW_Mission_Chooser *missionchooser = NULL;
-#endif
-
-#if defined ( INFESTED_DLL ) || defined ( PORTAL2 )
 IMatchExtSwarm *g_pMatchExtSwarm = NULL;
 #endif
 
@@ -228,8 +226,12 @@ ConVar sv_force_transmit_ents( "sv_force_transmit_ents", "0", FCVAR_CHEAT | FCVA
 ConVar sv_autosave( "sv_autosave", "1", 0, "Set to 1 to autosave game on level transition. Does not affect autosave triggers." );
 ConVar *sv_maxreplay = NULL;
 
+ConVar mp_dev_gamemode( "mp_dev_gamemode", "", FCVAR_DEVELOPMENTONLY );
+
 static ConVar  *g_pcv_commentary = NULL;
 static ConVar *g_pcv_ThreadMode = NULL;
+extern ConVar cm_is_current_community_map_coop;
+
 
 #if !defined(NO_STEAM)
 //-----------------------------------------------------------------------------
@@ -258,6 +260,7 @@ INetworkStringTable *g_pStringTableMaterials = NULL;
 INetworkStringTable *g_pStringTableInfoPanel = NULL;
 INetworkStringTable *g_pStringTableClientSideChoreoScenes = NULL;
 INetworkStringTable *g_pStringTableExtraParticleFiles = NULL;
+INetworkStringTable *g_pStringTableMovies = NULL;
 
 CStringTableSaveRestoreOps g_VguiScreenStringOps;
 
@@ -570,9 +573,9 @@ void DrawAllDebugOverlays( void )
 }
 
 // enable threading of init functions on x360
-static ConVar sv_threaded_init("sv_threaded_init", IsX360() ? "1" : "0");
+static ConVar sv_threaded_init("sv_threaded_init", IsGameConsole() ? "1" : "0");
 
-static bool InitGameSystems( CreateInterfaceFn appSystemFactory )
+CEG_NOINLINE static bool InitGameSystems( CreateInterfaceFn appSystemFactory )
 {
 	// The string system must init first + shutdown last
 	IGameSystem::Add( GameStringSystem() );
@@ -591,6 +594,10 @@ static bool InitGameSystems( CreateInterfaceFn appSystemFactory )
 
 	// Add HLTV director 
 	IGameSystem::Add( HLTVDirectorSystem() );
+
+#ifdef DOTA_DLL
+	IGameSystem::Add( DOTAPlayerCommanderSystem() );
+#endif
 
 #if defined( REPLAY_ENABLED )
 	// Add Replay director
@@ -611,8 +618,13 @@ static bool InitGameSystems( CreateInterfaceFn appSystemFactory )
 
 	// load Mod specific game events ( MUST be before InitAllSystems() so it can pickup the mod specific events)
 	gameeventmanager->LoadEventsFromFile("resource/ModEvents.res");
+	// Paint gun / paint events (picked_up_paint, player_painted, ...) removed from the retail file;
+	// tools/stage_cut_assets.py extracts them from the DLC beta into portal2_dlc3.
+	gameeventmanager->LoadEventsFromFile("resource/cut_modevents.res");
 
-
+#ifdef CSTRIKE_DLL // BOTPORT: TODO: move these ifdefs out
+	InstallBotControl();
+#endif
 
 	if ( !IGameSystem::InitAllSystems() )
 		return false;
@@ -637,162 +649,118 @@ static bool InitGameSystems( CreateInterfaceFn appSystemFactory )
 	return true;
 }
 
+CEG_PROTECT_FUNCTION( InitGameSystems );
+
 CServerGameDLL g_ServerGameDLL;
 EXPOSE_SINGLE_INTERFACE_GLOBALVAR(CServerGameDLL, IServerGameDLL, INTERFACEVERSION_SERVERGAMEDLL, g_ServerGameDLL);
-void LanguageCvarChangeCallback( IConVar *pConVar, char const *pOldString, float flOldValue )
+
+bool CServerGameDLL::DLLInit( CreateInterfaceFn appSystemFactory, 
+		CreateInterfaceFn physicsFactory, CreateInterfaceFn fileSystemFactory, 
+		CGlobalVars *pGlobals)
 {
-	ConVarRef var(pConVar);
-	bool bLangIsTurkish = !V_strcmp( var.GetString(), "turkish" );
-	KeyValuesSystem()->SetKeyValuesExpressionSymbol( "TURKISH", bLangIsTurkish );
-}
+	COM_TimestampedLog( "ConnectTier1/2/3Libraries - Start" );
 
-// We also hook save_disable to this in DLLInit()
-void UpdateSavesDisabledCallback( IConVar *pConVar, const char *pOldString, float flOldValue )
-{
-	// Update 2nd bit of save_disable to our state
-	ConVarRef map_disable("map_wants_save_disable");
-	ConVarRef save_disable("save_disable");
-	if (save_disable.IsValid() && map_disable.IsValid())
-	{
-		if (map_disable.GetBool())
-			save_disable.SetValue( save_disable.GetInt() | 0x2 );
-		else
-			save_disable.SetValue( save_disable.GetInt() & ~0x2 );
-	}
-}
+	ConnectTier1Libraries( &appSystemFactory, 1 );
+	ConnectTier2Libraries( &appSystemFactory, 1 );
+	ConnectTier3Libraries( &appSystemFactory, 1 );
 
-ConVar map_wants_save_disable("map_wants_save_disable", "0", FCVAR_CHEAT, "Same as save_disable, but is cleared on disconnect", UpdateSavesDisabledCallback);
-
-bool CServerGameDLL::DLLInit(CreateInterfaceFn appSystemFactory,
-	CreateInterfaceFn physicsFactory, CreateInterfaceFn fileSystemFactory,
-	CGlobalVars *pGlobals)
-{
-
-
-	// Portal 2 engine interfaces are reached through ABI adapters.
-	appSystemFactory = NativeWrapFactory( appSystemFactory );
-	fileSystemFactory = NativeWrapFactory( fileSystemFactory );
-
-	COM_TimestampedLog("ConnectTier1/2/3Libraries - Start");
-
-	ConnectTier1Libraries(&appSystemFactory, 1);
-	ConnectTier2Libraries(&appSystemFactory, 1);
-	ConnectTier3Libraries(&appSystemFactory, 1);
-
-	COM_TimestampedLog("ConnectTier1/2/3Libraries - Finish");
+	COM_TimestampedLog( "ConnectTier1/2/3Libraries - Finish" );
 
 	// Connected in ConnectTier1Libraries
-	if (cvar == NULL)
+	if ( cvar == NULL )
 		return false;
 
 #if !defined( SWDS ) && !defined(NO_STEAM)
+	#ifndef _PS3
 	SteamAPI_InitSafe();
+	#endif
 	s_SteamAPIContext.Init();
 #endif
 #if !defined(NO_STEAM)
 	s_SteamGameServerAPIContext.Init();
 #endif
 
-	COM_TimestampedLog("Factories - Start");
+	COM_TimestampedLog( "Factories - Start" );
 
 	// init each (seperated for ease of debugging)
-	if ((engine = (IVEngineServer*)appSystemFactory(INTERFACEVERSION_VENGINESERVER, NULL)) == NULL)
-		return false;
-	if ((g_pVoiceServer = (IVoiceServer*)appSystemFactory(INTERFACEVERSION_VOICESERVER, NULL)) == NULL)
-		return false;
-	if ((networkstringtable = (INetworkStringTableContainer *)appSystemFactory(INTERFACENAME_NETWORKSTRINGTABLESERVER, NULL)) == NULL)
-		return false;
-	if ((staticpropmgr = (IStaticPropMgrServer *)appSystemFactory(INTERFACEVERSION_STATICPROPMGR_SERVER, NULL)) == NULL)
-		return false;
-	if ((random = (IUniformRandomStream *)appSystemFactory(VENGINE_SERVER_RANDOM_INTERFACE_VERSION, NULL)) == NULL)
-		return false;
-	if ((enginesound = (IEngineSound *)appSystemFactory(IENGINESOUND_SERVER_INTERFACE_VERSION, NULL)) == NULL)
-		return false;
-	if ((partition = (ISpatialPartition *)appSystemFactory(INTERFACEVERSION_SPATIALPARTITION, NULL)) == NULL)
-		return false;
-	if ((modelinfo = (IVModelInfo *)appSystemFactory(VMODELINFO_SERVER_INTERFACE_VERSION, NULL)) == NULL)
-		return false;
-	if ((enginetrace = (IEngineTrace *)appSystemFactory(INTERFACEVERSION_ENGINETRACE_SERVER, NULL)) == NULL)
-		return false;
-	if ((filelogginglistener = (IFileLoggingListener *)appSystemFactory(FILELOGGINGLISTENER_INTERFACE_VERSION, NULL)) == NULL)
-		return false;
-	if ((filesystem = (IFileSystem *)fileSystemFactory(FILESYSTEM_INTERFACE_VERSION, NULL)) == NULL)
-		return false;
-	if ((gameeventmanager = (IGameEventManager2 *)appSystemFactory(INTERFACEVERSION_GAMEEVENTSMANAGER2, NULL)) == NULL)
-		return false;
-	if ((datacache = (IDataCache*)appSystemFactory(DATACACHE_INTERFACE_VERSION, NULL)) == NULL)
-		return false;
-	if ((soundemitterbase = (ISoundEmitterSystemBase *)appSystemFactory(SOUNDEMITTERSYSTEM_INTERFACE_VERSION, NULL)) == NULL)
-		return false;
-	if ((gamestatsuploader = (IUploadGameStats *)appSystemFactory(INTERFACEVERSION_UPLOADGAMESTATS, NULL)) == NULL)
-		return false;
-	if (!mdlcache)
-		return false;
-	if ((serverpluginhelpers = (IServerPluginHelpers *)appSystemFactory(INTERFACEVERSION_ISERVERPLUGINHELPERS, NULL)) == NULL)
-		return false;
-	if ((scenefilecache = (ISceneFileCache *)appSystemFactory(SCENE_FILE_CACHE_INTERFACE_VERSION, NULL)) == NULL)
-		return false;
-	if ((blackboxrecorder = (IBlackBox *)appSystemFactory(BLACKBOX_INTERFACE_VERSION, NULL)) == NULL)
-		return false;
-	if ((xboxsystem = (IXboxSystem *)appSystemFactory(XBOXSYSTEM_INTERFACE_VERSION, NULL)) == NULL)
+	if ( (engine = (IVEngineServer*)appSystemFactory(INTERFACEVERSION_VENGINESERVER, NULL)) == NULL )
 		return false;
 
-	if (!CommandLine()->CheckParm("-noscripting"))
+ 	if( !STEAMWORKS_INITCEGLIBRARY() )
+ 	{
+ 		return false;
+ 	}
+ 
+#if !defined(NO_STEAM)
+	#ifndef _PS3
+	if( SteamAPI_RestartAppIfNecessary( engine->GetAppID() ) )
 	{
-		scriptmanager = (IScriptManager *)appSystemFactory(VSCRIPT_INTERFACE_VERSION, NULL);
+		STEAMWORKS_TERMCEGLIBRARY();
+		return false;
+	}
+	#endif
+#endif
+
+ 	STEAMWORKS_TESTSECRETALWAYS();
+ 	STEAMWORKS_SELFCHECK();
+
+	if ( (g_pVoiceServer = (IVoiceServer*)appSystemFactory(INTERFACEVERSION_VOICESERVER, NULL)) == NULL )
+		return false;
+	if ( (networkstringtable = (INetworkStringTableContainer *)appSystemFactory(INTERFACENAME_NETWORKSTRINGTABLESERVER,NULL)) == NULL )
+		return false;
+	if ( (staticpropmgr = (IStaticPropMgrServer *)appSystemFactory(INTERFACEVERSION_STATICPROPMGR_SERVER,NULL)) == NULL )
+		return false;
+	if ( (random = (IUniformRandomStream *)appSystemFactory(VENGINE_SERVER_RANDOM_INTERFACE_VERSION, NULL)) == NULL )
+		return false;
+	if ( (enginesound = (IEngineSound *)appSystemFactory(IENGINESOUND_SERVER_INTERFACE_VERSION, NULL)) == NULL )
+		return false;
+	if ( (::partition = (ISpatialPartition *)appSystemFactory(INTERFACEVERSION_SPATIALPARTITION, NULL)) == NULL )
+		return false;
+	if ( (modelinfo = (IVModelInfo *)appSystemFactory(VMODELINFO_SERVER_INTERFACE_VERSION, NULL)) == NULL )
+		return false;
+	if ( (enginetrace = (IEngineTrace *)appSystemFactory(INTERFACEVERSION_ENGINETRACE_SERVER,NULL)) == NULL )
+		return false;
+	if ( (filelogginglistener = (IFileLoggingListener *)appSystemFactory(FILELOGGINGLISTENER_INTERFACE_VERSION, NULL)) == NULL )
+		return false;
+	if ( (filesystem = (IFileSystem *)fileSystemFactory(FILESYSTEM_INTERFACE_VERSION,NULL)) == NULL )
+		return false;
+	if ( (gameeventmanager = (IGameEventManager2 *)appSystemFactory(INTERFACEVERSION_GAMEEVENTSMANAGER2,NULL)) == NULL )
+		return false;
+	if ( (datacache = (IDataCache*)appSystemFactory(DATACACHE_INTERFACE_VERSION, NULL )) == NULL )
+		return false;
+	if ( (soundemitterbase = (ISoundEmitterSystemBase *)appSystemFactory(SOUNDEMITTERSYSTEM_INTERFACE_VERSION, NULL)) == NULL )
+		return false;
+	if ( (gamestatsuploader = (IUploadGameStats *)appSystemFactory( INTERFACEVERSION_UPLOADGAMESTATS, NULL )) == NULL )
+		return false;
+	if ( !mdlcache )
+		return false;
+	if ( (serverpluginhelpers = (IServerPluginHelpers *)appSystemFactory(INTERFACEVERSION_ISERVERPLUGINHELPERS, NULL)) == NULL )
+		return false;
+	if ( (scenefilecache = (ISceneFileCache *)appSystemFactory( SCENE_FILE_CACHE_INTERFACE_VERSION, NULL )) == NULL )
+		return false;
+	if ( (blackboxrecorder = (IBlackBox *)appSystemFactory(BLACKBOX_INTERFACE_VERSION, NULL)) == NULL )
+		return false;
+	if ( (xboxsystem = (IXboxSystem *)appSystemFactory( XBOXSYSTEM_INTERFACE_VERSION, NULL )) == NULL )
+		return false;
+
+	if ( !CommandLine()->CheckParm( "-noscripting") )
+	{
+		scriptmanager = (IScriptManager *)appSystemFactory( VSCRIPT_INTERFACE_VERSION, NULL );
 	}
 
-	// HACK: Now that we have the filesystem interface, add a new VPK as soon as possible
-	// so that the patched AddVPKFile runs and flushes the VPK list.
-	// If we don't do this, we get crashes later
-	char path[MAX_PATH];
-	filesystem->GetSearchPath("MOD", false, path, MAX_PATH);
-	V_strcat(path, "portal2asw.vpk", MAX_PATH);
-	filesystem->AddVPKFile(path, PATH_ADD_TO_HEAD);
-
-	// Register extra keyvalue conditionals
-	// We also need to do this early, before we start loading keyvalue files
-	KeyValuesSystem()->SetKeyValuesExpressionSymbol( "GAMECONSOLE", IsConsole() );
-	KeyValuesSystem()->SetKeyValuesExpressionSymbol( "PS3", IsPS3() );
-
-	KeyValuesSystem()->SetKeyValuesExpressionSymbol( "WINDOWS", IsPlatformWindowsPC() );
-	KeyValuesSystem()->SetKeyValuesExpressionSymbol( "OSX", IsOSX() );
-	KeyValuesSystem()->SetKeyValuesExpressionSymbol( "POSIX", IsPosix() );
-	KeyValuesSystem()->SetKeyValuesExpressionSymbol( "LINUX", IsLinux() );
-
-	// Used to change the size of some UI elements
-	KeyValuesSystem()->SetKeyValuesExpressionSymbol( "DECK", !!CommandLine()->FindParm( "-gamepadui" ) );
-
-	// These were renamed
-	KeyValuesSystem()->SetKeyValuesExpressionSymbol( "GAMECONSOLEWIDE", KeyValuesSystem()->GetKeyValuesExpressionSymbol("X360WIDE") );
-	KeyValuesSystem()->SetKeyValuesExpressionSymbol( "GAMECONSOLEHIDEF", KeyValuesSystem()->GetKeyValuesExpressionSymbol("X360HIDEF") );
-	KeyValuesSystem()->SetKeyValuesExpressionSymbol( "GAMECONSOLELODEF", KeyValuesSystem()->GetKeyValuesExpressionSymbol("X360LODEF") );
-
-	// Anamorphic is only used on PS3
-	KeyValuesSystem()->SetKeyValuesExpressionSymbol( "ANAMORPHIC", false );
-	// Used to swap cross and circle on Japanese PS3s, not supported on PC
-	KeyValuesSystem()->SetKeyValuesExpressionSymbol( "INPUTSWAPAB", false );
-
-	// Extra language conditional added in Portal 2 (Turkish), others are handled already
-	// We hook a callback to the language cvar so this always reflects its current value
-	ConVar* cl_language = g_pCVar->FindVar("cl_language");
-	if (cl_language)
-	{
-		cl_language->InstallChangeCallback( LanguageCvarChangeCallback );
-	}
 
 #ifdef SERVER_USES_VGUI
 	// If not running dedicated, grab the engine vgui interface
-	if (!engine->IsDedicatedServer())
+	if ( !engine->IsDedicatedServer() )
 	{
 #ifdef _WIN32
-		if ((enginevgui = (IEngineVGui *)appSystemFactory(VENGINE_VGUI_VERSION, NULL)) == NULL)
+		if ( ( enginevgui = ( IEngineVGui * )appSystemFactory(VENGINE_VGUI_VERSION, NULL)) == NULL )
 			return false;
-
+		
 		// This interface is optional, and is only valid when running with -tools
-		serverenginetools = (IServerEngineTools *)appSystemFactory(VSERVERENGINETOOLS_INTERFACE_VERSION, NULL);
-
-		gameuifuncs = (IGameUIFuncs *)appSystemFactory(VENGINE_GAMEUIFUNCS_VERSION, NULL);
+		serverenginetools = ( IServerEngineTools * )appSystemFactory( VSERVERENGINETOOLS_INTERFACE_VERSION, NULL );
+		
+		gameuifuncs = (IGameUIFuncs * )appSystemFactory( VENGINE_GAMEUIFUNCS_VERSION, NULL );
 #endif
 	}
 #endif // SERVER_USES_VGUI
@@ -800,9 +768,6 @@ bool CServerGameDLL::DLLInit(CreateInterfaceFn appSystemFactory,
 #ifdef INFESTED_DLL
 	if ( (missionchooser = (IASW_Mission_Chooser *)appSystemFactory(ASW_MISSION_CHOOSER_VERSION, NULL)) == NULL )
 		return false;
-#endif
-
-#if defined ( INFESTED_DLL )
 	if ( (g_pMatchExtSwarm = (IMatchExtSwarm *)appSystemFactory(IMATCHEXT_SWARM_INTERFACE, NULL)) == NULL )
 		return false;
 #endif
@@ -874,44 +839,11 @@ bool CServerGameDLL::DLLInit(CreateInterfaceFn appSystemFactory,
 	g_pGameSaveRestoreBlockSet->AddBlockHandler( GetDefaultResponseSystemSaveRestoreBlockHandler() );
 	g_pGameSaveRestoreBlockSet->AddBlockHandler( GetCommentarySaveRestoreBlockHandler() );
 	g_pGameSaveRestoreBlockSet->AddBlockHandler( GetEventQueueSaveRestoreBlockHandler() );
-	g_pGameSaveRestoreBlockSet->AddBlockHandler( GetAchievementSaveRestoreBlockHandler() );
 	g_pGameSaveRestoreBlockSet->AddBlockHandler( GetVScriptSaveRestoreBlockHandler() );
-	
+
 #if defined( PORTAL2 )
 	g_pGameSaveRestoreBlockSet->AddBlockHandler( GetPaintSaveRestoreBlockHandler() );
 #endif
-
-#ifdef DEBUG
-	// debug builds always allow dev-only cvars
-	bool bAllowDevCvars = true;
-#else
-	// not allowing devonly cvars in release to match Valve's games.
-	// uncomment the line below to enable them when running with -insecure
-	// or on dedicated servers (where they could be changed with plugins anyway)
-	bool bAllowDevCvars = false;
-	//bool bAllowDevCvars = (engine->IsDedicatedServer() || CommandLine()->FindParm("-insecure"));
-#endif
-
-	// remove dev-only and hidden flags if applicable
-	if (bAllowDevCvars)
-	{
-		ICvar::Iterator iter(g_pCVar);
-
-		for (iter.SetFirst(); iter.IsValid(); iter.Next())
-		{
-			ConCommandBase* command = iter.Get();
-			command->RemoveFlags(FCVAR_DEVELOPMENTONLY | FCVAR_HIDDEN);
-		}
-
-		ConMsg("Development-only and hidden cvars have been enabled.\n");
-	}
-
-	// Hook callback to save_disable for map_wants_save_disable
-	ConVar* save_disable = g_pCVar->FindVar("save_disable");
-	if (save_disable)
-	{
-		save_disable->InstallChangeCallback( UpdateSavesDisabledCallback );
-	}
 
 	bool bInitSuccess = false;
 	if ( sv_threaded_init.GetBool() )
@@ -960,6 +892,8 @@ void CServerGameDLL::PostInit()
 {
 	IGameSystem::PostInitAllSystems();
 
+	Init_GCVs();
+
 #ifdef SERVER_USES_VGUI
 	if ( !engine->IsDedicatedServer() && enginevgui )
 	{
@@ -984,13 +918,12 @@ void CServerGameDLL::DLLShutdown( void )
 
 	// Due to dependencies, these are not autogamesystems
 	ModelSoundsCacheShutdown();
-	
+
 #ifdef PORTAL2
 	g_pGameSaveRestoreBlockSet->RemoveBlockHandler( GetPaintSaveRestoreBlockHandler() );
 #endif
 
 	g_pGameSaveRestoreBlockSet->RemoveBlockHandler( GetVScriptSaveRestoreBlockHandler() );
-	g_pGameSaveRestoreBlockSet->RemoveBlockHandler( GetAchievementSaveRestoreBlockHandler() );
 	g_pGameSaveRestoreBlockSet->RemoveBlockHandler( GetCommentarySaveRestoreBlockHandler() );
 	g_pGameSaveRestoreBlockSet->RemoveBlockHandler( GetEventQueueSaveRestoreBlockHandler() );
 	g_pGameSaveRestoreBlockSet->RemoveBlockHandler( GetDefaultResponseSystemSaveRestoreBlockHandler() );
@@ -1016,7 +949,9 @@ void CServerGameDLL::DLLShutdown( void )
 	}
 #endif // SERVER_USES_VGUI
 
-
+#ifdef CSTRIKE_DLL // BOTPORT: TODO: move these ifdefs out
+	RemoveBotControl();
+#endif
 
 
 	// destroy the Navigation Mesh interface
@@ -1036,6 +971,8 @@ void CServerGameDLL::DLLShutdown( void )
 	DisconnectTier2Libraries();
 	ConVar_Unregister();
 	DisconnectTier1Libraries();
+
+	STEAMWORKS_TERMCEGLIBRARY();
 }
 
 
@@ -1047,9 +984,13 @@ float CServerGameDLL::GetTickInterval( void ) const
 {
 	float tickinterval = DEFAULT_TICK_INTERVAL;
 
+#if defined( CSTRIKE_DLL ) || defined ( DOTA_DLL )
+	// in CS reduce tickrate/sec by default
+	tickinterval *= 2;
+#endif
 
-
-
+// Ignoring this for now, server ops are abusing it
+#if !defined( TF_DLL )
 	// override if tick rate specified in command line
 	if ( CommandLine()->CheckParm( "-tickrate" ) )
 	{
@@ -1057,19 +998,21 @@ float CServerGameDLL::GetTickInterval( void ) const
 		if ( tickrate > 10 )
 			tickinterval = 1.0f / tickrate;
 	}
-
+#endif
 
 	return tickinterval;
 }
 
 // This is called when a new game is started. (restart, map)
-bool CServerGameDLL::GameInit( void )
+CEG_NOINLINE bool CServerGameDLL::GameInit( void )
 {
 	ResetGlobalState();
 	engine->ServerCommand( "exec game.cfg\n" );
 	engine->ServerExecute( );
 	CBaseEntity::sm_bAccurateTriggerBboxChecks = true;
-#undef CreateEvent
+
+	CEG_PROTECT_VIRTUAL_FUNCTION( CServerGameDLL_GameInit );
+	
 	IGameEvent *event = gameeventmanager->CreateEvent( "game_init" );
 	if ( event )
 	{
@@ -1081,8 +1024,11 @@ bool CServerGameDLL::GameInit( void )
 
 // This is called when a game ends (server disconnect, death, restart, load)
 // NOT on level transitions within a game
-void CServerGameDLL::GameShutdown( void )
+
+CEG_NOINLINE void CServerGameDLL::GameShutdown( void )
 {
+	CEG_PROTECT_VIRTUAL_FUNCTION( CServerGameDLL_GameShutdown );
+
 	ResetGlobalState();
 }
 
@@ -1136,7 +1082,7 @@ void EndRestoreEntities()
 	CBaseEntity::SetAllowPrecache( false );
 }
 
-void BeginRestoreEntities()
+CEG_NOINLINE void BeginRestoreEntities()
 {
 	if ( g_InRestore )
 	{
@@ -1151,6 +1097,8 @@ void BeginRestoreEntities()
 	// No calls to GetAbsOrigin until the entire hierarchy is restored!
 	//CBaseEntity::SetAbsQueriesValid( false );
 }
+
+CEG_PROTECT_FUNCTION( BeginRestoreEntities );
 
 //-----------------------------------------------------------------------------
 // Purpose: This prevents sv.tickcount/gpGlobals->tickcount from advancing during restore which
@@ -1172,11 +1120,13 @@ bool CServerGameDLL::SupportsSaveRestore()
 }
 
 // Called any time a new level is started (after GameInit() also on level transitions within a game)
-bool CServerGameDLL::LevelInit( const char *pMapName, char const *pMapEntities, char const *pOldLevel, char const *pLandmarkName, bool loadGame, bool background )
+CEG_NOINLINE bool CServerGameDLL::LevelInit( const char *pMapName, char const *pMapEntities, char const *pOldLevel, char const *pLandmarkName, bool loadGame, bool background )
 {
 	VPROF("CServerGameDLL::LevelInit");
 	ResetWindspeed();
 	UpdateChapterRestrictions( pMapName );
+
+	CEG_PROTECT_MEMBER_FUNCTION( CServerGameDLL_LevelInit );
 
 	// IGameSystem::LevelInitPreEntityAllSystems() is called when the world is precached
 	// That happens either in LoadGameState() or in MapEntity_ParseAllEntities()
@@ -1205,10 +1155,13 @@ bool CServerGameDLL::LevelInit( const char *pMapName, char const *pMapEntities, 
 			}
 		}
 
+		STEAMWORKS_SELFCHECK();
+
 		if ( pOldLevel )
 		{
 			engine->LoadAdjacentEnts( pOldLevel, pLandmarkName );
 		}
+
 #ifdef PORTAL
 		g_OneWayTransition = true;
 #endif
@@ -1240,6 +1193,8 @@ bool CServerGameDLL::LevelInit( const char *pMapName, char const *pMapEntities, 
 			gpGlobals->eLoadType = MapLoad_NewGame;
 		}
 
+		STEAMWORKS_SELFCHECK();
+
 		// Clear out entity references, and parse the entities into it.
 		g_MapEntityRefs.Purge();
 		CMapLoadEntityFilter filter;
@@ -1257,6 +1212,8 @@ bool CServerGameDLL::LevelInit( const char *pMapName, char const *pMapEntities, 
 	// Now that all of the active entities have been loaded in, precache any entities who need point_template parameters
 	//  to be parsed (the above code has loaded all point_template entities)
 	PrecachePointTemplates();
+
+	STEAMWORKS_TESTSECRET();
 
 	// load MOTD from file into stringtable
 	LoadMessageOfTheDay();
@@ -1276,9 +1233,11 @@ bool CServerGameDLL::LevelInit( const char *pMapName, char const *pMapEntities, 
 	// ask for the latest game rules
 	GameRules()->UpdateGameplayStatsFromSteam();
 
-	// in the CSGO code this only happens when transitioning, unsure why
-	// it seems to be done on new game and save/load in other places anyway
-	map_wants_save_disable.SetValue( 0 );
+	if ( gpGlobals->eLoadType == MapLoad_Transition )
+	{
+		static ConVarRef map_wants_save_disable( "map_wants_save_disable" );
+		map_wants_save_disable.SetValue( 0 );
+	}
 
 	return true;
 }
@@ -1307,7 +1266,7 @@ bool g_bCheckForChainedActivate;
 #define EndCheckChainedActivate( bCheck )	((void)0)
 #endif
 
-void CServerGameDLL::ServerActivate( edict_t *pEdictList, int edictCount, int clientMax )
+CEG_NOINLINE void CServerGameDLL::ServerActivate( edict_t *pEdictList, int edictCount, int clientMax )
 {
 	// HACKHACK: UNDONE: We need to redesign the main loop with respect to save/load/server activate
 	if ( g_InRestore )
@@ -1332,6 +1291,8 @@ void CServerGameDLL::ServerActivate( edict_t *pEdictList, int edictCount, int cl
 		}
 	}
 
+	CEG_PROTECT_VIRTUAL_FUNCTION( CServerGameDLL_ServerActivate );
+
 	IGameSystem::LevelInitPostEntityAllSystems();
 	// No more precaching after PostEntityAllSystems!!!
 	CBaseEntity::SetAllowPrecache( false );
@@ -1342,12 +1303,12 @@ void CServerGameDLL::ServerActivate( edict_t *pEdictList, int edictCount, int cl
 		think_limit.SetValue( 0 );
 	}
 
-#ifndef _XBOX
 	// load the Navigation Mesh for this map
 	TheNavMesh->Load();
+
+#if defined( CSTRIKE_DLL ) // BOTPORT: TODO: move these ifdefs out
+	TheBots->ServerActivate();
 #endif
-
-
 }
 
 //-----------------------------------------------------------------------------
@@ -1358,6 +1319,10 @@ void CServerGameDLL::GameServerSteamAPIActivated( void )
 #if !defined( NO_STEAM )
 	steamgameserverapicontext->Init();
 #endif
+
+#if !defined( NO_STEAM ) && !defined( NO_STEAM_GAMECOORDINATOR )
+	InventoryManager()->GameServerSteamAPIActivated();
+#endif //!defined( NO_STEAM ) && !defined( NO_STEAM_GAMECOORDINATOR )
 	
 }
 
@@ -1412,34 +1377,38 @@ void CServerGameDLL::GameFrame( bool simulating )
 	gEntList.CleanupDeleteList();
 	HandleFoundryEntitySpawnRecords();
 
-	IGameSystem::FrameUpdatePreEntityThinkAllSystems();
-	GameStartFrame();
-
-
-	TheNavMesh->Update();
-
 	{
-		VPROF( "gamestatsuploader->UpdateConnection" );
-		gamestatsuploader->UpdateConnection();
-	}
-	{
-		VPROF( "UpdateQueryCache" );
-		UpdateQueryCache();
-	}
-	
-	{
-		VPROF( "g_pServerBenchmark->UpdateBenchmark" );
-		g_pServerBenchmark->UpdateBenchmark();
-	}
-	
+		MDLCACHE_CRITICAL_SECTION();
 
-	Physics_RunThinkFunctions( simulating );
-	
-	IGameSystem::FrameUpdatePostEntityThinkAllSystems();
+		IGameSystem::FrameUpdatePreEntityThinkAllSystems();
+		GameStartFrame();
 
-	// UNDONE: Make these systems IGameSystems and move these calls into FrameUpdatePostEntityThink()
-	// service event queue, firing off any actions whos time has come
-	ServiceEventQueue();
+
+		TheNavMesh->Update();
+
+		{
+			VPROF( "gamestatsuploader->UpdateConnection" );
+			gamestatsuploader->UpdateConnection();
+		}
+		{
+			VPROF( "UpdateQueryCache" );
+			UpdateQueryCache();
+		}
+		
+		{
+			VPROF( "g_pServerBenchmark->UpdateBenchmark" );
+			g_pServerBenchmark->UpdateBenchmark();
+		}
+		
+
+		Physics_RunThinkFunctions( simulating );
+		
+		IGameSystem::FrameUpdatePostEntityThinkAllSystems();
+
+		// UNDONE: Make these systems IGameSystems and move these calls into FrameUpdatePostEntityThink()
+		// service event queue, firing off any actions whos time has come
+		ServiceEventQueue();
+	}
 
 	// free all ents marked in think functions
 	gEntList.CleanupDeleteList();
@@ -1560,10 +1529,6 @@ void CServerGameDLL::OnQueryCvarValueFinished( QueryCvarCookie_t iCookie, edict_
 // Called when a level is shutdown (including changing levels)
 void CServerGameDLL::LevelShutdown( void )
 {
-#if !defined( NO_STEAM )
-	steamgameserverapicontext->Clear();
-#endif
-
 	MDLCACHE_CRITICAL_SECTION();
 	IGameSystem::LevelShutdownPreEntityAllSystems();
 
@@ -1577,6 +1542,7 @@ void CServerGameDLL::LevelShutdown( void )
 
 	InvalidateQueryCache();
 
+	STEAMWORKS_SELFCHECK();
 
 	IGameSystem::LevelShutdownPostEntityAllSystems();
 
@@ -1605,8 +1571,10 @@ const char *CServerGameDLL::GetGameDescription( void )
 	return ::GetGameDescription();
 }
 
-void CServerGameDLL::CreateNetworkStringTables( void )
+CEG_NOINLINE void CServerGameDLL::CreateNetworkStringTables( void )
 {
+	CEG_PROTECT_VIRTUAL_FUNCTION( CServerGameDLL_CreateNetworksStringTables );
+
 	// Create any shared string tables here (and only here!)
 	// E.g.:  xxx = networkstringtable->CreateStringTable( "SceneStrings", 512 );
 	g_pStringTableExtraParticleFiles = networkstringtable->CreateStringTable( "ExtraParticleFilesTable", MAX_PARTICLESYSTEMS_STRINGS, 0, 0, NSF_DICTIONARY_ENABLED );
@@ -1616,6 +1584,7 @@ void CServerGameDLL::CreateNetworkStringTables( void )
 	g_pStringTableMaterials = networkstringtable->CreateStringTable( "Materials", MAX_MATERIAL_STRINGS, 0, 0, NSF_DICTIONARY_ENABLED );
 	g_pStringTableInfoPanel = networkstringtable->CreateStringTable( "InfoPanel", MAX_INFOPANEL_STRINGS );
 	g_pStringTableClientSideChoreoScenes = networkstringtable->CreateStringTable( "Scenes", MAX_CHOREO_SCENES_STRINGS, 0, 0, NSF_DICTIONARY_ENABLED );
+	g_pStringTableMovies = networkstringtable->CreateStringTable( "Movies", MAX_MOVIE_STRINGS, 0, 0, NSF_DICTIONARY_ENABLED );
 
 	Assert( g_pStringTableParticleEffectNames &&
 			g_pStringTableEffectDispatch &&
@@ -1623,7 +1592,8 @@ void CServerGameDLL::CreateNetworkStringTables( void )
 			g_pStringTableMaterials &&
 			g_pStringTableInfoPanel &&
 			g_pStringTableClientSideChoreoScenes &&
-			g_pStringTableExtraParticleFiles );
+			g_pStringTableExtraParticleFiles && 
+			g_pStringTableMovies );
 
 	// Need this so we have the error material always handy
 	PrecacheMaterial( "debug/debugempty" );
@@ -1696,10 +1666,12 @@ void CServerGameDLL::Save( CSaveRestoreData *s )
 	g_pGameSaveRestoreBlockSet->Save( &saveHelper );
 }
 
-void CServerGameDLL::Restore( CSaveRestoreData *s, bool b)
+CEG_NOINLINE void CServerGameDLL::Restore( CSaveRestoreData *s, bool b)
 {
 	if ( engine->IsOverrideLoadGameEntsOn() )
 		FoundryHelpers_ClearEntityHighlightEffects();
+
+	CEG_PROTECT_VIRTUAL_FUNCTION( CServerGameDLL_Restore );
 
 	CRestore restore(s);
 	g_pGameSaveRestoreBlockSet->Restore( &restore, b );
@@ -1768,7 +1740,31 @@ typedef struct
 // this list gets searched for the first partial match, so some are out of order
 static TITLECOMMENT gTitleComments[] =
 {
-
+#ifdef PORTAL
+	{ "testchmb_a_00",			"#Portal_Chapter1_Title"  },
+	{ "testchmb_a_01",			"#Portal_Chapter1_Title"  },
+	{ "testchmb_a_02",			"#Portal_Chapter2_Title"  },
+	{ "testchmb_a_03",			"#Portal_Chapter2_Title"  },
+	{ "testchmb_a_04",			"#Portal_Chapter3_Title"  },
+	{ "testchmb_a_05",			"#Portal_Chapter3_Title"  },
+	{ "testchmb_a_06",			"#Portal_Chapter4_Title"  },
+	{ "testchmb_a_07",			"#Portal_Chapter4_Title"  },
+	{ "testchmb_a_08_advanced",	"#Portal_Chapter5_Title"  },
+	{ "testchmb_a_08",			"#Portal_Chapter5_Title"  },
+	{ "testchmb_a_09_advanced",	"#Portal_Chapter6_Title"  },
+	{ "testchmb_a_09",			"#Portal_Chapter6_Title"  },
+	{ "testchmb_a_10_advanced",	"#Portal_Chapter7_Title"  },
+	{ "testchmb_a_10",			"#Portal_Chapter7_Title"  },
+	{ "testchmb_a_11_advanced",	"#Portal_Chapter8_Title"  },
+	{ "testchmb_a_11",			"#Portal_Chapter8_Title"  },
+	{ "testchmb_a_13_advanced",	"#Portal_Chapter9_Title"  },
+	{ "testchmb_a_13",			"#Portal_Chapter9_Title"  },
+	{ "testchmb_a_14_advanced",	"#Portal_Chapter10_Title"  },
+	{ "testchmb_a_14",			"#Portal_Chapter10_Title"  },
+	{ "testchmb_a_15",			"#Portal_Chapter11_Title"  },
+	{ "escape_",				"#Portal_Chapter11_Title"  },
+	{ "background2",			"#Portal_Chapter12_Title"  },
+#else
 	{ "intro", "#HL2_Chapter1_Title" },
 
 	{ "d1_trainstation_05", "#HL2_Chapter2_Title" },
@@ -1847,30 +1843,6 @@ static TITLECOMMENT gTitleComments[] =
 	
 	{ "ep2_outland_12a", "#ep2_Chapter7_Title" },
 	{ "ep2_outland_12", "#ep2_Chapter6_Title" },
-#ifdef PORTAL
-	{ "testchmb_a_00",			"#Portal_Chapter1_Title" },
-	{ "testchmb_a_01",			"#Portal_Chapter1_Title" },
-	{ "testchmb_a_02",			"#Portal_Chapter2_Title" },
-	{ "testchmb_a_03",			"#Portal_Chapter2_Title" },
-	{ "testchmb_a_04",			"#Portal_Chapter3_Title" },
-	{ "testchmb_a_05",			"#Portal_Chapter3_Title" },
-	{ "testchmb_a_06",			"#Portal_Chapter4_Title" },
-	{ "testchmb_a_07",			"#Portal_Chapter4_Title" },
-	{ "testchmb_a_08_advanced",	"#Portal_Chapter5_Title" },
-	{ "testchmb_a_08",			"#Portal_Chapter5_Title" },
-	{ "testchmb_a_09_advanced",	"#Portal_Chapter6_Title" },
-	{ "testchmb_a_09",			"#Portal_Chapter6_Title" },
-	{ "testchmb_a_10_advanced",	"#Portal_Chapter7_Title" },
-	{ "testchmb_a_10",			"#Portal_Chapter7_Title" },
-	{ "testchmb_a_11_advanced",	"#Portal_Chapter8_Title" },
-	{ "testchmb_a_11",			"#Portal_Chapter8_Title" },
-	{ "testchmb_a_13_advanced",	"#Portal_Chapter9_Title" },
-	{ "testchmb_a_13",			"#Portal_Chapter9_Title" },
-	{ "testchmb_a_14_advanced",	"#Portal_Chapter10_Title" },
-	{ "testchmb_a_14",			"#Portal_Chapter10_Title" },
-	{ "testchmb_a_15",			"#Portal_Chapter11_Title" },
-	{ "escape_",				"#Portal_Chapter11_Title" },
-	{ "background2",			"#Portal_Chapter12_Title" },
 #endif
 };
 
@@ -1945,16 +1917,21 @@ void CServerGameDLL::WriteSaveHeaders( CSaveRestoreData *s )
 	g_pGameSaveRestoreBlockSet->PostSave();
 }
 
-void CServerGameDLL::ReadRestoreHeaders( CSaveRestoreData *s )
+CEG_NOINLINE void CServerGameDLL::ReadRestoreHeaders( CSaveRestoreData *s )
 {
 	CRestore restoreHelper( s );
 	g_pGameSaveRestoreBlockSet->PreRestore();
+
+	CEG_PROTECT_VIRTUAL_FUNCTION( CServerGameDLL_ReadRestoreHeaders );
+
 	g_pGameSaveRestoreBlockSet->ReadRestoreHeaders( &restoreHelper );
 }
 
 void CServerGameDLL::PreSaveGameLoaded( char const *pSaveName, bool bInGame )
 {
+	#if !defined( _GAMECONSOLE ) && !defined( NO_STEAM )
 	gamestats->Event_PreSaveGameLoaded( pSaveName, bInGame );
+	#endif
 }
 
 //-----------------------------------------------------------------------------
@@ -1966,7 +1943,7 @@ bool CServerGameDLL::ShouldHideServer( void )
 	if ( g_pcv_commentary && g_pcv_commentary->GetBool() )
 		return true;
 
-	if ( gpGlobals && gpGlobals->eLoadType == MapLoad_Background )
+	if ( gpGlobals->eLoadType == MapLoad_Background )
 		return true;
 
 	return false;
@@ -1989,7 +1966,7 @@ void CServerGameDLL::InvalidateMdlCache()
 	CStudioHdr::CActivityToSequenceMapping::ResetMappings();
 }
 
-KeyValues * CServerGameDLL::FindLaunchOptionByValue( KeyValues *pLaunchOptions, char const *szLaunchOption )
+static KeyValues * FindLaunchOptionByValue( KeyValues *pLaunchOptions, char const *szLaunchOption )
 {
 	if ( !pLaunchOptions || !szLaunchOption || !*szLaunchOption )
 		return NULL;
@@ -2004,173 +1981,417 @@ KeyValues * CServerGameDLL::FindLaunchOptionByValue( KeyValues *pLaunchOptions, 
 	return NULL;
 }
 
+//-----------------------------------------------------------------------------
+// Purpose: Called to apply lobby settings to a dedicated server
+//-----------------------------------------------------------------------------
+CEG_NOINLINE void CServerGameDLL::ApplyGameSettings( KeyValues *pKV )
+{
+	if ( !pKV )
+		return;
+
+#ifdef TERROR
+	extern ConVar ZombieDifficulty;
+	extern ConVar DirectorMinStartPlayers;
+	extern ConVar mp_gamemode;
+	extern ConVar mp_roundlimit;
+#endif
+
+	static char moddir[MAX_PATH];
+	UTIL_GetModDir( moddir, ARRAYSIZE( moddir ) );
+
+	// Fix the game settings request when a generic request for
+	// map launch comes in (it might be nested under reservation
+	// processing)
+	bool bAlreadyLoadingMap = false;
+	char const *szBspName = NULL;
+	if ( !Q_stricmp( pKV->GetName(), "::ExecGameTypeCfg" ) )
+	{
+		if ( !engine )
+			return;
+
+		char const *szNewMap = pKV->GetString( "map/mapname", "" );
+		if ( !szNewMap || !*szNewMap )
+			return;
+
+		KeyValues *pLaunchOptions = engine->GetLaunchOptions();
+		if ( !pLaunchOptions )
+			return;
+
+		if ( FindLaunchOptionByValue( pLaunchOptions, "changelevel" ) ||
+			FindLaunchOptionByValue( pLaunchOptions, "changelevel2" ) )
+			return;
+
+		if ( FindLaunchOptionByValue( pLaunchOptions, "map_background" ) )
+		{
+#ifdef TERROR
+			// Special settings for background map
+			mp_gamemode.SetValue( "coop" );
+			ZombieDifficulty.SetValue( "normal" );
+			DirectorMinStartPlayers.SetValue( 0 );
+#endif
+#ifdef PORTAL2
+			extern ConVar sv_portal_players;
+			sv_portal_players.SetValue( 1 );
+
+			static ConVarRef coop_ref( "coop" );
+			if ( coop_ref.IsValid() )
+			{
+				coop_ref.SetValue( 0 );
+			}
+
+			pKV->SetInt( "members/numSlots", 1 );		// PORTAL2 HACK: fixes maxplayers
+#endif
+			return;
+		}
+
+		bAlreadyLoadingMap = true;
+
+		if ( FindLaunchOptionByValue( pLaunchOptions, "reserved" ) )
+		{
+			// We are already reserved, but we still need to let the engine
+			// baseserver know how many human slots to allocate
+			int numSlots = 1;
+#ifdef TERROR
+			numSlots = !CTerrorGameRules::HasPlayerControlledZombies() ? 4 : 8;
+#endif
+#ifdef INFESTED_DLL
+			numSlots = 4;
+#endif
+#ifdef PORTAL2
+			extern ConVar sv_portal_players;
+			numSlots = sv_portal_players.GetInt();
+#endif
+#ifdef DOTA_DLL
+			numSlots = 10;
+#endif
+
+			pKV->SetInt( "members/numSlots", numSlots );
+			return;
+		}
+
+#ifdef TERROR
+		bool bFound = false;
+		for ( int i = 0; i < NUM_GAME_MODES; ++i )
+		{
+			const char *pModeString = GetGameModeString( (GameMode)i );
+			if ( FindLaunchOptionByValue( pLaunchOptions, pModeString ) )
+			{
+				pKV->SetString( "game/mode", pModeString );
+				pKV->SetInt( "members/numSlots", GetNumPlayersForMode( (GameMode)i ) );
+				bFound = true;
+				break;
+			}
+		}
+
+		if ( !bFound )
+		{
+			// set values based on mp_gamemode
+			const char *pszGameMode = mp_gamemode.GetString();
+			for ( int i = 0; i < NUM_GAME_MODES; ++i )
+			{
+				const char *pModeString = GetGameModeString( (GameMode)i );
+				if ( !Q_stricmp( pszGameMode, pModeString ) )
+				{
+					pKV->SetString( "game/mode", pModeString );
+					pKV->SetInt( "members/numSlots", GetNumPlayersForMode( (GameMode)i ) );
+					break;
+				}
+			}
+		}
+
+		DevMsg( "  Adjusting game mode %s, %d slots.\n", pKV->GetString( "game/mode", "(unknown)" ), pKV->GetInt( "members/numSlots", 0 ) );
+
+		char const *arrDifficulties[4] = { "easy", "normal", "hard", "impossible" };
+		for ( int  k = 0; k < ARRAYSIZE( arrDifficulties ); ++ k )
+		{
+			if ( !FindLaunchOptionByValue( pLaunchOptions, arrDifficulties[k] ) )
+				continue;
+
+			pKV->SetString( "game/difficulty", arrDifficulties[k] );
+			DevMsg( "  Adjusting difficulty %s.\n", arrDifficulties[k] );
+			break;
+		}
+#endif
+
+		CEG_PROTECT_VIRTUAL_FUNCTION( CServerGameDLL_ApplyGameSettings );
+
+#ifdef PORTAL2
+		// Determine player slots
+		{
+			int numSlots = 1;
+			if ( FindLaunchOptionByValue( pLaunchOptions, "*mp" ) )
+				numSlots = 2;
+			else if ( FindLaunchOptionByValue( pLaunchOptions, "*sp" ) )
+				numSlots = 1;
+			else if ( V_stristr( szNewMap, "mp_coop_" ) != NULL )
+				numSlots = 2;
+			else if ( cm_is_current_community_map_coop.GetBool() )
+				numSlots = 2;
+			else
+				numSlots = 1;
+
+			if( (numSlots == 2) && CommandLine()->FindParm( "-allowspectators" ) )
+			{
+				numSlots = 3;
+			}
+
+			pKV->SetInt( "members/numSlots", numSlots );
+			DevMsg( "  Adjusting game players %d.\n", numSlots );
+		}
+#endif
+
+		pKV->SetName( moddir );
+	}
+
+	if ( Q_stricmp( pKV->GetName(), moddir ) )
+		return;
+
+#ifdef TERROR
+	KeyValues *pInfoMission = NULL;
+	KeyValues *pInfoChapter = g_pMatchExtL4D->GetMapInfo( pKV, &pInfoMission );
+
+	//
+	// Game Mode
+	//
+	char const *szGameMode = pKV->GetString( "game/mode", "" );
+	if ( szGameMode && *szGameMode )
+	{
+		mp_gamemode.SetValue( szGameMode );
+	}
+	DevMsg( "            game mode = %s\n", szGameMode );
+
+	//
+	// Difficulty
+	//
+	if ( char const *szDifficulty = pKV->GetString( "game/difficulty", NULL ) )
+	{
+		DevMsg( "            difficulty = %s\n", szDifficulty );
+		ZombieDifficulty.SetValue( szDifficulty );
+	}
+
+	//
+	// Round Limit
+	//
+	if ( int nRoundLimit = pKV->GetInt( "game/maxrounds" ) )
+	{
+		DevMsg( "            roundlimit = %d\n", nRoundLimit );
+		mp_roundlimit.SetValue( nRoundLimit );
+	}
+
+	//
+	// Players connecting
+	//
+	int iNumPlayers = pKV->GetInt( "members/numPlayers", -1 );
+	if ( iNumPlayers != -1 )
+	{
+		DevMsg( "            num players = %d\n", iNumPlayers );
+		DirectorMinStartPlayers.SetValue( iNumPlayers );
+	}
+
+	//
+	// Game extras
+	//
+	if ( int iExtra = pKV->GetInt( "GameExtras/bat" ) )
+	{
+		DevMsg( "            extras bat = %s\n", ( iExtra > 0 ) ? "enabled" : "disabled" );
+
+		if ( TheDirector )
+		{
+			CDirectorItemManager *pItemManager = TheDirector->GetItemManager();
+			if ( pItemManager )
+			{
+				pItemManager->SetWeaponAllowed_Bat( !!( iExtra > 0 ) );
+			}
+		}
+	}
+	if ( int iExtra = pKV->GetInt( "GameExtras/csguns" ) )
+	{
+		DevMsg( "            extras csguns = %s\n", ( iExtra > 0 ) ? "enabled" : "disabled" );
+
+		bool bAllowed = !!( iExtra > 0 );
+		CSWeaponAllowed weapon = CS_WEAPON_ALLOWED_NONE;
+
+		// 50% chance to select to spawn one of the german weapons.
+		if ( bAllowed && random->RandomInt( 0, 1 ) )
+		{
+			// this being set to non-0 means the knife is allowed to spawn
+			weapon = (CSWeaponAllowed)random->RandomInt( CS_WEAPON_ALLOWED_SMG_MP5, CS_WEAPON_ALLOWED_SNIPER_AWP );			
+		}
+		else
+		{
+			bAllowed = false;
+		}	
+
+		if ( TheDirector )
+		{
+			CDirectorItemManager *pItemManager = TheDirector->GetItemManager();
+			if ( pItemManager )
+			{
+				pItemManager->SetWeaponAllowed_CSWeapon( bAllowed, weapon );
+			}
+		}
+	}
+
+	// If we determined the chapter, set the bspname to load
+	szBspName = pInfoChapter->GetString( "map" );
+#endif 
+
+#ifdef INFESTED_DLL
+	KeyValues *pInfoMission = NULL;
+	KeyValues *pInfoChapter = g_pMatchExtSwarm->GetMapInfo( pKV, &pInfoMission );
+
+	szBspName = pInfoChapter->GetString( "map" );
+#endif
+
+#ifdef PORTAL2
+	if ( int numSlots = pKV->GetInt( "members/numSlots" ) )
+	{
+		extern ConVar sv_portal_players;
+		sv_portal_players.SetValue( numSlots );
+
+		static ConVarRef coop_ref( "coop" );
+		if ( coop_ref.IsValid() )
+		{
+			if ( numSlots <= 1 )
+			{
+				coop_ref.SetValue( 0 );
+			}
+			else
+			{
+				coop_ref.SetValue( 1 );
+			}
+		}
+
+		DevMsg( "            game players = %d\n", numSlots );
+	}
+
+	//
+	// Game extras
+	//
+	if ( int iExtra = pKV->GetInt( "gameextras/skins" ) )
+	{
+		DevMsg( "            extras skins = %s\n", ( iExtra > 0 ) ? "enabled" : "disabled" );
+
+		if ( iExtra > 0 )
+		{
+			g_nPortal2PromoFlags |= PORTAL2_PROMO_SKINS;
+		}
+		else
+		{
+			g_nPortal2PromoFlags &= ~PORTAL2_PROMO_SKINS;
+		}
+	}
+	if ( int iExtra = pKV->GetInt( "gameextras/helmets" ) )
+	{
+		DevMsg( "            extras helmets = %s\n", ( iExtra > 0 ) ? "enabled" : "disabled" );
+
+		if ( iExtra > 0 )
+		{
+			g_nPortal2PromoFlags |= PORTAL2_PROMO_HELMETS;
+		}
+		else
+		{
+			g_nPortal2PromoFlags &= ~PORTAL2_PROMO_HELMETS;
+		}
+	}
+	if ( int iExtra = pKV->GetInt( "gameextras/antenna" ) )
+	{
+		DevMsg( "            extras antenna = %s\n", ( iExtra > 0 ) ? "enabled" : "disabled" );
+
+		if ( iExtra > 0 )
+		{
+			g_nPortal2PromoFlags |= PORTAL2_PROMO_ANTENNA;
+		}
+		else
+		{
+			g_nPortal2PromoFlags &= ~PORTAL2_PROMO_ANTENNA;
+		}
+	}
+
+	// Force promo flags for debugging
+	//g_nPortal2PromoFlags |= PORTAL2_PROMO_SKINS;
+	//g_nPortal2PromoFlags |= PORTAL2_PROMO_HELMETS;
+	//g_nPortal2PromoFlags |= PORTAL2_PROMO_ANTENNA;
+
+
+	static ConVarRef sv_bonus_challenge("sv_bonus_challenge");
+	if ( sv_bonus_challenge.IsValid() )
+	{
+		char const *szGameMode = pKV->GetString( "game/mode", "" );
+		if ( !szGameMode[ 0 ] )
+		{
+			szGameMode = mp_dev_gamemode.GetString();
+		}
+
+		if ( !Q_stricmp( szGameMode, "sp" ) )
+		{
+			sv_bonus_challenge.SetValue( !Q_stricmp( "challenge", pKV->GetString( "options/play", "" ) ) );
+		}
+		else
+		{
+			sv_bonus_challenge.SetValue( !Q_stricmp( szGameMode, "coop_challenge" ) );
+		}
+	}
+
+	szBspName = pKV->GetString( "game/map" );
+#endif
+
+
+#ifdef DOTA_DLL
+	szBspName = pKV->GetString( "game/bspname" );
+#endif
+
+	//
+	// Change map as the last command
+	//
+	if ( szBspName && szBspName[0] && !bAlreadyLoadingMap )
+	{
+		// Vitaliy: Disable cheats as part of reservation in case they were enabled (unless we are on Steam Beta)
+		if ( sv_force_transmit_ents.IsFlagSet( FCVAR_DEVELOPMENTONLY ) &&	// any convar with FCVAR_DEVELOPMENTONLY flag will be sufficient here
+			sv_cheats && sv_cheats->GetBool() )
+		{
+			sv_cheats->SetValue( 0 );
+		}
+
+		static ConVarRef map_wants_save_disable( "map_wants_save_disable" );
+		map_wants_save_disable.SetValue( 0 );
+
+		if ( char const *szSaveGame = pKV->GetString( "game/save", NULL ) )
+		{
+			char const *szMapCommand = IsX360() ? "xload" : "load";
+			DevMsg( "            loading savegame: %s %s (map %s)...\n", szMapCommand, szSaveGame, szBspName );
+			engine->ServerCommand( "maxplayers 1\n" ); // need to set maxplayers 1, otherwise server might remain in multiplayer mode and reject load command
+			engine->ServerCommand( CFmtStr( "%s %s\n",
+				szMapCommand,
+				szSaveGame ) );
+			engine->ServerExecute(); // trigger a load right away because we might be requesting a load while
+			// already playing a single player session and we cannot let the engine fall out into main menu mode
+		}
+		else
+		{
+			char const *szMapCommand = pKV->GetString( "map/mapcommand", "map" );
+			DevMsg( "            starting: %s %s...\n", szMapCommand, szBspName );
+			engine->ServerCommand( CFmtStr( "%s %s reserved\n",
+				szMapCommand,
+				szBspName ) );
+		}
+	}
+}
+
 bool CServerGameDLL::ShouldPreferSteamAuth()
 {
 	return true;
 }
 
-bool CServerGameDLL::SupportsRandomMaps()
-{
-#ifdef INFESTED_DLL
-	return true;
-#else
-	return false;
-#endif
-}
-
-// return true to disconnect client due to timeout (used to do stricter timeouts when the game is sure the client isn't loading a map)
-bool CServerGameDLL::ShouldTimeoutClient( int nUserID, float flTimeSinceLastReceived )
-{
-	if ( !g_pGameRules )
-		return false;
-
-	return g_pGameRules->ShouldTimeoutClient( nUserID, flTimeSinceLastReceived );
-}
-
 void CServerGameDLL::GetMatchmakingTags( char *buf, size_t bufSize )
 {
-#ifdef TERROR
-	// Additional "tags" that L4D matchmaking wants to know about
-	// static ConVarRef mp_gamemode( "mp_gamemode" );
-	extern ConVar mp_gamemode;
-
-	if ( g_pMatchExtL4D )
-	{
-		char const *szBaseGameMode = g_pMatchExtL4D->GetGameModeInfo( mp_gamemode.GetString() )->GetString( "base", mp_gamemode.GetString() );
-		if ( szBaseGameMode && szBaseGameMode[0] )
-		{
-			Q_strncpy( buf, szBaseGameMode, bufSize );
-			return;
-		}
-	}
-
-	Q_strncpy( buf, mp_gamemode.GetString(), bufSize );
-#endif
-
-#ifdef INFESTED_DLL
-	extern ConVar asw_marine_ff_absorption;
-	extern ConVar asw_sentry_friendly_fire_scale;
-	extern ConVar asw_horde_override;
-	extern ConVar asw_wanderer_override;
-	extern ConVar asw_skill;
-
-	char * const bufBase = buf;
-	int len = 0;
-
-	// hardcore friendly fire
-	if ( CAlienSwarm::IsHardcoreFF() )
-	{
-		Q_strncpy( buf, "HardcoreFF,", bufSize );
-		len = strlen( buf );
-		buf += len;
-		bufSize -= len;
-	}
-
-	// onslaught
-	if ( CAlienSwarm::IsOnslaught() )
-	{
-		Q_strncpy( buf, "Onslaught,", bufSize );
-		len = strlen( buf );
-		buf += len;
-		bufSize -= len;
-	}
-
-	// difficulty level
-	const char *szSkill = "Normal,";
-	switch( asw_skill.GetInt() )
-	{
-		case 1: szSkill = "Easy,"; break;
-		case 3: szSkill = "Hard,"; break;
-		case 4: szSkill = "Insane,"; break;
-		case 5: szSkill = "Imba,"; break;
-	}
-	Q_strncpy( buf, szSkill, bufSize );
-	len = strlen( buf );
-	buf += len;
-	bufSize -= len;
-	
-	if ( ASWGameRules() && ASWGameRules()->GetGameState() == ASW_GS_BRIEFING )
-	{
-		Q_strncpy( buf, "Briefing,", bufSize );
-		len = strlen( buf );
-		buf += len;
-		bufSize -= len;
-	}
-
-	// Trim the last comma if anything was written
-	if ( buf > bufBase )
-		buf[ -1 ] = 0;
-#endif
-}
-
-void CServerGameDLL::GetMatchmakingGameData( char *buf, size_t bufSize )
-{
-	char * const bufBase = buf;
-
-#ifdef TERROR
-	int len = 0;
-
-	// Put the game key
-	Q_snprintf( buf, bufSize, "g:l4d2," );
-	len = strlen( buf );
-	buf += len;
-	bufSize -= len;
-
-	// Supported l4d2 game types
-	static ConVarRef sv_gametypes( "sv_gametypes" );
-	if ( sv_gametypes.IsValid() && sv_gametypes.GetString()[0] )
-	{
-		Q_snprintf( buf, bufSize, "%s,", sv_gametypes.GetString() );
-		len = strlen( buf );
-		buf += len;
-		bufSize -= len;
-	}
-
-	// Additional "game data" that L4D matchmaking wants to know about
-	KeyValues *pAllMissions = g_pMatchExtL4D->GetAllMissions();
-
-	// Build a list of missions
-	int numMissions = 0;
-	for ( KeyValues *pMission = pAllMissions ? pAllMissions->GetFirstTrueSubKey() : NULL;
-		  pMission;
-		  pMission = pMission->GetNextTrueSubKey() )
-	{
-		if ( pMission->GetInt( "BuiltIn" ) )
-			continue;
-
-		char const *szMission = pMission->GetString( "CfgTag" );
-		int len = strlen( szMission );
-
-		if ( bufSize <= len + 1 )
-		{
-			Warning( "GameData: Too many missions installed, not advertising for mission \"%s\"\n", pMission->GetString( "Name" ) );
-			continue;
-		}
-
-		Q_strncpy( buf, szMission, len + 1 );
-		buf += len;
-		*( buf ++ ) = ',';
-		bufSize -= len + 1;
-
-		++ numMissions;
-	}
-#endif
-
-	// Trim the last comma if anything was written
-	if ( buf > bufBase )
-		buf[ -1 ] = 0;
+	// Additional "tags" that matchmaking wants to know about
+	// AssertMsg( false, "fixme" );
 }
 
 void CServerGameDLL::ServerHibernationUpdate( bool bHibernating )
 {
 	m_bIsHibernating = bHibernating;
-
-#ifdef INFESTED_DLL
-	if ( engine && engine->IsDedicatedServer() && m_bIsHibernating && ASWGameRules() )
-	{
-		ASWGameRules()->OnServerHibernating();
-	}
-#endif
 }
 
 //-----------------------------------------------------------------------------
@@ -2240,35 +2461,21 @@ void LoadMOTDFile( const char *stringname, ConVar *pConvarFilename )
 	g_pStringTableInfoPanel->AddString( CBaseEntity::IsServer(), stringname, length+1, data );
 }
 
-void CServerGameDLL::LoadMessageOfTheDay()
+CEG_NOINLINE void CServerGameDLL::LoadMessageOfTheDay()
 {
+	STEAMWORKS_TESTSECRET();
 	LoadMOTDFile( "motd", &motdfile );
 	LoadMOTDFile( "hostfile", &hostfile );
 }
 
 // keeps track of which chapters the user has unlocked
-ConVar sv_unlockedchapters( "sv_unlockedchapters", "1", FCVAR_ARCHIVE | FCVAR_ARCHIVE_XBOX );
+ConVar sv_unlockedchapters( "sv_unlockedchapters", "1", FCVAR_ARCHIVE );
 
 //-----------------------------------------------------------------------------
 // Purpose: Updates which chapters are unlocked
 //-----------------------------------------------------------------------------
-void UpdateChapterRestrictions( const char *mapname )
+CEG_NOINLINE void UpdateChapterRestrictions( const char *mapname )
 {
-#ifdef PORTAL2
-
-	// Use the Portal 2 SP map list to unlock chapters
-	// Portal 2 itself does this using title data through code in matchmaking.dll
-	int currentChapter = 0;
-#define CFG( spmap, chapternum, ... ) if ( !V_stricmp( mapname, #spmap ) ) currentChapter = chapternum;
-#include "xlast_portal2/inc_sp_maps.inc"
-#undef CFG
-
-	if (currentChapter > sv_unlockedchapters.GetInt())
-	{
-		sv_unlockedchapters.SetValue(currentChapter);
-		engine->ServerCommand( "host_writeconfig\n" );
-	}
-#else
 	// look at the chapter for this map
 	char chapterTitle[64];
 	chapterTitle[0] = 0;
@@ -2346,7 +2553,7 @@ void UpdateChapterRestrictions( const char *mapname )
 			sv_unlockedchapters.SetValue( nNewChapter );
 
 			// HACK: Call up through a better function than this? 7/23/07 - jdw
-			if ( IsX360() )
+			if ( IsGameConsole() )
 			{
 				engine->ServerCommand( "host_writeconfig\n" );
 			}
@@ -2354,8 +2561,9 @@ void UpdateChapterRestrictions( const char *mapname )
 
 		g_nCurrentChapterIndex = nNewChapter;
 	}
-#endif
 }
+
+CEG_PROTECT_FUNCTION( UpdateChapterRestrictions );
 
 //-----------------------------------------------------------------------------
 // Precaches a vgui screen overlay material
@@ -2506,15 +2714,42 @@ const char *GetEffectNameFromIndex( int nEffectIndex )
 //-----------------------------------------------------------------------------
 void PrecacheMovie( const char *pMovieName )
 {
-	// TODO:
-#if 0
 	Assert ( CBaseEntity::IsPrecacheAllowed() );
 
 	Assert( pMovieName && pMovieName[0] );
 	g_pStringTableMovies->AddString( CBaseEntity::IsServer(), pMovieName );
-#endif
 }
 
+//-----------------------------------------------------------------------------
+// Converts a previously precached material into an index
+//-----------------------------------------------------------------------------
+int GetMovieIndex( const char *pMovieName )
+{
+	if ( pMovieName )
+	{
+		int nIndex = g_pStringTableMovies->FindStringIndex( pMovieName );
+		if ( nIndex != INVALID_STRING_INDEX )
+		{
+			return nIndex;
+		}
+		else
+		{
+			DevMsg( "Warning! GetMovieIndex: couldn't find movie %s\n ", pMovieName );
+			return 0;
+		}
+	}
+
+	// This is the invalid string index
+	return 0;
+}
+
+//-----------------------------------------------------------------------------
+// Converts a previously precached movie index into a string
+//-----------------------------------------------------------------------------
+const char *GetMovieNameFromIndex( int nMovieIndex )
+{
+	return g_pStringTableMovies->GetString( nMovieIndex );
+}
 
 //-----------------------------------------------------------------------------
 // Returns true if host_thread_mode is set to non-zero (and engine is running in threaded mode)
@@ -2613,7 +2848,7 @@ void CServerGameEnts::CheckTransmit( CCheckTransmitInfo *pInfo, const unsigned s
 	MDLCACHE_CRITICAL_SECTION();
 	CBasePlayer *pRecipientPlayer = static_cast<CBasePlayer*>( pRecipientEntity );
 	const int skyBoxArea = pRecipientPlayer->m_Local.m_skybox3d.area;
-#ifndef _X360
+#ifndef _GAMECONSOLE
 	const bool bIsHLTV = pRecipientPlayer->IsHLTV();
 #if defined( REPLAY_ENABLED )
 	const bool bIsReplay = pRecipientPlayer->IsReplay();
@@ -2629,7 +2864,7 @@ void CServerGameEnts::CheckTransmit( CCheckTransmitInfo *pInfo, const unsigned s
 	for ( int i=0; i < nEdicts; i++ )
 	{
 		int iEdict = pEdictIndices[i];
-#if _X360
+#ifdef _GAMECONSOLE
 		if ( i < nEdicts-1 )
 		{
 			PREFETCH360(&pBaseEdict[pEdictIndices[i+1]],0);
@@ -2657,7 +2892,7 @@ void CServerGameEnts::CheckTransmit( CCheckTransmitInfo *pInfo, const unsigned s
 				// mark entity for sending
 				pInfo->m_pTransmitEdict->Set( iEdict );
 	
-#ifndef _X360
+#ifndef _GAMECONSOLE
 				if ( bIsHLTV || bIsReplay )
 				{
 					pInfo->m_pTransmitAlways->Set( iEdict );
@@ -2701,7 +2936,7 @@ void CServerGameEnts::CheckTransmit( CCheckTransmitInfo *pInfo, const unsigned s
 
 		CServerNetworkProperty *netProp = static_cast<CServerNetworkProperty*>( pEdict->GetNetworkable() );
 
-#ifndef _X360
+#ifndef _GAMECONSOLE
 		if ( bIsHLTV || bIsReplay )
 		{
 			// for the HLTV/Replay we don't cull against PVS
@@ -2828,8 +3063,10 @@ EXPOSE_SINGLE_INTERFACE_GLOBALVAR(CServerGameClients, IServerGameClients, INTERF
 //			the player was not allowed to connect.
 // Output : Returns TRUE if player is allowed to join, FALSE if connection is denied.
 //-----------------------------------------------------------------------------
-bool CServerGameClients::ClientConnect( edict_t *pEdict, const char *pszName, const char *pszAddress, char *reject, int maxrejectlen )
+CEG_NOINLINE bool CServerGameClients::ClientConnect( edict_t *pEdict, const char *pszName, const char *pszAddress, char *reject, int maxrejectlen )
 {	
+	CEG_PROTECT_VIRTUAL_FUNCTION( CServerGameClient_ClientConnect );
+
 	return g_pGameRules->ClientConnected( pEdict, pszName, pszAddress, reject, maxrejectlen );
 }
 
@@ -2837,7 +3074,7 @@ bool CServerGameClients::ClientConnect( edict_t *pEdict, const char *pszName, co
 // Purpose: Called when a player is fully active (i.e. ready to receive messages)
 // Input  : *pEntity - the player
 //-----------------------------------------------------------------------------
-void CServerGameClients::ClientActive( edict_t *pEdict, bool bLoadGame )
+CEG_NOINLINE void CServerGameClients::ClientActive( edict_t *pEdict, bool bLoadGame )
 {
 	MDLCACHE_CRITICAL_SECTION();
 	
@@ -2854,6 +3091,8 @@ void CServerGameClients::ClientActive( edict_t *pEdict, bool bLoadGame )
 			pEntity->PostClientActive();
 		}
 	}
+
+	CEG_PROTECT_VIRTUAL_FUNCTION( CServerGameClients_ClientActive );
 
 	// Tell the sound controller to check looping sounds
 	CBasePlayer *pPlayer = ( CBasePlayer * )CBaseEntity::Instance( pEdict );
@@ -2906,7 +3145,9 @@ void CServerGameClients::ClientDisconnect( edict_t *pEdict )
 			if ( g_pGameRules )
 			{
 				g_pGameRules->ClientDisconnected( pEdict );
+				#if !defined( _GAMECONSOLE ) && !defined( NO_STEAM )
 				gamestats->Event_PlayerDisconnected( player );
+				#endif
 			}
 		}
 
@@ -2939,6 +3180,8 @@ void CServerGameClients::ClientPutInServer( edict_t *pEntity, const char *player
 		}
 
 		pPlayer->SetSplitScreenPlayer( bIsSplitScreenPlayer, pAttachedTo );
+
+		pPlayer->SetCrossPlayPlatform( engine->GetClientCrossPlayPlatform( pPlayer->entindex() ) );
 	}
 }
 
@@ -3023,6 +3266,24 @@ void CServerGameClients::ClientSettingsChanged( edict_t *pEdict )
 		player->m_bPredictWeapons  = false;
 		player->m_bLagCompensation = false;
 	}
+
+
+	//HACKHACK: There's a bug in portal 2 splitscreen where the primary player will be set to non-predictive and the secondary player will be set to predictive.
+	//	It's probably a better idea in the long run to have CBaseClient::ProcessSetConVar() in engine better handle splitscreen. But for now we're going for a surgical fix
+	{
+		//stomp attached splitscreen players to have the same prediction settings as the primary player
+		CUtlVector< CHandle<CBasePlayer> > &splitscreenPlayers = player->GetSplitScreenPlayers();
+		for( int i = 0; i < splitscreenPlayers.Count(); ++i )
+		{
+			CBasePlayer *pAttachedPlayer = splitscreenPlayers[i];
+			if( pAttachedPlayer )
+			{
+				pAttachedPlayer->m_bPredictionEnabled = player->m_bPredictionEnabled;
+				pAttachedPlayer->m_bPredictWeapons = player->m_bPredictWeapons;
+				pAttachedPlayer->m_bLagCompensation = player->m_bLagCompensation;
+			}
+		}
+	}
 	
 
 #undef QUICKGETCVARVALUE
@@ -3037,42 +3298,41 @@ void CServerGameClients::ClientSettingsChanged( edict_t *pEdict )
 // Input  : pAreaPortal - The Area portal to test for visibility from portals
 // Output : int - 1 if any portal needs this area portal open, 0 otherwise.
 //-----------------------------------------------------------------------------
-int TestAreaPortalVisibilityThroughPortals(CFuncAreaPortalBase* pAreaPortal, edict_t *pViewEntity, unsigned char *pvs, int pvssize)
+int TestAreaPortalVisibilityThroughPortals ( CFuncAreaPortalBase* pAreaPortal, edict_t *pViewEntity, unsigned char *pvs, int pvssize  )
 {
 	int iPortalCount = CPortal_Base2D_Shared::AllPortals.Count();
-	if (iPortalCount == 0)
+	if( iPortalCount == 0 )
 		return 0;
 
 	CPortal_Base2D **pPortals = CPortal_Base2D_Shared::AllPortals.Base();
 
-	for (int i = 0; i != iPortalCount; ++i)
+	for ( int i = 0; i != iPortalCount; ++i )
 	{
-		CPortal_Base2D* pLocalPortal = pPortals[i];
-		if (pLocalPortal && pLocalPortal->IsActive())
+		CPortal_Base2D* pLocalPortal = pPortals[ i ];
+		if ( pLocalPortal && pLocalPortal->IsActive() )
 		{
 			CPortal_Base2D* pRemotePortal = pLocalPortal->m_hLinkedPortal.Get();
 
 			// Make sure this portal's linked portal is in the PVS before we add what it can see
-			if (pRemotePortal && pRemotePortal->IsActive() && pRemotePortal->NetworkProp() &&
-				pRemotePortal->NetworkProp()->IsInPVS(pViewEntity, pvs, pvssize))
+			if ( pRemotePortal && pRemotePortal->IsActive() && pRemotePortal->NetworkProp() && 
+				pRemotePortal->NetworkProp()->IsInPVS( pViewEntity, pvs, pvssize ) )
 			{
 				bool bIsOpenOnClient = true;
 				float fovDistanceAdjustFactor = 1.0f;
 				Vector portalOrg = pLocalPortal->GetAbsOrigin();
-				// TODO(Preston): Optimise this!
-				CUtlVector<Vector> portalOrgVector;
-				portalOrgVector.AddToTail(portalOrg);
-				int iPortalNeedsThisPortalOpen = pAreaPortal->UpdateVisibility(portalOrgVector, fovDistanceAdjustFactor, bIsOpenOnClient);
+				CUtlVector< Vector > orgs;
+				orgs.AddToTail( portalOrg );
+				int iPortalNeedsThisPortalOpen = pAreaPortal->UpdateVisibility( orgs, fovDistanceAdjustFactor, bIsOpenOnClient );
 
 				// Stop checking on success, this portal needs to be open
-				if (iPortalNeedsThisPortalOpen)
+				if ( iPortalNeedsThisPortalOpen )
 				{
 					return iPortalNeedsThisPortalOpen;
 				}
 			}
 		}
 	}
-
+	
 	return 0;
 }
 #endif
@@ -3129,11 +3389,16 @@ void CServerGameClients::ClientSetupVisibility( edict_t *pViewEntity, edict_t *p
 		areaPortalOrigins.AddToTail( org );
 
 		// Merge in areaportal "window" states from from split screen players by passing in the extra PVS origins!!!
-		for ( int i = 1; i < MAX_SPLITSCREEN_PLAYERS; ++i )
+
+		CUtlVector< CHandle< CBasePlayer > > &list = pPlayer->GetSplitScreenAndPictureInPicturePlayers();
+		for ( int i = 0; i < list.Count(); ++i )
 		{
-			CBasePlayer *pl = (CBasePlayer *)ToBasePlayer( GetContainingEntity( engine->GetSplitScreenPlayerForEdict( pPlayer->entindex(), i ) ) );
+			CBasePlayer *pl = list[ i ];
 			if ( !pl )
+			{
 				continue;
+			}
+
 			org = pl->EyePosition();
 			areaPortalOrigins.AddToTail( org );
 		}
@@ -3195,7 +3460,7 @@ void CServerGameClients::ClientSetupVisibility( edict_t *pViewEntity, edict_t *p
 
 	// Flush the remaining areaportal states.
 	engine->SetAreaPortalStates( portalNums, isOpen, iOutPortal );
-	
+
 	// Update the area bits that get sent to the client.
 	Assert( pPlayer );
 	if ( pPlayer )
@@ -3388,7 +3653,7 @@ void CServerGameClients::GetBugReportInfo( char *buf, int buflen )
 			Q_snprintf( buf, buflen, "%sCurrent time: %6.3f\n", buf, gpGlobals->curtime );
 		}
 	}
-	
+
 #if defined ( PORTAL2 )
 	int iPortalCount = CProp_Portal_Shared::AllPortals.Count();
 	if( iPortalCount != 0 )
@@ -3446,15 +3711,15 @@ void CServerGameClients::ClientCommandKeyValues( edict_t *pEntity, KeyValues *pK
 	if ( !pKeyValues )
 		return;
 
-	char const *szCommand = pKeyValues->GetName();
-
-	if ( FStrEq( szCommand, "avatarinfo" ) )
-	{
-		// Player is communicating team and avatar setting
-		//TheDirector->PlayerAvatarSet( pEntity, pKeyValues );
-	}
-
 	g_pGameRules->ClientCommandKeyValues( pEntity, pKeyValues );
+
+	char const *szCommand = pKeyValues->GetName();
+	if ( FStrEq( szCommand, "OnPlayerAward" ) )
+	{
+		// Player received an award
+		// On server, send to all connected clients
+		UTIL_SendClientCommandKVToPlayer( pKeyValues->MakeCopy() );
+	}
 }
 
 //-----------------------------------------------------------------------------
@@ -3534,6 +3799,14 @@ void MessageWriteLong( int iValue)
 		Error( "WriteLong called with no active message\n" );
 
 	g_pMsgBuffer->WriteLong( iValue );
+}
+
+void MessageWriteLongLong( int64 iValue )
+{
+	if (!g_pMsgBuffer)
+		Error( "WriteLong called with no active message\n" );
+
+	g_pMsgBuffer->WriteLongLong( iValue );
 }
 
 void MessageWriteFloat( float flValue)
@@ -3716,9 +3989,7 @@ void CServerGameTags::GetTaggedConVarList( KeyValues *pCvarTagList )
 	}
 }
 
-#if defined(PORTAL2)
 CON_COMMAND_F( give_promo_helmet, "Gives the gamestop promo helmets for coop bots. Requires a respawn or changelevel to start showing.", FCVAR_DEVELOPMENTONLY )
 {
 	g_nPortal2PromoFlags |= PORTAL2_PROMO_HELMETS;
 }
-#endif

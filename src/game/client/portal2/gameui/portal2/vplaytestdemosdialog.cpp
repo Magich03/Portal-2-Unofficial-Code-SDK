@@ -9,13 +9,13 @@
 #if defined( PORTAL2_PUZZLEMAKER )
 
 #include "vplaytestdemosdialog.h"
-#include "VFooterPanel.h"
-#include "VHybridButton.h"
-#include "EngineInterface.h"
-#include "IGameUIFuncs.h"
+#include "vfooterpanel.h"
+#include "vhybridbutton.h"
+#include "engineinterface.h"
+#include "igameuifuncs.h"
 #include "gameui_util.h"
-#include "vgui/ISurface.h"
-#include "VGenericConfirmation.h"
+#include "vgui/isurface.h"
+#include "vgenericconfirmation.h"
 #include "vgui/ilocalize.h"
 #include "vgui_controls/scrollbar.h"
 #include "vgui_controls/imagepanel.h"
@@ -23,17 +23,17 @@
 #include "vpvplobby.h"
 #include "vgui/portal_leaderboard_graph_panel.h"
 #include "gameui/portal2/vportalchallengestatspanel.h"
-#include "GameUI_Interface.h"
+#include "gameui_interface.h"
 #include "c_user_message_register.h"
 #include "c_portal_player.h"
-#include "vgui/IInput.h"
+#include "vgui/iinput.h"
 
 #include "portal_mp_gamerules.h"
 #include "gamerules.h"
 
 #include "demofile/demoformat.h"	 // demoheader_t
 
-#include "FileSystem.h"
+#include "filesystem.h"
 
 #include "gc_clientsystem.h"
 #include "econ_gcmessages.h"
@@ -215,10 +215,12 @@ void CPlaytestDemosDialog::OnKeyCodePressed( KeyCode code )
 	switch ( GetBaseButtonCode( code ) )
 	{
 	case KEY_XBUTTON_B:
+	case STEAMCONTROLLER_B:
 		break;
 
 	case KEY_ENTER:
 	case KEY_XBUTTON_A:
+	case STEAMCONTROLLER_A:
 		{
 			// if it is new, tell GC it is no longer new
 			CDemoListItem *pItem = static_cast< CDemoListItem *>( m_pDemoFileList->GetSelectedPanelItem() );
@@ -236,10 +238,12 @@ void CPlaytestDemosDialog::OnKeyCodePressed( KeyCode code )
 		break;
 
 	case KEY_XBUTTON_X:
+	case STEAMCONTROLLER_X:
 		ClearCloudPlaytests();
 		break;
 
 	case KEY_XBUTTON_Y:
+	case STEAMCONTROLLER_Y:
 		// delete selected demo
 		//ClearCloudPlaytests();
 		DeleteSelectedDemo();
@@ -249,24 +253,36 @@ void CPlaytestDemosDialog::OnKeyCodePressed( KeyCode code )
 	case KEY_XBUTTON_UP:
 	case KEY_XSTICK1_UP:
 	case KEY_XSTICK2_UP:
+	case STEAMCONTROLLER_DPAD_UP:
+	case STEAMCONTROLLER_LEFT_PAD_UP:
+	case STEAMCONTROLLER_RIGHT_PAD_UP:
 		break;
 
 	case KEY_DOWN:
 	case KEY_XBUTTON_DOWN:
 	case KEY_XSTICK1_DOWN:
 	case KEY_XSTICK2_DOWN:
+	case STEAMCONTROLLER_DPAD_DOWN:
+	case STEAMCONTROLLER_LEFT_PAD_DOWN:
+	case STEAMCONTROLLER_RIGHT_PAD_DOWN:
 		break;
 
 	case KEY_LEFT:
 	case KEY_XBUTTON_LEFT:
 	case KEY_XSTICK1_LEFT:
 	case KEY_XSTICK2_LEFT:
+	case STEAMCONTROLLER_DPAD_LEFT:
+	case STEAMCONTROLLER_LEFT_PAD_LEFT:
+	case STEAMCONTROLLER_RIGHT_PAD_LEFT:
 		break;
 
 	case KEY_RIGHT:
 	case KEY_XBUTTON_RIGHT:
 	case KEY_XSTICK1_RIGHT:
 	case KEY_XSTICK2_RIGHT:
+	case STEAMCONTROLLER_DPAD_RIGHT:
+	case STEAMCONTROLLER_LEFT_PAD_RIGHT:
+	case STEAMCONTROLLER_RIGHT_PAD_RIGHT:
 		break;
 	}
 	BaseClass::OnKeyCodePressed(code);
@@ -1430,22 +1446,32 @@ void CDemoListItem::OnKeyCodePressed( vgui::KeyCode code )
 	case KEY_XBUTTON_UP:
 	case KEY_XSTICK1_UP:
 	case KEY_XSTICK2_UP:
+	case STEAMCONTROLLER_DPAD_UP:
+	case STEAMCONTROLLER_LEFT_PAD_UP:
+	case STEAMCONTROLLER_RIGHT_PAD_UP:
 		break;
 
 	case KEY_DOWN:
 	case KEY_XBUTTON_DOWN:
 	case KEY_XSTICK1_DOWN:
 	case KEY_XSTICK2_DOWN:
+	case STEAMCONTROLLER_DPAD_DOWN:
+	case STEAMCONTROLLER_LEFT_PAD_DOWN:
+	case STEAMCONTROLLER_RIGHT_PAD_DOWN:
 		break;
 
 	case KEY_RIGHT:
 	case KEY_XBUTTON_RIGHT:
 	case KEY_XSTICK1_RIGHT:
 	case KEY_XSTICK2_RIGHT:
+	case STEAMCONTROLLER_DPAD_RIGHT:
+	case STEAMCONTROLLER_LEFT_PAD_RIGHT:
+	case STEAMCONTROLLER_RIGHT_PAD_RIGHT:
 		break;
 
 	case KEY_ENTER:
 	case KEY_XBUTTON_A:
+	case STEAMCONTROLLER_A:
 		m_pPlaytestDialog->OnKeyCodePressed( code );
 		return;
 	}

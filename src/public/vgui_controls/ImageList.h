@@ -14,7 +14,7 @@
 
 #include <utlvector.h>
 #include <vgui/vgui.h>
-#include <vgui/IImage.h>
+#include <vgui/iimage.h>
 
 namespace vgui
 {

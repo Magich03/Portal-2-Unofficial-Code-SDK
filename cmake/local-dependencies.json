@@ -1,0 +1,17 @@
+[
+  {
+    "path": "src/lib/common/puzzlemaker_lib_v143.lib",
+    "sha256": "332808686edf1d2fd1f6efc12b8d1f5a8ccc90f55cbb80bd9025faa077134474",
+    "origin": "Local Portal 2 engine prerequisites; supply your own authorized copy"
+  },
+  {
+    "path": "src/lib/public/ATI_Compress_MT_VC8.lib",
+    "sha256": "19ffa8b9b45afd419e44c7dad0494453522cbbb8b636c3af817f61b745470197",
+    "origin": "Local Portal 2 engine prerequisites; supply your own authorized copy"
+  },
+  {
+    "path": "src/gcsdk/bin/protoc.exe",
+    "sha256": "f97fc94c1c1dbb7e204d6d11487cf6e9f6986b347fe230e45e6e84368a9637ad",
+    "origin": "Local Portal 2 engine prerequisites; supply your own authorized copy"
+  }
+]

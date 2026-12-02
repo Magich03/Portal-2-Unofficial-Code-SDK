@@ -214,7 +214,7 @@ void NDebugOverlay::EntityTextAtPosition( const Vector &origin, int text_offset,
 {
 	if ( debugoverlay )
 	{
-		debugoverlay->AddTextOverlayRGB( origin, text_offset, duration, r, g, b, a, text );
+		debugoverlay->AddTextOverlayRGB( origin, text_offset, duration, r, g, b, a, "%s", text );
 	}
 }
 
@@ -266,7 +266,7 @@ void NDebugOverlay::Text( const Vector &origin, const char *text, bool bViewChec
 
 	if ( debugoverlay )
 	{
-		debugoverlay->AddTextOverlay( origin, duration, text );
+		debugoverlay->AddTextOverlay( origin, duration, "%s", text );
 	}	
 }
 

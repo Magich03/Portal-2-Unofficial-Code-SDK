@@ -1,65 +1,25 @@
-#ifndef NPC_SECURITY_CAMERA_H
-#define NPC_SECURITY_CAMERA_H
-
-//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
+//===== Copyright © 1996-2005, Valve Corporation, All rights reserved. ======//
 //
 // Purpose: 
 //
 // $NoKeywords: $
-//=============================================================================//
+//===========================================================================//
 
-#include "cbase.h"
+#ifndef NPC_SECURITY_CAMERA_H
+#define NPC_SECURITY_CAMERA_H
+#ifdef _WIN32
+#pragma once
+#endif
+
 #include "ai_basenpc.h"
 #include "ai_senses.h"
 #include "ai_memory.h"
-#include "engine/IEngineSound.h"
-#include "ammodef.h"
-#include "Sprite.h"
-#include "soundenvelope.h"
-#include "explode.h"
-#include "IEffects.h"
-#include "animation.h"
+#include "gameeventlistener.h"
 #include "props.h"
-#include "basehlcombatweapon_shared.h"
-#include "iservervehicle.h"
-#include "physics_prop_ragdoll.h"
-#include "portal_util_shared.h"
-#include "prop_portal.h"
-#include "portal_player.h"
-#include "world.h"
-#include "ai_baseactor.h"		// for Glados ent playing VCDs
-#include "sceneentity.h"		// precacheing vcds
+#include "sprite.h"
 
-#define	SECURITY_CAMERA_MODEL		"models/props/security_camera.mdl"
-#define SECURITY_CAMERA_BC_YAW		"aim_yaw"
-#define SECURITY_CAMERA_BC_PITCH	"aim_pitch"
-#define	SECURITY_CAMERA_RANGE		1500
-#define SECURITY_CAMERA_SPREAD		VECTOR_CONE_2DEGREES
-#define	SECURITY_CAMERA_MAX_WAIT	5
-#define	SECURITY_CAMERA_PING_TIME	1.0f	//LPB!!
+class CPortal_Player;
 
-#define SECURITY_CAMERA_GLOW_SPRITE	"sprites/glow1.vmt"
-
-//Aiming variables
-#define	SECURITY_CAMERA_MAX_NOHARM_PERIOD	0.0f
-#define	SECURITY_CAMERA_MAX_GRACE_PERIOD	3.0f
-
-//Spawnflags
-#define SF_SECURITY_CAMERA_AUTOACTIVATE		0x00000020
-#define SF_SECURITY_CAMERA_STARTINACTIVE	0x00000040
-#define SF_SECURITY_CAMERA_NEVERRETIRE		0x00000080
-#define SF_SECURITY_CAMERA_OUT_OF_AMMO		0x00000100
-
-#define CAMERA_DESTROYED_SCENE_1			"scenes/general/generic_security_camera_destroyed-1.vcd"
-#define CAMERA_DESTROYED_SCENE_2			"scenes/general/generic_security_camera_destroyed-2.vcd"
-#define CAMERA_DESTROYED_SCENE_3			"scenes/general/generic_security_camera_destroyed-3.vcd"
-#define CAMERA_DESTROYED_SCENE_4			"scenes/general/generic_security_camera_destroyed-4.vcd"
-#define CAMERA_DESTROYED_SCENE_5			"scenes/general/generic_security_camera_destroyed-5.vcd"
-
-//Heights
-#define	SECURITY_CAMERA_YAW_SPEED	7.0f
-
-#define SECURITY_CAMERA_TOTAL_TO_KNOCK_DOWN 33
 
 //Turret states
 enum cameraState_e
@@ -72,19 +32,11 @@ enum cameraState_e
 	CAMERA_DEAD,
 };
 
-// Forces glados actor to play reaction scenes when player dismounts camera.
-void PlayDismountSounds( void );
-
-
-//
-// Security Camera
-//
-
-class CNPC_SecurityCamera : public CNPCBaseInteractive<CAI_BaseNPC>, public CDefaultPlayerPickupVPhysics
+class CNPC_SecurityCamera : public CNPCBaseInteractive<CAI_BaseNPC>, public CDefaultPlayerPickupVPhysics, public CGameEventListener
 {
 	DECLARE_CLASS( CNPC_SecurityCamera, CNPCBaseInteractive<CAI_BaseNPC> );
 public:
-	
+
 	CNPC_SecurityCamera( void );
 	~CNPC_SecurityCamera( void );
 
@@ -95,17 +47,19 @@ public:
 	virtual void	Activate( void );
 	bool			CreateVPhysics( void );
 	virtual void	UpdateOnRemove( void );
-	virtual void	NotifySystemEvent( CBaseEntity *pNotify, notify_system_event_t eventType, const notify_system_event_params_t &params );
+	virtual void	FireGameEvent( IGameEvent *event );
 	virtual int		ObjectCaps( void );
 	void			Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
-
-	// TODO: Use m_bEnabled or m_bActive?
-	bool IsActive( void ) { return m_bEnabled; }
+	virtual void	NotifyPortalEvent( PortalEvent_t nEventType, CPortal_Base2D *pNotifier );
+	void			TauntedByPlayer( CPortal_Player *pPlayer );
+	void			TauntedByPlayerFinished( CPortal_Player *pPlayer );
+	bool			IsActive( void ) { return m_bActive; }
 
 	// Think functions
 	void	Retire( void );
 	void	Deploy( void );
 	void	ActiveThink( void );
+	void	DormantThink( void );
 	void	SearchThink( void );
 	void	DeathThink( void );
 
@@ -114,6 +68,9 @@ public:
 	void	InputEnable( inputdata_t &inputdata );
 	void	InputDisable( inputdata_t &inputdata );
 	void	InputRagdoll( inputdata_t &inputdata );
+	void	InputLookAtBlue( inputdata_t &inputdata );
+	void	InputLookAtOrange( inputdata_t &inputdata );
+	void	InputLookAllTeams( inputdata_t &inputdata );
 
 	void	SetLastSightTime();
 
@@ -125,8 +82,6 @@ public:
 
 	virtual bool CanBeAnEnemyOf( CBaseEntity *pEnemy );
 
-	bool TauntedByPlayerFinished( CPortal_Player *pPlayer ) { return false; } // FIXME!
-
 	Class_T	Classify( void ) 
 	{
 		if( m_bEnabled ) 
@@ -134,7 +89,7 @@ public:
 
 		return CLASS_NONE;
 	}
-	
+
 	bool	FVisible( CBaseEntity *pEntity, int traceMask = MASK_BLOCKLOS, CBaseEntity **ppBlocker = NULL );
 
 	Vector	EyeOffset( Activity nActivity ) 
@@ -153,7 +108,7 @@ public:
 
 
 protected:
-	
+
 	bool	PreThink( cameraState_e state );
 	void	Ping( void );	
 	void	Toggle( void );
@@ -164,6 +119,8 @@ protected:
 	void	EyeOff( void );
 
 	bool	UpdateFacing( void );
+	void    Ragdoll();
+	bool	CheckRestingSurfaceForPortals( void );
 
 private:
 
@@ -173,7 +130,12 @@ private:
 	bool	m_bActive;		//Denotes the turret is deployed and looking for targets
 	bool	m_bBlinkState;
 	bool	m_bEnabled;		//Denotes whether the turret is able to deploy or not
-	
+
+	bool	m_bDetectedNewPing;
+	bool	m_bLookAtPlayerPings;
+	int		m_nTeamToLookAt;
+	int		m_nTeamPlayerToLookAt;
+
 	float	m_flLastSight;
 	float	m_flPingTime;
 
@@ -181,12 +143,21 @@ private:
 	QAngle	m_vecCurrentAngles;
 	Vector	m_vNoisePos;
 	int		m_iTicksTillNextNoise;
+	Vector  m_vecPingLocation;
 
 	CSoundPatch		*m_pMovementSound;
 
 	COutputEvent m_OnDeploy;
 	COutputEvent m_OnRetire;
+	COutputEvent m_OnTaunted;
+	COutputEvent m_OnTauntedBlue;
+	COutputEvent m_OnTauntedOrange;
+	COutputEvent m_OnTauntedFinished;
+	COutputEvent m_OnTauntedBlueFinished;
+	COutputEvent m_OnTauntedOrangeFinished;
 
 	DECLARE_DATADESC();
 };
+
+
 #endif // NPC_SECURITY_CAMERA_H

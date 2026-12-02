@@ -1,0 +1,28 @@
+set(P2_SOURCES
+    "${PROJECT_SOURCE_DIR}/src/npsclient/npsclient.cpp"
+)
+set(P2_INCLUDES
+    "${PROJECT_SOURCE_DIR}/src/game/client"
+)
+set(P2_DEFINITIONS
+    "WIN32"
+    "_WINDOWS"
+    "NDEBUG"
+    "CMAKE_INTDIR=\"Release\""
+)
+set(P2_LIBRARIES
+)
+set(P2_OPTIONS
+    "/W3"
+    "/MP2"
+    "/fp:fast"
+    "/GR"
+    "/arch:SSE2"
+    "/Gy"
+    "/Gw"
+    "/Zc:forScope"
+    "/wd4316"
+)
+set(P2_NO_PCH
+)
+

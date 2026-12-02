@@ -131,24 +131,6 @@ bool DmeTime_t::IsInRange( DmeTime_t lo, DmeTime_t hi ) const
 
 
 // helper functions
-
-float GetFractionOfTimeBetween( DmeTime_t t, DmeTime_t start, DmeTime_t end, bool bClamp /*= false*/ )
-{
-	return GetFractionOfTime( t - start, end - start, bClamp );
-}
-
-float GetFractionOfTime( DmeTime_t t, DmeTime_t duration, bool bClamp /*= false*/  )
-{
-	if ( duration == DMETIME_ZERO )
-		return 0.0f;
-
-	if ( bClamp )
-	{
-		t.Clamp( DMETIME_ZERO, duration );
-	}
-	return t.m_tms / float( duration.m_tms );
-}
-
 int FrameForTime( DmeTime_t t, DmeFramerate_t framerate )
 {
 	return t.CurrentFrame( framerate );

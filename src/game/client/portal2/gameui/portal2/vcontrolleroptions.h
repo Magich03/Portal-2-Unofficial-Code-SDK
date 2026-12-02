@@ -8,7 +8,7 @@
 #define __VCONTROLLEROPTIONS_H__
 
 #include "basemodui.h"
-#include "VFlyoutMenu.h"
+#include "vflyoutmenu.h"
 
 namespace BaseModUI {
 
@@ -46,6 +46,7 @@ private:
 
 	SliderControl		*m_pVerticalSensitivity;
 	SliderControl		*m_pHorizontalSensitivity;
+	SliderControl		*m_pAcceleration;
 	BaseModHybridButton	*m_pHorizontalLookType;
 	BaseModHybridButton	*m_pVerticalLookType;
 	BaseModHybridButton	*m_pDuckMode;

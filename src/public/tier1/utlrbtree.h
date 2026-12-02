@@ -1,4 +1,4 @@
-//========= Copyright � 1996-2005, Valve Corporation, All rights reserved. ============//
+//========= Copyright (c) 1996-2005, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: 
 //
@@ -35,8 +35,17 @@ public:
 
 //-------------------------------------
 
-inline bool StringLessThan( const char * const &lhs, const char * const &rhs)			{ return ( strcmp( lhs, rhs) < 0 );  }
-inline bool CaselessStringLessThan( const char * const &lhs, const char * const &rhs )	{ return ( stricmp( lhs, rhs) < 0 ); }
+inline bool StringLessThan( const char * const &lhs, const char * const &rhs)			{ 
+	if ( !lhs ) return false;
+	if ( !rhs ) return true;
+	return ( strcmp( lhs, rhs) < 0 );  
+}
+
+inline bool CaselessStringLessThan( const char * const &lhs, const char * const &rhs )	{ 
+	if ( !lhs ) return false;
+	if ( !rhs ) return true;
+	return ( stricmp( lhs, rhs) < 0 ); 
+}
 
 
 // Same as CaselessStringLessThan, but it ignores differences in / and \.
@@ -137,6 +146,8 @@ public:
 
 	void EnsureCapacity( int num );
 
+	// NOTE: CopyFrom is fast but dangerous! It just memcpy's all nodes - it does NOT run copy constructors, so
+	//       it is not a true deep copy (i.e 'T' must be POD for this to work - e.g CUtlString will not work).
 	void CopyFrom( const CUtlRBTree<T, I, L, M> &other );
 
 	// gets particular elements
@@ -152,9 +163,9 @@ public:
 	unsigned int Count() const;
 
 	// Max "size" of the vector
-	// it's not generally safe to iterate from index 0 to MaxElement()-1
-	// it IS safe to do so when using CUtlMemory as the allocator,
-	// but we should really remove patterns using this anyways, for safety and generality
+	// it's not generally safe to iterate from index 0 to MaxElement()-1 (you could do this as a potential
+	// iteration optimization, IF CUtlMemory is the allocator, and IF IsValidIndex() is tested for each element...
+	//  but this should be implemented inside the CUtlRBTree iteration API, if anywhere)
 	I  MaxElement() const;
 
 	// Gets the children                               
@@ -190,6 +201,8 @@ public:
 	I  NewNode();
 
 	// Insert method (inserts in order)
+	// NOTE: the returned 'index' will be valid as long as the element remains in the tree
+	//       (other elements being added/removed will not affect it)
 	I  Insert( T const &insert );
 	void Insert( const T *pArray, int nItems );
 	I  InsertIfNotFound( T const &insert );
@@ -360,8 +373,8 @@ protected:
 
 template < class T, class I, typename L, class M >
 inline CUtlRBTree<T, I, L, M>::CUtlRBTree( int growSize, int initSize, const LessFunc_t &lessfunc ) : 
-m_Elements( growSize, initSize ),
 m_LessFunc( lessfunc ),
+m_Elements( growSize, initSize ),
 m_Root( InvalidIndex() ),
 m_NumElements( 0 ),
 m_FirstFree( InvalidIndex() ),
@@ -1052,8 +1065,8 @@ void CUtlRBTree<T, I, L, M>::Link( I elem )
 {
 	if ( elem != InvalidIndex() )
 	{
-		I parent;
-		bool leftchild;
+		I parent = InvalidIndex();
+		bool leftchild = false;
 
 		FindInsertionPosition( Element( elem ), parent, leftchild );
 
@@ -1437,7 +1450,7 @@ void CUtlRBTree<T, I, L, M>::SetLessFunc( const typename CUtlRBTree<T, I, L, M>:
 	else if ( Count() > 0 )
 	{
 		// need to re-sort the tree here....
-	//	Assert(0);
+		Assert(0);
 	}
 }
 
@@ -1450,7 +1463,7 @@ void CUtlRBTree<T, I, L, M>::SetLessFunc( const typename CUtlRBTree<T, I, L, M>:
 template < class T, class I, typename L, class M > 
 void CUtlRBTree<T, I, L, M>::FindInsertionPosition( T const &insert, I &parent, bool &leftchild )
 {
-	Assert( m_LessFunc );
+	Assert( !!m_LessFunc );
 
 	/* find where node belongs */
 	I current = m_Root;
@@ -1474,8 +1487,8 @@ template < class T, class I, typename L, class M >
 I CUtlRBTree<T, I, L, M>::Insert( T const &insert )
 {
 	// use copy constructor to copy it in
-	I parent;
-	bool leftchild;
+	I parent = InvalidIndex();
+	bool leftchild = false;
 	FindInsertionPosition( insert, parent, leftchild );
 	I newNode = InsertAt( parent, leftchild );
 	CopyConstruct( &Element( newNode ), insert );
@@ -1531,7 +1544,7 @@ I CUtlRBTree<T, I, L, M>::InsertIfNotFound( T const &insert )
 template < class T, class I, typename L, class M > 
 I CUtlRBTree<T, I, L, M>::Find( T const &search ) const
 {
-	Assert( m_LessFunc );
+	Assert( !!m_LessFunc );
 
 	I current = m_Root;
 	while (current != InvalidIndex()) 

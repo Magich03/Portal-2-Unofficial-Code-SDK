@@ -1,4 +1,4 @@
-//========= Copyright Â© 1996-2005, Valve Corporation, All rights reserved. ============//
+//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: This is a bastardization of the vehicle code for the choreography
 //			group who want to have smooth view lerping code out of a keyframed
@@ -9,6 +9,7 @@
 
 #include "cbase.h"
 #include "vehicle_base.h"
+#include "hl2_player.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -102,6 +103,23 @@ void CPropVehicleViewController::EnterVehicle( CBasePlayer *pPlayer )
 	SetNextThink( gpGlobals->curtime );
 
 	m_VehiclePhysics.GetVehicle()->OnVehicleEnter();
+
+#ifdef HL2_DLL
+	// Stop the player sprint and flashlight.
+	CHL2_Player *pHL2Player = dynamic_cast<CHL2_Player*>( pPlayer );
+	if ( pHL2Player )
+	{
+		if ( pHL2Player->IsSprinting() )
+		{
+			pHL2Player->StopSprinting();
+		}
+
+		if ( pHL2Player->FlashlightIsOn() )
+		{
+			pHL2Player->FlashlightTurnOff();
+		}
+	}
+#endif // HL2_DLL
 }
 
 //-----------------------------------------------------------------------------
