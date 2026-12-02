@@ -23,7 +23,15 @@ try {
 $solution = Join-Path $sdkRoot "build\$Preset\Portal2SDK.sln"
 if (-not (Test-Path -LiteralPath $solution)) { $solution = [IO.Path]::ChangeExtension($solution, '.slnx') }
 if (-not (Test-Path -LiteralPath $solution)) { throw "Solution was not generated: $solution" }
+$shortcutPath = Join-Path $sdkRoot 'Portal2SDK.lnk'
+$shell = New-Object -ComObject WScript.Shell
+$shortcut = $shell.CreateShortcut($shortcutPath)
+$shortcut.TargetPath = $solution
+$shortcut.WorkingDirectory = Split-Path -Parent $solution
+$shortcut.Description = 'Generated Portal 2 SDK Visual Studio solution'
+$shortcut.Save()
 Write-Host "Solution: $solution"
+Write-Host "Open Portal2SDK.lnk in the SDK root to open the generated solution."
 Write-Host 'Select Release | Win32, then Build Solution. Game DLLs publish to the isolated mod.'
 if ($ConfigureOnly) { exit 0 }
 if (-not $editor) { throw "The $Preset C++ toolchain is installed, but its Visual Studio editor was not found." }

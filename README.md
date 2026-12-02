@@ -10,6 +10,8 @@ SDK, CMake 3.25 or newer, and Python 3. Run `Open-Portal2SDK.cmd`, select
 **Release | Win32**, and build the solution. The launcher selects the newest
 installed Visual Studio and generates the solution with CMake. Alternatively run
 `createportal2projects.bat` to generate it without opening Visual Studio.
+The root `Portal2SDK.lnk` shortcut opens the generated solution under
+`build/vs2026/Portal2SDK.slnx` (or `build/vs2022/Portal2SDK.sln`).
 
 Command-line build with Visual Studio 2026:
 
